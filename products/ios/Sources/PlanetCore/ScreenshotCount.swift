@@ -80,6 +80,9 @@ public struct ScreenshotText: Sendable {
         let headings = Set(lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols)).lowercased() })
         if headings.contains("setup checklist") || (headings.contains("vignette") && headings.contains("requirements")) { return .setup }
         if headings.contains("confirm"), headings.contains(where: { $0.contains("rotate") }) { return .placement }
+        // Desktop OCR can join the keycaps to the controls. Require the companion Exit control for that form.
+        if headings.contains("f confirm"), !headings.isDisjoint(with: ["exit", "esc exit"]),
+           headings.contains(where: { $0.contains("rotate 90") }) { return .placement }
         if headings.contains("stop tracking") || (headings.contains("current area") && headings.contains("story")) { return .quest }
         if !headings.isDisjoint(with: ["blueprint", "blueprints", "bauplan", "baupläne"]) { return .blueprint }
         if !headings.isDisjoint(with: ["settings", "einstellungen"]) { return .settings }

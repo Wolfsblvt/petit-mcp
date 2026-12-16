@@ -9,6 +9,15 @@ final class ScreenshotReferenceTests: XCTestCase {
         })
     }
 
+    func testDesktopPlacementControlsCanIncludeTheirKeycaps() {
+        for exit in ["Exit", "Esc Exit"] {
+            let photo = reading([("Q Rotate 90° E", 0.84, 0.32), ("F Confirm", 0.85, 0.2), (exit, 0.85, 0.12)])
+            XCTAssertEqual(photo.suggestedSubject, .placement)
+            XCTAssertTrue(photo.automaticStacks().isEmpty)
+        }
+        XCTAssertNil(reading([("Rotate 90°", 0.84, 0.32), ("F Confirm", 0.85, 0.2)]).suggestedSubject)
+    }
+
     func testReadsSelectedObjectiveAcrossColumnsWithoutOtherQuestOrAccountText() {
         let photo = reading([
             ("Time Remaining: 9d", 0.53, 0.9), ("Find the orchard", 0.52, 0.85),
