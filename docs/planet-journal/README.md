@@ -18,7 +18,9 @@ Forgot what you called a screenshot? Choose **Pictures** once you have saved a p
 
 In **Pictures**, type a word such as “Wheat” and tap **Search inside pictures**. Your device checks the screenshots in the selected month and voice, even on pages with no matching words. Tap a result to inspect the original. Text recognition can miss or misread words. It doesn’t save a transcript or send it to Sprout.
 
-In on-device chat, try “Which pages have pictures from last weekend?” Sprout can narrow the current journal by event time, using the save time when you didn’t choose a date. The device calendar resolves today, yesterday, this or last week, this or last month and the most recently completed weekend. Only pages you allow Sprout to recall can appear. This search uses page words and dates. For text printed in a screenshot, use **Search inside pictures** yourself.
+In on-device chat, try “Which pages have pictures from last weekend?” Sprout can narrow the current journal by event time, using the save time when you didn’t choose a date. The device calendar resolves today, yesterday, this or last week, this or last month and the most recently completed weekend. Only pages you allow Sprout to recall can appear.
+
+Try “Find the screenshot with Wheat written on it.” Sprout can check visible words on the device, four pages at a time. The search gives Sprout possible picture numbers and page words. It keeps no transcript of the image. Ask to look again at a specific picture on a supported device. The journal checks access again even if an earlier answer already linked the page.
 
 To take a picture off one page, tap **Remove picture** beneath it. You can change your mind with **Keep picture** until you tap **Save changes** and confirm. Both voices stay on the page, including any comments about the picture. Other pages and earlier backups keep their copies.
 

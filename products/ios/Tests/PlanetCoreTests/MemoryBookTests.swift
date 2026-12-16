@@ -270,6 +270,44 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testScreenshotSearchAndFollowUpRecheckPageAccess() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let bag = try Data(contentsOf: url)
+        let blank = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let entry = try await book.save(id: UUID(), in: .personal, title: "Harvest", pictures: [blank, bag],
+                                       happenedAt: Date(timeIntervalSince1970: 0))
+        _ = try await book.save(id: UUID(), in: .personal, title: "Hidden", pictures: [bag], allowsRecall: false)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let search = #"{"picture_text":"Wheat"}"#
+        let hit = try await tools.reply("search_journal_pages", argumentsJSON: search)
+        XCTAssertEqual(hit.pageIDs, [entry.id])
+        XCTAssertTrue(hit.text.contains("number(s) 2 on this page"))
+        XCTAssertFalse(hit.text.contains("Hidden"))
+        XCTAssertFalse(hit.text.contains("Wheat"))
+        for _ in 0..<4 {
+            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry")
+        }
+        let recent = try await tools.reply("search_journal_pages", argumentsJSON: "{}")
+        XCTAssertFalse(recent.pageIDs.contains(entry.id))
+        let exact = #"{"entry_id":"\#(entry.id)"}"#
+        let again = try await tools.reply("search_journal_pages", argumentsJSON: exact)
+        XCTAssertEqual(again.pageIDs, [entry.id])
+        let original = try await book.recalledPicture(on: entry.id, number: 2, in: .personal)
+        XCTAssertEqual(original, bag)
+        try await book.revise(entry, in: .personal, correction: "", allowsRecall: false)
+        for request in [search, exact] {
+            let hidden = try await tools.reply("search_journal_pages", argumentsJSON: request)
+            XCTAssertTrue(hidden.pageIDs.isEmpty)
+            XCTAssertFalse(hidden.text.contains("Harvest"))
+        }
+        await session.close()
+    }
+
+    @MainActor
     func testAssistantFindsOnlyPicturesFromTheRequestedDay() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

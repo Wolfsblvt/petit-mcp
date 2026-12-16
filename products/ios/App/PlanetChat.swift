@@ -281,7 +281,7 @@ private actor JournalEvidence {
 @available(iOS 27, *)
 private struct OpenJournalPicture: FoundationModels.Tool {
     let name = "open_journal_picture"
-    let description = "See a saved picture. First use search_journal_pages this turn, then pass the exact page UUID and picture number. Only open pictures relevant to the question."
+    let description = "See a saved picture. First use search_journal_pages this turn (entry_id for an earlier result), then pass the exact page UUID and picture number. Only open pictures relevant to the question."
     let scope: PlayGoalScope
     let evidence: JournalEvidence
 
