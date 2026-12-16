@@ -856,10 +856,7 @@ private struct JournalKeepsakeView: View {
     @State private var savingDraft = false
     @State private var confirmingReset = false
     @State private var draftIssue: String?
-    @State private var document: JournalExportDocument?
-    @State private var bookPreview: KeepsakeEdition?
-    @State private var exporting = false
-    @State private var exportRequest: UUID?
+    @State private var presentation: KeepsakePresentation?
     @State private var busy = false
     @State private var message: String?
 
@@ -956,23 +953,21 @@ private struct JournalKeepsakeView: View {
         .confirmationDialog("Start a new keepsake draft?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Discard this draft", role: .destructive) { resetDraft() }
         }
-        .sheet(item: $bookPreview) { edition in
-            KeepsakeBookPreview(edition: edition)
-        }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .html,
-                      defaultFilename: "Planet Journal keepsake") { result in
-            document = nil
-            switch result {
-            case .success(let url): message = "Saved " + url.lastPathComponent
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
+        .sheet(item: $presentation) { item in
+            switch item.content {
+            case .preview(let edition):
+                KeepsakeBookPreview(edition: edition)
+            case .export(let file):
+                KeepsakeFilePicker(file: file) { result in
+                    presentation = nil
+                    switch result {
+                    case .saved(let url): message = "Saved " + url.lastPathComponent
+                    case .failed: message = "Couldn’t save the file. Try another location."
+                    case .cancelled: break
+                    }
+                }
             }
         }
-        .onChange(of: exportRequest) { request in
-            // Present after SwiftUI has installed the prepared document in the exporter.
-            if request != nil { exporting = true }
-        }
-        .journalTransferDirectory()
     }
 
     private func heading(_ page: MemoryPage) -> String {
@@ -1068,15 +1063,86 @@ private struct JournalKeepsakeView: View {
                 let data = try await MemoryBook.device.album(in: scope, name: heading,
                     matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                 if previewing {
-                    bookPreview = KeepsakeEdition(title: heading, html: data, scope: scope, reviewed: reviewed)
+                    let edition = KeepsakeEdition(title: heading, html: data, scope: scope, reviewed: reviewed)
+                    presentation = KeepsakePresentation(content: .preview(edition))
                 } else {
-                    document = JournalExportDocument(data: data)
-                    exportRequest = UUID()
+                    let file = try KeepsakeExportFile(html: data)
+                    presentation = KeepsakePresentation(content: .export(file))
                 }
             } catch {
                 message = "Couldn’t export the reviewed pages. Check the selection and try again."
                 await load()
             }
+        }
+    }
+}
+
+private struct KeepsakePresentation: Identifiable {
+    enum Content {
+        case preview(KeepsakeEdition)
+        case export(KeepsakeExportFile)
+    }
+
+    let id = UUID()
+    let content: Content
+}
+
+/// Keeps the staged HTML alive until Files has finished with it.
+private final class KeepsakeExportFile {
+    let url: URL
+
+    init(html: Data) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        url = directory.appendingPathComponent("Planet Journal keepsake.html")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        do {
+            try html.write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+}
+
+private struct KeepsakeFilePicker: UIViewControllerRepresentable {
+    enum Outcome {
+        case saved(URL)
+        case cancelled
+        case failed
+    }
+
+    let file: KeepsakeExportFile
+    let finished: (Outcome) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(file: file, finished: finished) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forExporting: [file.url], asCopy: true)
+        picker.directoryURL = .documentsDirectory
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let file: KeepsakeExportFile
+        private let finished: (Outcome) -> Void
+
+        init(file: KeepsakeExportFile, finished: @escaping (Outcome) -> Void) {
+            self.file = file
+            self.finished = finished
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let saved = urls.first, saved != file.url else { return finished(.failed) }
+            finished(.saved(saved))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            finished(.cancelled)
         }
     }
 }

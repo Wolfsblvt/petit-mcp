@@ -104,10 +104,18 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit"].exists)
         openJournalRow("Export printable album", in: app)
         let save = app.buttons["Save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
+        guard save.waitForExistence(timeout: 35) else {
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = "Keepsake export after opening Files"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            return XCTFail(app.debugDescription)
+        }
         save.tap()
-        let receipt = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Saved Planet Journal keepsake'")).firstMatch
-        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
+        let receipt = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH 'Saved Planet Journal keepsake' AND label ENDSWITH '.html'"
+        )).firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 20), app.debugDescription)
     }
 
     func testRotateJournalPlanetAndOpenALandmark() {
