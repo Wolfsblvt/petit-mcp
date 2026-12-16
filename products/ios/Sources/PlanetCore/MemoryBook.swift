@@ -22,6 +22,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     fileprivate var formerPlaceNames: [String]?
     fileprivate var referencePicture: String?
     public fileprivate(set) var travelingRecipe: TravelingRecipe?
+    fileprivate var screenshotDraft: Bool?
     public var date: Date { happenedAt ?? recordedAt }
 
     /// Keep a reference attached to the original, even when earlier pictures are removed.
@@ -206,18 +207,29 @@ public actor MemoryBook {
         try open().read(scope, item: "drafts")
     }
 
+    /// Recover only an unambiguous single-picture draft made in the importer for this place.
+    public func screenshotDraft(for original: Data, in scope: PlayGoalScope, place: String?) throws -> MemoryPage? {
+        let key = Self.digest(original)
+        let candidates = try drafts(in: scope).filter {
+            $0.screenshotDraft == true && $0.pictures == [key] && $0.place == place
+        }
+        return candidates.count == 1 ? candidates.first : nil
+    }
+
     /// Pass nil for unchanged pictures. Editing words needn't decode or rewrite the originals.
     public func keepDraft(id: UUID, replacing prior: MemoryPage?, in scope: PlayGoalScope,
                           title: String = "", playerText: String = "", agentNote: String = "",
                           agentName: String = "Sprout", pictures: [Data]? = nil,
-                          happenedAt: Date? = nil, allowsRecall: Bool = true, place: String? = nil) throws -> MemoryPage {
+                          happenedAt: Date? = nil, allowsRecall: Bool = true, place: String? = nil,
+                          fromScreenshot: Bool = false) throws -> MemoryPage {
         var drafts = try self.drafts(in: scope)
         guard drafts.first(where: { $0.id == id }) == prior,
               try !pages(in: scope).contains(where: { $0.id == id }) else { throw Problem.changed }
         let (keys, originals) = try pictures.map(Self.preparePictures) ?? (prior?.pictures ?? [], [:])
         let draft = MemoryPage(id: id, recordedAt: Date(), happenedAt: happenedAt, title: title,
                                playerText: playerText, agentNote: agentNote, agentName: agentNote.isEmpty ? nil : agentName,
-                               pictures: keys, correction: nil, allowsRecall: allowsRecall, place: place ?? prior?.place)
+                               pictures: keys, correction: nil, allowsRecall: allowsRecall, place: place ?? prior?.place,
+                               screenshotDraft: fromScreenshot ? true : prior?.screenshotDraft)
         drafts.removeAll { $0.id == id }
         drafts.insert(draft, at: 0)
         let removed = pictures == nil ? Set<String>() : Set(prior?.pictures ?? [])

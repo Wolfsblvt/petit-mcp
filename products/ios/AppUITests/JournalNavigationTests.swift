@@ -86,6 +86,11 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Use sample screenshot"].tap()
+        guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(input.value as? String, words)
+        app.buttons["Done"].firstMatch.tap()
         let resume = app.buttons["Resume"].firstMatch
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         resume.tap()

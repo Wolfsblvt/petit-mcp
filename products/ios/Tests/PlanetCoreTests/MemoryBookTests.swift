@@ -4,6 +4,30 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testScreenshotImportRecoversOnlyOneMatchingDraftInTheSamePlace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let book = MemoryBook(directory: directory)
+        let expected = try await book.keepDraft(id: UUID(), replacing: nil, in: .personal,
+            playerText: "Keep the old bridge", pictures: [original], happenedAt: Date(timeIntervalSince1970: 3600),
+            allowsRecall: false, place: "Bridge", fromScreenshot: true)
+        _ = try await book.keepDraft(id: UUID(), replacing: nil, in: .personal, playerText: "Ordinary draft",
+                                     pictures: [original], place: "Bridge")
+        let reopened = MemoryBook(directory: directory)
+        let recovered = try await reopened.screenshotDraft(for: original, in: .personal, place: "Bridge")
+        let elsewhere = try await reopened.screenshotDraft(for: original, in: .personal, place: "Garden")
+        let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let anotherBook = try await reopened.screenshotDraft(for: original, in: planet, place: "Bridge")
+        XCTAssertEqual(recovered, expected)
+        XCTAssertNil(elsewhere)
+        XCTAssertNil(anotherBook)
+        _ = try await reopened.keepDraft(id: UUID(), replacing: nil, in: .personal, playerText: "Second caption",
+                                         pictures: [original], place: "Bridge", fromScreenshot: true)
+        let ambiguous = try await reopened.screenshotDraft(for: original, in: .personal, place: "Bridge")
+        XCTAssertNil(ambiguous)
+    }
+
     func testPinnedViewFollowsItsPictureAfterRenamingAndEditingAPlace() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

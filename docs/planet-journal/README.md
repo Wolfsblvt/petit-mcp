@@ -28,7 +28,7 @@ For a desktop backpack, tap a visible slot to enlarge its icon and corner count.
 
 The planet’s play plan and its exports keep a small colour sample with the count. A newer screenshot can update a learned item automatically when the icon matches uniquely and the number is clear. A missing number stays unknown. Check the listed changes and use **Undo automatic counts** before moving on. Swipe a personally named stack in the crop bag to forget its count and icon.
 
-Start a note under an unsaved screenshot and look for **Draft saved in Unfinished**. The picture, words, date and privacy choice stay on this device in the selected journal. Open **Unfinished** there to resume the page after closing the batch or restarting the app. Clear the note in the import screen to remove its draft. Reviewing bag counts alone creates no draft. Closing leaves saved pages and bag changes in place.
+Start a note under an unsaved screenshot and look for **Draft saved in Unfinished**. The picture, words, date and privacy choice stay on this device in the selected journal. Reopen the same screenshot in the same journal and place to continue the draft, or use **Unfinished**. If several drafts match the same picture, pick one from **Unfinished**. Clear the note in the import screen to remove its draft. Reviewing bag counts alone creates no draft. Closing leaves saved pages and bag changes in place.
 
 Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates.
 

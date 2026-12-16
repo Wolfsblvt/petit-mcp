@@ -366,7 +366,7 @@ private final class ScreenshotItem: ObservableObject {
         } else if !draftIsCurrent {
             draft = try await MemoryBook.device.keepDraft(id: draft?.id ?? UUID(), replacing: draft, in: scope,
                 title: current.title, playerText: current.words, pictures: draft == nil ? [bytes] : nil,
-                happenedAt: current.time, allowsRecall: !current.privatePage, place: place)
+                happenedAt: current.time, allowsRecall: !current.privatePage, place: place, fromScreenshot: true)
         }
     }
 
@@ -397,6 +397,14 @@ private final class ScreenshotItem: ObservableObject {
             slots = await BackpackGrid.slots(in: bytes)
             subject = reading.suggestedSubject ?? (slots.isEmpty ? .memory : .inventory)
             privatePage = subject == .settings
+            if let recovered = try await MemoryBook.device.screenshotDraft(for: bytes, in: scope, place: place) {
+                draft = recovered
+                words = recovered.playerText
+                privatePage = !recovered.allowsRecall
+                subject = ScreenshotText.Subject.allCases.first { $0.rawValue + " · Screenshot" == recovered.title } ?? .memory
+                hasEventTime = recovered.happenedAt != nil
+                if let date = recovered.happenedAt { time = date }
+            }
             if slots.isEmpty && reading.suggestedSubject == nil && reading.counts.isEmpty {
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *) {
