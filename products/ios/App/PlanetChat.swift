@@ -113,7 +113,7 @@ struct PlanetChat: View {
                     .background(.bar)
             }
         }
-        .onChange(of: scope) {
+        .onChange(of: scope) { _ in
             connectedCards = nil
             cardStatus = nil
         }
