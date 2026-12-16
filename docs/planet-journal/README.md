@@ -6,6 +6,14 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 [Planet Journal support](support.md) · [Privacy and data](privacy.md)
 
+## Start here
+
+- **Try it without signing in.** Tap **Explore a sample planet → Try a 15-minute visit**, then **Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
+- **Use your own planet.** Tap **Open HoYoLAB Planet Card**, sign in on the game page and open your planet. Tap **Review this card → Save to this device**. Back home, tap **What should I do first?** and check the planet, region and **Observed** date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
+- **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a picture and pick its journal. Try a moment you want to keep or a setup you want to remember. For a bag count, select the saved planet and check the capture time before accepting a suggested update. [Screenshot import and review](#add-a-game-screenshot)
+
+Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
+
 ## Take a little outing
 
 Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.
