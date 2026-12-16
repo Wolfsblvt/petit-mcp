@@ -228,7 +228,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         save.tap()
         let receipt = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH 'Saved Planet Journal keepsake' AND label ENDSWITH '.html'"
+            format: "label BEGINSWITH 'Saved Dear Little Planet keepsake' AND label ENDSWITH '.html'"
         )).firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 20), app.debugDescription)
     }
@@ -298,7 +298,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Book preview"].waitForExistence(timeout: 12), app.debugDescription)
         // iPad exposes multiple nested WebViews. Search their text before choosing the first match.
         let bookText = app.webViews.descendants(matching: .staticText)
-        let cover = bookText.matching(NSPredicate(format: "label == %@", "Planet Journal")).firstMatch
+        let cover = bookText.matching(NSPredicate(format: "label == %@", "Dear Little Planet")).firstMatch
         let firstPage = bookText.matching(NSPredicate(format: "label == %@", "The earlier garden")).firstMatch
         XCTAssertTrue(cover.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(firstPage.exists, app.debugDescription)
@@ -398,7 +398,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Explore a sample planet", in: app)
         openJournalRow("Plan this planet visit", in: app)
         openJournalRow("Transfer play plan", in: app)
-        openJournalRow("Save both files in Planet Journal", in: app)
+        openJournalRow("Save both files to this app’s folder", in: app)
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10),
               let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
@@ -1132,7 +1132,7 @@ final class JournalNavigationTests: XCTestCase {
             return XCTFail(app.debugDescription)
         }
         transfer.tap()
-        let saveBoth = app.buttons["Save both files in Planet Journal"]
+        let saveBoth = app.buttons["Save both files to this app’s folder"]
         if !saveBoth.isHittable { app.swipeUp() }
         saveBoth.tap()
         let receipt = app.staticTexts["plan-file-feedback"]
@@ -3917,7 +3917,7 @@ final class JournalNavigationTests: XCTestCase {
         let invitation = app.buttons["Explore a sample planet"]
         guard invitation.isHittable else { return XCTFail(app.debugDescription) }
         let home = XCTAttachment(screenshot: app.screenshot())
-        home.name = "First visit to Planet Journal"
+        home.name = "First visit to Dear Little Planet"
         home.lifetime = .keepAlways
         add(home)
         invitation.tap()
