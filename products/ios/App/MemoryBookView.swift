@@ -1656,13 +1656,34 @@ struct ReviewMemoryPage: View {
     @State private var exporting = false
     @State private var exportMessage: String?
     @State private var moveTarget: PageMoveDestination?
+    @State private var annotatedPage: MemoryPage?
+    @State private var observationTask: Task<Void, Never>?
+    @State private var observationProblem: String?
+
+    private var currentPage: MemoryPage { annotatedPage ?? page }
 
     var body: some View {
+        let page = currentPage
         Form {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)
+                #if canImport(FoundationModels) && compiler(>=6.4)
+                if #available(iOS 27, *), page.allowsRecall && page.agentNote.isEmpty,
+                   case .available = SystemLanguageModel.default.availability {
+                    let number = (page.referencePictureIndex ?? 0) + 1
+                    if observationTask != nil {
+                        ProgressView("Sprout is looking…")
+                    } else {
+                        Button(page.pictures.count == 1 ? "Add Sprout’s observation" : "Add Sprout’s observation for picture \(number)") {
+                            addObservation(from: page, number: number)
+                        }
+                        .disabled(hasChanges)
+                    }
+                }
+                #endif
+                if let observationProblem { Text(observationProblem).font(.footnote) }
             }
             if let recipe = page.travelingRecipe {
                 NavigationLink("Open traveling recipe") { TravelingRecipeView(scope: scope, startingRecipe: recipe) }
@@ -1783,6 +1804,7 @@ struct ReviewMemoryPage: View {
             do { places = Array(Set(try await MemoryBook.device.pages(in: scope).compactMap(\.place))).sorted() }
             catch { places = [] }
         }
+        .onDisappear { observationTask?.cancel() }
         .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete page", role: .destructive) { change(delete: true) }
         }
@@ -1796,6 +1818,32 @@ struct ReviewMemoryPage: View {
         }
     }
 
+    #if canImport(FoundationModels) && compiler(>=6.4)
+    @available(iOS 27, *)
+    private func addObservation(from page: MemoryPage, number: Int) {
+        observationProblem = nil
+        observationTask = Task { @MainActor in
+            defer { observationTask = nil }
+            do {
+                let picture = try await MemoryBook.device.recalledPicture(on: page.id, number: number, in: scope)
+                let note = try await sproutObservation(of: picture)
+                try Task.checkCancellation()
+                guard !hasChanges else {
+                    observationProblem = "Save your edits before asking Sprout for an observation."
+                    return
+                }
+                let updated = try await MemoryBook.device.annotate(page, in: scope, note: note)
+                annotatedPage = updated
+                changed?(updated)
+            } catch is CancellationError {
+                return
+            } catch {
+                observationProblem = "Couldn’t add an observation. Check the picture and try again."
+            }
+        }
+    }
+    #endif
+
     private func movePage(to target: PageMoveDestination) {
         busy = true
         failure = false
@@ -1803,7 +1851,7 @@ struct ReviewMemoryPage: View {
             defer { busy = false }
             do {
                 let destination = try await target.resolveScope()
-                try await MemoryBook.device.move(page, from: scope, to: destination)
+                try await MemoryBook.device.move(currentPage, from: scope, to: destination)
                 dismiss()
                 didMove?(target)
             } catch { failure = true }
@@ -1812,7 +1860,7 @@ struct ReviewMemoryPage: View {
 
     private var goalSection: some View {
         Section {
-            JournalPageGoalAction(scope: scope, page: page).disabled(hasChanges)
+            JournalPageGoalAction(scope: scope, page: currentPage).disabled(hasChanges)
         } footer: {
             if hasChanges {
                 Text("Save your changes before planning.")
@@ -1824,14 +1872,15 @@ struct ReviewMemoryPage: View {
     }
 
     private var hasChanges: Bool {
-        !removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? "")
+        let page = currentPage
+        return !removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? "")
             || referencePicture != page.referencePictureIndex
             || place != (page.place ?? "") || !firstWords.isEmpty || moment != nil
     }
 
     private var wouldBeEmpty: Bool {
         firstWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            page.wouldBeEmpty(removingPictures: removals, correction: correction)
+            currentPage.wouldBeEmpty(removingPictures: removals, correction: correction)
     }
 
     private func exportPage() {
@@ -1840,7 +1889,7 @@ struct ReviewMemoryPage: View {
         Task {
             defer { busy = false }
             do {
-                let data = try await MemoryBook.device.backup(page, in: scope)
+                let data = try await MemoryBook.device.backup(currentPage, in: scope)
                 exportDocument = JournalExportDocument(data: data)
                 exporting = true
             } catch {
@@ -1854,6 +1903,7 @@ struct ReviewMemoryPage: View {
         Task {
             defer { busy = false }
             do {
+                let page = currentPage
                 if delete {
                     try await MemoryBook.device.forget(page, in: scope)
                     changed?(nil)

@@ -97,7 +97,7 @@ In personal on-device chat, type your words, choose **Picture** if you want to k
 
 If the on-device model is unavailable, you can still type under **Write a journal note**, attach a picture and tap **Remember this**. **Open saved page** shows what was stored. For a direct answer without a model, use **Ask the journal**.
 
-Open the saved page from the receipt. On supported iOS 27 devices, Sprout can add a separate visual observation after the original saves. If the observation fails or you leave the chat early, the saved picture remains. You can correct or delete the page from the receipt.
+Open the saved page from the receipt. On supported iOS 27 devices, Sprout can add a separate visual observation after the original saves. If the observation fails or you leave the chat early, the saved picture remains. Reopen a page that Sprout can recall and choose **Add Sprout’s observation** to ask later. On a page with several pictures, the button names the pinned picture or the first picture. You can correct or delete the page from the receipt.
 
 On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Tap **Open journal page** under the answer to see the original pictures or correct the page. These links come from the journal search and may include several matches. On supported iOS 27 devices, try “Look at the original bench picture. Which side was the lamp on?” Sprout can open a picture from this turn’s matches. Check **Journal evidence** for the page and picture number it opened. Cloud chats, sample planets and the public guide session don’t receive this search tool.
 
