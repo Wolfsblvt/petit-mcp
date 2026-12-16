@@ -130,15 +130,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
         sample.tap()
         XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
-        let closeImport = app.buttons["close-screenshot-import"]
-        let readyToClose = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            closeImport.exists && closeImport.isHittable && closeImport.isEnabled
-        }, object: nil)
-        guard XCTWaiter.wait(for: [readyToClose], timeout: 10) == .completed else {
-            return XCTFail("Screenshot import never became ready to close. " + app.debugDescription)
-        }
-        closeImport.tap()
-        XCTAssertTrue(closeImport.waitForNonExistence(timeout: 10), app.debugDescription)
+        closeScreenshotImport(in: app)
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
@@ -724,6 +716,18 @@ final class JournalNavigationTests: XCTestCase {
         // Relaunches within this test reopen the same book, including its draft and widget selection.
         app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
         return app
+    }
+
+    private func closeScreenshotImport(in app: XCUIApplication) {
+        let closeImport = app.buttons["close-screenshot-import"]
+        let readyToClose = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            closeImport.exists && closeImport.isHittable && closeImport.isEnabled
+        }, object: nil)
+        guard XCTWaiter.wait(for: [readyToClose], timeout: 10) == .completed else {
+            return XCTFail("Screenshot import never became ready to close. " + app.debugDescription)
+        }
+        closeImport.tap()
+        XCTAssertTrue(closeImport.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
@@ -2050,6 +2054,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(listings.waitForExistence(timeout: 5))
         listings.tap()
         checkListings()
+    }
+
+    func testReviewScreenshotFromFirstMoveWithoutLosingVisitTime() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot", "-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launch()
+        openJournalRow("What should I do first?", in: app)
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+        budget.tap()
+        budget.typeText("13")
+        app.buttons["Done"].tap()
+        let add = app.buttons["Add screenshots"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+        add.tap()
+        XCTAssertTrue(app.staticTexts["Personal journal"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Use sample screenshot"].tap()
+        XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
+        closeScreenshotImport(in: app)
+        XCTAssertTrue(app.navigationBars["First move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "13")
     }
 
     func testRefreshMarketFromFirstMoveWithoutLosingVisitTime() throws {

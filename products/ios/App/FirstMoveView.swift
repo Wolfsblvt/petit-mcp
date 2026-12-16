@@ -613,6 +613,15 @@ private struct FirstMoveDetails<Controls: View>: View {
                 suggestions(at: context.date, visit: visit, agenda: agenda)
             }
         }
+        .toolbar {
+            if !sample, let saved {
+                ToolbarItem(placement: .primaryAction) {
+                    ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
+                        attempt += 1
+                    }
+                }
+            }
+        }
         .onChange(of: saved?.plan.goals.filter(\.isPutAway).map(\.id)) { paused in
             guard let paused else { return }
             skipped.subtract(paused)
