@@ -195,7 +195,7 @@ Open **What should I do first?** on the journal home screen for a recommendation
 
 In **Shortcuts**, look for **Planet Journal → Plan My First Move**. Try setting **Minutes for this visit** to 15 for a lunch break. Leave it empty to use your usual time. The shortcut opens the same plan on screen and keeps your goals and notes in the app. If you’re in another view, finish what you’re doing and return to the journal home screen. Only the most recent request waits there. Siri discovery and launch still need testing on a physical phone.
 
-Choose **Add goal** on the first-move screen to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
+Choose **Add goal** in the First Move toolbar to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
 

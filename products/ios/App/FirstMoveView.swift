@@ -560,7 +560,6 @@ private struct FirstMoveDetails<Controls: View>: View {
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
                 }
-                Button("Add goal") { editing = PlayGoal(title: "") }.disabled(updating)
                 NavigationLink("Edit this plan") {
                     PlayPlanView(journal: goals, scope: saved.scope, sample: sample, readings: saved.readings)
                 }
@@ -614,10 +613,15 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
         }
         .toolbar {
-            if !sample, let saved {
-                ToolbarItem(placement: .primaryAction) {
-                    ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
-                        attempt += 1
+            if let saved {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Add goal") { editing = PlayGoal(title: "") }
+                        .accessibilityIdentifier("first-move-add-goal")
+                        .disabled(updating)
+                    if !sample {
+                        ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
+                            attempt += 1
+                        }
                     }
                 }
             }

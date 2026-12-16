@@ -2326,7 +2326,7 @@ final class JournalNavigationTests: XCTestCase {
         first.tap()
         XCTAssertTrue(budget.waitForExistence(timeout: 8))
         XCTAssertNotEqual(budget.value as? String, "17")
-        XCTAssertTrue(app.buttons["Add goal"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["first-move-add-goal"].waitForExistence(timeout: 8))
         XCTAssertFalse(remaining.exists)
     }
 
@@ -2592,8 +2592,12 @@ final class JournalNavigationTests: XCTestCase {
         budget.typeText("12")
         app.buttons["Done"].tap()
         let goals = [("Pick fruit", "4"), ("Plant seedlings", "10")]
+        let addGoal = app.buttons["first-move-add-goal"]
         for (name, minutes) in goals {
-            openJournalRow("Add goal", in: app)
+            guard addGoal.waitForExistence(timeout: 10), addGoal.isHittable else {
+                return XCTFail(app.debugDescription)
+            }
+            addGoal.tap()
             let title = app.textFields["Goal title"]
             guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
             title.tap()
@@ -2648,7 +2652,11 @@ final class JournalNavigationTests: XCTestCase {
         budget.tap()
         budget.typeText("15")
         app.buttons["Done"].tap()
-        app.buttons["Add goal"].tap()
+        let addGoal = app.buttons["first-move-add-goal"]
+        guard addGoal.waitForExistence(timeout: 10), addGoal.isHittable else {
+            return XCTFail(app.debugDescription)
+        }
+        addGoal.tap()
         let title = app.textFields["Goal title"]
         guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         title.tap()
