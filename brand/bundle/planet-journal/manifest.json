@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "brand": {
     "id": "planet-journal",
-    "displayName": "Planet Journal"
+    "displayName": "Dear Little Planet"
   },
   "source": {
     "repository": "Wolfsblvt/petit-mcp",
-    "commit": "e6a75ff43c4a5087332783aac31e137b693263b8",
+    "commit": "98c5de1dc775bafcdcc8289abb22c584621d57ec",
     "exporter": "brand/source/planet-journal/export.py"
   },
   "assets": [
@@ -56,5 +56,5 @@
       ]
     }
   ],
-  "bundleSha256": "76329631b23be261024fd2b515cabb8b61af7cd106a1b20422c2151c31b1a5b6"
+  "bundleSha256": "bbab559204d6f43604ef35b7d6f5ae0653d45be08b8c27d4341eea4ea8cf26fb"
 }
