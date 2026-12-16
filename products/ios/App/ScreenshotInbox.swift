@@ -170,6 +170,7 @@ private struct ScreenshotCard: View {
     @State private var saved: MemoryPage?
     @State private var applied: PlayGoalJournal.ScreenshotUpdate?
     @State private var bag: [BagCrop] = []
+    @State private var slots: [CGRect] = []
     @State private var shop: HomeShopReading?
     @State private var started = false
     @State private var reviewed = false
@@ -181,6 +182,9 @@ private struct ScreenshotCard: View {
                 Text(name).font(.headline)
                 if let data, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
+                    if !slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
+                        BackpackStrip(source: source, slots: slots)
+                    }
                     if let applied {
                         ForEach(applied.applied) { row in
                             Text("\(row.label) × \(row.quantity) · Added to bag automatically")
@@ -284,9 +288,10 @@ private struct ScreenshotCard: View {
             }
             let reading = try await ScreenshotText.read(bytes)
             text = reading
-            subject = reading.suggestedSubject ?? .memory
+            slots = await BackpackGrid.slots(in: bytes)
+            subject = reading.suggestedSubject ?? (slots.isEmpty ? .memory : .inventory)
             privatePage = subject == .settings
-            if reading.suggestedSubject == nil && reading.counts.isEmpty {
+            if slots.isEmpty && reading.suggestedSubject == nil && reading.counts.isEmpty {
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *) {
                     await keepScene(bytes, captured: capture.flatMap { $0 <= Date.now ? $0 : nil })
@@ -294,6 +299,10 @@ private struct ScreenshotCard: View {
                 #endif
             }
             guard subject == .inventory, scope.role != nil else { return }
+            if !slots.isEmpty {
+                status = "Check the icons and their corner counts. Unnamed stacks haven’t changed your bag."
+                return
+            }
             guard let capture, capture <= Date.now else {
                 needsTime = true
                 status = "Check when you took this picture before saving counts. The image has no reliable capture time."
@@ -375,6 +384,33 @@ private struct ScreenshotCard: View {
                 status = "Automatic counts undone."
                 bag = try await PlayGoalJournal.device.read(scope).cropBag
             } catch { problem = "Check the bag. A later edit may have changed these counts." }
+        }
+    }
+}
+
+/// Keep tiny corner counts visible without making the player zoom and pan an ultrawide desktop screenshot.
+private struct BackpackStrip: View {
+    let source: CGImage
+    let slots: [CGRect]
+    @State private var selected: Int?
+
+    var body: some View {
+        let frame = CGRect(x: 0, y: 0, width: source.width, height: source.height)
+        VStack(alignment: .leading) {
+            Text("\(slots.count) visible slots · Tap to enlarge").font(.caption)
+            ScrollView(.horizontal, showsIndicators: true) {
+                LazyHStack {
+                    ForEach(slots.indices, id: \.self) { index in
+                        let rect = slots[index].applying(.init(scaleX: frame.width, y: frame.height))
+                        if let icon = source.cropping(to: rect) {
+                            Button { selected = selected == index ? nil : index } label: {
+                                Image(decorative: icon, scale: 1).resizable().scaledToFit()
+                                    .frame(width: selected == index ? 160 : 74)
+                            }.accessibilityLabel("Bag slot \(index + 1)")
+                        }
+                    }
+                }
+            }
         }
     }
 }

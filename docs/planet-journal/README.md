@@ -6,6 +6,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
+For a desktop backpack, tap a slot in the strip below the screenshot to enlarge its icon and corner count. The strip shows complete rows it can recognize. Icons alone still need identification. Numbers in a setup checklist describe requirements and a placement preview leaves the finished layout open.
+
 On a build signed with the Share extension, select pictures in Photos or the screenshot preview and choose **Share → Planet Journal**. After the copy finishes, open the journal home screen and tap the shared batch to choose its destination. Swipe the batch to remove the inbox copies when finished. Filed pages, saved counts and the Photos originals stay separate.
 
 Tap **Add screenshots** on the home screen, in Saved data, or while looking at a saved planet, journal, plan, collection, crop bag or packing list. Choose the destination if asked. Select pictures in order, paste or drop them into the open window. Pictures are read on the device. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.

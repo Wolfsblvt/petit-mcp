@@ -4,6 +4,24 @@ import XCTest
 import PlanetTools
 
 final class CropBagTests: XCTestCase {
+    func testBackpackFollowsRightEdgeWithoutCountingWalletOrPartialRow() {
+        for width in [2560, 3440] {
+            let edge = width - 810
+            let result = BackpackGrid.locate(width: width, height: 1440) { x, y in
+                guard x >= edge else { return 100 }
+                let column = (x - edge - 45) / 139
+                let row = (y - 131) / 138
+                guard column >= 0, column < 4, row >= 0, row < 5 || (row == 5 && column == 0) else { return 0 }
+                let dx = x - edge - 115 - column * 139
+                let dy = y - 200 - row * 138
+                return dx * dx + dy * dy < 58 * 58 ? 80 : 0
+            }
+            XCTAssertEqual(result.count, 21)
+            XCTAssertEqual((result.first?.midX ?? 0) * Double(width), Double(edge + 115), accuracy: 1)
+        }
+        XCTAssertTrue(BackpackGrid.locate(width: 1920, height: 1080) { _, _ in 0 }.isEmpty)
+    }
+
     func testBackpackShortcutAndSetupRequirementsNeverCountAsBagStacks() {
         let hud = ScreenshotText(lines: ["Backpack", "Planetmaker", "Travel to a new island"])
         XCTAssertNil(hud.suggestedSubject)
