@@ -5,10 +5,11 @@ import PlanetCore
 /// Search permitted pages only. Recognized words stay on the device and never become page content.
 enum JournalSearch {
     static let tool = Tool(name: "search_journal_pages", title: "What do I remember?",
-         description: "Recall by page words (query), entry_id for a previous result, or picture_text for words visible in screenshots. Omit query for picture-only searches. Read the next offset for more results. Use period for local dates (last_weekend means last completed weekend) or since inclusive and before exclusive with zones. Uses event or save time. Text recognition is approximate. Never claim to see an original from search alone.",
+         description: "Recall by page words (query), entry_id for a previous result, or picture_text for words visible in screenshots. Use place for an exact current or former place name. Combine it with a date, query or picture filter. Read the next offset for more results. Use period for local dates (last_weekend means last completed weekend) or since inclusive and before exclusive with zones. Uses event or save time. Text recognition is approximate. Never claim to see an original from search alone.",
          inputSchema: ["type": "object", "additionalProperties": false,
                        "properties": ["query": ["type": "string"], "offset": ["type": "integer", "minimum": 0],
                                       "entry_id": ["type": "string", "format": "uuid"],
+                                      "place": ["type": "string", "minLength": 1],
                                       "picture_text": ["type": "string", "minLength": 1],
                                       "period": ["type": "string", "enum": .array(JournalPeriod.allCases.map { .string($0.rawValue) })],
                                       "since": ["type": "string", "format": "date-time"],
@@ -18,7 +19,7 @@ enum JournalSearch {
 
     static func run(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook) async throws
         -> (lines: [String], matches: [MemoryPage]) {
-        guard arguments.keys.allSatisfy({ ["query", "entry_id", "picture_text", "offset", "period", "since", "before", "pictures_only"].contains($0) }),
+        guard arguments.keys.allSatisfy({ ["query", "entry_id", "place", "picture_text", "offset", "period", "since", "before", "pictures_only"].contains($0) }),
               case .string(let query) = arguments["query"] ?? .string(""),
               case .bool(let picturesOnly) = arguments["pictures_only"] ?? .bool(false),
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
@@ -30,6 +31,13 @@ enum JournalSearch {
                 throw MCPError.invalidParams("Use the exact page UUID from a previous journal search.")
             }
             entryID = id
+        }
+        var place: String?
+        if let value = arguments["place"] {
+            guard case .string(let supplied) = value else { throw MCPError.invalidParams("Give the name of a journal place.") }
+            let name = supplied.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { throw MCPError.invalidParams("Give the name of a journal place.") }
+            place = name
         }
         var pictureText: String?
         if let value = arguments["picture_text"] {
@@ -60,7 +68,18 @@ enum JournalSearch {
             throw MCPError.invalidParams("Choose a since time earlier than before.")
         }
         let revision = await memories.revision(in: scope)
-        let pages = try await memories.recall(query, in: scope).filter { page in
+        let visible = try await memories.recall("", in: scope)
+        // Resolve the name against visible pages before applying query or date filters.
+        let namedPlace: String? = place.flatMap { name in
+            let match = visible.first { $0.place?.localizedCaseInsensitiveCompare(name) == .orderedSame }
+                ?? visible.first { $0.hasPlace(named: name) }
+            return match?.place
+        }
+        let pages = visible.filter { page in
+            if place != nil {
+                guard let namedPlace, page.place?.localizedCaseInsensitiveCompare(namedPlace) == .orderedSame else { return false }
+            }
+            if !page.matches(query, voice: .all) { return false }
             if let entryID, page.id != entryID { return false }
             if (picturesOnly || pictureText != nil) && page.pictures.isEmpty { return false }
             if let since, page.date < since { return false }

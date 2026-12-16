@@ -119,6 +119,14 @@ final class MemoryBookTests: XCTestCase {
         let picture = try await reopened.picture(try XCTUnwrap(screenshot.pictures.first), on: screenshot,
                                                  in: .personal, forAssistant: false)
         XCTAssertEqual(picture, png)
+        _ = try await reopened.save(id: UUID(), in: .personal, playerText: "A new picture of Blue dock")
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: reopened)
+        let tools = try await session.catalogue()
+        let history = try await tools.reply("search_journal_pages",
+            argumentsJSON: #"{"place":"blue dock","query":"new picture"}"#)
+        XCTAssertEqual(history.pageIDs, [filed.id])
+        XCTAssertTrue(history.text.contains("Place named by player: Lantern landing"))
+        await session.close()
     }
 
     func testJournalPeriodsUseLocalBoundariesAndTheLastFinishedWeekend() throws {
