@@ -797,7 +797,7 @@ private struct ScreenshotCard: View {
                 }.buttonStyle(.bordered)
             }
         }
-        Toggle("Keep just for me", isOn: $item.privatePage)
+        Toggle("Just for you", isOn: $item.privatePage)
         Text(item.privatePage ? "Sprout won’t see this page. Bag counts are separate." :
              "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
             .font(.footnote)

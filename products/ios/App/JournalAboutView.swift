@@ -5,16 +5,18 @@ struct JournalAboutView: View {
     var body: some View {
         List {
             Section {
+                Text("Every little world has a story.").font(.headline)
                 Text("An independent companion for Petit Planet.")
+                Text("Made by Wolfsblvt Works.").foregroundStyle(.secondary)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
                     LabeledContent("Version", value: "\(version) (\(build))")
                 }
                 Link("Source code on GitHub", destination: Self.sourceCode)
-                license("Planet Journal · AGPL-3.0-or-later", file: "LICENSE")
+                license("Dear Little Planet · AGPL-3.0-or-later", file: "LICENSE")
             }
             Section("Help and privacy") {
-                Link("Planet Journal support", destination: Self.documentation.appendingPathComponent("support.md"))
+                Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
                 Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
             }
             Section("Third-party licenses") {
@@ -25,7 +27,7 @@ struct JournalAboutView: View {
                 license("Swift System", file: "swift-system", in: "OpenSourceNotices")
             }
         }
-        .navigationTitle("About Planet Journal")
+        .navigationTitle("About Dear Little Planet")
     }
 
     private static let documentation = URL(string: "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/planet-journal/")!

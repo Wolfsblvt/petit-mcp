@@ -341,14 +341,14 @@ private struct PlayPlanFiles: View {
                 }
                 if let role = scope.role, !readings.isEmpty {
                     Section {
-                        Button("Save both files in Planet Journal") {
+                        Button("Save both files to this app’s folder") {
                             message = nil
                             busy = true
                             Task {
                                 defer { busy = false }
                                 do {
                                     let files = try await journal.saveTransfer(in: scope, readings: readings, to: .documentsDirectory)
-                                    message = "Saved in Files → Planet Journal\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)"
+                                    message = "Saved in this app’s folder in Files\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)"
                                 } catch let error as PlayPlanFileError {
                                     message = error.localizedDescription
                                 } catch {

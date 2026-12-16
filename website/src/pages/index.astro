@@ -1,0 +1,119 @@
+---
+import { getImage } from "astro:assets";
+import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
+import sample from "../../../docs/images/iphone-sample-planet.png";
+import "../styles/home.css";
+
+const source = "https://github.com/Wolfsblvt/petit-mcp";
+const guide = source + "/blob/main/docs/planet-journal/";
+const description = "An independent, open-source companion for Petit Planet. Plan your visits, keep your favourite memories and explore your world with Sprout.";
+const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
+const favicon = await getImage({ src: sprout, width: 48, format: "png" });
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f6f1e4" />
+    <link rel="icon" type="image/png" sizes="48x48" href={favicon.src} />
+    <meta name="robots" content="noindex" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Dear Little Planet" />
+    <meta property="og:title" content="Dear Little Planet · Every little world has a story" />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={preview} />
+    <meta property="og:image:alt" content="Sprout peeks over an open book beneath a golden orbit." />
+    <title>Dear Little Planet · A companion for Petit Planet</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="masthead frame">
+      <a class="name" href="#home">
+        <img src={sprout.src} alt="" width="42" height="42" />
+        <span>Dear Little Planet</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#today">Today</a>
+        <a href="#journal">Journal</a>
+        <a href="#sprout">Sprout</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section id="home" class="hero frame">
+        <div class="opening">
+          <p class="descriptor">An independent, open-source companion for Petit Planet</p>
+          <h1>Every little world<br class="wide-break" /> has a story.</h1>
+          <p class="lead">A little help for today’s adventures. A place to keep the moments that mattered.</p>
+          <div class="actions">
+            <a class="button" href="#today">Explore the companion <span aria-hidden="true">↓</span></a>
+            <a class="quiet-link" href={guide + "README.md"}>Read the player guide</a>
+          </div>
+          <p class="availability">In development for iPhone and iPad. No App Store release yet.</p>
+        </div>
+        <figure class="orbit">
+          <img src={sprout.src} alt="Sprout peeks over an open book beneath a golden orbit." width="1024" height="1024" fetchpriority="high" />
+        </figure>
+      </section>
+
+      <section class="welcome frame" aria-labelledby="welcome-title">
+        <h2 id="welcome-title">Make yourself at home.</h2>
+        <p>Plan your visits, discover new possibilities, remember your favourite places, and bring Sprout along for the journey.</p>
+      </section>
+      <div class="story frame">
+        <section id="today" class="scene today">
+          <div>
+            <h2>See where today takes you.</h2>
+            <p>Make a plan for the time you have. Look up a recipe, check your saved crop bids, or ask for an easy outing when you feel like wandering.</p>
+            <p>A quick price check can stay quick. A quiet visit is a good visit.</p>
+            <a href={guide + "README.md#plan-the-first-move-on-your-phone"}>Plan a first move <span aria-hidden="true">→</span></a>
+          </div>
+          <figure class="device">
+            <img src={sample.src} width={sample.width} height={sample.height} alt="An iPhone simulator shows dated collection progress on a sample planet." loading="lazy" decoding="async" />
+            <figcaption>Sample planet in a development build</figcaption>
+          </figure>
+        </section>
+        <section id="journal" class="scene chapter">
+          <div>
+            <h2>Some moments deserve a page.</h2>
+            <p>Keep a screenshot and the words that go with it. When a favourite spot changes, turn back a few pages and see what it used to look like.</p>
+            <a href={guide + "README.md#add-a-game-screenshot"}>Keep a game screenshot <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="chapter-note">
+            <p>Where was the old bench?</p>
+            <p>A saved photograph can show you the spot. Your own words can tell you why you moved it.</p>
+          </div>
+        </section>
+        <section id="sprout" class="scene sprout">
+          <div>
+            <h2>Meet Sprout.</h2>
+            <p>A companion who can help you choose a next move, look up a page you kept, or write a little alongside you.</p>
+            <p>When Sprout only has a dated reading or a caption to go on, they say so.</p>
+          </div>
+          <div class="chapter-note">
+            <p>“I can see the picture, but you never told me why you moved it.”</p>
+            <p>An example of a Sprout reply</p>
+          </div>
+        </section>
+      </div>
+      <section class="keepsake frame" aria-labelledby="keep-title">
+        <h2 id="keep-title">A world that’s yours to keep.</h2>
+        <p>Your device journal keeps your pages and original pictures. Choose what Sprout can recall and what you want to export or share.</p>
+        <a href={guide + "privacy.md"}>Read about privacy and data <span aria-hidden="true">→</span></a>
+      </section>
+    </main>
+    <footer class="footer frame">
+      <div>
+        <p class="name">Dear Little Planet</p>
+        <p>A Wolfsblvt Works product</p>
+      </div>
+      <nav aria-label="Project">
+        <a href={source}>Source on GitHub</a>
+        <a href={guide + "README.md"}>Player guide</a>
+        <a href={guide + "support.md"}>Support</a>
+        <a href={guide + "privacy.md"}>Privacy and data</a>
+      </nav>
+    </footer>
+  </body>
+</html>

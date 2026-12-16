@@ -85,7 +85,7 @@ struct PlanetChat: View {
             #else
             unavailable("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.")
             #endif
-        }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("Ask Sprout").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if !sample {
@@ -843,7 +843,7 @@ private struct CloudConversation: View {
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }
-                        Text("Return to Planet chat to use the on-device model. Switching back leaves this conversation behind.")
+                        Text("Return to Ask Sprout to use the on-device model. Switching back leaves this conversation behind.")
                     }
                     Section("Apple cloud access") {
                         if let reason = provider.unavailable() {
@@ -1070,6 +1070,7 @@ private struct ApplePlanetChat: View {
             ? "For a mood-led outing, use suggest_journal_outing. Preserve hints until the player asks for the outing. Keep their mood and time if they ask for another idea. Leave market and task recommendations out of outings unless requested."
             : ""
         let instructions = """
+            \(SproutVoice.instructions)
             \(purpose)
             \(outings)
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.

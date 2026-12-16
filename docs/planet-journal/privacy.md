@@ -1,14 +1,14 @@
-# Planet Journal privacy and data
+# Dear Little Planet privacy and data
 
 ## Meaning
 
-This page describes what the iPhone and iPad development app stores and sends, and how to manage it. The standalone app has no Planet Journal account and uses no companion-operated server for its journal. The separately hosted MCP and its connected assistants have their own data handling.
+This page describes what the iPhone and iPad development app stores and sends, and how to manage it. The standalone app has no Dear Little Planet account and uses no companion-operated server for its journal. The separately hosted MCP and its connected assistants have their own data handling.
 
 ## What stays on your device
 
 Your journal holds the pages, original pictures, unfinished drafts, plans, bag counts, and dated game readings you choose to keep. Pictures can be read on your device for visible words and, with a supported on-device model, scene descriptions. The Share extension leaves a local copy for the app to review. It does not send the batch to a server. A saved original can include capture metadata and visible names or account details.
 
-**Keep just for me** excludes a page from assistant recall. The page still lives in the journal and you can choose to include it in a keepsake. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Planet Journal does not include advertising or analytics in its native app.
+**Just for you** excludes a page from assistant recall. The page still lives in the journal and you can choose to include it in a keepsake. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
 
 ## When the app connects
 
@@ -17,7 +17,7 @@ Your journal holds the pages, original pictures, unfinished drafts, plans, bag c
 | Planet Card, Starmigo or web check-in | HoYoverse serves the game pages. You sign in on its pages and your session stays in the app’s website data. The journal saves readings you choose to keep. While a saved planet’s visit is open, it can also save a newer Planet Card automatically when HoYoverse shows the matching UID and region. [HoYoverse privacy policy](https://planet.hoyoverse.com/en-us/home?terms=privacy) |
 | Community guides | Miracle Parade receives the public catalogue request, such as a recipe or creature lookup. Its requests do not include your HoYoverse sign-in. [Miracle Parade API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md) |
 | Apple Private Cloud Compute | Apple receives the cloud conversation, tool instructions and results used to answer it. The ordinary on-device chat is a separate conversation. [Apple Private Cloud Compute security guide](https://security.apple.com/documentation/private-cloud-compute/) |
-| OpenAI or Claude API chat | The provider you choose receives your API key for authentication and the messages, conversation context, tool instructions and results needed for the request. If you choose to retain the key, Planet Journal saves it in this device’s Keychain. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Anthropic commercial data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
+| OpenAI or Claude API chat | The provider you choose receives your API key for authentication and the messages, conversation context, tool instructions and results needed for the request. If you choose to retain the key, Dear Little Planet saves it in this device’s Keychain. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Anthropic commercial data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
 
 Cloud conversations start with public guides. **Include this journal** can also send saved tool results, such as planet identifiers, activity times, inventory, notes or buyer codes. Details you type into a message go with that message even when this option is off. The receiving provider determines its handling and retention.
 
@@ -28,4 +28,4 @@ Cloud conversations start with public guides. **Include this journal** can also 
 - To remove an API key from the device, use **Forget saved key** in API chat. To revoke it or manage data already sent, use the provider’s account controls.
 - Files exports and shares make separate copies. Check the destination and who can open them. For example, a file in iCloud Drive uses your Files provider, and a postcard shared to another app uses that app. Manage those copies and any original Photos or Files items where they live.
 
-For a private question about your data, email [legal@wolfsblvt.works](mailto:legal@wolfsblvt.works) or use the [Wolfsblvt Works contact form](https://contact.wolfsblvt.works/) and mention Planet Journal. Share only the information needed to answer your question. This page is hosted on GitHub, which handles requests to view it. [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) · [Planet Journal support](support.md)
+For a private question about your data, email [legal@wolfsblvt.works](mailto:legal@wolfsblvt.works) or use the [Wolfsblvt Works contact form](https://contact.wolfsblvt.works/) and mention Dear Little Planet. Share only the information needed to answer your question. This page is hosted on GitHub, which handles requests to view it. [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) · [Dear Little Planet support](support.md)
