@@ -25,11 +25,22 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
 extension PlayGoals {
     public var namedStacks: [BagCrop] { ingredientBag.filter(\.isPersonalItem) }
 
+    /// Recorded ingredients and gifts keyed by catalogue ID, independent of the market crop bag.
+    public var recordedIngredients: [BagCrop] { ingredientBag.filter { !$0.isPersonalItem } }
+
     public var backpackReport: String {
-        guard !namedStacks.isEmpty else { return bagReport }
-        return ([bagReport, "Other backpack items · personal labels only, no confirmed catalogue match"] +
-                namedStacks.map { "\($0.label) × \($0.quantity) · \($0.observedAt.ISO8601Format()) · \($0.sourceLabel)" })
-            .joined(separator: "\n")
+        var lines = [bagReport]
+        let ingredients = recordedIngredients
+        if !ingredients.isEmpty {
+            lines.append("Recorded ingredients and gifts · catalogue IDs")
+            lines += ingredients.map { stackReport($0, ingredientID: $0.itemID) }
+        }
+        let named = namedStacks
+        if !named.isEmpty {
+            lines.append("Other backpack items · personal labels only, no confirmed catalogue match")
+            lines += named.map { "\($0.label) × \($0.quantity) · \($0.observedAt.ISO8601Format()) · \($0.sourceLabel)" }
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
@@ -46,13 +57,14 @@ extension PlayGoals {
 
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
-        return (["Player-reported crop bag"] + cropBag.map(cropReport)).joined(separator: "\n")
+        return (["Player-reported crop bag"] + cropBag.map { stackReport($0) }).joined(separator: "\n")
     }
 
     /// Keep a stack's date and recount warning with the quantity in a focused answer.
-    func cropReport(_ crop: BagCrop) -> String {
-        let check = needsRecount(crop) ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
-        return "\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · \(crop.observedAt.ISO8601Format()) · \(crop.sourceLabel)\(check)"
+    private func stackReport(_ stack: BagCrop, ingredientID: String? = nil) -> String {
+        let check = needsRecount(stack, ingredientID: ingredientID)
+            ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
+        return "\(stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(check)"
     }
 
     public var openPackingGoals: [PlayGoal] {

@@ -757,6 +757,16 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(withTart.contains("Preview Garden Bench: try 1 instead."), withTart)
         let afterPreview = try await book.read(scope)
         XCTAssertEqual(afterPreview, short)
+        let material = try XCTUnwrap(short.recordedIngredients.first { $0.itemID == "material.2" })
+        let backpack = try await preview.answer("get_crop_bag")
+        let count = "[material.2] · 2 counted · \(material.observedAt.ISO8601Format())"
+        XCTAssertTrue(backpack.contains(count), backpack)
+        XCTAssertFalse(short.bagReport.contains("material.2"))
+        _ = try await book.change(.finish, title: seat.title, id: seat.id, in: scope)
+        let afterCraft = try await preview.answer("get_crop_bag")
+        let materialLine = try XCTUnwrap(afterCraft.split(separator: "\n").first { $0.contains(count) })
+        XCTAssertTrue(materialLine.contains("The remaining quantity is unknown."), afterCraft)
+        await preview.close()
         await preview.close()
 
         let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 5, in: scope)

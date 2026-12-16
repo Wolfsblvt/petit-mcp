@@ -69,6 +69,22 @@ struct CropBagView: View {
                 } header: { Text("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
                 }
+                let ingredients = plan.recordedIngredients
+                if !ingredients.isEmpty {
+                    Section("Ingredients and gifts") {
+                        ForEach(ingredients) { stack in
+                            VStack(alignment: .leading) {
+                                LabeledContent(stack.label, value: "\(stack.quantity) units")
+                                if plan.needsRecount(stack, ingredientID: stack.itemID) {
+                                    Text("Counted before a recipe or gift was finished. Check how much is left.")
+                                        .font(.footnote)
+                                }
+                                Text("\(stack.itemID) · \(stack.sourceLabel) · \(stack.observedAt.formatted())")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
                 if !plan.namedStacks.isEmpty {
                     Section("Items you named") {
                         ForEach(plan.namedStacks) { stack in
@@ -110,10 +126,9 @@ struct CropBagView: View {
             let savedPlan: PlayGoals
             do { savedPlan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open this planet’s crop counts."; return }
+            plan = savedPlan
             do { shop = try await HomeShopReading.forJournal(sample: sample) }
             catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
-            // The editor takes the shop visible when its sheet opens.
-            plan = savedPlan
         }
         .sheet(item: $editor) { [shop] draft in
             CropEditor(draft: draft, shop: shop, sample: sample) { value, forget in

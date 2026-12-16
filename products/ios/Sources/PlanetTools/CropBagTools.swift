@@ -36,7 +36,7 @@ enum CropBagTools {
     }
 
     static let list = Tool(name: "get_crop_bag", title: "What’s in my backpack?",
-        description: "Read this planet’s reported crop quantities, exact market grade IDs, personal backpack labels and count dates. Personal labels do not establish crafting or sale eligibility. Ask for a new count when a recipe or gift may have used a stack.",
+        description: "Read this planet’s dated backpack counts, including crop market grades, catalogue ingredients and gifts, and personally named items. Personal labels do not establish crafting or sale eligibility. Ask for a new count when a recipe or gift may have used a stack.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
