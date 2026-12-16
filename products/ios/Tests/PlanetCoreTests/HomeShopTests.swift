@@ -53,6 +53,25 @@ final class HomeShopTests: XCTestCase {
         ])
     }
 
+    func testShopStockSearchFindsTheDatedGoodsShelfOmittedByTheLatestShop() async throws {
+        let current = shop(2, crops: [])
+        let shelfAt = "2026-12-01T10:00:00Z"
+        let historical: [String: Any] = ["section": "goods", "observed_at": shelfAt,
+                                         "items": [["id": "51", "name": "Blue Cup"], ["id": "52", "name": "Lantern"]]]
+        let packet = try JSONSerialization.data(withJSONObject: [
+            "format": "petit-readings-v4", "observations": [], "markets": ["shop": current],
+            "home_stock_history": [historical]
+        ])
+        let display = try HomeShopJournal.latestDisplay(in: packet)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: display)
+        let reply = try await session.findShopStock(query: " Cup ")
+        XCTAssertTrue(reply.text.contains("Blue Cup [51]"), reply.text)
+        XCTAssertTrue(reply.text.contains(shelfAt), reply.text)
+        XCTAssertTrue(reply.text.contains("before the latest shop display"), reply.text)
+        XCTAssertFalse(reply.text.contains("Lantern"), reply.text)
+        await session.close()
+    }
+
     func testSeedImportNeedsTheSelectedShopVisitAndDoesNotBorrowADeadline() throws {
         func read(visit: String, entries: [[String: Any]]) throws -> HomeShopReading {
             var home = shop(1, crops: [])
@@ -186,6 +205,10 @@ final class HomeShopTests: XCTestCase {
                                                           homeShop: repeated, samplePrices: true)
         let questions = try await personal.questions()
         XCTAssertTrue(questions.contains { $0.id == "get_shop_stock_changes" })
+        XCTAssertTrue(questions.contains { $0.id == "find_shop_stock" })
+        let emptyGoods = try await personal.findShopStock(query: "Blue Cup")
+        XCTAssertTrue(emptyGoods.text.contains("No items listed."), emptyGoods.text)
+        XCTAssertFalse(emptyGoods.text.contains("Blue Cup"), emptyGoods.text)
         let answer = try await personal.answer("get_shop_stock_changes")
         let since = try await personal.reply("get_shop_stock_changes", since: "2026-02-27T12:00:00Z")
         XCTAssertTrue(since.text.contains("No saved display of this shelf at or before 2026-02-27T12:00:00Z."), since.text)

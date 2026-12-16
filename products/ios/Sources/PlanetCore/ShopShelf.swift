@@ -154,6 +154,10 @@ public struct ShopShelfComparison: Identifiable, Sendable {
     }
 
     public func period(at now: Date) -> String {
+        Self.period(observedAt: observedAt, endsAt: endsAt, at: now)
+    }
+
+    fileprivate static func period(observedAt: Date?, endsAt: Date?, at now: Date) -> String {
         guard let observedAt, observedAt <= now, let endsAt else { return "Shelf period unknown" }
         return now < endsAt ? "Within recorded shelf period" : "Shelf period ended"
     }
@@ -177,25 +181,45 @@ public struct ShopShelfComparison: Identifiable, Sendable {
 extension HomeShopReading {
     /// Keep a missing board separate from a display with no matching seeds.
     public func seedReport(query: String, at now: Date) -> String {
-        var lines = ["Starmigo home seeds"]
-        if let shelf = shelves?.last(where: { $0.section == .seeds }), let summary = shopShelves.first {
-            lines.append(shelf.observedAt.ISO8601Format() + " · " + summary.period(at: now))
-            if let end = shelf.endsAt { lines.append("Shelf refresh · " + end.ISO8601Format()) }
-            let matches = shelf.items.filter {
-                query.isEmpty || $0.id == query || $0.name?.localizedCaseInsensitiveContains(query) == true
-            }
-            lines.append(matches.isEmpty ? "No match on this shelf." : matches.map(\.label).joined(separator: ", "))
-        } else {
-            lines.append("No saved home seed shelf.")
+        [shelfReport(.seeds, query: query, at: now), seedBoardReport(query: query, at: now)].joined(separator: "\n")
+    }
+
+    /// Search independent home shelves and the last paired seed board with their original dates.
+    public func stockReport(query: String, at now: Date) -> String {
+        [shelfReport(.seeds, query: query, at: now), shelfReport(.goods, query: query, at: now),
+         seedBoardReport(query: query, at: now), Self.stockCoverage].joined(separator: "\n\n")
+    }
+
+    private func shelfReport(_ section: ShopShelf.Section, query: String, at now: Date) -> String {
+        let label = section == .seeds ? "seeds" : "goods"
+        guard let shelf = shelves?.last(where: { $0.section == section }) else {
+            return "No saved home \(section == .seeds ? "seed" : "goods") shelf."
         }
-        if let seedBoard {
-            lines.append(seedBoard.report(query: query, at: now))
-        } else if unavailableBoards?.contains(.seeds) == true {
-            lines.append("The requested seed board was unavailable. Read the shop and seed board again before traveling.")
+        let period = ShopShelfComparison.period(observedAt: shelf.observedAt, endsAt: shelf.endsAt, at: now)
+        var lines = ["Starmigo home " + label, shelf.observedAt.ISO8601Format() + " · " + period]
+        if let end = shelf.endsAt { lines.append("Shelf refresh · " + end.ISO8601Format()) }
+        if shelf.observedAt < observedAt {
+            lines.append("This shelf was last seen before the latest shop display. Check stock before traveling.")
+        }
+        let matches = shelf.items.filter {
+            query.isEmpty || $0.id == query || $0.name?.localizedCaseInsensitiveContains(query) == true
+        }
+        if matches.isEmpty {
+            lines.append(shelf.items.isEmpty ? "No items listed." : "No match on this shelf.")
         } else {
-            lines.append("No seed board from this shop visit. Include the seed board when reviewing the shop.")
+            lines.append(matches.map(\.label).joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
+    }
+
+    private func seedBoardReport(query: String, at now: Date) -> String {
+        if let seedBoard {
+            return seedBoard.report(query: query, at: now)
+        }
+        if unavailableBoards?.contains(.seeds) == true {
+            return "The requested seed board was unavailable. Read the shop and seed board again before traveling."
+        }
+        return "No seed board from this shop visit. Include the seed board when reviewing the shop."
     }
 
     public var shopShelves: [ShopShelfComparison] {

@@ -62,6 +62,8 @@ To find seeds on other planets, open **Home crop bids → Open Starmigo shop** a
 
 In the device plan, ask **Where were seeds listed?** or ask chat “Where were pear seeds listed?” The journal compares the saved home shelf with the seed board from that shop visit. It suggests codes only during the board’s recorded period. The saved screen keeps older codes for reference. Check stock in game before traveling.
 
+To look up a good as well as a seed, choose **My play plan → Chat about this plan → Ask the journal → Where did I see a seed or shop good?** Enter an item name or ID. The answer searches both saved home shelves and the last paired seed board. An earlier shelf keeps its own date when a newer shop read omits it.
+
 Before saving a live display, expand the seeds or goods section to review what the app will keep. Only the selected display keeps buyer and seed listings. Use **Clear shop history** to keep just the selected crop display and shelves from that exact time, or forget all displays before switching accounts. Forgetting them all cancels the device shop reminder. Price targets, bag counts, existing answers and original files are separate.
 
 ## Reminders and price watches

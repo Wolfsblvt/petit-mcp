@@ -260,6 +260,12 @@ public struct LocalPlanetSession: Sendable {
         return try await callForReply(ReadingReport.timeline.name, arguments: arguments)
     }
 
+    /// Search this device's dated shop displays without asking a model.
+    public func findShopStock(query: String) async throws -> Reply {
+        let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await callForReply("find_shop_stock", arguments: phrase.isEmpty ? [:] : ["query": .string(phrase)])
+    }
+
     /// Read current notes for the selected planet, even when the search started on the journal home screen.
     public func collectionReports(matching search: CollectionSearch, offset: Int = 0) async throws -> Reply {
         try await collectionReports(query: search.query, state: search.state, category: search.category,
@@ -638,6 +644,11 @@ public struct LocalPlanetSession: Sendable {
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
         ] : []
         let shopTools = scope == .personal && canReadShop ? [
+            Tool(name: "find_shop_stock", title: "Where did I see a seed or shop good?",
+                 description: "Search both saved home shelves and the last paired seed board by item name or exact ID. Each section gives its own date. Confirm stock in game before traveling.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                               "properties": ["query": ["type": "string", "minLength": 1]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "find_seed_listings", title: "Where were seeds listed?",
                  description: "Search the saved home shelf and visiting seed board by optional seed name or exact item ID. Listed visit codes are available only during the recorded board period. Verify stock in game.",
                  inputSchema: ["type": "object", "additionalProperties": false,
@@ -929,7 +940,7 @@ public struct LocalPlanetSession: Sendable {
                     .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report))
                 })
             }
-            guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
+            guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
                    "plan_neighbor_round", "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
@@ -982,23 +993,30 @@ public struct LocalPlanetSession: Sendable {
                 } else {
                     throw MCPError.invalidParams("Set a positive minimum for a listed grade, or remove by ID without a minimum.")
                 }
-            case "find_seed_listings":
-                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+            case "find_seed_listings", "find_shop_stock":
+                guard let homeShop else {
+                    answer = "There is no saved home shop reading. Open Starmigo to save one."
+                    break
+                }
                 let arguments = request.arguments ?? [:]
                 var query = ""
                 if !arguments.isEmpty {
                     guard arguments.count == 1, case .string(let value) = arguments["query"],
                           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                        throw MCPError.invalidParams("Give one seed name or item ID as query, or omit it for all listings.")
+                        throw MCPError.invalidParams("Give one item name or ID as query, or omit it for all listings.")
                     }
                     query = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
                 let seeds = homeShop.seedBoard
                 let time = sampleDate.map { max($0, seeds?.observedAt ?? $0) } ?? priceTime
-                answer = (sampleDate == nil ? "" : "Sample seeds.\n") + homeShop.seedReport(query: query, at: time)
+                let allStock = request.name == "find_shop_stock"
+                let report = allStock ? homeShop.stockReport(query: query, at: time) : homeShop.seedReport(query: query, at: time)
+                let sampleLabel = allStock ? "Sample shop stock.\n" : "Sample seeds.\n"
+                answer = (sampleDate == nil ? "" : sampleLabel) + report
                 if sampleDate == nil {
-                    let shelf = homeShop.shopShelves.first
-                    priceChange = [shelf?.observedAt, shelf?.endsAt, seeds?.observedAt, seeds?.endsAt]
+                    let shelves = allStock ? homeShop.shopShelves : Array(homeShop.shopShelves.prefix(1))
+                    let shelfTimes = shelves.flatMap { [$0.observedAt, $0.endsAt] }
+                    priceChange = (shelfTimes + [seeds?.observedAt, seeds?.endsAt])
                         .compactMap { $0 }.filter { $0 > priceTime }.min()
                 }
             case "get_shop_stock_changes":

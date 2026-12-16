@@ -1317,7 +1317,7 @@ private struct JournalAnswer: View {
     private var usesMarket: Bool {
         guard !sample, goalID == nil else { return false }
         switch question.id {
-        case "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "get_returning_player_brief", "plan_bag_sale", "check_price_watches":
+        case "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "get_returning_player_brief", "plan_bag_sale", "check_price_watches":
             return true
         case "plan_play_session", "get_reading_coverage":
             return scope == .personal
@@ -1333,6 +1333,7 @@ private struct JournalAnswer: View {
         var useDate = false { didSet { reportOffset = 0 } }
         var reportOffset = 0
         var goalQuery = ""
+        var stockQuery = ""
         var marketID: String?
         var search = CollectionSearch() { didSet { reportOffset = 0 } }
         var source: String? { didSet { reportOffset = 0 } }
@@ -1390,6 +1391,7 @@ private struct JournalAnswer: View {
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
         if let goalID { return try await session.reply("list_play_goals", goalID: goalID.uuidString) }
         if let marketID = options.marketID { return try await session.reply("list_play_goals", marketID: marketID) }
+        if question.id == "find_shop_stock" { return try await session.findShopStock(query: options.stockQuery) }
         if isTimeline {
             return try await session.progressTimeline(source: options.source, since: options.useDate ? options.date : nil,
                                                       offset: options.reportOffset)
@@ -1438,6 +1440,11 @@ private struct JournalAnswer: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     case "list_play_goals" where goalID == nil:
                         goalFilters
+                    case "find_shop_stock":
+                        TextField("Item name or ID", text: $options.stockQuery)
+                            .focused($editingAnswer)
+                            .submitLabel(.done)
+                            .onSubmit { editingAnswer = false }
                     case "list_collection_entries":
                         reportFilters
                     case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline", "get_shop_stock_changes", "get_returning_player_brief":
@@ -1636,7 +1643,7 @@ struct JournalAnswerLinks: View {
             }
         }
         if !sample, scope == .personal,
-           !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "check_price_watches", "change_price_watch"]) {
+           !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock", "check_price_watches", "change_price_watch"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
         }
         if used.contains("lookup_cooking_recipe") {
