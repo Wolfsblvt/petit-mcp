@@ -2135,6 +2135,43 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
     }
 
+    func testReadStarmigoFromPlanetChatBeforeAskingAboutPrices() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString]
+        let uid = "100000098"
+        let region = "test_region"
+        let now = Date.now
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Quiet Landing", instant: now.ISO8601Format(), dishes: 5)
+        let display: [String: Any] = [
+            "observedAt": now.timeIntervalSinceReferenceDate,
+            "endsAt": now.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "test-planet-chat-wheat", "name": "Quiet wheat", "unitPrice": 31]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        openJournalRow("saved-card-\(uid)-\(region)", in: app)
+        openJournalRow("Chat on this device", in: app)
+        let market = app.buttons["Read current Starmigo prices"]
+        XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
+        market.tap()
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Quiet wheat", "31 Dough per unit")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(result.label.contains("The display has no planet ID."), result.label)
+    }
+
     func testSearchDatedShopGoodsFromAnOfflineAnswer() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180

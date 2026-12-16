@@ -104,6 +104,35 @@ struct SeedListings: View {
     }
 }
 
+/// Open the provider's market review and save to the same journal all market answers use.
+struct ReadStarmigoButton: View {
+    var title = "Read current Starmigo prices"
+    var beforeOpening: () -> Void = {}
+    var saved: () -> Void = {}
+    @State private var presenting = false
+    @State private var opening = false
+    @State private var previous: HomeShopReading?
+
+    var body: some View {
+        Button(title) {
+            beforeOpening()
+            opening = true
+            Task { @MainActor in
+                defer { opening = false }
+                previous = try? await HomeShopJournal.appDisplay.read()
+                presenting = true
+            }
+        }
+        .disabled(opening)
+        .sheet(isPresented: $presenting) {
+            StarmigoShopSheet(previous: previous) { display in
+                try await HomeShopJournal.appDisplay.save(display)
+                saved()
+            }
+        }
+    }
+}
+
 struct StarmigoShopSheet: View {
     let save: (HomeShopReading) async throws -> Void
     @StateObject private var browser = ShopBrowser()

@@ -1310,8 +1310,6 @@ private struct JournalAnswer: View {
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
-    @State private var readingShop = false
-    @State private var previousShop: HomeShopReading?
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
 
     private var usesMarket: Bool {
@@ -1480,13 +1478,7 @@ private struct JournalAnswer: View {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
                     if usesMarket {
-                        Button("Read current Starmigo prices") {
-                            editingAnswer = false
-                            Task { @MainActor in
-                                previousShop = try? await HomeShopJournal.appDisplay.read()
-                                readingShop = true
-                            }
-                        }
+                        ReadStarmigoButton(beforeOpening: { editingAnswer = false }, saved: { options.savedMarketUpdates += 1 })
                     }
                     if let nextOffset {
                         Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
@@ -1503,12 +1495,6 @@ private struct JournalAnswer: View {
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
                                    observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
                                    matchingBags: matchingBag.map { [$0] } ?? [])
-            }
-            .sheet(isPresented: $readingShop) {
-                StarmigoShopSheet(previous: previousShop) { display in
-                    try await HomeShopJournal.appDisplay.save(display)
-                    options.savedMarketUpdates += 1
-                }
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task {
