@@ -72,6 +72,28 @@ final class HomeShopTests: XCTestCase {
         await session.close()
     }
 
+    func testReturningBriefRechecksAtTheFirstDisplayedMarketDeadline() async throws {
+        let now = Date.now
+        let shelfEnd = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970) + 600)
+        let bidEnd = shelfEnd.addingTimeInterval(600)
+        var current = shop(2, crops: [])
+        current["observed_at"] = now.addingTimeInterval(-60).ISO8601Format()
+        current["facts"] = ["crops": [], "goods": [], "crop_refresh_end_unix": Int(bidEnd.timeIntervalSince1970),
+                            "goods_refresh_end_unix": Int(shelfEnd.timeIntervalSince1970)] as [String: Any]
+        var earlier = shop(1, crops: [])
+        earlier["observed_at"] = now.addingTimeInterval(-120).ISO8601Format()
+        let display = try HomeShopJournal.latestDisplay(in: packet(current, history: [earlier]))
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: display)
+        let reply = try await session.reply("get_returning_player_brief")
+        XCTAssertEqual(reply.nextPriceChange, shelfEnd)
+        XCTAssertTrue(reply.text.contains("Within recorded shelf period"), reply.text)
+        XCTAssertEqual(display.bidChangeReport(since: nil, at: shelfEnd).next, bidEnd)
+        let expired = display.bidChangeReport(since: nil, at: bidEnd)
+        XCTAssertTrue(expired.text.contains("Latest bid period ended "), expired.text)
+        XCTAssertNil(expired.next)
+        await session.close()
+    }
+
     func testSeedImportNeedsTheSelectedShopVisitAndDoesNotBorrowADeadline() throws {
         func read(visit: String, entries: [[String: Any]]) throws -> HomeShopReading {
             var home = shop(1, crops: [])

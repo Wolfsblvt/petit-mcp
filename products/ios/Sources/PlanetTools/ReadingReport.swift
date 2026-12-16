@@ -8,6 +8,7 @@ struct ReadingReport {
     var earlierIndex: Int?
     var latestIndex: Int?
     var nextOffset: Int?
+    var nextPriceChange: Date?
 
     static let timeline = Tool(name: "get_progress_timeline", title: "How did my progress change over time?",
         description: "Follow each change between consecutive saved readings, including gains that later reversed. Newest five comparisons first, shown in chronological order. Keep source and since unchanged when requesting older comparisons by offset.",
@@ -39,6 +40,7 @@ struct ReadingReport {
         var sections = ["Saved readings only. Each section uses its own dates. Events between readings are unknown."]
         var comparison: Self?
         var next: Int?
+        var nextPriceChange: Date?
         if let role = scope.role {
             if offset == 0 {
                 let progress = try reports(selected, arguments: arguments.filter { $0.key != "offset" }, history: false)
@@ -60,10 +62,13 @@ struct ReadingReport {
         }
         if offset == 0 {
             if let shop {
-                sections.append("Starmigo home shop · No planet ID\n" + shop.bidChanges(since: since?.instant, at: now))
-                let shelves = shop.shelfChanges(since: since?.instant).map { $0.report(at: now) }
-                sections.append("Seed and goods shelves\n" + shelves.joined(separator: "\n\n")
+                let bids = shop.bidChangeReport(since: since?.instant, at: now)
+                sections.append("Starmigo home shop · No planet ID\n" + bids.text)
+                let shelves = shop.shelfChanges(since: since?.instant)
+                sections.append("Seed and goods shelves\n" + shelves.map { $0.report(at: now) }.joined(separator: "\n\n")
                                 + "\n" + HomeShopReading.stockCoverage)
+                let checks = [bids.next] + shelves.flatMap { [$0.observedAt, $0.endsAt] }
+                nextPriceChange = checks.compactMap { $0 }.filter { $0 > now }.min()
             } else if shopUnavailable {
                 sections.append("Couldn’t open the saved home shop. Reopen Saved data or read Starmigo to try again.")
             } else {
@@ -71,7 +76,7 @@ struct ReadingReport {
             }
         }
         return Self(text: sections.joined(separator: "\n\n"), earlierIndex: comparison?.earlierIndex,
-                    latestIndex: comparison?.latestIndex, nextOffset: next)
+                    latestIndex: comparison?.latestIndex, nextOffset: next, nextPriceChange: nextPriceChange)
     }
 
     /// These displays have no planet ID. Never attach them to a resident's planet history.

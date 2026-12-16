@@ -24,12 +24,19 @@ public struct LocalPlanetSession: Sendable {
     private static let sightingKey = "planet-journal/sighting"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
-    private static func readingMetadata(_ report: ReadingReport) -> Metadata? {
+    private static func readingMetadata(_ report: ReadingReport, includePriceChange: Bool = false) -> Metadata? {
         var fields: [String: Value] = [:]
         if let from = report.earlierIndex { fields[earlierKey] = .int(from) }
         if let to = report.latestIndex { fields[latestKey] = .int(to) }
         if let next = report.nextOffset { fields[nextOffsetKey] = .int(next) }
+        if includePriceChange, let priceChange = report.nextPriceChange, let second = priceSecond(priceChange) {
+            fields[priceChangeKey] = .int(second)
+        }
         return fields.isEmpty ? nil : Metadata(additionalFields: fields)
+    }
+
+    private static func priceSecond(_ date: Date) -> Int? {
+        Int(exactly: date.timeIntervalSince1970.rounded(.up))
     }
 
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
@@ -51,7 +58,7 @@ public struct LocalPlanetSession: Sendable {
         else if let goal = links.first { fields[goalKey] = entry(goal) }
         if let category { fields[collectionKey] = .string(category) }
         if let wanted { fields[wantedKey] = .string(wanted.rawValue) }
-        if let priceChange, let second = Int(exactly: priceChange.timeIntervalSince1970.rounded(.up)) {
+        if let priceChange, let second = priceSecond(priceChange) {
             fields[priceChangeKey] = .int(second)
         }
         return fields.isEmpty ? nil : Metadata(additionalFields: fields)
@@ -821,7 +828,7 @@ public struct LocalPlanetSession: Sendable {
                     scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable, at: priceTime)
                 let prefix = samplePrices ? "Sample readings.\n" : ""
                 return .init(content: [.text(text: prefix + report.text, annotations: nil,
-                                            _meta: Self.readingMetadata(report))])
+                                            _meta: Self.readingMetadata(report, includePriceChange: !samplePrices))])
             }
             if request.name == RecipeLookup.tool.name {
                 let inputs = request.arguments ?? [:]

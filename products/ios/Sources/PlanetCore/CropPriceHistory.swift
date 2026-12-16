@@ -123,18 +123,25 @@ extension HomeShopReading {
 
     /// Compare confirmed home bids for the same grade in the two selected displays.
     public func bidChanges(since: Date?, at now: Date) -> String {
+        bidChangeReport(since: since, at: now).text
+    }
+
+    /// Return the next change to the period shown with this exact pair of displays.
+    public func bidChangeReport(since: Date?, at now: Date) -> (text: String, next: Date?) {
         let displays = pricesByDate
-        guard let latest = displays.last else { return "No saved home bids." }
+        guard let latest = displays.last else { return ("No saved home bids.", nil) }
         let stamp = latest.observedAt.ISO8601Format()
         if let since, latest.observedAt <= since {
-            return "No later home bid display. Latest \(stamp)."
+            return ("No later home bid display. Latest \(stamp).", nil)
         }
         guard let earlier = displays.dropLast().last(where: { display in
             since.map { display.observedAt <= $0 } ?? true
         }) else {
-            return since.map { "No saved home bid display at or before " + $0.ISO8601Format() + ". Latest \(stamp)." }
+            let text = since.map { "No saved home bid display at or before " + $0.ISO8601Format() + ". Latest \(stamp)." }
                 ?? "Save two home bid displays to compare. Latest \(stamp)."
+            return (text, nil)
         }
+        let next = latest.observedAt > now ? latest.observedAt : latest.endsAt.flatMap { $0 > now ? $0 : nil }
         var lines = ["\(earlier.observedAt.ISO8601Format()) → \(stamp) · Dough per unit"]
         if let end = latest.endsAt, latest.observedAt <= now {
             lines.append(now < end ? "Latest bid period ends \(end.ISO8601Format())." : "Latest bid period ended \(end.ISO8601Format()).")
@@ -154,7 +161,7 @@ extension HomeShopReading {
             lines.append(matched ? "Confirmed bids for matching grades stayed the same." : "No matching grades with confirmed bids in both displays.")
         } else { lines += changes }
         lines.append("Missing or conflicting bids remain unknown.")
-        return lines.joined(separator: "\n")
+        return (lines.joined(separator: "\n"), next)
     }
 
     /// Only adjacent observations of the same grade earn a change.
