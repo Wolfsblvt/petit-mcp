@@ -109,6 +109,17 @@ public actor MemoryBook {
         return try save(id: id, in: scope, playerText: playerText, agentNote: observation, pictures: [picture])
     }
 
+    /// A shared screenshot may already be on a private page. Never make another searchable copy automatically.
+    public func keepScene(_ picture: Data, in scope: PlayGoalScope, revision: Int,
+                          observation: String, captured: Date?) throws -> MemoryPage? {
+        guard revisions[scope, default: 0] == revision, try writesAlong(in: scope),
+              !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let key = Self.digest(picture)
+        guard try !pages(in: scope).contains(where: { $0.pictures.contains(key) }),
+              try !drafts(in: scope).contains(where: { $0.pictures.contains(key) }) else { return nil }
+        return try save(id: UUID(), in: scope, agentNote: observation, pictures: [picture], happenedAt: captured)
+    }
+
     public init(directory: URL) { self.directory = directory }
 
     private func open() throws -> Storage {

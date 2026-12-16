@@ -26,6 +26,32 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testSceneFilingRespectsPrivateCopiesWriteAlongAndOriginalDate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let when = Date(timeIntervalSince1970: 3600)
+        let hidden = try await book.save(id: UUID(), in: .personal, pictures: [png], allowsRecall: false)
+        func file() async throws -> MemoryPage? {
+            let revision = await book.revision(in: .personal)
+            return try await book.keepScene(png, in: .personal, revision: revision, observation: "A bench", captured: when)
+        }
+        let privateCopy = try await file()
+        XCTAssertNil(privateCopy)
+        try await book.forget(hidden, in: .personal)
+        try await book.setWriteAlong(false, in: .personal)
+        let quiet = try await file()
+        XCTAssertNil(quiet)
+        try await book.setWriteAlong(true, in: .personal)
+        let page = try await file()
+        XCTAssertEqual(page?.date, when)
+        XCTAssertEqual(page?.agentNote, "A bench")
+        let repeated = try await file()
+        XCTAssertNil(repeated)
+    }
+
+    @MainActor
     func testGalleryUsesEventMonthAndOnlyOpensCurrentPicturesInThisBook() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

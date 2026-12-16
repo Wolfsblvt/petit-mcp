@@ -12,6 +12,8 @@ On an inventory screen, a clear named stack such as “Wheat × 12” can update
 
 Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates. **Next picture** and **Done** leave unsaved pictures and notes behind.
 
+With **Write along** on and a supported iOS 27 on-device model, Sprout can keep a clear landscape or picture with friends automatically. The same original already in this book or an unfinished draft won’t be filed automatically again. If the bag screenshot lacks capture metadata, check **When** and tap **Use this time for matching stacks** to apply clear matches together.
+
 ## Keep a page
 
 Choose **Open my journal** on the home screen. Start in **Personal journal** even before sign-in. If you have saved planets, use the menu to switch to a Planet Card or an imported planet. Those books stay separate even if they show the same planet number.
