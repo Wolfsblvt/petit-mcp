@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from petit_mcp.connect import collect, main, refresh_once, refresh_sources
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
-from petit_mcp.connection_status import REFRESH_SOCKET, request_collection
+from petit_mcp.connection_status import REFRESH_SOCKET, refresh_warnings, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
@@ -311,6 +311,27 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 result = get_connection_status()
             self.assertEqual(result["local_refresh"], {"market": failed})
             self.assertEqual(result["status"], "no_saved_observations")
+
+    async def test_busy_browser_explains_how_to_resume_collector_readings(self):
+        from petit_mcp.transfer import ingest_packet
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            book.finish_refresh("market", "profile_in_use")
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"planet_card": {"status": "profile_in_use",
+                                                            "finished_at": "2026-03-02T10:00:00Z"}}}
+            with patch("petit_mcp.connection_status.socket") as transport:
+                sender = transport.socket.return_value.__enter__.return_value
+                sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
+                attempt = await request_collection(path, "planet_card", wait_seconds=0)
+            self.assertEqual(attempt["status"], "profile_in_use")
+            self.assertIn("close that window", attempt["action"])
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                status = get_connection_status()
+            self.assertEqual(status["local_refresh"]["market"]["action"], attempt["action"])
+            warnings = refresh_warnings(book, market="2026-03-01T10:00:00Z")
+            self.assertEqual(warnings["refresh_warnings"]["market"]["action"], attempt["action"])
 
     async def test_repeat_visits_each_source_after_a_failed_pass(self):
         sources = ["market", "planet_card"]

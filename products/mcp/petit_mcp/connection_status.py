@@ -16,6 +16,15 @@ REFRESH_SOCKET = "refresh.sock"
 LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION, "web_check_in": checkin.LOGIN_ACTION}
 
 
+def _recovery_action(source: str, status: str) -> str | None:
+    if status == "sign_in_required":
+        return LOGIN_ACTIONS.get(source)
+    if status == "profile_in_use":
+        return ("If the collector's sign-in window is open, finish signing in and close that window. "
+                "If a refresh is running, let it finish before retrying.")
+    return None
+
+
 def refresh_warnings(book: Journal, **observations: str | None) -> dict:
     """Surface later failed reads alongside the saved data an answer actually uses."""
     attempts = book.refresh_status(imported=None)
@@ -26,9 +35,9 @@ def refresh_warnings(book: Journal, **observations: str | None) -> dict:
             continue
         if observed_at and datetime.fromisoformat(observed_at) >= datetime.fromisoformat(latest["finished_at"]):
             continue
-        action = "Check get_connection_status before retrying. Treat saved readings as dated observations."
-        if latest["status"] == "sign_in_required":
-            action = LOGIN_ACTIONS[source]
+        action = _recovery_action(source, latest["status"]) or (
+            "Check get_connection_status before retrying. Treat saved readings as dated observations."
+        )
         warnings[source] = {**latest, "observed_at": observed_at, "action": action}
     return {"refresh_warnings": warnings} if warnings else {}
 
@@ -84,9 +93,9 @@ def connection_status(directory: Path) -> dict:
     upstream = book.refresh_status(imported=True)
     local = book.refresh_status()
     for attempts in (local, upstream):
-        for source, action in LOGIN_ACTIONS.items():
-            if attempts.get(source, {}).get("status") == "sign_in_required":
-                attempts[source]["action"] = action
+        for source, attempt in attempts.items():
+            if action := _recovery_action(source, attempt["status"]):
+                attempt["action"] = action
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream,
             "planet_cards": cards, "market_views": market,
