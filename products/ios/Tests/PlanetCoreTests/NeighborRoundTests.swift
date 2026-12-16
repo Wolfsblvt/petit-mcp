@@ -4,6 +4,26 @@ import XCTest
 import PlanetTools
 
 final class NeighborRoundTests: XCTestCase {
+    func testExtraVisitUsesRequestedOrderAndDateOfLastRoster() async throws {
+        let role = PlanetReading.Role(uid: "42", server: "fixture")
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: Date(timeIntervalSince1970: 3600),
+                                 counters: [:], roster: .init(names: ["Cove", "Hill", "Vale"], unnamedCount: 0,
+                                                            favorLevels: ["cove": 2, "hill": 0]))
+        let newer = PlanetReading(role: role, source: "Counters", observedAt: Date(timeIntervalSince1970: 7200),
+                                  counters: [:], roster: nil)
+        let session = try await LocalPlanetSession.open(for: role, readings: [card, newer])
+        let tools = try await session.catalogue()
+        let priority = try await tools.reply("plan_play_session", argumentsJSON: #"{"lowest_favor_first":true}"#)
+        let direct = try await session.reply("plan_play_session", lowestFavorFirst: true)
+        for answer in [priority.text, direct.text] {
+            XCTAssertTrue(answer.contains("Look for Hill"), answer)
+            XCTAssertTrue(answer.contains("Fixture, 1970-01-01T01:00:00Z"), answer)
+        }
+        let normal = try await session.answer("plan_play_session")
+        XCTAssertTrue(normal.contains("Look for Cove"), normal)
+        await session.close()
+    }
+
     func testFavorChangesNeedTwoLevelsOnTheSamePlanet() async throws {
         func read(_ day: String, _ rows: String) throws -> PlanetReading {
             let json = #"{"role":{"uid":"7","server":"fixture"},"source":"Card","observed_at":"2026-01-\#(day)T10:00:00Z","facts":{"neighbors":{"entries":[\#(rows)]}}}"#
@@ -112,7 +132,8 @@ final class NeighborRoundTests: XCTestCase {
         let timed = try await session.answer("plan_play_session", availableMinutes: 10)
         let skipped = try await session.answer("plan_play_session", availableMinutes: 5, skipGoalIDs: [cove.id.uuidString])
         let tooShort = try await session.answer("plan_play_session", availableMinutes: 2)
-        for answer in [timed, skipped, tooShort] {
+        let priorityPlan = try await session.reply("plan_play_session", availableMinutes: 10, lowestFavorFirst: true)
+        for answer in [timed, skipped, tooShort, priorityPlan.text] {
             XCTAssertTrue(answer.contains("Look for Vale"), answer)
             XCTAssertFalse(answer.contains("Look for COVE"), answer)
         }

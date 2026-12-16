@@ -392,6 +392,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
         var collectionFocus: String?
+        @Guide(description: "For plan_play_session on a planet or plan_neighbor_round, use true when the player asks to visit Neighbors with low favor first.")
+        var lowestFavorFirst: Bool?
         @Guide(description: "For compare_planet_readings or compare_neighbor_rosters, the start of the requested interval as an ISO timestamp with time zone.")
         var since: String?
         @Guide(description: "For compare_planet_readings only, the exact saved source name to restrict both readings to, if requested.")
@@ -447,7 +449,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                reserveGoalIDs: arguments.reserveGoalIDs, goalQuery: arguments.goalQuery,
                                                goalID: arguments.goalID, marketID: arguments.marketID,
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
-                                                                  skipped: Set(arguments.skipBuyerCodes ?? [])))
+                                                                  skipped: Set(arguments.skipBuyerCodes ?? [])),
+                                               lowestFavorFirst: arguments.lowestFavorFirst)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text

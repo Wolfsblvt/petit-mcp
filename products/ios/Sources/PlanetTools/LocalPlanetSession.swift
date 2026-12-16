@@ -215,13 +215,14 @@ public struct LocalPlanetSession: Sendable {
                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
                       goalQuery: String? = nil, goalID: String? = nil, marketID: String? = nil,
-                      travel: SaleTravel = .init()) async throws -> Reply {
+                      travel: SaleTravel = .init(), lowestFavorFirst: Bool? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = goalQuery.map(Value.string)
         arguments["goal_id"] = goalID.map(Value.string)
         arguments["market_id"] = marketID.map(Value.string)
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
+        arguments["lowest_favor_first"] = lowestFavorFirst.map(Value.bool)
         arguments["since"] = since.map(Value.string)
         arguments["source"] = source.map(Value.string)
         arguments["target_dough"] = targetDough.map(Value.int)
@@ -523,6 +524,8 @@ public struct LocalPlanetSession: Sendable {
                               "visit_estimates": visitEstimatesSchema, "first_goal_id": firstGoalSchema]
         if scope.role != nil {
             planProperties["reserve_goal_ids"] = CropBagTools.reservedGoals
+            planProperties["lowest_favor_first"] = ["type": "boolean",
+                "description": "Suggest a spare Neighbor visit by lowest recorded favor, unknown levels last. Keep scheduled goals in order."]
             planProperties["collection_focus"] = ["type": "string", "enum": ["nearest_finish", "least_complete"],
                 "description": "Override the usual collection focus for this visit."]
         }
@@ -993,7 +996,7 @@ public struct LocalPlanetSession: Sendable {
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "first_goal_id" ||
                                                   $0 == "skip_goal_ids" || $0 == "visit_estimates" ||
-                                                  (scope.role != nil && ($0 == "collection_focus" || $0 == "reserve_goal_ids")) }) else {
+                                                  (scope.role != nil && ["collection_focus", "reserve_goal_ids", "lowest_favor_first"].contains($0)) }) else {
                     throw MCPError.invalidParams("Choose arguments available for this plan.")
                 }
                 let minutes = try Self.visitMinutes(arguments["available_minutes"])
@@ -1012,7 +1015,9 @@ public struct LocalPlanetSession: Sendable {
                                          reserveGoalIDs: reserved)
                 collection = progress?.unfinished(focus).first
                 wantedCategory = plan.nextWanted(for: collection)?.category
-                var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus, rosterCard: rosterCard)
+                let lowest = try Self.lowestFavor(arguments["lowest_favor_first"])
+                var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus,
+                                            rosterCard: rosterCard, lowestFavorFirst: lowest)
                 if let choice = Self.firstChoiceAdvice(first, in: agenda) {
                     moves.append(choice.text)
                     if let goal = choice.deferred { linkedGoals = [goal] }
@@ -1058,13 +1063,11 @@ public struct LocalPlanetSession: Sendable {
                 _ = try await goals.setVisited(visited, name: name, in: scope)
                 answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report for \(name)."
             case "plan_neighbor_round":
-                var lowestFirst = false
-                if let args = request.arguments, !args.isEmpty {
-                    guard args.count == 1, case .bool(let enabled) = args["lowest_favor_first"] else {
-                        throw MCPError.invalidParams("Use a boolean for lowest_favor_first.")
-                    }
-                    lowestFirst = enabled
+                let args = request.arguments ?? [:]
+                guard args.keys.allSatisfy({ $0 == "lowest_favor_first" }) else {
+                    throw MCPError.invalidParams("Use only lowest_favor_first.")
                 }
+                let lowestFirst = try Self.lowestFavor(args["lowest_favor_first"])
                 let plan = try await goals.read(scope)
                 if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
                                              lowestFavorFirst: lowestFirst) {
@@ -1161,11 +1164,21 @@ public struct LocalPlanetSession: Sendable {
                           rosterCard: rosterCard, interactiveRows: interactiveRows)
     }
 
+    private static func lowestFavor(_ value: Value?) throws -> Bool {
+        guard let value else { return false }
+        guard case .bool(let enabled) = value else {
+            throw MCPError.invalidParams("Use a boolean for lowest_favor_first.")
+        }
+        return enabled
+    }
+
     /// Use the same ranked visit for the advice, wanted item and native shortcut.
     public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
-                                  focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool = false) -> [String] {
+                                  focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool = false,
+                                  lowestFavorFirst: Bool = false) -> [String] {
         let firstPackingID = agenda.packingGoals.first?.id
-        let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals)
+        let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
+                                  lowestFavorFirst: lowestFavorFirst)
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
             let gift = goal.giftVisit.map { gift in
@@ -1192,7 +1205,8 @@ public struct LocalPlanetSession: Sendable {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
         }
         if !interactiveRows, let suggestion = round?.additionalVisit {
-            lines.append(suggestion + " Time needed is unknown.")
+            let order = lowestFavorFirst ? " Lowest recorded favor first among extra stops. Unknown levels last." : ""
+            lines.append(suggestion + order + " Time needed is unknown.")
         }
         if lines.isEmpty && task == nil && wanted == nil && round?.additionalStop == nil {
             if let goal = agenda.needsEstimate.first {

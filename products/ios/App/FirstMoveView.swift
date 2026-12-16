@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Freeze the visit the player opened, excluding estimates for goals already finished or removed.
 struct VisitQuestion {
+    let lowestFavorFirst: Bool
     let minutes: Int?
     let collectionFocus: CollectionFocus?
     let skipped: [String]
@@ -13,7 +14,8 @@ struct VisitQuestion {
     let summary: String
 
     init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int],
-         firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>) {
+         firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>, lowestFavorFirst: Bool) {
+        self.lowestFavorFirst = lowestFavorFirst
         self.minutes = minutes ?? plan.minutes
         self.collectionFocus = collectionFocus
         let open = plan.goals.filter { $0.isOpen }
@@ -26,6 +28,7 @@ struct VisitQuestion {
         let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
         self.firstGoalID = preferred?.id.uuidString
         if let preferred { lines.append("Try “\(preferred.title)” first if it fits.") }
+        if lowestFavorFirst { lines.append("For an extra Neighbor visit, suggest the lowest recorded favor first.") }
         if let collectionFocus {
             lines.append(collectionFocus == .leastComplete
                          ? "Try my least explored Omnidex category this visit."
@@ -141,6 +144,7 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     @State private var saved: Visit?
     @State private var visitFocus: CollectionFocus?
+    @State private var lowestFavorFirst = false
     @State private var skipped: Set<UUID> = []
     @State private var reserveGoalIDs: Set<UUID> = []
     @State private var firstGoalID: UUID?
@@ -342,7 +346,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                visit: suggestion, focus: focus,
                                                                rosterCard: saved.rosterCard,
-                                                               interactiveRows: true)
+                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
@@ -390,7 +394,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                         CollectionVisitLink(categoryName: suggestion.category, journal: goals, scope: saved.scope, sample: sample)
                     }
                     if let card = saved.rosterCard, card.roster?.names.isEmpty == false {
-                        NeighborVisitMove(card: card, plan: saved.plan, journal: goals, scope: saved.scope) {
+                        if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
+                            Toggle("Lowest favor first", isOn: $lowestFavorFirst)
+                                .accessibilityHint("Changes extra visits and the Neighbor round. Your scheduled goals stay in order.")
+                        }
+                        NeighborVisitMove(card: card, plan: saved.plan, journal: goals, scope: saved.scope,
+                                          lowestFavorFirst: lowestFavorFirst) {
                             self.saved?.plan = $0
                         }
                         .disabled(updating)
@@ -440,7 +449,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                                    visit: VisitQuestion(plan: saved.plan, minutes: Int(visitMinutes),
                                                         skipping: skipped, estimates: estimates,
                                                         firstGoalID: firstGoalID, collectionFocus: visitFocus,
-                                                        reserving: reserveGoalIDs))
+                                                        reserving: reserveGoalIDs, lowestFavorFirst: lowestFavorFirst))
                     }
                     .disabled(updating)
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty, let current = Binding($saved) {
@@ -495,7 +504,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                     }
                     NavigationLink("Plan Neighbor visits") {
-                        NeighborRoundView(card: card, journal: goals, scope: saved.scope, sample: sample) { updated in
+                        NeighborRoundView(card: card, journal: goals, scope: saved.scope, sample: sample,
+                                          visitOrder: $lowestFavorFirst) { updated in
                             self.saved?.plan = updated
                         }
                     }

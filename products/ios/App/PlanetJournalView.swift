@@ -981,13 +981,15 @@ struct NeighborVisitMove: View {
     let plan: PlayGoals
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var lowestFavorFirst = false
     let changed: (PlayGoals) -> Void
     @State private var marked: String?
     @State private var saving = false
 
     var body: some View {
         TimelineView(.everyMinute) { clock in
-            if let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals, now: clock.date) {
+            if let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals, now: clock.date,
+                                         lowestFavorFirst: lowestFavorFirst) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let marked, let previous = round.stops.first(where: { $0.name == marked && $0.visitedToday }) {
                         Text("Visited today · " + previous.name).font(.subheadline)
@@ -998,6 +1000,10 @@ struct NeighborVisitMove: View {
                     }
                     if let next = round.additionalStop {
                         Text("Visit " + next.name).font(.headline)
+                        if lowestFavorFirst {
+                            Text(card.roster?.favorLevel(for: next.name).map { "Recorded favor · \($0)" } ?? "Favor unknown")
+                                .font(.subheadline)
+                        }
                         Text(next.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                         Text("\(card.source) · \(card.observedAt.formatted()) · Time needed unknown")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -1043,11 +1049,12 @@ struct NeighborVisitButton: View {
 }
 
 struct NeighborRoundView: View {
-    @State private var lowestFavorFirst = false
+    @State private var localOrder = false
     let card: PlanetReading
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     var sample = false
+    var visitOrder: Binding<Bool>? = nil
     var changed: (PlayGoals) -> Void = { _ in }
     @State private var plan: PlayGoals?
     @State private var saving = false
@@ -1061,12 +1068,12 @@ struct NeighborRoundView: View {
                     Button("Reload visit journal") { Task { await load() } }
                 }
                 if let plan, let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals,
-                                                       now: clock.date, lowestFavorFirst: lowestFavorFirst) {
+                                                       now: clock.date, lowestFavorFirst: visitOrder?.wrappedValue ?? localOrder) {
                     let gifts = round.remainingGiftIDs
                     Section {
                         if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
-                            Toggle("Lowest favor first", isOn: $lowestFavorFirst)
-                            if lowestFavorFirst {
+                            Toggle("Lowest favor first", isOn: visitOrder ?? $localOrder)
+                            if visitOrder?.wrappedValue ?? localOrder {
                                 Text("Unknown levels come last. Ties follow visit history. Gift packing follows this order.")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
@@ -1353,7 +1360,8 @@ private struct JournalAnswer: View {
             source: options.source, skipGoalIDs: visit?.skipped,
             visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID,
             reserveGoalIDs: visit?.reserveGoalIDs,
-            goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel)
+            goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel,
+            lowestFavorFirst: question.id == "plan_play_session" && visit?.lowestFavorFirst == true ? true : nil)
     }
 
     var body: some View {
