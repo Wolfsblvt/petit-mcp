@@ -94,6 +94,12 @@ private struct PlaceEntry: Decodable, Sendable {
 }
 
 extension RecipeGuide {
+    /// Validate public IDs before a gathering lookup. Personal labels have no public acquisition record.
+    public static func isGatheringItemID(_ id: String) -> Bool {
+        id.range(of: #"^(forage|item|recipe|clothing|furniture|crop|critter|currency|material)\.[0-9]{1,24}\z"#,
+                 options: .regularExpression) != nil
+    }
+
     /// Resolve only public IDs. A saved goal can have been imported from another device.
     private func entities(_ ids: Set<String>) async throws -> [String: PlaceEntry] {
         let keys = ids.sorted()
@@ -110,10 +116,7 @@ extension RecipeGuide {
 
     /// Group interchangeable choices by requirement, so two substitutes never count as two needs.
     public func gathering(for packing: RecipePacking, sample: Bool = false) async throws -> GatheringGuide {
-        let itemIDs = Set(packing.gaps.flatMap { $0.slot.choices.map(\.id) }.filter {
-            $0.range(of: #"^(forage|item|recipe|clothing|furniture|crop|critter|currency|material)\.[0-9]{1,24}\z"#,
-                     options: .regularExpression) != nil
-        })
+        let itemIDs = Set(packing.gaps.flatMap { $0.slot.choices.map(\.id) }.filter(Self.isGatheringItemID))
         let items: [String: PlaceEntry]
         if sample {
             let wheat = PlaceEntry(id: "crop.1", name: nil, locations: [.init(id: "sample.field")], extra: nil)
@@ -152,20 +155,7 @@ extension RecipeGuide {
                 other.append(label + " — " + summary(unplaced))
             }
         }
-        var names: [String: String] = [:]
-        if sample {
-            names["sample.field"] = "Sample wheat field"
-        } else {
-            let ids = Set(options.keys.filter {
-                $0.range(of: #"^(planetoid|islet)\.[a-z0-9-]{1,120}\z"#, options: .regularExpression) != nil
-            })
-            do {
-                names = try await entities(ids).compactMapValues { $0.name?.eng }
-            } catch {
-                try Task.checkCancellation()
-                // The first lookup still established which options share a location ID.
-            }
-        }
+        let names = try await placeNames(Set(options.keys), sample: sample)
         var stops: [GatheringGuide.Stop] = []
         for (id, lines) in options {
             stops.append(GatheringGuide.Stop(id: id, name: names[id] ?? id, options: lines))
@@ -176,5 +166,111 @@ extension RecipeGuide {
         }
         return GatheringGuide(stops: stops, shopping: shopping, otherClues: other,
                               source: sample ? "Sample gathering places" : "Miracle Parade · possible locations")
+    }
+
+    /// Compare desired final quantities with one planet's saved ingredient and exact-grade counts.
+    /// Keep a count that needs checking distinct from a definite shortage.
+    public func gathering(targets: [String: Int], in plan: PlayGoals, sample: Bool = false) async throws -> String {
+        let targets = targets.filter { Self.isGatheringItemID($0.key) && $0.value > 0 }
+        var savedLinks: [String: Set<String>] = [:]
+        for goal in plan.goals {
+            for (id, grade) in goal.marketIDs ?? [:] where targets[id] != nil {
+                savedLinks[id, default: []].insert(grade)
+            }
+        }
+        let unresolved = Set(targets.keys.filter { savedLinks[$0]?.count != 1 })
+        let lookedUp: [String: String]?
+        if sample || plan.cropBag.isEmpty { lookedUp = nil }
+        else { lookedUp = try await reader.marketIDs(for: unresolved) }
+        var counts: [String: BagCrop] = [:]
+        var pending: Set<String> = []
+        for (id, target) in targets {
+            let saved = savedLinks[id]
+            let marketID = saved?.count == 1 ? saved?.first : lookedUp?[id]
+            let ingredient = RecipeIngredient(id: id, name: id)
+            if let count = plan.count(for: ingredient, marketID: marketID) {
+                counts[id] = count
+                if count.quantity >= target && !plan.needsRecount(count, ingredientID: id) { continue }
+            }
+            pending.insert(id)
+        }
+        var items: [String: PlaceEntry] = [:]
+        var catalogueUnavailable = false
+        if !pending.isEmpty {
+            if sample {
+                items["crop.1"] = PlaceEntry(id: "crop.1", name: .init(eng: "Wheat"),
+                                              locations: [.init(id: "sample.field")], extra: nil)
+            } else {
+                do { items = try await entities(pending) }
+                catch {
+                    try Task.checkCancellation()
+                    catalogueUnavailable = true
+                }
+            }
+        }
+        var lines = [sample ? "Sample gathering trip" : "Gathering trip · saved ingredient counts"]
+        var stops: [String: (needed: [String], check: [String])] = [:]
+        for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
+            let item = items[id]
+            let count = counts[id]
+            let name = item?.name?.eng ?? count?.name ?? id
+            let label = name == id ? id : "\(name) [\(id)]"
+            var shortage: Int?
+            if let count {
+                let evidence = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
+                if plan.needsRecount(count, ingredientID: id) {
+                    lines.append("\(label) · target \(target) · \(evidence) · Recount after finishing a recipe or gift.")
+                } else {
+                    let short = max(0, target - max(0, count.quantity))
+                    lines.append("\(label) · target \(target) · \(evidence) · \(short == 0 ? "covered by saved count" : "gather \(short)")")
+                    shortage = short
+                }
+            } else {
+                lines.append("\(label) · target \(target) · No saved count. Check bag first.")
+            }
+            guard pending.contains(id) else { continue }
+            let methods = item?.methods ?? []
+            if !methods.isEmpty { lines.append("  " + methods.joined(separator: " · ")) }
+            let locations = Set((item?.locations ?? []).map(\.id)).subtracting([""])
+            if locations.isEmpty && methods.isEmpty && !catalogueUnavailable {
+                lines.append("  The catalogue has no recorded acquisition clue for this item.")
+            }
+            for place in locations {
+                if let shortage {
+                    stops[place, default: ([], [])].needed.append("Gather \(shortage) · \(label)")
+                } else {
+                    stops[place, default: ([], [])].check.append("Check bag first · \(label)")
+                }
+            }
+        }
+        if catalogueUnavailable { lines.append("Miracle Parade is unavailable. The saved bag comparison still applies.") }
+        if !stops.isEmpty {
+            let names = try await placeNames(Set(stops.keys), sample: sample)
+            lines.append(sample ? "Possible sample stops" : "Possible stops · Miracle Parade")
+            for (id, items) in stops.sorted(by: { a, b in
+                if a.value.needed.count != b.value.needed.count { return a.value.needed.count > b.value.needed.count }
+                if a.value.check.count != b.value.check.count { return a.value.check.count > b.value.check.count }
+                return a.key < b.key
+            }) {
+                lines.append(names[id] ?? id)
+                lines += items.needed + items.check
+            }
+        }
+        lines.append("Check access and availability in game. Counts describe what was saved at the time shown.")
+        return lines.joined(separator: "\n")
+    }
+
+    private func placeNames(_ ids: Set<String>, sample: Bool) async throws -> [String: String] {
+        if sample { return ["sample.field": "Sample wheat field"] }
+        let publicIDs = ids.filter {
+            $0.range(of: #"^(planetoid|islet)\.[a-z0-9-]{1,120}\z"#, options: .regularExpression) != nil
+        }
+        do {
+            return try await entities(publicIDs).compactMapValues { $0.name?.eng }
+        } catch {
+            try Task.checkCancellation()
+            // The item lookup still established which options share a location ID.
+            return [:]
+        }
     }
 }

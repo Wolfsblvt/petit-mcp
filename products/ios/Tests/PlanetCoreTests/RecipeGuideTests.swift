@@ -187,6 +187,47 @@ final class RecipeGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testPlanGatheringTripUsesOnlyDatedCountsOnTheOpenPlanet() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let recipe = SavedRecipe(try await guide.recipe("fruit-tart"))
+        let goal = try await journal.change(.save, title: "Make tart", recipe: recipe, in: scope)
+        try await journal.countIngredient(goalID: goal.id, itemID: "crop.001", quantity: 2, in: scope,
+                                          now: Date(timeIntervalSince1970: 3600))
+        let before = try await journal.read(scope)
+        let date = try XCTUnwrap((before.ingredientBag + before.cropBag).first).observedAt.ISO8601Format()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await session.catalogue()
+        let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
+        let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
+        XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)
+        XCTAssertTrue(report.contains("target 4 · No saved count. Check bag first."), report)
+        XCTAssertTrue(report.contains("Orchard\nGather 3"), report)
+        XCTAssertTrue(report.contains("Lake\nCheck bag first"), report)
+        XCTAssertFalse(report.contains("planetoid.outside"), report)
+        let covered = try await tools.perform("plan_gathering_trip", argumentsJSON: #"{"targets":{"crop.001":2}}"#)
+        XCTAssertTrue(covered.contains("covered by saved count"), covered)
+        XCTAssertFalse(covered.contains("Possible stops"), covered)
+        let invalid = try? await tools.perform("plan_gathering_trip", argumentsJSON: #"{"targets":{"personal.001":1}}"#)
+        XCTAssertNil(invalid)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(before, after)
+        _ = try await journal.change(.finish, title: goal.title, id: goal.id, in: scope)
+        let possiblySpent = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
+        XCTAssertTrue(possiblySpent.contains("Recount after finishing a recipe or gift."), possiblySpent)
+        XCTAssertFalse(possiblySpent.contains("Gather 3"), possiblySpent)
+        await session.close()
+
+        let otherScope = PlayGoalScope(journalID: UUID(), role: try XCTUnwrap(scope.role))
+        let other = try await LocalPlanetSession.open(in: otherScope, readings: [], goals: journal, recipes: guide)
+        let otherTools = try await other.catalogue()
+        let unknown = try await otherTools.perform("plan_gathering_trip", argumentsJSON: request)
+        XCTAssertTrue(unknown.contains("target 5 · No saved count. Check bag first."), unknown)
+        XCTAssertFalse(unknown.contains("Gather 3"), unknown)
+        await other.close()
+    }
+
     func testPickingCluesSurviveWithoutAStopAndPrivateIDsStayLocal() async throws {
         let recipe = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data("""
             {"id":"recipe.24","slug":"tart","name":{"eng":"Tart"},"dish":{"slots":[

@@ -211,6 +211,8 @@ Choose **Check this goal offline** to read the current bookmark, notes and any p
 
 For an open recipe or gift on a saved planet, tap **Check ingredients** or **Check the gift** beside the goal in **Find goals and clues** or in a journal answer. The bag opens on that planet with the latest counts. You can rename the goal and still follow the link. If you swapped the recipe or gift, finished the goal or put it away, open the current plan to see what’s changed.
 
+On a saved planet, ask Sprout “I want five of this ingredient in my bag. Where should I look for the rest?” Start from an exact item in your recipe, gift or recorded ingredient bag. Sprout compares that target with the dated count and looks up possible stops in Miracle Parade. When the count is missing or a finished recipe may have used it up, Sprout asks you to check the stack first.
+
 If that bookmark has a saved recipe or gift on this planet, you can check your bag directly under **Where I left it**. The first comparison uses just this goal, even if it doesn’t fit today’s visit. Correct a count and go back to see the updated advice beside your bookmark.
 
 Forgot why you were keeping something? In **Play plan** or **Which goals have I saved?**, search for its name or exact catalogue ID. Try “pond reeds” to match a note about the pond and a recipe that lists reeds. A listed ingredient may be one of several options. When a single open goal matches on this planet, you can check its bag from the search results. Completed goals remain searchable.

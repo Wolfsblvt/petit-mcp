@@ -27,6 +27,30 @@ enum RecipeLookup {
                                      "price_surplus": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let gathering = Tool(name: "plan_gathering_trip", title: "Plan a gathering trip",
+        description: "Plan where to get materials to reach stated final quantities on the open planet. Pass exact public item IDs from a recipe, gift or recorded ingredients in get_crop_bag. Unknown or possibly spent stacks need a recount. Only catalogue IDs go to Miracle Parade.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["targets"],
+                      "properties": ["targets": ["type": "object", "minProperties": 1, "maxProperties": 50,
+                                                  "additionalProperties": ["type": "integer", "minimum": 1]]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func gatheringReport(_ arguments: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal,
+                                scope: PlayGoalScope, sample: Bool) async throws -> String {
+        guard scope.role != nil else { throw MCPError.invalidParams("Open the planet whose bag you want to check.") }
+        guard arguments.count == 1, case .object(let rows) = arguments["targets"], (1...50).contains(rows.count) else {
+            throw MCPError.invalidParams("Provide one to fifty catalogue IDs with desired final quantities in targets.")
+        }
+        var targets: [String: Int] = [:]
+        for (id, value) in rows {
+            guard RecipeGuide.isGatheringItemID(id), case .int(let count) = value, count > 0 else {
+                throw MCPError.invalidParams("Use an exact public catalogue ID and a positive whole number for each target.")
+            }
+            targets[id] = count
+        }
+        let plan = try await goals.read(scope)
+        return try await guide.gathering(targets: targets, in: plan, sample: sample)
+    }
+
     static func run(_ arguments: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
                     shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
         if arguments.count == 1, case .string(let query) = arguments["query"] {
