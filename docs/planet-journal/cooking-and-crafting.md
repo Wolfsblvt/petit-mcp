@@ -76,4 +76,10 @@ Tap **Use largest counted batch (2)** to plan two loaves from those same ten whe
 
 [Compare the surplus at home and at other planets](crops-and-bids.md#price-the-surplus-in-your-bag).
 
+## Pass the Bowl
+
+Open **Pass the Bowl** in a recipe guide, or **Make a traveling recipe** from a dish you found. Enter the ingredients and quantities you actually used, name your version and add a sentence if you like. Review the card before sending it.
+
+**Share as text** opens the share sheet with a copy a friend can read without the app. **Save card to Files** makes a file a friend can open in **Pass the Bowl**. They choose one ingredient to change, give their version a name and share it again. Earlier versions appear in the preview and travel only when included. The card contains the chosen titles, ingredients and notes. You confirm what you cooked in the game and can check your counted bag separately in the recipe guide.
+
 [Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

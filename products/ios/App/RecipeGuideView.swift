@@ -1,5 +1,6 @@
 import PlanetCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RecipeGuideView: View {
     var journal: PlayGoalJournal = .device
@@ -17,6 +18,9 @@ struct RecipeGuideView: View {
 
     var body: some View {
         List {
+            if choose == nil {
+                NavigationLink("Pass the Bowl") { TravelingRecipeView() }
+            }
             if sample, let choose {
                 Section("Sample recipes") {
                     ForEach(examples, id: \.slug) { recipe in
@@ -147,6 +151,9 @@ private struct RecipeDetailView: View {
                 Button("Use this recipe") { choose(SavedRecipe(recipe)) }
                     .disabled(full == nil && message == nil)
             } else {
+                if !recipe.isMaterialCraft {
+                    NavigationLink("Make a traveling recipe") { TravelingRecipeView(seedTitle: recipe.title) }
+                }
                 Section(planName) {
                     Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
                         addingGoal = true
@@ -179,6 +186,131 @@ private struct RecipeDetailView: View {
             message = nil
             do { full = try await RecipeGuide.shared.recipe(summary.slug) }
             catch { if !Task.isCancelled { message = error.localizedDescription } }
+        }
+    }
+}
+
+private struct TravelingRecipeView: View {
+    var seedTitle = ""
+    @State private var received: TravelingRecipe?
+    @State private var title = ""
+    @State private var note = ""
+    @State private var ingredientLines = ""
+    @State private var swapIndex = 0
+    @State private var replacement = ""
+    @State private var preview: TravelingRecipe?
+    @State private var choosing = false
+    @State private var problem: String?
+
+    var body: some View {
+        Form {
+            if received == nil {
+                JournalImportButton(title: "Open a traveling recipe from Files", select: open)
+            }
+            if let received {
+                Section("The bowl that reached you") {
+                    Text(received.readableCard).textSelection(.enabled)
+                }
+                Section("Change one ingredient") {
+                    Picker("Ingredient", selection: $swapIndex) {
+                        ForEach(received.current.ingredients.indices, id: \.self) { index in
+                            Text("\(index + 1). \(received.current.ingredients[index])").tag(index)
+                        }
+                    }
+                    TextField("Replacement and quantity", text: $replacement)
+                }
+            } else {
+                Section("What went in your bowl?") {
+                    TextField("Ingredients, one per line", text: $ingredientLines, axis: .vertical)
+                        .lineLimit(4...9)
+                } footer: {
+                    Text("Write the ingredients and quantities you used in the game.")
+                }
+            }
+            Section("On the card") {
+                TextField("Name this version", text: $title)
+                TextField("What made it yours?", text: $note, axis: .vertical).lineLimit(2...5)
+            }
+            if let problem { Text(problem) }
+            Button("Review traveling recipe", action: review)
+        }
+        .navigationTitle("Pass the Bowl")
+        .onAppear { if title.isEmpty && received == nil { title = seedTitle } }
+        .sheet(isPresented: $choosing, onDismiss: { preview = nil }) {
+            if let preview { TravelingRecipeShare(card: preview) }
+        }
+    }
+
+    private func open(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let card = try TravelingRecipe(file: Data(contentsOf: url))
+            received = card
+            title = card.current.title
+            note = ""
+            replacement = ""
+            swapIndex = 0
+            problem = nil
+        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Planet Journal." }
+    }
+
+    private func review() {
+        do {
+            if let received {
+                preview = try received.replacing(swapIndex, with: replacement, title: title, note: note)
+            } else {
+                let ingredients = ingredientLines.split(whereSeparator: \.isNewline).map(String.init)
+                preview = try TravelingRecipe(title: title, ingredients: ingredients, note: note)
+            }
+            problem = nil
+            choosing = true
+        } catch {
+            problem = received == nil ? "Enter a version name and the ingredients you used."
+                                      : "Enter a version name and one ingredient that’s different."
+        }
+    }
+}
+
+private struct TravelingRecipeShare: View {
+    let card: TravelingRecipe
+    @Environment(\.dismiss) private var dismiss
+    @State private var earlier = false
+    @State private var exporting = false
+    @State private var document: JournalExportDocument?
+    @State private var feedback: String?
+
+    var body: some View {
+        let selection = card.shared(includeEarlierVersions: earlier)
+        NavigationStack {
+            Form {
+                if card.versions.count > 1 {
+                    Toggle("Include earlier versions", isOn: $earlier)
+                }
+                Section("Preview") { Text(selection.readableCard).textSelection(.enabled) }
+                Section {
+                    ShareLink(item: selection.readableCard) { Label("Share as text", systemImage: "square.and.arrow.up") }
+                    Button("Save card to Files") {
+                        do {
+                            document = try JournalExportDocument(data: selection.file())
+                            exporting = true
+                        } catch { feedback = "Couldn’t prepare this card." }
+                    }
+                    if let feedback { Text(feedback).font(.footnote) }
+                } footer: {
+                    Text("A friend can read the text without the app. A card file can be opened in Pass the Bowl.")
+                }
+            }
+            .navigationTitle("Share this recipe")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .fileExporter(isPresented: $exporting, document: document, contentType: .json,
+                          defaultFilename: "Traveling recipe") { result in
+                switch result {
+                case .success: feedback = "Saved traveling recipe."
+                case .failure: feedback = "Couldn’t save this card. Try another location."
+                }
+            }
         }
     }
 }
