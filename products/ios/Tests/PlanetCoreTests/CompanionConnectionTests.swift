@@ -1,5 +1,6 @@
 import Foundation
-import PlanetTools
+import PlanetCore
+@testable import PlanetTools
 import XCTest
 
 final class CompanionConnectionTests: XCTestCase {
@@ -25,6 +26,41 @@ final class CompanionConnectionTests: XCTestCase {
             XCTFail("Expected the app to require its configured HTTPS callback.")
         } catch {
             XCTAssertEqual(error as? CompanionConnection.Problem, .invalidCallback)
+        }
+    }
+
+    func testCopyPreservesTheChosenOriginalAndRetriesWithTheSameID() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let connection = try CompanionConnection(address: "https://companion.example.test/mcp")
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        let original = try XCTUnwrap(Data(base64Encoded: png))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "100000001", server: "fixture"))
+        let page = try await book.save(id: UUID(), in: scope, title: "Garden", playerText: "My words",
+                                       agentNote: "Sprout's words", pictures: [original])
+        let copy = try await connection.pageCopy(page, in: scope, picture: 0, from: book)
+        let retry = try await connection.pageCopy(page, in: scope, picture: 0, from: book)
+        XCTAssertEqual(copy.id, retry.id)
+        XCTAssertEqual(copy.scope, "fixture/100000001")
+        XCTAssertEqual(copy.arguments["image_base64"], .string(png))
+        XCTAssertEqual(copy.arguments["player_text"], .string("My words"))
+        XCTAssertEqual(copy.arguments["agent_note"], .string("Sprout's words"))
+        XCTAssertNil(copy.arguments["happened_at"])
+    }
+
+    func testCopyRejectsAPreviewMadeBeforeThePageWasMarkedPrivate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let connection = try CompanionConnection(address: "https://companion.example.test/mcp")
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "A private moment")
+        _ = try await book.revise(page, in: .personal, correction: "", allowsRecall: false)
+        do {
+            _ = try await connection.pageCopy(page, in: .personal, picture: nil, from: book)
+            XCTFail("An older preview must not share a page that is now private.")
+        } catch {
+            XCTAssertEqual(error as? CompanionConnection.Problem, .unsupportedPage)
         }
     }
 }

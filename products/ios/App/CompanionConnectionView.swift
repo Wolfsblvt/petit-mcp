@@ -12,7 +12,7 @@ struct CompanionConnectionView: View {
     @State private var window: UIWindow?
     @State private var task: Task<Void, Never>?
 
-    private var callback: URL? {
+    static var callback: URL? {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "CompanionMCPCallbackURL") as? String,
               let url = URL(string: value), url.scheme == "https", url.host != nil, !url.path.isEmpty else { return nil }
         return url
@@ -37,7 +37,7 @@ struct CompanionConnectionView: View {
                     }
                     if task != nil { ProgressView("Checking the companion…") }
                     if let message { Text(message).font(.footnote) }
-                    if #available(iOS 17.4, *), let callback {
+                    if #available(iOS 17.4, *), let callback = Self.callback {
                         Button(savedAddress.isEmpty ? "Connect" : "Check connection") { connect(callback: callback) }
                             .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } else {

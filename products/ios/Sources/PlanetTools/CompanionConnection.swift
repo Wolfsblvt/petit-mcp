@@ -1,8 +1,10 @@
+import CryptoKit
 import Foundation
 import MCP
+import PlanetCore
 import Security
 
-/// One player-selected MCP destination. A connection only reads its description and tools.
+/// One player-selected MCP destination. Connecting reads capabilities. Sending requires a separate action.
 public struct CompanionConnection: Equatable, Sendable {
     public struct Workspace: Equatable, Sendable {
         public let name: String
@@ -11,6 +13,7 @@ public struct CompanionConnection: Equatable, Sendable {
 
     public enum Problem: Error, Equatable {
         case invalidAddress, invalidCallback, missingJournal, authorizationRequired, secureStorage
+        case readOnlyWorkspace, unsupportedPage, pictureRequired, unsupportedPicture, unconfirmedSave
     }
 
     public let endpoint: URL
@@ -35,12 +38,8 @@ public struct CompanionConnection: Equatable, Sendable {
             authorizationRedirectURI: registeredCallback,
             clientName: "Planet Journal",
             authorizationDelegate: Browser(present: authorize))
-        let network = URLSessionConfiguration.ephemeral
-        network.httpShouldSetCookies = false
-        network.httpCookieStorage = nil
-        network.urlCredentialStorage = nil
-        let transport = HTTPClientTransport(endpoint: endpoint, configuration: network, streaming: false,
-                                            authorizer: OAuthAuthorizer(configuration: authorization, tokenStorage: tokens))
+        let transport = CompanionHTTPTransport(endpoint: endpoint,
+                                               authorizer: OAuthAuthorizer(configuration: authorization, tokenStorage: tokens))
         let client = Client(name: "Planet Journal", version: "0.1")
         do {
             let server = try await client.connect(transport: transport)
@@ -65,6 +64,129 @@ public struct CompanionConnection: Equatable, Sendable {
         let tokens = CompanionTokens(endpoint: endpoint)
         tokens.clear()
         if tokens.failed { throw Problem.secureStorage }
+    }
+
+    public struct PageAuthorization: Sendable {
+        public let workspace: Workspace
+        fileprivate let endpoint: URL
+        fileprivate let bearer: String
+    }
+
+    /// Renew the existing grant if needed, without asking the player to change accounts mid-share.
+    public func preparePageSend(callback: URL) async throws -> PageAuthorization {
+        let workspace = try await inspect(callback: callback) { _ in throw Problem.authorizationRequired }
+        guard workspace.canSavePages else { throw Problem.readOnlyWorkspace }
+        let tokens = CompanionTokens(endpoint: endpoint)
+        let token = tokens.load()
+        if tokens.failed { throw Problem.secureStorage }
+        guard let token, !token.isExpired(skewSeconds: 0) else { throw Problem.authorizationRequired }
+        return PageAuthorization(workspace: workspace, endpoint: endpoint, bearer: token.value)
+    }
+
+    public struct PageReceipt: Decodable, Equatable, Sendable {
+        public let entryID: UUID
+        public let imageSaved: Bool
+        public let storage: String?
+        public let status: String
+        let imageSHA256: String?
+        let scope: String
+
+        private enum CodingKeys: String, CodingKey {
+            case entryID = "entry_id", imageSaved = "image_saved", imageSHA256 = "image_sha256"
+            case scope, storage, status
+        }
+    }
+
+    /// Copy the exact reviewed page fields and the selected original to the confirmed workspace.
+    public func send(page: MemoryPage, in scope: PlayGoalScope, picture index: Int?,
+                     from book: MemoryBook, authorized grant: PageAuthorization) async throws -> PageReceipt {
+        let tokens = CompanionTokens(endpoint: endpoint)
+        guard grant.endpoint == endpoint, let token = tokens.load(), token.value == grant.bearer,
+              !token.isExpired(skewSeconds: 0) else { throw Problem.authorizationRequired }
+        let client = Client(name: "Planet Journal", version: "0.1")
+        let transport = CompanionHTTPTransport(endpoint: endpoint,
+                                               authorizer: ConfirmedBearer(endpoint: endpoint, value: grant.bearer))
+        do {
+            _ = try await client.connect(transport: transport)
+            let material = try await pageCopy(page, in: scope, picture: index, from: book)
+            guard tokens.load()?.value == grant.bearer else { throw Problem.authorizationRequired }
+            let response = try await client.callTool(name: "remember_journal_page", arguments: material.arguments)
+            guard response.isError != true else { throw Problem.unconfirmedSave }
+            let receipt = response.content.compactMap { content -> PageReceipt? in
+                guard case .text(let json, _, _) = content else { return nil }
+                return try? JSONDecoder().decode(PageReceipt.self, from: Data(json.utf8))
+            }.first
+            guard let receipt, receipt.entryID == material.id, receipt.scope == material.scope,
+                  ["saved", "already_saved"].contains(receipt.status), receipt.imageSHA256 == material.imageSHA256,
+                  receipt.imageSaved == (material.imageSHA256 != nil) else { throw Problem.unconfirmedSave }
+            await client.disconnect()
+            return receipt
+        } catch {
+            await client.disconnect()
+            throw error
+        }
+    }
+
+    /// This version copies the original words and one PNG or JPEG using the existing MCP page tool.
+    func pageCopy(_ page: MemoryPage, in scope: PlayGoalScope, picture index: Int?,
+                  from book: MemoryBook) async throws -> PageCopy {
+        guard page.allowsRecall, page.correction == nil, page.keptCardText == nil,
+              try await book.pages(in: scope).contains(page) else { throw Problem.unsupportedPage }
+        let original: Data?
+        if let index {
+            guard page.pictures.indices.contains(index) else { throw Problem.pictureRequired }
+            let bytes = try await book.picture(page.pictures[index], on: page, in: scope, forAssistant: true)
+            let png = bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+                && bytes.suffix(8).elementsEqual([73, 69, 78, 68, 174, 66, 96, 130])
+            let jpeg = bytes.starts(with: [255, 216, 255]) && bytes.suffix(2).elementsEqual([255, 217])
+            guard bytes.count <= 20 * 1024 * 1024, png || jpeg else { throw Problem.unsupportedPicture }
+            original = bytes
+        } else {
+            guard page.pictures.isEmpty else { throw Problem.pictureRequired }
+            original = nil
+        }
+        let event = page.happenedAt?.ISO8601Format()
+        let hash = index.map { page.pictures[$0] }
+        let role = scope.role.map { $0.server + "/" + $0.uid } ?? "personal"
+        // The same reviewed snapshot retries with the same UUID, even after restarting the app.
+        let fingerprint = try JSONEncoder().encode([page.id.uuidString, page.title, page.playerText,
+                                                    page.agentNote, event ?? "", hash ?? "", role])
+        var digest = Array(SHA256.hash(data: fingerprint).prefix(16))
+        digest[6] = (digest[6] & 0x0F) | 0x80
+        digest[8] = (digest[8] & 0x3F) | 0x80
+        let id = UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+                             digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
+        var arguments: [String: Value] = ["entry_id": .string(id.uuidString), "title": .string(page.title),
+                                          "player_text": .string(page.playerText), "agent_note": .string(page.agentNote)]
+        if let event { arguments["happened_at"] = .string(event) }
+        if let original { arguments["image_base64"] = .string(original.base64EncodedString()) }
+        if let planet = scope.role { arguments["planet"] = .object(["uid": .string(planet.uid), "server": .string(planet.server)]) }
+        return PageCopy(id: id, scope: role, imageSHA256: hash, arguments: arguments)
+    }
+
+    struct PageCopy {
+        let id: UUID
+        let scope: String
+        let imageSHA256: String?
+        let arguments: [String: Value]
+    }
+
+    private final class ConfirmedBearer: HTTPClientAuthorizer {
+        let maxAuthorizationAttempts = 0
+        private let endpoint: URL
+        private let value: String
+
+        init(endpoint: URL, value: String) {
+            self.endpoint = endpoint
+            self.value = value
+        }
+
+        func validateEndpointSecurity(for endpoint: URL) throws {
+            guard endpoint == self.endpoint else { throw Problem.invalidAddress }
+        }
+        func authorizationHeader(for endpoint: URL) -> String? { endpoint == self.endpoint ? "Bearer " + value : nil }
+        func handleChallenge(statusCode: Int, headers: [String: String], endpoint: URL,
+                             operationKey: String?, session: URLSession) async throws -> Bool { false }
     }
 
     private static func httpsURL(_ address: String) -> URL? {
