@@ -1,9 +1,30 @@
 import Foundation
 import XCTest
 @testable import PlanetCore
-import PlanetTools
+@testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testJournalPeriodsUseLocalBoundariesAndTheLastFinishedWeekend() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "de_DE")
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        calendar.firstWeekday = 2
+        let monday = try XCTUnwrap(PlanetReading.instant("2026-03-29T22:15:00Z"))
+        let sunday = try XCTUnwrap(PlanetReading.instant("2026-03-29T12:00:00Z"))
+        let weekend = try XCTUnwrap(JournalPeriod.lastWeekend.interval(at: monday, calendar: calendar))
+        XCTAssertEqual(weekend.start, PlanetReading.instant("2026-03-27T23:00:00Z"))
+        XCTAssertEqual(weekend.end, PlanetReading.instant("2026-03-29T22:00:00Z"))
+        XCTAssertEqual(JournalPeriod.lastWeekend.interval(at: sunday, calendar: calendar)?.end,
+                       PlanetReading.instant("2026-03-22T23:00:00Z"))
+        XCTAssertEqual(JournalPeriod.yesterday.interval(at: monday, calendar: calendar)?.duration, 23.0 * 3600)
+        XCTAssertEqual(JournalPeriod.today.interval(at: monday, calendar: calendar)?.start, weekend.end)
+        XCTAssertEqual(JournalPeriod.lastWeek.interval(at: monday, calendar: calendar)?.end, weekend.end)
+        XCTAssertEqual(JournalPeriod.thisWeek.interval(at: monday, calendar: calendar)?.start, weekend.end)
+        XCTAssertEqual(JournalPeriod.lastMonth.interval(at: monday, calendar: calendar)?.duration, 28.0 * 86400)
+        XCTAssertEqual(JournalPeriod.thisMonth.interval(at: monday, calendar: calendar)?.end,
+                       PlanetReading.instant("2026-03-31T22:00:00Z"))
+    }
+
     @MainActor
     func testGalleryUsesEventMonthAndOnlyOpensCurrentPicturesInThisBook() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -283,6 +304,12 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(response.text.contains("Sunset"))
         XCTAssertTrue(response.text.contains("Maybe winter"))
         XCTAssertEqual(response.pageIDs, [page.id])
+        let today = try await tools.reply("search_journal_pages", argumentsJSON: #"{"period":"today"}"#)
+        XCTAssertTrue(today.text.contains("Device calendar"))
+        XCTAssertEqual(today.pageIDs, [page.id])
+        let last = try await tools.reply("search_journal_pages", argumentsJSON: #"{"period":"last_weekend"}"#)
+        XCTAssertTrue(last.pageIDs.isEmpty)
+        XCTAssertTrue(last.text.contains("Device calendar"))
         XCTAssertTrue(LocalPlanetSession.Reply(operation: response.operation, text: response.text).pageIDs.isEmpty)
         try await book.revise(corrected, in: .personal, correction: "Sunset", allowsRecall: false)
         let after = try await tools.reply("search_journal_pages", argumentsJSON: query)
