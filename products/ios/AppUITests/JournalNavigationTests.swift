@@ -183,6 +183,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(save.isHittable, app.debugDescription)
         save.tap()
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
+        let plan = app.buttons["Plan from this page"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
+        plan.tap()
+        XCTAssertTrue(app.textFields["Goal title"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, words)
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["page-goal-saved"].waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)

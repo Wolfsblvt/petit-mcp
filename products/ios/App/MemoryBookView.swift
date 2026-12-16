@@ -763,6 +763,8 @@ struct ReviewMemoryPage: View {
     var albumHint: Date? = nil
     var suggestedNote: String? = nil
     var changed: ((MemoryPage?) -> Void)? = nil
+    @State private var goalDraft: PlayGoal?
+    @State private var savedGoal: String?
     @State private var firstWords = ""
     @State private var moment: Date?
     @State private var initialized = false
@@ -781,6 +783,30 @@ struct ReviewMemoryPage: View {
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)
+            }
+            Section {
+                if let savedGoal {
+                    Text("Added to plan · " + savedGoal)
+                        .accessibilityIdentifier("page-goal-saved")
+                } else {
+                    Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
+                        goalDraft = page.goalDraft()
+                    }.disabled(hasChanges)
+                }
+            } footer: {
+                if hasChanges {
+                    Text("Save your changes before planning.")
+                } else {
+                    Text(scope == .personal ? "Personal plan" : "This planet’s plan")
+                    Text("Sprout can read saved goals. They stay in your plan even if you hide or delete this page.")
+                }
+            }
+            .sheet(item: $goalDraft) { draft in
+                PlayGoalEditor(goal: draft, existing: false, journal: .device, scope: scope, sample: false,
+                               save: { edited in
+                                   try await PlayGoalJournal.device.save(edited, in: scope)
+                                   savedGoal = edited.title
+                               }, delete: {})
             }
             Section("The moment") {
                 if page.playerText.isEmpty {

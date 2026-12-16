@@ -4,6 +4,26 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testPlanFromPageKeepsOnlyChosenWordsAndLeavesCompletionOpen() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest screenshot",
+            playerText: "Tracked quest · River trip\nVisit the dock\nAt capture · 2 days",
+            agentNote: "You finished this already")
+        let draft = page.goalDraft()
+        XCTAssertEqual(draft.title, "Tracked quest · River trip")
+        XCTAssertTrue(try XCTUnwrap(draft.note).hasSuffix("\nVisit the dock\nAt capture · 2 days"))
+        XCTAssertTrue(draft.isOpen)
+        XCTAssertNil(draft.bookmark)
+        let corrected = try await book.revise(page, in: .personal, correction: "Try the bridge", allowsRecall: true)
+        XCTAssertEqual(corrected.goalDraft().title, "Try the bridge")
+        XCTAssertNil(corrected.goalDraft().note)
+        let hidden = try await book.revise(corrected, in: .personal, correction: "Private", allowsRecall: false)
+        XCTAssertEqual(hidden.goalDraft().title, "")
+        XCTAssertNil(hidden.goalDraft().note)
+    }
+
     func testJournalPeriodsUseLocalBoundariesAndTheLastFinishedWeekend() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "de_DE")

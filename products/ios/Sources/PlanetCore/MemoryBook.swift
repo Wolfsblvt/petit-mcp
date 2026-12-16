@@ -20,6 +20,23 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var allowsRecall: Bool
     public var date: Date { happenedAt ?? recordedAt }
 
+    /// A preview for the goal editor. A private page starts with a blank plan.
+    public func goalDraft() -> PlayGoal {
+        guard allowsRecall else { return PlayGoal(title: "") }
+        let words = correction ?? playerText
+        let lines = words.split(maxSplits: 1, whereSeparator: \.isNewline)
+        let first = lines.first.map(String.init) ?? ""
+        let reference = first.hasPrefix("Tracked quest · ") || first.hasPrefix("Setup checklist · ")
+        let useWords = correction != nil || reference || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let heading = useWords ? first : title
+        var goal = PlayGoal(title: heading)
+        let detail = useWords ? lines.dropFirst().joined(separator: "\n") : words
+        if !detail.isEmpty {
+            goal.setNote("Journal · " + date.formatted(date: .abbreviated, time: .omitted) + "\n" + detail)
+        }
+        return goal
+    }
+
     public var month: Date {
         Calendar.current.dateInterval(of: .month, for: date)?.start ?? date
     }
