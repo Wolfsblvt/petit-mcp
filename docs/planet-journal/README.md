@@ -86,6 +86,8 @@ Tap **Write a page** or **Add screenshots** from a selected place to start there
 
 Open a page with a place name and pictures. Under **Pin a view for this place**, choose a picture and save. On another page from that place, **Look again or compare pictures → Compare with pinned view** opens a pinned picture from the newest matching page. The choice follows the original picture even if you rename the place.
 
+Choose **Overlay pictures** after selecting two views. Move the slider to fade the second picture in over the first. For the clearest comparison, take both pictures from the same camera angle.
+
 From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
 
 Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Earlier chat messages remain separate.

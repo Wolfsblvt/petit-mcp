@@ -1191,6 +1191,8 @@ private struct PictureReunion: View {
     @State private var first = 0
     @State private var second: Choice?
     @State private var showingSecond = false
+    @State private var overlay = false
+    @State private var blend = 0.5
     @State private var choosing = false
     @State private var makingPostcard = false
     @State private var question = "What stands out in this view?"
@@ -1214,7 +1216,26 @@ private struct PictureReunion: View {
                     answer = nil
                 }
             }
-            if let second, width == .regular {
+            if let second, overlay {
+                VStack(alignment: .leading, spacing: 12) {
+                    ZStack {
+                        JournalPicture(scope: scope, page: page, index: first)
+                        JournalPicture(scope: scope, page: second.page, index: second.index)
+                            .opacity(blend)
+                    }
+                    .frame(height: 270)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Overlaid journal pictures")
+                    HStack {
+                        Text("First").font(.caption)
+                        Slider(value: $blend).accessibilityLabel("Second picture opacity")
+                            .accessibilityValue(blend.formatted(.percent.precision(.fractionLength(0))))
+                        Text("Second").font(.caption)
+                    }
+                    Text("Pictures fit within the same frame. Matching camera angles makes changes easier to see.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } else if let second, width == .regular {
                 HStack(alignment: .top) {
                     viewOf(page, first).frame(maxWidth: .infinity)
                     viewOf(second.page, second.index).frame(maxWidth: .infinity)
@@ -1248,9 +1269,11 @@ private struct PictureReunion: View {
                 Button("Compare with pinned view") { compare(pinnedView) }
             }
             if second != nil {
+                Button(overlay ? "Show separate views" : "Overlay pictures") { overlay.toggle() }
                 Button("Use only the first view") {
                     second = nil
                     showingSecond = false
+                    overlay = false
                     answer = nil
                     question = "What stands out in this view?"
                 }
@@ -1329,6 +1352,8 @@ private struct PictureReunion: View {
     private func compare(_ choice: Choice) {
         second = choice
         showingSecond = false
+        overlay = false
+        blend = 0.5
         answer = nil
         question = "What changed between these two views?"
     }

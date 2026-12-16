@@ -309,6 +309,12 @@ final class JournalNavigationTests: XCTestCase {
             secondView.tap()
         }
         XCTAssertTrue(app.images["Picture 1 of 1 · The earlier garden"].waitForExistence(timeout: 8), app.debugDescription)
+        openJournalSheetRow("Overlay pictures", in: app)
+        let opacity = app.sliders["Second picture opacity"]
+        XCTAssertTrue(opacity.waitForExistence(timeout: 8), app.debugDescription)
+        opacity.adjust(toNormalizedSliderPosition: 0.75)
+        openJournalSheetRow("Show separate views", in: app)
+        XCTAssertFalse(opacity.exists)
         let postcard = app.buttons["Make a postcard"]
         for _ in 0..<3 where !postcard.isHittable { app.swipeUp() }
         guard postcard.isHittable else { return XCTFail(app.debugDescription) }
