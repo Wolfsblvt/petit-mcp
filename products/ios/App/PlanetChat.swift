@@ -25,6 +25,9 @@ struct PlanetChat: View {
     @State private var showingQuestions = false
     @State private var showingAnswer = false
     @State private var showingAPI = false
+    @State private var connectedCards: [PlanetReading]?
+
+    private var currentCards: [PlanetReading] { connectedCards ?? cards }
 
     private var offlineAnswer: Button<Text> {
         let label: String
@@ -72,7 +75,7 @@ struct PlanetChat: View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: .device,
+                ApplePlanetChat(scope: scope, cards: currentCards, goals: goals, sample: sample, provider: .device,
                                 offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
@@ -83,18 +86,34 @@ struct PlanetChat: View {
         }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { Button("Ask the journal") { showingQuestions = true } }
-            ToolbarItem(placement: .bottomBar) { Button("API chat") { showingAPI = true } }
+            ToolbarItemGroup(placement: .bottomBar) {
+                if connectedCards?.isEmpty == false, let role = scope.role {
+                    RefreshPlanetCardButton(journal: .connectedCards, role: role) { connectedCards = $0 }
+                    Spacer()
+                }
+                Button("API chat") { showingAPI = true }
+            }
+        }
+        .task(id: scope) {
+            connectedCards = nil
+            guard !sample else { return }
+            do {
+                let readings = try await DeviceJournal.connectedCards.connectedReadings(in: scope)
+                if !Task.isCancelled { connectedCards = readings }
+            } catch {
+                // Offline questions still have the dated readings the player opened.
+            }
         }
         .sheet(isPresented: $showingAPI) {
-            APIChatSetup(scope: scope, cards: cards.map(\.withoutProfileNames), goals: goals, sample: sample)
+            APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
         }
         .sheet(isPresented: $showingAnswer) {
-            PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, clue: clue, visit: visit,
+            PlanetQuestions(scope: scope, cards: currentCards, goals: goals, sample: sample, savedGoal: savedGoal, clue: clue, visit: visit,
                             harvest: harvest, targetDough: targetDough, travel: travel, directAnswer: true)
         }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
-                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, visit: visit,
+                PlanetQuestions(scope: scope, cards: currentCards, goals: goals, sample: sample, savedGoal: savedGoal, visit: visit,
                                 harvest: harvest, targetDough: targetDough, travel: travel)
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
@@ -784,6 +803,7 @@ private struct ApplePlanetChat: View {
     var clue: CollectionSearch?
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
+    @State private var connectionCards: [PlanetReading] = []
     @State private var transcript: Transcript?
     @State private var memoryRevision: Int?
     @State private var captureBusy = false
@@ -886,24 +906,41 @@ private struct ApplePlanetChat: View {
     private func connect() async {
         notice = provider.unavailable()
         guard notice == nil else { return }
+        do { _ = try await currentLocalTools() }
+        catch { if !Task.isCancelled { notice = "Couldn’t open this planet’s local tools." } }
+    }
+
+    @MainActor
+    private func currentLocalTools() async throws -> (LocalPlanetSession, LocalPlanetSession.Catalogue) {
+        var current = guidesOnly ? [] : cards
+        if !guidesOnly, !sample, !provider.isCloud {
+            do { current = try await DeviceJournal.connectedCards.connectedReadings(in: scope) ?? cards }
+            catch { notice = "Couldn’t reload the Card. Your local tools can still use the dated readings from this chat." }
+        }
+        try Task.checkCancellation()
+        if let connection, let catalogue, connectionCards == current { return (connection, catalogue) }
+
+        let opened: LocalPlanetSession
+        if guidesOnly {
+            opened = try await LocalPlanetSession.openGuides()
+        } else {
+            let shop = sample ? try HomeShopReading.bundledSample() : nil
+            opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals, homeShop: shop,
+                                                       samplePrices: sample, checkIn: .device,
+                                                       memories: provider.isCloud || sample ? nil : .device,
+                                                       shopJournal: sample ? nil : .device)
+        }
+        let discovered: LocalPlanetSession.Catalogue
         do {
-            let opened: LocalPlanetSession
-            if guidesOnly {
-                opened = try await LocalPlanetSession.openGuides()
-            } else {
-                let shop = sample ? try HomeShopReading.bundledSample() : nil
-                opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
-                                                           samplePrices: sample, checkIn: .device,
-                                                           memories: provider.isCloud || sample ? nil : .device,
-                                                           shopJournal: sample ? nil : .device)
-            }
-            do {
-                let discovered = try await opened.catalogue()
-                try Task.checkCancellation()
-                catalogue = discovered
-                connection = opened
-            } catch { await opened.close(); throw error }
-        } catch { if !Task.isCancelled { notice = "Couldn’t open this planet’s local tools." } }
+            discovered = try await opened.catalogue()
+            try Task.checkCancellation()
+        } catch { await opened.close(); throw error }
+        let previous = connection
+        connection = opened
+        catalogue = discovered
+        connectionCards = current
+        if let previous { await previous.close() }
+        return (opened, discovered)
     }
 
     @MainActor
@@ -968,7 +1005,7 @@ private struct ApplePlanetChat: View {
     @MainActor
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let connection, let catalogue, !prompt.isEmpty, response == nil else { return }
+        guard catalogue != nil, !prompt.isEmpty, response == nil else { return }
         if let reason = provider.unavailable() { notice = reason; return }
         if needsFreshQuestion {
             // Keep the entire visible conversation. The selector and answer must restart together.
@@ -995,6 +1032,8 @@ private struct ApplePlanetChat: View {
                 .map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
             do {
                 _ = await evidence.take()
+                let (connection, catalogue) = try await currentLocalTools()
+                try Task.checkCancellation()
                 var attachment = ""
                 if transcript == nil, let savedGoal {
                     let entry = try await connection.reply("list_play_goals", goalID: savedGoal.id.uuidString)

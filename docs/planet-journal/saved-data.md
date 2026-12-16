@@ -14,6 +14,8 @@ In **First move** for a saved HoYoLAB planet, the app checks for a newer Card wh
 
 **Clear game website sign-ins** stops these automatic Card checks. Saving a Card again turns them back on. Check **Observed** in the visit to see the last successful reading.
 
+In **Planet chat** for a saved HoYoLAB planet, choose **Refresh Planet Card** at the bottom, then review and save the matching card. The next on-device answer uses the latest saved readings. Earlier messages and the unsent draft stay in the conversation. To check the reading directly, choose **Ask the journal → What’s in my latest planet reading?**
+
 **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
 Your journal shows planet and galaxy names when the latest reading supplies them. The UID and region keep the history together through a rename. To see the name at a particular date, open that entry under **Saved readings**. In the sample planet, ask **What’s in my latest planet reading?** and open the reading to see Mooncake in Little Dipper. The earlier Planet Card says Pebble.

@@ -151,6 +151,14 @@ actor DeviceJournal {
     }
     func journalID() throws -> UUID { try open().accountID }
     func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
+
+    /// Only resolve a connected journal the player actually opened, never a file import with the same UID.
+    func connectedReadings(in scope: PlayGoalScope) throws -> [PlanetReading]? {
+        guard origin == .planetCard, let role = scope.role, let id = scope.journalID,
+              UserDefaults.standard.string(forKey: origin.rawValue).flatMap(UUID.init(uuidString:)) == id else { return nil }
+        return try readings(for: role)
+    }
+
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
         try open().removeReadings(for: role, matching: reviewed)
     }

@@ -627,6 +627,16 @@ final class JournalNavigationTests: XCTestCase {
         row.tap()
     }
 
+    private func planetCardResponse(uid: String, region: String, name: String, instant: String, dishes: Int) throws -> String {
+        let response: [String: Any] = ["status": "ok", "reading": [
+            "role": ["uid": uid, "server": region], "source": "HoYoLAB Planet Card", "observed_at": instant,
+            "facts": ["profile": ["planet": name], "omnidex": ["categories": [
+                ["type_id": 3, "collected": dishes, "total": 8]
+            ]]]
+        ]]
+        return String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
+    }
+
     private func goBack(in app: XCUIApplication) {
         let back = app.navigationBars.buttons.firstMatch
         if back.exists {
@@ -3354,15 +3364,8 @@ final class JournalNavigationTests: XCTestCase {
         let savedCard = "saved-card-\(uid)-\(server)"
 
         func launchCard(name: String, region: String, instant: String, dishes: Int) throws {
-            let response: [String: Any] = ["status": "ok", "reading": [
-                "role": ["uid": uid, "server": region],
-                "source": "HoYoLAB Planet Card", "observed_at": instant,
-                "facts": ["profile": ["planet": name], "omnidex": ["categories": [
-                    ["type_id": 3, "collected": dishes, "total": 8]
-                ]]]
-            ]]
-            app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = String(
-                decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
+            app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+                uid: uid, region: region, name: name, instant: instant, dishes: dishes)
             app.launch()
         }
 
@@ -3436,20 +3439,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000095"
         let region = "test_region"
-
-        func card(name: String, instant: Date, count: Int) throws -> String {
-            let response: [String: Any] = ["status": "ok", "reading": [
-                "role": ["uid": uid, "server": region], "source": "HoYoLAB Planet Card",
-                "observed_at": ISO8601DateFormatter().string(from: instant),
-                "facts": ["profile": ["planet": name], "omnidex": ["categories": [
-                    ["type_id": 3, "collected": count, "total": 8]
-                ]]]
-            ]]
-            return String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
-        }
-
-        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try card(
-            name: "Quiet Landing", instant: .now.addingTimeInterval(-3600), count: 5)
+        let clock = ISO8601DateFormatter()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Quiet Landing", instant: clock.string(from: .now.addingTimeInterval(-3600)), dishes: 5)
         app.launch()
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
@@ -3458,8 +3450,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
 
-        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try card(
-            name: "Lantern Landing", instant: .now, count: 7)
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
         app.launch()
         openJournalRow(savedCard, in: app)
         openJournalRow("What should I do first?", in: app)
@@ -3473,6 +3465,40 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(budget.value as? String, "13")
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 12), app.debugDescription)
+    }
+
+    func testRefreshPlanetCardWithoutLeavingChat() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        let uid = "100000096"
+        let region = "test_region"
+        let savedCard = "saved-card-\(uid)-\(region)"
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Quiet Landing", instant: "2026-12-01T10:00:00Z", dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Lantern Landing", instant: "2026-12-02T10:00:00Z", dishes: 7)
+        app.launch()
+        openJournalRow(savedCard, in: app)
+        openJournalRow("Chat on this device", in: app)
+        let refresh = app.buttons["Refresh Planet Card"].firstMatch
+        XCTAssertTrue(refresh.waitForExistence(timeout: 10), app.debugDescription)
+        refresh.tap()
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What’s in my latest planet reading?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Planet: Lantern Landing")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 15), app.debugDescription)
     }
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
