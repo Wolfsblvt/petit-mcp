@@ -1,5 +1,5 @@
 name: Test native companion
-run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
+run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || inputs.phone_test && format('iPhone · {0}', inputs.phone_test) || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +15,10 @@ on:
         description: Build and run the focused iPad journeys without starting an iPhone simulator
         type: boolean
         default: false
+      phone_test:
+        description: Run one JournalNavigationTests method on iPhone, for reproducing a failure
+        type: string
+        default: ''
   push:
     branches: [main]
     paths: ['products/ios/**', '.github/workflows/native.yml']
@@ -55,7 +59,13 @@ jobs:
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
         if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only }}
+        env:
+          PHONE_TEST: ${{ inputs.phone_test }}
         run: |
+          if [[ -n "$PHONE_TEST" && ! "$PHONE_TEST" =~ ^test[A-Za-z0-9_]+$ ]]; then
+            echo "Choose one JournalNavigationTests method"
+            exit 1
+          fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           # Use a numbered portrait iPhone for the full phone journey, independent of device listing order.
           phone=$(xcrun simctl list devices available --json | jq -er '
@@ -66,7 +76,9 @@ jobs:
           echo "JOURNAL_SIMULATOR=$phone" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$phone" -b
           selection=()
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ -n "$PHONE_TEST" ]]; then
+            selection=("-only-testing:JournalUITests/JournalNavigationTests/$PHONE_TEST")
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             selection=(
               -only-testing:JournalUITests/JournalNavigationTests/testAddScreenshotAndUndoPageWithoutLeavingJournal
               -only-testing:JournalUITests/JournalNavigationTests/testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture
