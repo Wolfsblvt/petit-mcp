@@ -27,6 +27,10 @@ from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, wo
 from test_share import FixtureVault
 
 
+PAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+GREEN_PAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
+
+
 class WatchEvidence(unittest.TestCase):
     def test_equal_time_sources_must_agree_on_the_watched_crop(self):
         stamp = datetime(2026, 3, 1, tzinfo=UTC)
@@ -239,8 +243,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         writer = self.token(alice, f"{READ} {WRITE}")
         reader = self.token(alice, READ)
         other = self.token(bob, f"{READ} {WRITE}")
-        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-        second = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
+        png, second = PAGE_PNG, GREEN_PAGE_PNG
         key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
         page = {**key, "player_text": "River bench", "agent_note": "Winter?", "pictures_base64": [png, second]}
 
@@ -623,12 +626,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return json.loads(result["content"][0]["text"])
 
         role = {"uid": "42", "server": "test"}
+        page = {"entry_id": "36c73156-0430-4222-86f0-caf63376a6fa", "planet": role}
         revisions = {}
         async with self.running():
             for player, goal, quantity in (("recovery-alice", "Go fishing", 0), ("recovery-bob", "Cook soup", 7)):
                 reader = self.token(player, READ)
+                originals = [PAGE_PNG, GREEN_PAGE_PNG] if quantity == 0 else [GREEN_PAGE_PNG, PAGE_PNG]
                 if phase == "capture":
                     writer = self.token(player, f"{READ} {WRITE}")
+                    await answer(writer, "remember_journal_page",
+                                 {**page, "player_text": goal, "pictures_base64": originals})
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
                     await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity},
                         "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"})
@@ -655,6 +662,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         "listings": [{"name": "Wheat Seeds", "visit_code": player + "-seeds"}]}})
                 exported = await answer(reader, "export_workspace_data")
                 records = exported["records"]
+                saved_page, = records["journal_pages"]
+                self.assertEqual(saved_page["player_text"], goal)
+                self.assertEqual([picture["number"] for picture in saved_page["pictures"]], [1, 2])
+                for number, original in enumerate(originals, 1):
+                    image = await self.call(reader, "open_journal_picture", {**page, "picture_number": number})
+                    self.assertFalse(image["isError"], image["content"])
+                    self.assertEqual(image["content"][0]["data"], original)
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
                 self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")
