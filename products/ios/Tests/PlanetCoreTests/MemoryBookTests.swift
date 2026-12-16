@@ -217,6 +217,37 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertNil(cleared.place)
     }
 
+    func testKeepsakeHonorsTheReviewedOrderAndSelectedVoice() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let first = try await book.save(id: UUID(), in: .personal, title: "First garden",
+                                        playerText: "I planted seeds", agentNote: "A note from Sprout")
+        let second = try await book.save(id: UUID(), in: .personal, title: "The harvest",
+                                         playerText: "We picked pears")
+        let privatePage = try await book.save(id: UUID(), in: .personal, playerText: "My private plan", allowsRecall: false)
+        try await book.save(id: UUID(), in: .personal, playerText: "An omitted page")
+        let reviewed = try await book.pages(in: .personal)
+        let data = try await book.album(in: .personal, name: "First season", matching: reviewed,
+                                        includePrivate: false, order: [second.id, first.id], voice: .player)
+        let html = String(decoding: data, as: UTF8.self)
+        let harvest = try XCTUnwrap(html.range(of: "The harvest"))
+        let garden = try XCTUnwrap(html.range(of: "First garden"))
+        XCTAssertLessThan(harvest.lowerBound, garden.lowerBound)
+        XCTAssertTrue(html.contains("We picked pears"))
+        XCTAssertFalse(html.contains("A note from Sprout"))
+        XCTAssertFalse(html.contains("An omitted page"))
+        XCTAssertFalse(html.contains("My private plan"))
+
+        for invalid in [[privatePage.id], [first.id, first.id], [UUID()]] {
+            do {
+                _ = try await book.album(in: .personal, name: "First season", matching: reviewed,
+                                         includePrivate: false, order: invalid)
+                XCTFail("Unreviewed and duplicate pages must be refused")
+            } catch MemoryBook.Problem.changed {}
+        }
+    }
+
     func testPlanFromPageKeepsOnlyChosenWordsAndLeavesCompletionOpen() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

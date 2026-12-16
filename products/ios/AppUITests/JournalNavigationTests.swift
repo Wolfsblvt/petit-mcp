@@ -67,6 +67,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testSavingAnInventoryReferenceKeepsCropReviewAvailable() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot", "-JournalPictureSearch"]
         app.launch()
@@ -78,11 +79,35 @@ final class JournalNavigationTests: XCTestCase {
         let review = app.buttons["Review crop counts"]
         let save = app.buttons["save-screenshot"]
         guard save.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
-        XCTAssertTrue(review.exists, app.debugDescription)
+        // The text-only fixture can be classified as a moment. Exercise the player's correction.
+        if !review.exists {
+            let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+            XCTAssertTrue(subject.isHittable, app.debugDescription)
+            subject.tap()
+            app.buttons["Inventory"].tap()
+        }
+        XCTAssertTrue(review.waitForExistence(timeout: 8), app.debugDescription)
         for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         save.tap()
         XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(review.exists, app.debugDescription)
+    }
+
+    func testExportKeepsakeFromDatedJournalPages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Make a keepsake", in: app)
+        XCTAssertTrue(app.navigationBars["Make a keepsake"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Edit"].exists)
+        openJournalRow("Export printable album", in: app)
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
+        save.tap()
+        let receipt = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Saved Planet Journal keepsake'")).firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
     }
 
     func testResumeScreenshotNoteAfterRelaunch() {

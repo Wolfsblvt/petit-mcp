@@ -204,6 +204,11 @@ struct DatedPages: View {
             NavigationLink("Back up or restore pages") {
                 MemoryTransferView(scope: scope, name: name)
             }
+            if !pages.isEmpty {
+                NavigationLink("Make a keepsake") {
+                    JournalKeepsakeView(scope: scope)
+                }
+            }
             if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("Search inside pictures") { scanning = true }
             }
@@ -437,26 +442,13 @@ private struct PictureGallery: View {
 private struct MemoryTransferView: View {
     let scope: PlayGoalScope
     let name: String
-    @Environment(\.calendar) private var calendar
     @State private var reviewed: [MemoryPage]?
     @State private var preview: MemoryBook.RestorePreview?
     @State private var document: JournalExportDocument?
-    @State private var album = false
-    @State private var albumTitle = ""
-    @State private var includePrivateInAlbum = false
-    @State private var selectAlbumDates = false
-    @State private var albumStart = Date.now
-    @State private var albumEnd = Date.now
     @State private var exporting = false
     @State private var importing = false
     @State private var busy = false
     @State private var message: String?
-
-    private var albumDates: Range<Date>? {
-        guard selectAlbumDates, let end = calendar.dateInterval(of: .day, for: albumEnd)?.end else { return nil }
-        let start = calendar.startOfDay(for: albumStart)
-        return start..<max(start, end)
-    }
 
     var body: some View {
         List {
@@ -470,22 +462,8 @@ private struct MemoryTransferView: View {
                 Text("The backup includes both voices and original pictures with their metadata. Keep it somewhere private.")
             }
             if let reviewed, !reviewed.isEmpty {
-                Section("Offline album") {
-                    TextField("Album title (optional)", text: $albumTitle)
-                    Toggle("Choose dates", isOn: $selectAlbumDates)
-                    if selectAlbumDates {
-                        DatePicker("From", selection: $albumStart, in: ...albumEnd, displayedComponents: .date)
-                        DatePicker("Through", selection: $albumEnd, in: albumStart..., displayedComponents: .date)
-                    }
-                    if reviewed.contains(where: { !$0.allowsRecall }) {
-                        Toggle("Include pages kept just for me", isOn: $includePrivateInAlbum)
-                    }
-                    let pages = MemoryBook.albumPages(from: reviewed, includePrivate: includePrivateInAlbum, within: albumDates)
-                    Text("\(pages.count) pages in this album").foregroundStyle(.secondary)
-                    Button("Export offline album") { export(reviewed, asAlbum: true) }
-                        .disabled(pages.isEmpty)
-                    Text("Open or print the HTML file in a browser. Original pictures can include location metadata.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Make a keepsake") {
+                    JournalKeepsakeView(scope: scope)
                 }
             }
             if let message { Text(message) }
@@ -511,8 +489,8 @@ private struct MemoryTransferView: View {
         .navigationTitle("Journal backup")
         .disabled(busy)
         .task { await load() }
-        .fileExporter(isPresented: $exporting, document: document, contentType: album ? .html : .json,
-                      defaultFilename: album ? "Planet Journal album" : "Planet Journal backup") { result in
+        .fileExporter(isPresented: $exporting, document: document, contentType: .json,
+                      defaultFilename: "Planet Journal backup") { result in
             document = nil
             switch result {
             case .success(let url): message = "Saved " + url.lastPathComponent
@@ -540,33 +518,18 @@ private struct MemoryTransferView: View {
     }
 
     private func load() async {
-        do {
-            let current = try await MemoryBook.device.pages(in: scope)
-            if reviewed == nil, let first = current.last, let last = current.first {
-                albumStart = calendar.startOfDay(for: first.date)
-                albumEnd = calendar.startOfDay(for: last.date)
-            }
-            reviewed = current
-        }
+        do { reviewed = try await MemoryBook.device.pages(in: scope) }
         catch { reviewed = nil; message = "Couldn’t read this book. Close it and try again." }
     }
 
-    private func export(_ pages: [MemoryPage], asAlbum: Bool = false) {
+    private func export(_ pages: [MemoryPage]) {
         busy = true
         message = nil
         Task {
             defer { busy = false }
             do {
-                let data: Data
-                if asAlbum {
-                    let title = albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                    data = try await MemoryBook.device.album(in: scope, name: title.isEmpty ? "Planet Journal" : title, matching: pages,
-                                                             includePrivate: includePrivateInAlbum, within: albumDates)
-                } else {
-                    data = try await MemoryBook.device.backup(in: scope, matching: pages)
-                }
+                let data = try await MemoryBook.device.backup(in: scope, matching: pages)
                 document = JournalExportDocument(data: data)
-                album = asAlbum
                 exporting = true
             } catch {
                 message = "Couldn’t export the reviewed book. Check the current pages and try again."
@@ -629,6 +592,169 @@ private struct PageContent: View {
         }
         .padding(.vertical, 6)
         .textSelection(.enabled)
+    }
+}
+
+private struct JournalKeepsakeView: View {
+    let scope: PlayGoalScope
+    @Environment(\.calendar) private var calendar
+    @State private var reviewed: [MemoryPage]?
+    @State private var title = ""
+    @State private var voice: MemoryPage.Voice = .all
+    @State private var order: [UUID] = []
+    @State private var omitted = Set<UUID>()
+    @State private var includePrivate = false
+    @State private var chooseDates = false
+    @State private var start = Date.now
+    @State private var end = Date.now
+    @State private var document: JournalExportDocument?
+    @State private var exporting = false
+    @State private var busy = false
+    @State private var message: String?
+
+    private var dates: Range<Date>? {
+        guard chooseDates, let last = calendar.dateInterval(of: .day, for: end)?.end else { return nil }
+        let first = calendar.startOfDay(for: start)
+        return first..<max(first, last)
+    }
+
+    var body: some View {
+        List {
+            if let reviewed {
+                let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: includePrivate, within: dates)
+                let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
+                let included = order.filter { !omitted.contains($0) }.compactMap { byID[$0] }
+                let excluded = order.filter { omitted.contains($0) }.compactMap { byID[$0] }
+                Section("Cover") {
+                    TextField("Title", text: $title, prompt: Text("Planet Journal"))
+                    Picker("Voices", selection: $voice) {
+                        Text("Both").tag(MemoryPage.Voice.all)
+                        Text("Mine").tag(MemoryPage.Voice.player)
+                        Text("Sprout’s").tag(MemoryPage.Voice.agent)
+                    }
+                    Toggle("Choose dates", isOn: $chooseDates)
+                    if chooseDates {
+                        DatePicker("From", selection: $start, in: ...end, displayedComponents: .date)
+                        DatePicker("Through", selection: $end, in: start..., displayedComponents: .date)
+                    }
+                    if reviewed.contains(where: { !$0.allowsRecall }) {
+                        Toggle("Include pages kept just for me", isOn: $includePrivate)
+                    }
+                }
+                Section {
+                    ForEach(included) { page in pageRow(page) }
+                        .onMove { from, to in reorder(included, from: from, to: to) }
+                        .onDelete { rows in omitted.formUnion(rows.map { included[$0].id }) }
+                    if included.isEmpty {
+                        Text("No pages selected. Change the dates or put a page back.")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Pages in order")
+                } footer: {
+                    Text("Tap Edit to reorder or remove pages from this keepsake.")
+                }
+                if !excluded.isEmpty {
+                    Section("Left out") {
+                        ForEach(excluded) { page in
+                            Button {
+                                omitted.remove(page.id)
+                            } label: {
+                                Label(heading(page), systemImage: "plus.circle")
+                            }
+                            .accessibilityLabel("Put back " + heading(page))
+                        }
+                    }
+                }
+                Section {
+                    Button("Export printable album") { export(reviewed, pages: included) }
+                        .disabled(included.isEmpty || busy)
+                    if let message { Text(message).foregroundStyle(.secondary) }
+                } footer: {
+                    Text("Open or print the HTML file in a browser. Original pictures can include location metadata.")
+                }
+            } else if let message {
+                Text(message)
+                Button("Try again") { Task { await load() } }
+            } else {
+                ProgressView("Opening journal…")
+            }
+        }
+        .navigationTitle("Make a keepsake")
+        .toolbar { EditButton() }
+        .disabled(busy)
+        .task { if reviewed == nil { await load() } }
+        .fileExporter(isPresented: $exporting, document: document, contentType: .html,
+                      defaultFilename: "Planet Journal keepsake") { result in
+            document = nil
+            switch result {
+            case .success(let url): message = "Saved " + url.lastPathComponent
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
+            }
+        }
+        .journalTransferDirectory()
+    }
+
+    private func heading(_ page: MemoryPage) -> String {
+        [page.title, page.place ?? "", page.date.formatted(date: .abbreviated, time: .omitted)]
+            .first { !$0.isEmpty } ?? "Journal page"
+    }
+
+    private func pageRow(_ page: MemoryPage) -> some View {
+        HStack(spacing: 12) {
+            if !page.pictures.isEmpty {
+                JournalPicture(scope: scope, page: page, index: 0, thumbnail: true)
+                    .frame(width: 64, height: 44).clipped().accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(heading(page)).font(.headline)
+                Text(page.date.formatted(date: .abbreviated, time: .omitted) + (page.allowsRecall ? "" : " · Just for me"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func reorder(_ pages: [MemoryPage], from: IndexSet, to: Int) {
+        var moved = pages.map(\.id)
+        moved.move(fromOffsets: from, toOffset: to)
+        let movedIDs = Set(moved)
+        order = moved + order.filter { !movedIDs.contains($0) }
+    }
+
+    @MainActor private func load() async {
+        do {
+            let current = try await MemoryBook.device.pages(in: scope)
+            let byDate = current.sorted { $0.date < $1.date }
+            let ids = Set(current.map(\.id))
+            let previous = Set(order)
+            if reviewed == nil, let first = byDate.first, let last = byDate.last {
+                start = calendar.startOfDay(for: first.date)
+                end = calendar.startOfDay(for: last.date)
+            }
+            order = order.filter(ids.contains) + byDate.map(\.id).filter { !previous.contains($0) }
+            reviewed = current
+        } catch { message = "Couldn’t read this journal." }
+    }
+
+    private func export(_ reviewed: [MemoryPage], pages: [MemoryPage]) {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let selection = pages.map(\.id)
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                let data = try await MemoryBook.device.album(in: scope, name: name.isEmpty ? "Planet Journal" : name,
+                    matching: reviewed, includePrivate: includePrivate, within: dates, order: selection, voice: voice)
+                document = JournalExportDocument(data: data)
+                exporting = true
+            } catch {
+                message = "Couldn’t export the reviewed pages. Check the selection and try again."
+                await load()
+            }
+        }
     }
 }
 

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// A self-contained, printable view of a journal. The restorable backup has its own format.
 enum JournalAlbum {
-    static func render(name: String, pages: [MemoryPage], picture: (String) throws -> Data) throws -> Data {
+    static func render(name: String, pages: [MemoryPage], voice: MemoryPage.Voice, picture: (String) throws -> Data) throws -> Data {
         var document = Data("""
         <!doctype html>
         <html lang="en"><meta charset="utf-8">
@@ -14,13 +14,25 @@ enum JournalAlbum {
         <style>
         body { margin: 0 auto; max-width: 46rem; padding: 2rem 1rem; color: #24211c; background: #faf6ea; font: 1.1rem Georgia, serif }
         h1, h2 { overflow-wrap: anywhere }
+        .cover { padding: clamp(2rem, 10vw, 6rem) 0; border-top: 3px solid #8a9d8b }
+        .cover h1 { font-size: clamp(2.5rem, 10vw, 5rem); line-height: 1.04; font-weight: normal; margin: .25em 0 }
+        .cover p, time { color: #504c40 }
         article { border-top: 1px solid #c8c0af; padding: 1.5rem 0 }
         p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55 }
+        figure { margin: 0 }
         img { display: block; max-width: 100%; max-height: 38rem; object-fit: contain; margin: 1rem auto }
         a { color: #23546a }
-        @media print { body { background: white; color: black } article + article { break-before: page } }
+        @media print {
+            @page { margin: 18mm }
+            body { max-width: none; padding: 0; background: white; color: black }
+            .cover { break-after: page }
+            article + article { break-before: page }
+            article header, figure { break-inside: avoid }
+            img { max-height: 140mm }
+            figure a { display: none }
+        }
         </style>
-        <main><h1>\(escape(name))</h1>
+        <main><header class="cover"><h1>\(escape(name))</h1>\(coverDates(pages))</header>
         """.utf8)
         for page in pages {
             try Task.checkCancellation()
@@ -35,13 +47,21 @@ enum JournalAlbum {
                 let bytes = try picture(key)
                 try appendPicture(bytes, number: index + 1, to: &document)
             }
-            appendWords(page.playerText, by: "Me", to: &document)
-            appendWords(page.agentNote, by: page.agentName ?? "Sprout", to: &document)
-            appendWords(page.correction ?? "", by: "My correction", to: &document)
+            if voice != .agent { appendWords(page.playerText, by: "Me", to: &document) }
+            if voice != .player { appendWords(page.agentNote, by: page.agentName ?? "Sprout", to: &document) }
+            if voice != .agent { appendWords(page.correction ?? "", by: "My correction", to: &document) }
             document.append(contentsOf: "</article>".utf8)
         }
         document.append(contentsOf: "</main></html>".utf8)
         return document
+    }
+
+    private static func coverDates(_ pages: [MemoryPage]) -> String {
+        let dates = pages.map(\.date)
+        guard let first = dates.min(), let last = dates.max() else { return "" }
+        let start = first.formatted(date: .long, time: .omitted)
+        let end = last.formatted(date: .long, time: .omitted)
+        return "<p>" + escape(start == end ? start : "\(start) – \(end)") + "</p>"
     }
 
     private static func appendWords(_ words: String, by author: String, to document: inout Data) {
@@ -50,6 +70,7 @@ enum JournalAlbum {
     }
 
     private static func appendPicture(_ bytes: Data, number: Int, to document: inout Data) throws {
+        document.append(contentsOf: "<figure>".utf8)
         let type = CGImageSourceCreateWithData(bytes as CFData, nil).flatMap(CGImageSourceGetType)
             .flatMap { UTType($0 as String) }
         let webTypes = [UTType.jpeg, .png, .gif]
@@ -72,6 +93,7 @@ enum JournalAlbum {
             document.append(bytes.base64EncodedData())
             document.append(contentsOf: "\">Save original picture \(number)</a>".utf8)
         }
+        document.append(contentsOf: "</figure>".utf8)
     }
 
     private static func escape(_ value: String) -> String {

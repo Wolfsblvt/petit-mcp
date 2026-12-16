@@ -112,7 +112,9 @@ On the other device, open the personal book or the same planet and region. If yo
 
 ### Read or print an offline album
 
-Open **Back up or restore pages → Offline album** to export an HTML file. Use **Choose dates** to make an album for a season or a year. The last day is included and the page count updates before export. The file opens without Planet Journal and includes dated pages, place names, both voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats appear as previews with the originals available to download. Use **Include pages kept just for me** if those belong in the file. The JSON backup is the file to use when restoring a book to Planet Journal.
+Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included. Tap **Edit** beside the page list to reorder pages or leave some out. You can put a page back from **Left out**. Use **Include pages kept just for me** if those belong in the file.
+
+Choose **Export printable album**, then open or print the HTML file in a browser. The album carries dated pages, place names, the selected voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats show a preview with a link to the original. To restore a book into Planet Journal, use its JSON backup.
 
 ## Try a first visit offline
 
