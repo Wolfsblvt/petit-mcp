@@ -14,8 +14,8 @@ EVENT_ID = "e202611201450041"
 PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
         f"#/pages/index?act_id={EVENT_ID}&biz=planet")
 INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
-LOGIN_ACTION = ("On the collector, use its reconnect launcher or run petit-connect --planet-card --state-dir PATH "
-                "with its existing private state directory. Sign back in to HoYoLAB, then refresh web_check_in. "
+LOGIN_ACTION = ("Sign back in to HoYoLAB on the collector. Use its reconnect launcher or run petit-connect "
+                "--planet-card --state-dir PATH with its existing private state directory, then refresh web_check_in. "
                 "The saved count may be out of date.")
 
 
