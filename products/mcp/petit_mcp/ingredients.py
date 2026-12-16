@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 ItemId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$", max_length=160)]
 ItemCount = Annotated[int, Field(ge=0, le=2**63 - 1, strict=True)]
 BagCounts = Annotated[dict[ItemId, ItemCount], Field(min_length=1, max_length=500)]
+BagItemIDs = Annotated[list[ItemId], Field(min_length=1, max_length=500)]
 PlanetUid = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 Region = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 BagSource = Literal["player_report", "screenshot"]
@@ -56,6 +57,27 @@ def available_counts(records: list[dict], set_aside: dict[str, int] | None) -> d
     """Keep counted zeroes distinct from uncounted stacks after reserving gifts."""
     reserved = set_aside or {}
     return {row["item_id"]: max(0, row["quantity"] - reserved.get(row["item_id"], 0)) for row in records}
+
+
+def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[str] | None = None,
+                    *, reports: "GiftReports | None" = None) -> dict:
+    """Report dated counts for a whole bag or the exact items in a player's question."""
+    requested = set(item_ids) if item_ids is not None else None
+    counts = []
+    for row in records:
+        item = row["item_id"]
+        if requested is not None and item not in requested:
+            continue
+        gifted_at = reports.after_count(item, None, row["observed_at"]) if reports and row["quantity"] else None
+        if gifted_at:
+            row = {**row, "recount": {"gifted_at": gifted_at,
+                                      "action": "A gift after this count may have used this item. Check what is left."}}
+        counts.append(row)
+    result = {"source": "player-recorded counts", "role": {"uid": uid, "server": server}, "counts": counts,
+              "coverage": "Counts reflect the last observation of each stack. An unrecorded stack has unknown quantity."}
+    if requested is not None:
+        result["unrecorded_item_ids"] = sorted(requested - {row["item_id"] for row in counts})
+    return result
 
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,

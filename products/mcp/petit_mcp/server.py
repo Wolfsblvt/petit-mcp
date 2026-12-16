@@ -27,7 +27,7 @@ from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, Harv
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, compare_stock, observation_time, plan_from_records
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
@@ -573,9 +573,11 @@ def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, qua
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict[str, Any]:
-    """List dated, player-recorded bag counts for one planet."""
-    return {"source": "player-recorded counts", "counts": journal().ingredient_counts(uid, server)}
+def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None) -> dict[str, Any]:
+    """Read dated bag counts for one planet. For an exact recipe or gift, pass its catalogue item IDs to check missing counts."""
+    book = journal()
+    return bag_observation(uid, server, book.ingredient_counts(uid, server), item_ids,
+                           reports=visits.GiftReports(book.gift_times(uid, server)))
 
 
 @mcp.tool(annotations=READ_SOURCE)

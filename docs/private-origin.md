@@ -152,6 +152,8 @@ Open **What to keep before selling** to see cooking ingredients, birthday gifts 
 
 If the count itself is wrong, open **What to keep before selling** on the play card for one planet. With write access, pick the exact stack under **Stack to correct**. Enter the full amount you see in the game under **Current bag count**, including what you plan to keep. Enter 0 for an empty stack. **Save count and replan** records just that stack. If the plan fails to reload, **Recheck plan** reads it again without saving twice. You can check dated counts even when prices have expired. The card waits for fresh prices before suggesting a buyer.
 
+When you ask whether a recorded stack can cover a recipe or gift, the assistant can check just those catalogue IDs with `list_ingredient_counts`. It gets your last count, its source, and the items that still need counting. A later gift recorded with the same item ID flags the stack for a recount without changing the saved quantity.
+
 ## Catch up after a break
 
 Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and time zone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends.

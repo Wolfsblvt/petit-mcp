@@ -32,7 +32,7 @@ from . import community_pages
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -1198,9 +1198,12 @@ def application(settings: CommunitySettings, keys=None):
         return result
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict[str, Any]:
-        """Read the dated bag counts you recorded for this planet."""
-        return {"source": "player-recorded counts", "counts": await journal.ingredient_counts(player_subject(), uid, server)}
+    async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None) -> dict[str, Any]:
+        """Read dated bag counts for your planet. Pass exact catalogue item IDs for a recipe or gift to check missing counts."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        gifts = await journal.gift_times(player, uid, server)
+        return bag_observation(uid, server, records, item_ids, reports=visits.GiftReports(gifts))
 
     @app.tool(annotations=READ_SOURCE)
     async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:

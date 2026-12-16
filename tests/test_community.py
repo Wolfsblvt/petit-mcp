@@ -1333,6 +1333,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(receipt, json.loads(response["content"][0]["text"]))
                 self.assertEqual((receipt["recorded"], receipt["newer_counts_preserved"]), (["forage.1"], ["material.wood"]))
                 self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
+                scoped = {**role, "item_ids": ["forage.1", "forage.2"]}
+                empty, visible = await asyncio.gather(*(answer(token, "list_ingredient_counts", scoped) for token in (reader, bob)))
+                self.assertEqual(empty["unrecorded_item_ids"], ["forage.1", "forage.2"])
+                self.assertEqual(visible["unrecorded_item_ids"], ["forage.2"])
+                self.assertEqual([(row["item_id"], row["quantity"]) for row in visible["counts"]], [("forage.1", 0)])
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "ok", "data": []}):
                     target = {**role, "targets": {"forage.1": 3}}
                     mine = await answer(reader, "plan_gathering_trip", target)
