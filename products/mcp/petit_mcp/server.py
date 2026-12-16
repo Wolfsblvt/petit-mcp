@@ -836,14 +836,26 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
+    def refresh_needed(status: str, reason: str, **evidence) -> dict:
+        warning = shop.get("refresh_warnings", {}).get("market", {})
+        if warning.get("status") == "sign_in_required":
+            action = warning["action"]
+        elif evidence.get("board_display"):
+            action = "Refresh the expired crop board and shop together."
+        else:
+            action = "Refresh the shop and crop board together."
+        return {"status": status, "crop": crop, "quantity": quantity, "reason": reason, "action": action, **evidence}
+
     if not shop.get("visit") or shop.get("visit") != board.get("visit"):
-        return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
+        return refresh_needed("needs_joint_refresh", "There is no matching shop and crop board from one visit.")
     if shop.get("crop_period_expired") is not False:
-        return {"status": "needs_fresh_prices", "observed_at": shop["observed_at"]}
+        reason = ("The home crop prices have expired." if shop.get("crop_period_expired")
+                  else "The home crop prices have no confirmed deadline.")
+        return refresh_needed("needs_fresh_prices", reason, observed_at=shop["observed_at"])
     display = period(board, "entries")
     if display.get("period_expired"):
-        return {"status": "needs_fresh_prices", "observed_at": board["observed_at"], "board_display": display,
-                "action": "Refresh the expired crop board and shop together."}
+        return refresh_needed("needs_fresh_prices", "The board listings have expired. Home prices have a separate deadline.",
+                              observed_at=board["observed_at"], board_display=display)
     quotes = crop_quotes(shop, board, crop)
     if "board_bids" not in quotes:
         return quotes
@@ -1039,12 +1051,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
     shop = get_market_observation()
     watches = book.crop_watches()
-    board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}
+    board = get_market_observation("crop_list") if watches or crop or harvest is not None or pricing_bag else {}
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
     include_price_watches(suggestions, (watch_result(watch, shop, board, travel) for watch in watches), minutes)
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
-    comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
+    comparison = buyer_comparison(shop, board, crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
     offer = comparison.get("best_with_visit_code")
     if not offer or (offer["gain_over_home"] is not None and offer["gain_over_home"] <= 0):
@@ -1111,10 +1123,21 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
             "expires_unix": comparison["period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
         })
-    elif comparison.get("board_display", {}).get("period_expired"):
-        suggestions.insert(0, {"action": comparison["action"], "source": "Starmigo Greenmarket",
-                               "reason": "The last board listings have expired. Home prices have a separate deadline.",
-                               "observed_at": comparison["observed_at"]})
+    elif comparison.get("status") in {"needs_joint_refresh", "needs_fresh_prices"}:
+        suggestions.insert(0, {**comparison, "source": "Starmigo Greenmarket",
+                               "action": f"{comparison['action']} Then compare bids for {quantity} {crop}."})
+    elif comparison.get("status") == "choose_crop_id":
+        suggestions.insert(0, {"action": f"Choose the exact grade of {crop} before comparing prices.",
+                               "reason": "Several item IDs match this name. Each can have a different bid.",
+                               "source": "Starmigo Greenmarket", "choices": comparison["choices"]})
+    elif comparison.get("conflicting_home_bids"):
+        suggestions.insert(0, {"action": f"Check the home price of {crop} before selling.",
+                               "reason": "The shop shows conflicting or incomplete prices for this crop.",
+                               "source": "Starmigo shop", "observed_at": shop["observed_at"]})
+    elif comparison.get("status") == "no_home_bid":
+        suggestions.insert(0, {"action": f"Check the name or grade ID for {crop}.",
+                               "reason": "No confirmed bid matches in the displayed shop and crop board.",
+                               "source": "Starmigo Greenmarket", "observed_at": shop["observed_at"]})
     elif seed_order is None and shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",

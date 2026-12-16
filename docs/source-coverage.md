@@ -6,6 +6,8 @@ This table states what the companion can support from each source and where a pl
 
 If a later collection attempt failed, the private MCP can include `refresh_warnings` alongside a saved Planet Card, market reading, web check-in, sale estimate, first move or comparison since your last visit. Each warning names the source, the attempt time and the recovery step. A newer Battle Chronicle does not clear a Planet Card sign-in warning. A saved price can still be within its recorded period after a failed sign-in. Check the reading date before traveling. Use `get_connection_status` for the individual local and upstream attempts.
 
+When you ask the private planner about a single crop, it checks that the shop and board came from the same visit and that the home price period is open. If the readings cannot support a comparison, the plan explains what to refresh or reconnect. When several grades share a name, use the matching item ID from the choices to ask again.
+
 When a private plan combines your bag or Dough with market readings, check `market_scope`. Switching planets selects that planet’s journal. The shop and boards still come from the collector’s Starmigo session. Confirm the shop in game before using a sale or shopping estimate, even when both readings are recent.
 
 | Question | Current evidence | Limit |

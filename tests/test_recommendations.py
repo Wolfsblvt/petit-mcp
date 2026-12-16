@@ -266,6 +266,25 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("80 Dough", first["action"])
                 self.assertIn("displayed board", first["reason"])
 
+    async def test_unavailable_buyer_comparison_keeps_the_requested_crop_in_the_plan(self):
+        for settings, reason in (({"visit": "earlier"}, "matching"), ({"end": None}, "deadline"),
+                                 ({"end": "2"}, "expired")):
+            self.market(**settings)
+            plan = await what_should_i_do_next(crop="Test crop", quantity=3)
+            move = plan["recommendations"][0]
+            self.assertIn("3 Test crop", move["action"])
+            self.assertIn(reason, move["reason"])
+            self.assertNotIn("unit_bid", move)
+            self.assertNotIn("visit_code", move)
+            self.assertFalse(plan["suggest_task_search"])
+        Journal(self.root / "companion.sqlite3").finish_refresh("market", "sign_in_required")
+        move = (await what_should_i_do_next(crop="Test crop"))["recommendations"][0]
+        self.assertIn("Starmigo", move["action"])
+        self.market()
+        move = (await what_should_i_do_next(crop="Unknown"))["recommendations"][0]
+        self.assertIn("Unknown", move["action"])
+        self.assertNotIn("unit_bid", move)
+
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")
         self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_joint_refresh")
@@ -545,7 +564,9 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         board["facts"]["board_refresh_end_unix"] = 1
         save(self.root / "crop_list.json", board)
         planned = await what_should_i_do_next(crop="Test crop", quantity=3)
+        self.assertIn("expired", planned["recommendations"][0]["reason"])
         self.assertIn("expired", planned["recommendations"][0]["action"])
+        self.assertIn("Refresh", planned["recommendations"][0]["action"])
         self.assertNotIn("Garden", str(planned["recommendations"]))
 
     async def test_board_can_supply_the_only_bid_without_inventing_home_savings(self):
@@ -567,6 +588,9 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         board["facts"]["entries"].append({"id": 19, "name": "Turnip", "unit_price": 22, "stale_period": False})
         save(self.root / "crop_list.json", board)
         self.assertEqual(find_crop_buyers("Turnip")["status"], "choose_crop_id")
+        move = (await what_should_i_do_next(crop="Turnip"))["recommendations"][0]
+        self.assertEqual({str(choice["id"]) for choice in move["choices"]}, {"18", "19"})
+        self.assertNotIn("unit_bid", move)
         self.assertEqual(list_crop_watches()["watches"][0]["status"], "choose_crop_id")
         self.assertEqual(find_crop_buyers("19")["alternatives"][0]["unit_bid"], 22)
 
