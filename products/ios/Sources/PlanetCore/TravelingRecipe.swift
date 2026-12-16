@@ -1,7 +1,7 @@
 import Foundation
 
 /// A player's recipe variation. The card contains only the text chosen for the exchange.
-public struct TravelingRecipe: Equatable, Sendable {
+public struct TravelingRecipe: Equatable, Identifiable, Sendable {
     public struct Version: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         public let title: String
@@ -12,6 +12,7 @@ public struct TravelingRecipe: Equatable, Sendable {
     public enum Problem: Error { case invalidCard, chooseOneIngredient }
     public private(set) var versions: [Version]
     public var current: Version { versions[versions.count - 1] }
+    public var id: UUID { current.id }
 
     public init(title: String, ingredients: [String], note: String) throws {
         versions = [try Self.version(title: title, ingredients: ingredients, note: note)]

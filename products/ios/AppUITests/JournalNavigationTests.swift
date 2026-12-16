@@ -197,7 +197,7 @@ final class JournalNavigationTests: XCTestCase {
         enter("1 pear\n1 cup rice", in: "traveling-recipe-ingredients")
         enter("Moonlit Bowl", in: "traveling-recipe-title")
         enter("Pick the tart pear.", in: "traveling-recipe-note")
-        openJournalRow("Review traveling recipe", in: app)
+        openJournalSheetRow("Review traveling recipe", in: app)
         let card = app.staticTexts["traveling-recipe-preview"]
         guard card.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(card.label.contains("Pick the tart pear."))
@@ -215,7 +215,7 @@ final class JournalNavigationTests: XCTestCase {
         file.tap()
         enter("1 apple", in: "traveling-recipe-replacement")
         enter("Picked an apple this time.", in: "traveling-recipe-note")
-        openJournalRow("Review traveling recipe", in: app)
+        openJournalSheetRow("Review traveling recipe", in: app)
         guard card.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(card.label.contains("1 apple"))
         XCTAssertTrue(card.label.contains("1 cup rice"))

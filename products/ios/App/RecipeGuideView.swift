@@ -200,7 +200,6 @@ private struct TravelingRecipeView: View {
     @State private var swapIndex = 0
     @State private var replacement = ""
     @State private var preview: TravelingRecipe?
-    @State private var choosing = false
     @State private var problem: String?
 
     var body: some View {
@@ -237,12 +236,16 @@ private struct TravelingRecipeView: View {
                     .accessibilityIdentifier("traveling-recipe-note")
             }
             if let problem { Text(problem) }
-            Button("Review traveling recipe", action: review)
         }
         .navigationTitle("Pass the Bowl")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Review", action: review).accessibilityLabel("Review traveling recipe")
+            }
+        }
         .onAppear { if title.isEmpty && received == nil { title = seedTitle } }
-        .sheet(isPresented: $choosing, onDismiss: { preview = nil }) {
-            if let preview { TravelingRecipeShare(card: preview) }
+        .sheet(item: $preview) { card in
+            TravelingRecipeShare(card: card)
         }
     }
 
@@ -270,7 +273,6 @@ private struct TravelingRecipeView: View {
                 preview = try TravelingRecipe(title: title, ingredients: ingredients, note: note)
             }
             problem = nil
-            choosing = true
         } catch {
             problem = received == nil ? "Enter a version name and the ingredients you used."
                                       : "Enter a version name and one ingredient that’s different."
