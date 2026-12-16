@@ -9,6 +9,7 @@ public struct CompanionConnection: Equatable, Sendable {
     public struct Workspace: Equatable, Sendable {
         public let name: String
         public let canSavePages: Bool
+        public let canSaveMultiplePictures: Bool
     }
 
     public enum Problem: Error, Equatable {
@@ -53,7 +54,9 @@ public struct CompanionConnection: Equatable, Sendable {
             if tokens.failed { throw Problem.secureStorage }
             guard authorized else { throw Problem.authorizationRequired }
             await client.disconnect()
-            return Workspace(name: server.serverInfo.name, canSavePages: names.contains("remember_journal_page"))
+            let saveTool = tools.first { $0.name == "remember_journal_page" }
+            return Workspace(name: server.serverInfo.name, canSavePages: saveTool != nil,
+                             canSaveMultiplePictures: Self.supportsPictureList(saveTool))
         } catch {
             await client.disconnect()
             throw error
@@ -89,17 +92,24 @@ public struct CompanionConnection: Equatable, Sendable {
         public let imageSaved: Bool
         public let storage: String?
         public let status: String
+        public var pictureCount: Int { pictures?.count ?? (imageSaved ? 1 : 0) }
         let imageSHA256: String?
         let scope: String
+        let pictures: [SavedPicture]?
+
+        struct SavedPicture: Decodable, Equatable, Sendable {
+            let number: Int
+            let sha256: String
+        }
 
         private enum CodingKeys: String, CodingKey {
             case entryID = "entry_id", imageSaved = "image_saved", imageSHA256 = "image_sha256"
-            case scope, storage, status
+            case scope, storage, status, pictures
         }
     }
 
-    /// Copy the exact reviewed page fields and the selected original to the confirmed workspace.
-    public func send(page: MemoryPage, in scope: PlayGoalScope, picture index: Int?,
+    /// Copy the exact reviewed page fields and selected originals to the confirmed workspace.
+    public func send(page: MemoryPage, in scope: PlayGoalScope, pictures indices: [Int],
                      from book: MemoryBook, authorized grant: PageAuthorization) async throws -> PageReceipt {
         let tokens = CompanionTokens(endpoint: endpoint)
         guard grant.endpoint == endpoint, let token = tokens.load(), token.value == grant.bearer,
@@ -109,7 +119,8 @@ public struct CompanionConnection: Equatable, Sendable {
                                                authorizer: ConfirmedBearer(endpoint: endpoint, value: grant.bearer))
         do {
             _ = try await client.connect(transport: transport)
-            let material = try await pageCopy(page, in: scope, picture: index, from: book)
+            let material = try await pageCopy(page, in: scope, pictures: indices, from: book,
+                                              acceptsPictureList: grant.workspace.canSaveMultiplePictures)
             guard tokens.load()?.value == grant.bearer else { throw Problem.authorizationRequired }
             let response = try await client.callTool(name: "remember_journal_page", arguments: material.arguments)
             guard response.isError != true else { throw Problem.unconfirmedSave }
@@ -117,9 +128,7 @@ public struct CompanionConnection: Equatable, Sendable {
                 guard case .text(let json, _, _) = content else { return nil }
                 return try? JSONDecoder().decode(PageReceipt.self, from: Data(json.utf8))
             }.first
-            guard let receipt, receipt.entryID == material.id, receipt.scope == material.scope,
-                  ["saved", "already_saved"].contains(receipt.status), receipt.imageSHA256 == material.imageSHA256,
-                  receipt.imageSaved == (material.imageSHA256 != nil) else { throw Problem.unconfirmedSave }
+            guard let receipt, material.matches(receipt) else { throw Problem.unconfirmedSave }
             await client.disconnect()
             return receipt
         } catch {
@@ -128,30 +137,32 @@ public struct CompanionConnection: Equatable, Sendable {
         }
     }
 
-    /// This version copies the original words and one PNG or JPEG using the existing MCP page tool.
-    func pageCopy(_ page: MemoryPage, in scope: PlayGoalScope, picture index: Int?,
-                  from book: MemoryBook) async throws -> PageCopy {
+    /// Use the original first-picture field when the selected copy has one picture.
+    func pageCopy(_ page: MemoryPage, in scope: PlayGoalScope, pictures indices: [Int],
+                  from book: MemoryBook, acceptsPictureList: Bool = false) async throws -> PageCopy {
         guard page.allowsRecall, page.correction == nil, page.keptCardText == nil,
               try await book.pages(in: scope).contains(page) else { throw Problem.unsupportedPage }
-        let original: Data?
-        if let index {
-            guard page.pictures.indices.contains(index) else { throw Problem.pictureRequired }
+        guard indices.allSatisfy(page.pictures.indices.contains), indices == Array(Set(indices)).sorted(),
+              !indices.isEmpty || page.pictures.isEmpty else { throw Problem.pictureRequired }
+        guard indices.count <= (acceptsPictureList ? 32 : 1) else { throw Problem.unsupportedPicture }
+        var originals: [Value] = []
+        var remaining = 20 * 1024 * 1024
+        for index in indices {
             let bytes = try await book.picture(page.pictures[index], on: page, in: scope, forAssistant: true)
             let png = bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
                 && bytes.suffix(8).elementsEqual([73, 69, 78, 68, 174, 66, 96, 130])
             let jpeg = bytes.starts(with: [255, 216, 255]) && bytes.suffix(2).elementsEqual([255, 217])
-            guard bytes.count <= 20 * 1024 * 1024, png || jpeg else { throw Problem.unsupportedPicture }
-            original = bytes
-        } else {
-            guard page.pictures.isEmpty else { throw Problem.pictureRequired }
-            original = nil
+            guard bytes.count <= remaining, png || jpeg else { throw Problem.unsupportedPicture }
+            remaining -= bytes.count
+            originals.append(.string(bytes.base64EncodedString()))
         }
+        guard try await book.pages(in: scope).contains(page) else { throw Problem.unsupportedPage }
         let event = page.happenedAt?.ISO8601Format()
-        let hash = index.map { page.pictures[$0] }
+        let hashes = indices.map { page.pictures[$0] }
         let role = scope.role.map { $0.server + "/" + $0.uid } ?? "personal"
         // The same reviewed snapshot retries with the same UUID, even after restarting the app.
         let fingerprint = try JSONEncoder().encode([page.id.uuidString, page.title, page.playerText,
-                                                    page.agentNote, event ?? "", hash ?? "", role])
+                                                    page.agentNote, event ?? "", hashes.joined(separator: ","), role])
         var digest = Array(SHA256.hash(data: fingerprint).prefix(16))
         digest[6] = (digest[6] & 0x0F) | 0x80
         digest[8] = (digest[8] & 0x3F) | 0x80
@@ -160,16 +171,32 @@ public struct CompanionConnection: Equatable, Sendable {
         var arguments: [String: Value] = ["entry_id": .string(id.uuidString), "title": .string(page.title),
                                           "player_text": .string(page.playerText), "agent_note": .string(page.agentNote)]
         if let event { arguments["happened_at"] = .string(event) }
-        if let original { arguments["image_base64"] = .string(original.base64EncodedString()) }
+        if originals.count == 1 { arguments["image_base64"] = originals[0] }
+        if originals.count > 1 { arguments["pictures_base64"] = .array(originals) }
         if let planet = scope.role { arguments["planet"] = .object(["uid": .string(planet.uid), "server": .string(planet.server)]) }
-        return PageCopy(id: id, scope: role, imageSHA256: hash, arguments: arguments)
+        return PageCopy(id: id, scope: role, hashes: hashes, arguments: arguments)
     }
 
     struct PageCopy {
         let id: UUID
         let scope: String
-        let imageSHA256: String?
+        let hashes: [String]
         let arguments: [String: Value]
+
+        func matches(_ receipt: PageReceipt) -> Bool {
+            guard receipt.entryID == id, receipt.scope == scope, ["saved", "already_saved"].contains(receipt.status),
+                  receipt.imageSHA256 == hashes.first, receipt.imageSaved == !hashes.isEmpty else { return false }
+            if let pictures = receipt.pictures {
+                return pictures.map(\.sha256) == hashes && pictures.map(\.number) == hashes.indices.map { $0 + 1 }
+            }
+            return hashes.count <= 1
+        }
+    }
+
+    static func supportsPictureList(_ tool: Tool?) -> Bool {
+        guard let tool, case .object(let schema) = tool.inputSchema,
+              case .object(let properties)? = schema["properties"] else { return false }
+        return properties["pictures_base64"] != nil
     }
 
     private final class ConfirmedBearer: HTTPClientAuthorizer {

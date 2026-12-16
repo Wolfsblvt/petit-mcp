@@ -1967,11 +1967,21 @@ private struct SendJournalPage: View {
     @AppStorage("companion-mcp-address") private var savedAddress = ""
     @State private var authorization: CompanionConnection.PageAuthorization?
     @State private var picture: Int?
+    @State private var included: Set<Int>?
     @State private var receipt: CompanionConnection.PageReceipt?
     @State private var busy = true
     @State private var problem: String?
 
-    private var original: Int? { page.pictures.count == 1 ? 0 : picture }
+    private var supportsPictureList: Bool { authorization?.workspace.canSaveMultiplePictures == true }
+    private var selection: Set<Int> {
+        included ?? (page.pictures.count <= 32 ? Set(page.pictures.indices) : [])
+    }
+
+    private var originals: [Int] {
+        if page.pictures.count == 1 { return [0] }
+        if supportsPictureList { return selection.sorted() }
+        return picture.map { [$0] } ?? []
+    }
 
     var body: some View {
         Form {
@@ -1989,7 +1999,16 @@ private struct SendJournalPage: View {
                 if let date = page.happenedAt { LabeledContent("When", value: date.formatted()) }
                 if !page.playerText.isEmpty { LabeledContent("My words") { Text(page.playerText) } }
                 if !page.agentNote.isEmpty { LabeledContent("Agent note") { Text(page.agentNote) } }
-                if page.pictures.count > 1 {
+                if page.pictures.count > 1 && supportsPictureList {
+                    ForEach(page.pictures.indices, id: \.self) { index in
+                        Toggle("Include picture \(index + 1)", isOn: includes(index))
+                            .disabled(busy || receipt != nil)
+                        if selection.contains(index) {
+                            JournalPicture(scope: scope, page: page, index: index, thumbnail: true)
+                        }
+                    }
+                    Text("\(selection.count) selected · up to 32 originals and 20 MB combined").font(.footnote)
+                } else if page.pictures.count > 1 && authorization != nil {
                     Picker("Original to send", selection: $picture) {
                         Text("Choose a picture").tag(Int?.none)
                         ForEach(page.pictures.indices, id: \.self) { index in
@@ -1998,20 +2017,23 @@ private struct SendJournalPage: View {
                     }
                     .disabled(busy || receipt != nil)
                 }
-                if let original {
+                if let original = originals.first, !supportsPictureList || page.pictures.count == 1 {
                     JournalPicture(scope: scope, page: page, index: original)
-                    Text("The companion receives the original picture, including its metadata.").font(.footnote)
+                }
+                if !originals.isEmpty {
+                    Text("The companion receives the selected originals with their metadata.").font(.footnote)
                 }
             }
             Section {
                 if let receipt {
-                    Label(receipt.imageSaved ? "Page and original saved" : "Page saved", systemImage: "checkmark.circle")
+                    Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) original\(receipt.pictureCount == 1 ? "" : "s")",
+                          systemImage: "checkmark.circle")
                     LabeledContent("Companion page ID") { Text(receipt.entryID.uuidString).textSelection(.enabled) }
                 } else if busy {
                     ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
                 } else if authorization != nil {
                     Button("Send this copy", action: send)
-                        .disabled(!page.pictures.isEmpty && original == nil)
+                        .disabled((!page.pictures.isEmpty && originals.isEmpty) || originals.count > 32)
                 } else {
                     Button("Check connection again") { Task { await checkConnection() } }
                 }
@@ -2025,6 +2047,15 @@ private struct SendJournalPage: View {
         }
     }
 
+    private func includes(_ index: Int) -> Binding<Bool> {
+        Binding(get: { selection.contains(index) }, set: { enabled in
+            var updated = selection
+            if enabled { updated.insert(index) }
+            else { updated.remove(index) }
+            included = updated
+        })
+    }
+
     private func checkConnection() async {
         busy = true
         problem = nil
@@ -2033,6 +2064,8 @@ private struct SendJournalPage: View {
             authorization = try await connection.preparePageSend(callback: callback)
         } catch CompanionConnection.Problem.readOnlyWorkspace {
             problem = "This workspace can read journal pages. Choose a companion with permission to save."
+        } catch CompanionConnection.Problem.issuerChanged {
+            problem = "The companion’s sign-in provider changed. Reconnect in Settings if you expected the change."
         } catch {
             if !Task.isCancelled {
                 problem = "Check your companion sign-in in Settings, then reopen this page."
@@ -2045,23 +2078,23 @@ private struct SendJournalPage: View {
             problem = "The companion connection changed. Reopen this page to check the destination."
             return
         }
-        let selection = original
+        let selection = originals
         busy = true
         problem = nil
         Task { @MainActor in
             defer { busy = false }
             do {
-                receipt = try await connection.send(page: page, in: scope, picture: selection,
+                receipt = try await connection.send(page: page, in: scope, pictures: selection,
                                                      from: .device, authorized: authorization)
             } catch CompanionConnection.Problem.unsupportedPage {
                 problem = "This page changed. Go back and reopen it before sending."
             } catch CompanionConnection.Problem.unsupportedPicture {
-                problem = "Choose a PNG or JPEG original up to 20 MB."
+                problem = "Choose PNG or JPEG originals totaling up to 20 MB."
             } catch CompanionConnection.Problem.authorizationRequired {
                 self.authorization = nil
                 problem = "Check your companion sign-in in Settings, then reopen this page."
             } catch {
-                problem = "The companion’s save could not be confirmed. Retry with the same picture to avoid an extra copy."
+                problem = "The companion’s save could not be confirmed. Retry with the same selection to avoid an extra copy."
             }
         }
     }
