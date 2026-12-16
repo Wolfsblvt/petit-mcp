@@ -125,7 +125,7 @@ struct RecipeBagView: View {
         return plan.goals.first { $0.id == goalID }
     }
 
-    var body: some View {
+    private var packingList: some View {
         List {
             if let plan, let primary {
                 let recipe = primary.recipe
@@ -133,7 +133,7 @@ struct RecipeBagView: View {
                 let selected = others.filter { extras[$0.id]?.isEmpty == false }.sorted(by: packingOrder)
                 let gifts = plan.goals.filter { $0.id != goalID && $0.giftVisit != nil && $0.isOpen }
                 let bringing = gifts.filter { extras[$0.id] != nil }.sorted(by: packingOrder)
-                let orders = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
+                let orders: [(UUID, Int)] = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
                 let packing = plan.packRecipes(orders, giftGoals: visits)
@@ -236,13 +236,17 @@ struct RecipeBagView: View {
             } else if error == nil { ProgressView("Opening bag…") }
             if let error { Text(error) }
         }
+    }
+
+    var body: some View {
+        packingList
         .navigationTitle(primary?.recipe?.title ?? primary?.giftVisit?.giftName ?? "Packing")
         .toolbar {
             if !sample {
                 ScreenshotButton(scope: scope) {
                     Task {
                         do { applyCounts(try await journal.read(scope)) }
-                        catch { error = "Couldn’t reload this bag." }
+                        catch { self.error = "Couldn’t reload this bag." }
                     }
                 }
             }

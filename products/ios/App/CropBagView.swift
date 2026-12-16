@@ -84,7 +84,7 @@ struct CropBagView: View {
                 ScreenshotButton(scope: scope) {
                     Task {
                         do { plan = try await journal.read(scope) }
-                        catch { error = "Couldn’t reload this bag." }
+                        catch { self.error = "Couldn’t reload this bag." }
                     }
                 }
             }

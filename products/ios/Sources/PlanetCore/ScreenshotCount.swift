@@ -62,16 +62,24 @@ public struct ScreenshotText: Sendable {
         case memory = "Moment"
         case inventory = "Inventory"
         case blueprint = "Blueprint"
+        case setup = "Setup checklist"
+        case placement = "Placement preview"
+        case quest = "Tracked quest"
         case settings = "Settings"
         case other = "Reference"
     }
 
     /// Suggest a destination, never ownership or unlock status. Incidental HUD numbers are common in photos.
     public var suggestedSubject: Subject? {
-        let headings = Set(lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        let headings = Set(lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols)).lowercased() })
+        if headings.contains("setup checklist") || (headings.contains("vignette") && headings.contains("requirements")) { return .setup }
+        if headings.contains("confirm"), headings.contains(where: { $0.contains("rotate") }) { return .placement }
+        if headings.contains("stop tracking") || (headings.contains("current area") && headings.contains("story")) { return .quest }
         if !headings.isDisjoint(with: ["blueprint", "blueprints", "bauplan", "baupläne"]) { return .blueprint }
         if !headings.isDisjoint(with: ["settings", "einstellungen"]) { return .settings }
-        if !headings.isDisjoint(with: ["inventory", "bag", "backpack", "inventar", "rucksack"]) { return .inventory }
+        // “Backpack” is always visible on the desktop HUD, even when the bag is closed.
+        if !headings.isDisjoint(with: ["inventory", "bag", "inventar", "consumables", "quick bite pouch"]) { return .inventory }
+        if headings.contains("other") && headings.contains(where: { $0.hasPrefix("default") }) { return .inventory }
         return nil
     }
 
@@ -79,6 +87,7 @@ public struct ScreenshotText: Sendable {
     public var snippets: [String] {
         var seen = Set<String>()
         return lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.lowercased().hasPrefix("uid") }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
     public var counts: [ScreenshotCount] { lines.compactMap(ScreenshotCount.candidate) }

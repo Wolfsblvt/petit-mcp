@@ -22,6 +22,7 @@ struct ScreenshotButton: View {
     var planets: [FirstMoveView.Planet] = []
     var files: DeviceJournal?
     var cards: DeviceJournal?
+    var shared: SharedScreenshots.Batch?
     var changed: () -> Void = {}
     @State private var presenting = false
     @State private var target: FirstMoveView.Planet?
@@ -30,7 +31,7 @@ struct ScreenshotButton: View {
         if planets.isEmpty {
             Button { presenting = true } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
-                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal")
+                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal", shared: shared)
                 }
         } else {
             Menu {
@@ -41,29 +42,34 @@ struct ScreenshotButton: View {
             } label: { label }
             .sheet(isPresented: $presenting, onDismiss: changed) {
                 if let target, let journal = target.origin == .planetCard ? cards : files {
-                    PlanetInbox(planet: target, journal: journal)
+                    PlanetInbox(planet: target, journal: journal, shared: shared)
                 } else {
-                    ScreenshotInbox(scope: .personal, name: "Personal journal")
+                    ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared)
                 }
             }
         }
     }
 
-    private var label: some View {
-        Label("Add screenshots", systemImage: "photo.badge.plus")
-            .labelStyle(.iconOnly)
+    @ViewBuilder private var label: some View {
+        if let shared {
+            Text("Review \(shared.pictures.count) shared · \(shared.received.formatted())")
+        } else {
+            Label("Add screenshots", systemImage: "photo.badge.plus")
+                .labelStyle(.iconOnly)
+        }
     }
 }
 
 private struct PlanetInbox: View {
     let planet: FirstMoveView.Planet
     let journal: DeviceJournal
+    let shared: SharedScreenshots.Batch?
     @State private var scope: PlayGoalScope?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let scope { ScreenshotInbox(scope: scope, name: planet.title) }
+            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared) }
             else if failed { Text("Couldn’t open this planet. Close and try again.") }
             else { ProgressView() }
         }
@@ -87,13 +93,14 @@ private struct DroppedScreenshot: Transferable {
 private struct ScreenshotInbox: View {
     let scope: PlayGoalScope
     let name: String
+    let shared: SharedScreenshots.Batch?
     @Environment(\.dismiss) private var dismiss
     @State private var photos: [PhotosPickerItem] = []
     @State private var drops: [DroppedScreenshot] = []
     @State private var index = 0
     @State private var reviewing = false
 
-    private var total: Int { photos.isEmpty ? drops.count : photos.count }
+    private var total: Int { shared?.pictures.count ?? (photos.isEmpty ? drops.count : photos.count) }
     var body: some View {
         NavigationStack {
             Group {
@@ -127,7 +134,7 @@ private struct ScreenshotInbox: View {
                     }
                 } else if index < total {
                     ScreenshotCard(scope: scope, name: name, photo: photos.isEmpty ? nil : photos[index],
-                                   dropped: photos.isEmpty ? drops[index].data : nil,
+                                   dropped: drops.isEmpty ? nil : drops[index].data, sharedURL: shared?.pictures[index],
                                    last: index + 1 == total, busy: $reviewing) {
                         if index + 1 == total { dismiss() } else { index += 1 }
                     }.id(index)
@@ -148,6 +155,7 @@ private struct ScreenshotCard: View {
     let name: String
     let photo: PhotosPickerItem?
     let dropped: Data?
+    let sharedURL: URL?
     let last: Bool
     @Binding var busy: Bool
     let advance: () -> Void
@@ -209,6 +217,9 @@ private struct ScreenshotCard: View {
         Picker("Keep as", selection: $subject) {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }.pickerStyle(.menu)
+        if subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
+        if subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
+        if subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
         DatePicker("When", selection: $time, in: ...Date.now)
         if needsTime, let text {
             Button("Use this time for matching stacks") {
@@ -220,7 +231,7 @@ private struct ScreenshotCard: View {
                 }
             }
         }
-        if scope.role != nil {
+        if scope.role != nil && subject == .inventory {
             if reviewed { Text("Counts saved to this planet.") }
             NavigationLink("Review crop counts") {
                 ScreenshotReview(sample: false, target: .crops(bag, shop) { changes, captured in
@@ -256,12 +267,17 @@ private struct ScreenshotCard: View {
         defer { busy = false }
         do {
             let bytes: Data?
-            if let photo { bytes = try await photo.loadTransferable(type: Data.self) }
+            if let sharedURL { bytes = try Data(contentsOf: sharedURL, options: .mappedIfSafe) }
+            else if let photo { bytes = try await photo.loadTransferable(type: Data.self) }
             else { bytes = dropped }
             guard let bytes, UIImage(data: bytes) != nil else { throw MemoryBook.Problem.unreadableImage }
             data = bytes
             let capture = ScreenshotText.captureTime(bytes)
             if let capture, capture <= Date.now { time = capture }
+            else if let sharedURL, let hint = SharedScreenshots.albumDate(sharedURL.pathExtension) {
+                time = hint
+                status = "Check the date suggested by the album filename."
+            }
             if scope.role != nil {
                 bag = try await PlayGoalJournal.device.read(scope).cropBag
                 shop = try? await HomeShopReading.forJournal(sample: false)

@@ -28,6 +28,9 @@ struct PlanetJournalView: View {
     @ObservedObject private var requests = JournalRequest.shared
     @State private var atHome = false
     @State private var destination: JournalRequest.Destination?
+    @Environment(\.scenePhase) private var phase
+    @State private var batches: [SharedScreenshots.Batch] = []
+    @State private var removing: SharedScreenshots.Batch?
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
@@ -41,6 +44,19 @@ struct PlanetJournalView: View {
         let initial = planets.count == 1 ? planets.first : planets.first { $0 == recentPlanet }
         NavigationStack {
             List {
+                if !loading && !batches.isEmpty {
+                    Section {
+                        ForEach(batches) { batch in
+                            ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
+                                             shared: batch, changed: reloadPictures)
+                                .swipeActions {
+                                    Button("Remove", role: .destructive) { removing = batch }
+                                }
+                        }
+                    } footer: {
+                        Text("Choose where to file these pictures. Write along can save scenes and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
+                    }
+                }
                 NavigationLink {
                     FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 } label: {
@@ -259,6 +275,25 @@ struct PlanetJournalView: View {
             requests.pending = nil
             destination = request
         }
+        .task(id: phase) { if phase == .active { reloadPictures() } }
+        .confirmationDialog("Remove these shared copies?", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }
+        ), presenting: removing) { batch in
+            Button("Remove shared copies", role: .destructive) {
+                do {
+                    guard let inbox = SharedScreenshots.device else { throw CocoaError(.fileNoSuchFile) }
+                    try inbox.remove(batch)
+                    reloadPictures()
+                } catch { errorMessage = "Couldn’t remove the shared copies. Try again." }
+            }
+        } message: { _ in
+            Text("Unfiled pictures will leave this inbox. Saved pages, counts and originals in Photos stay.")
+        }
+    }
+
+    private func reloadPictures() {
+        do { batches = try SharedScreenshots.device?.pending() ?? [] }
+        catch { errorMessage = "Couldn’t open shared pictures. Reopen the journal to try again." }
     }
 
     private struct PlanetLabel: View {

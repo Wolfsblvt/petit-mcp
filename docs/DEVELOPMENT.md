@@ -471,6 +471,8 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
+For device sharing, provision both the app and its embedded JournalShare extension (the app bundle ID plus `.share`). Assign both targets the same App Group in `products/ios/Share/Journal.entitlements`. Use your own registered IDs and update the matching container in SharedScreenshots.swift when building under another team. An unsigned build does not verify group access. On a device, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives.
+
 On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **PlanetJournal** scheme and run it on an iPhone simulator.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.

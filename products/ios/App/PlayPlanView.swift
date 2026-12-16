@@ -136,7 +136,7 @@ struct PlayPlanView: View {
                 ScreenshotButton(scope: scope) {
                     Task {
                         do { plan = try await journal.read(scope) }
-                        catch { error = "Couldn’t reload this plan." }
+                        catch { self.error = "Couldn’t reload this plan." }
                     }
                 }
             }

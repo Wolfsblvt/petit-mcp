@@ -4,6 +4,41 @@ import XCTest
 import PlanetTools
 
 final class CropBagTests: XCTestCase {
+    func testBackpackShortcutAndSetupRequirementsNeverCountAsBagStacks() {
+        let hud = ScreenshotText(lines: ["Backpack", "Planetmaker", "Travel to a new island"])
+        XCTAssertNil(hud.suggestedSubject)
+        let setup = ["Vignette", "• Setup Checklist", "Garden gate × 2", "Not Set Up", "Bag"]
+        let card = ScreenshotText(lines: setup, confident: setup)
+        XCTAssertEqual(card.suggestedSubject, .setup)
+        XCTAssertTrue(card.automaticStacks().isEmpty)
+        XCTAssertEqual(ScreenshotText(lines: ["Rotate 90°", "Confirm", "Exit"]).suggestedSubject, .placement)
+        XCTAssertEqual(ScreenshotText(lines: ["Current Area", "Stop Tracking"]).suggestedSubject, .quest)
+        XCTAssertEqual(ScreenshotText(lines: ["• Other", "Default", "154"]).suggestedSubject, .inventory)
+        XCTAssertEqual(ScreenshotText(lines: ["• Consumables", "52"]).suggestedSubject, .inventory)
+        XCTAssertEqual(ScreenshotText(lines: ["UID: 12345", "Story"]).snippets, ["Story"])
+    }
+
+    func testSharedScreenshotsStayTogetherAcrossLaunchesUntilRemoved() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = SharedScreenshots(directory: folder)
+        let staging = try inbox.begin()
+        try inbox.copy(url, to: staging, index: 10)
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        try inbox.copy(url, to: staging, index: 2, suggestedName: "1700000000000.jpg")
+        try inbox.finish(staging)
+        let reopened = SharedScreenshots(directory: folder)
+        let batch = try XCTUnwrap(reopened.pending().first)
+        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["2.1700000000000", "10"])
+        XCTAssertEqual(SharedScreenshots.albumDate(batch.pictures[0].pathExtension), Date(timeIntervalSince1970: 1700000000))
+        XCTAssertNil(SharedScreenshots.albumDate("IMG_0030.jpg"))
+        XCTAssertEqual(try Data(contentsOf: batch.pictures[0]), try Data(contentsOf: url))
+        try reopened.remove(batch)
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
     func testAutoReadOnlyAppliesUniqueNewerStacksAndUndoRespectsLaterEdits() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
         let journal = PlayGoalJournal()

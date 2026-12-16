@@ -1,0 +1,78 @@
+import Foundation
+import ImageIO
+
+/// The Share extension can leave pictures here. It never opens a journal or guesses an account.
+public struct SharedScreenshots: Sendable {
+    private let directory: URL
+
+    public static var device: Self? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.wolfsblvt.petitplanet.journal")
+            .map { Self(directory: $0.appendingPathComponent("Screenshots", isDirectory: true)) }
+    }
+
+    init(directory: URL) { self.directory = directory }
+
+    /// Commit only complete batches. Temporary item-provider URLs expire as soon as the callback returns.
+    public struct Batch: Identifiable, Sendable {
+        public let id: UUID
+        public let pictures: [URL]
+        public let received: Date
+    }
+
+    func begin() throws -> URL {
+        var folder = directory
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        let staging = folder.appendingPathComponent("." + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        return staging
+    }
+
+    func copy(_ source: URL, to staging: URL, index: Int, suggestedName: String? = nil) throws {
+        guard let image = CGImageSourceCreateWithURL(source as CFURL, nil),
+              CGImageSourceGetStatus(image) == .statusComplete, CGImageSourceGetCount(image) > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let suggested = Self.albumDate(suggestedName ?? "") ?? Self.albumDate(source.lastPathComponent)
+        let stamp = suggested.map { ".\(Int64(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? ""
+        let target = staging.appendingPathComponent(String(index) + stamp)
+        try FileManager.default.copyItem(at: source, to: target)
+        #if os(iOS)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
+        #endif
+    }
+
+    /// PC album names look like Unix milliseconds. Offer this as a hint only, never automatic count evidence.
+    public static func albumDate(_ filename: String) -> Date? {
+        let stem = (filename as NSString).deletingPathExtension
+        guard stem.count == 13, stem.allSatisfy(\.isNumber), let millis = Int64(stem) else { return nil }
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
+        return date <= Date.now ? date : nil
+    }
+
+    func finish(_ staging: URL) throws {
+        let target = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.moveItem(at: staging, to: target)
+    }
+
+    public func pending() throws -> [Batch] {
+        let files = FileManager.default
+        guard files.fileExists(atPath: directory.path) else { return [] }
+        let folders = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey],
+                                                   options: .skipsHiddenFiles)
+        return try folders.compactMap { folder -> Batch? in
+            guard let id = UUID(uuidString: folder.lastPathComponent) else { return nil }
+            let pictures = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { Int($0.deletingPathExtension().lastPathComponent) != nil }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            let received = try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
+            return Batch(id: id, pictures: pictures, received: received)
+        }.sorted { $0.received < $1.received }
+    }
+
+    public func remove(_ batch: Batch) throws {
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(batch.id.uuidString))
+    }
+}
