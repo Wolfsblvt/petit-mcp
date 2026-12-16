@@ -294,8 +294,9 @@ struct JournalChatCapture: View {
                     return
                 }
                 let pictureToKeep = receipt == nil && permitsSaving ? photo : nil
+                let preview = pictureToKeep.flatMap { try? MemoryBook.preview($0, pixels: 480) }
                 let question = JournalMessage(speaker: "You", text: text.isEmpty && !permitsSaving ? "Picture" : text,
-                                              originalPicture: pictureToKeep, savedPageID: receipt?.id,
+                                              originalPicture: pictureToKeep, picturePreview: preview, savedPageID: receipt?.id,
                                               permitsJournalSave: permitsSaving)
                 let answer = JournalMessage(speaker: "Sprout", text: reply.answer, readings: readings,
                                             permitsJournalSave: permitsSaving)

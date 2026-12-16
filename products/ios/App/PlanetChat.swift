@@ -203,6 +203,7 @@ struct JournalMessage: Identifiable {
     let text: String
     var readings: [LocalPlanetSession.Reply] = []
     var originalPicture: Data?
+    var picturePreview: CGImage?
     var savedPageID: UUID?
     var permitsJournalSave = true
 
@@ -262,10 +263,15 @@ struct JournalMessageRow: View {
                 JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample)
                     .disabled(busy)
             }
-            if message.text.isEmpty && (message.originalPicture != nil || message.savedPageID != nil) {
-                Text("Picture")
-            } else {
+            if let picture = message.picturePreview {
+                Image(picture, scale: 1, label: Text("Attached screenshot"))
+                    .resizable().scaledToFit().frame(maxWidth: 240, maxHeight: 160)
+                    .clipShape(.rect(cornerRadius: 12))
+            }
+            if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled)
+            } else if message.picturePreview == nil && (message.originalPicture != nil || message.savedPageID != nil) {
+                Text("Picture")
             }
             if !sample && !guidesOnly && message.speaker != "Journal", let pageID = message.savedPageID ?? savedFromMessage {
                 RecalledPages(scope: scope, ids: [pageID]).disabled(busy)
