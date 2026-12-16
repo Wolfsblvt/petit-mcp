@@ -816,6 +816,7 @@ struct ReviewMemoryPage: View {
             if canStartGoal { goalSection }
             Section("The moment") {
                 TextField("Place (optional)", text: $place)
+                    .accessibilityIdentifier("journal-page-place")
                 if let savedPlace = page.place {
                     NavigationLink("Pages from " + savedPlace) {
                         DatedPages(scope: scope, name: savedPlace, startingAt: savedPlace)

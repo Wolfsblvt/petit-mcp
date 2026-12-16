@@ -224,6 +224,21 @@ final class JournalNavigationTests: XCTestCase {
         original.tap()
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Save changes"].exists)
+        let place = "Blue dock " + String(UUID().uuidString.prefix(6))
+        let field = app.textFields["journal-page-place"]
+        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        guard field.isHittable else { return XCTFail(app.debugDescription) }
+        field.tap()
+        field.typeText(place)
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(original.waitForExistence(timeout: 8), app.debugDescription)
+        original.tap()
+        let history = app.buttons["Pages from " + place]
+        for _ in 0..<4 where !history.isHittable { app.swipeUp() }
+        guard history.isHittable else { return XCTFail(app.debugDescription) }
+        history.tap()
+        XCTAssertTrue(app.navigationBars[place].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
