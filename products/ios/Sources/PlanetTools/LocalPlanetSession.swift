@@ -495,14 +495,16 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// A personal plan can be opened before a player has connected or imported a planet.
+    /// A shop journal supplies the latest saved display to each market operation during chat.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false,
-                            checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil) async throws -> Self {
+                            checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
+                            shopJournal: HomeShopJournal? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
-                          memories: samplePrices ? nil : memories)
+                          memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal)
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
@@ -514,7 +516,8 @@ public struct LocalPlanetSession: Sendable {
     private static func connect(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide,
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
                                 samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared,
-                                checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil) async throws -> Self {
+                                checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
+                                shopJournal: HomeShopJournal? = nil) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -597,11 +600,12 @@ public struct LocalPlanetSession: Sendable {
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool]
         let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
+        let canReadShop = homeShop != nil || shopJournal != nil
         let watchTools = scope == .personal ? [
             Tool(name: "get_reading_coverage", title: "How fresh are my personal readings?",
                  description: "Check saved Starmigo bids, comparison deadlines, shelves, boards and available web check-in dates. No planet ID, network refresh or sign-in check.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
-            Tool(name: "check_price_watches", title: homeShop == nil ? "What price targets have I saved?" : "Which price targets have been met?",
+            Tool(name: "check_price_watches", title: canReadShop ? "Which price targets have been met?" : "What price targets have I saved?",
                  description: "List device price targets. With an open shop, check bids or try one unsaved target by supplying both an exact grade ID and minimum Dough per unit. Does not change watches.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                     "properties": ["item_id": ["type": "string", "minLength": 1],
@@ -615,7 +619,7 @@ public struct LocalPlanetSession: Sendable {
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
         ] : []
-        let shopTools = scope == .personal && homeShop != nil ? [
+        let shopTools = scope == .personal && canReadShop ? [
             Tool(name: "find_seed_listings", title: "Where were seeds listed?",
                  description: "Search the saved home shelf and visiting seed board by optional seed name or exact item ID. Listed visit codes are available only during the recorded board period. Verify stock in game.",
                  inputSchema: ["type": "object", "additionalProperties": false,
@@ -643,7 +647,7 @@ public struct LocalPlanetSession: Sendable {
                         "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (homeShop == nil ? [] : [CropBagTools.sale])
+        let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
         let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
@@ -741,6 +745,24 @@ public struct LocalPlanetSession: Sendable {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
+            // Read a single display for the whole answer, including its validity and next boundary.
+            let currentShop: HomeShopReading?
+            var shopUnavailable = false
+            if let shopJournal {
+                let needsShop = shopTools.contains { $0.name == request.name }
+                    || ["check_price_watches", "change_price_watch", CropBagTools.sale.name].contains(request.name)
+                    || (scope == .personal && ["get_reading_coverage", planTool.name].contains(request.name))
+                    || (request.name == RecipeLookup.tool.name && request.arguments?["price_surplus"] == .bool(true))
+                do {
+                    currentShop = needsShop ? try await shopJournal.read() : nil
+                } catch where request.name == planTool.name {
+                    currentShop = nil
+                    shopUnavailable = true
+                }
+            } else {
+                currentShop = homeShop
+            }
+            let homeShop = currentShop
             // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
             let priceTime = sampleDate ?? Date.now
             func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
@@ -1053,6 +1075,9 @@ public struct LocalPlanetSession: Sendable {
                             moves.append(prefix + matches)
                         }
                     }
+                }
+                if shopUnavailable {
+                    moves.append("Couldn’t read the saved Starmigo display. Open Home crop bids to check it.")
                 }
                 answer = moves.joined(separator: "\n")
             case "set_neighbor_visited":

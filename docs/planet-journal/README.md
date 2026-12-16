@@ -220,7 +220,7 @@ When on-device chat is available, try “Remember to check the market. That take
 
 In chat, the links follow the tools that ran. For example, a bag sale opens the same planet’s bag for review, and a dish comparison links to **What can I make?**. Home bids and price targets link to the device’s **Home crop bids** from the personal plan only. Guide links open the corresponding guide without entering a search or saving a goal. Earlier messages keep the readings from that turn.
 
-If you see **Recheck saved prices**, tap it before you travel or sell. The time shown is when the advice could change. A bid may end, or there may be too little time left to finish a goal first. The journal repeats the price checks with the original choices and your current plan. The new results appear above the original answer. This uses the shop reading open in chat and makes no model request. If the period has ended, refresh the shop for new bids.
+If you see **Recheck saved prices**, tap it before you travel or sell. The time shown is when the advice could change. A bid may end, or there may be too little time left to finish a goal first. The journal repeats the price checks with your original choices, current plan and latest saved shop display. If you need new bids, tap **Read current Starmigo prices**, review the official display and save it. The journal repeats the checks as the shop closes. The new results appear above the original answer without making a model request.
 
 ### Choose Private Cloud Compute
 

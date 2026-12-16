@@ -296,14 +296,10 @@ private struct APIConversation: View {
             do {
                 let opened: LocalPlanetSession
                 if includeJournal {
-                    var shop: HomeShopReading?
-                    do { shop = try await HomeShopReading.forJournal(sample: sample) }
-                    catch {
-                        try Task.checkCancellation()
-                        notice = "Couldn’t read the saved shop. You can still ask about this plan."
-                    }
+                    let shop = sample ? try HomeShopReading.bundledSample() : nil
                     opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals,
-                                                               homeShop: shop, samplePrices: sample, checkIn: .device)
+                                                               homeShop: shop, samplePrices: sample, checkIn: .device,
+                                                               shopJournal: sample ? nil : .device)
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }

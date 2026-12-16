@@ -105,9 +105,11 @@ struct PlanetChat: View {
 private struct JournalPriceAdvice: View {
     let checks: [LocalPlanetSession.PriceCheck]
     let catalogue: LocalPlanetSession.Catalogue?
+    let sample: Bool
     @State private var refreshed: [LocalPlanetSession.Reply] = []
     @State private var request: UUID?
     @State private var failed = false
+    @State private var readingShop = false
 
     var body: some View {
         let next = refreshed.isEmpty ? checks.map(\.date).min() : refreshed.compactMap(\.nextPriceChange).min()
@@ -123,6 +125,10 @@ private struct JournalPriceAdvice: View {
                 }
                 Button(request == nil ? "Recheck saved prices" : "Checking…") { request = UUID() }
                     .disabled(catalogue == nil || request != nil)
+                if !sample {
+                    Button("Read current Starmigo prices") { readingShop = true }
+                        .disabled(catalogue == nil || request != nil)
+                }
                 if !refreshed.isEmpty {
                     Text("From the saved shop · checked on this device").bold()
                     ForEach(refreshed.indices, id: \.self) { i in
@@ -133,6 +139,12 @@ private struct JournalPriceAdvice: View {
                 }
             }
             .font(.footnote)
+        }
+        .sheet(isPresented: $readingShop) {
+            StarmigoShopSheet { display in
+                try await HomeShopJournal.device.save(display)
+                request = UUID()
+            }
         }
         .task(id: request) {
             guard let request, let catalogue else { return }
@@ -213,7 +225,7 @@ struct JournalMessageRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(message.speaker).font(.caption).foregroundStyle(.secondary)
             if !message.priceChecks.isEmpty {
-                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue)
+                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample)
                     .disabled(busy)
             }
             Text(message.text).textSelection(.enabled)
@@ -860,12 +872,11 @@ private struct ApplePlanetChat: View {
             if guidesOnly {
                 opened = try await LocalPlanetSession.openGuides()
             } else {
-                var shop: HomeShopReading?
-                do { shop = try await HomeShopReading.forJournal(sample: sample) }
-                catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
+                let shop = sample ? try HomeShopReading.bundledSample() : nil
                 opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
                                                            samplePrices: sample, checkIn: .device,
-                                                           memories: provider.isCloud || sample ? nil : .device)
+                                                           memories: provider.isCloud || sample ? nil : .device,
+                                                           shopJournal: sample ? nil : .device)
             }
             do {
                 let discovered = try await opened.catalogue()

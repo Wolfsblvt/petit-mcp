@@ -545,4 +545,28 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(repeated.contains("Combine the quantities"))
         await session.close()
     }
+
+    func testAnOpenChatUsesTheNextSavedShopForTheSameHarvestAndTarget() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shop = HomeShopJournal(file: directory.appendingPathComponent("shop.json"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, shopJournal: shop)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("get_home_crop_bids"))
+
+        _ = try await shop.importReading(packet())
+        let harvest = [HarvestStack(crop: "41", quantity: 8)]
+        let original = try await session.reply("get_home_crop_bids", harvest: harvest, targetDough: 40)
+        XCTAssertTrue(original.text.contains("42 Dough"), original.text)
+        let check = try XCTUnwrap(original.priceCheck)
+
+        // The next display has a better competing buyer. Repeat the old question without reconnecting.
+        _ = try await shop.importReading(packet(meadowPrice: 40))
+        let revised = try await tools.recheck(check)
+        XCTAssertTrue(revised.text.contains("Meadow"), revised.text)
+        XCTAssertTrue(revised.text.contains("Target 40 Dough · 1 unit"), revised.text)
+        XCTAssertTrue(original.text.contains("Target 40 Dough · 2 units"), original.text)
+        await session.close()
+    }
 }
