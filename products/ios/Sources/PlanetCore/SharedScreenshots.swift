@@ -12,7 +12,7 @@ public struct SharedScreenshots: Sendable {
 
     init(directory: URL) { self.directory = directory }
 
-    /// Commit only complete batches. Temporary item-provider URLs expire as soon as the callback returns.
+    /// Publish the readable pictures together. Item-provider URLs expire when the callback returns.
     public struct Batch: Identifiable, Sendable {
         public let id: UUID
         public let pictures: [URL]
@@ -37,11 +37,16 @@ public struct SharedScreenshots: Sendable {
         }
         let suggested = Self.albumDate(suggestedName ?? "") ?? Self.albumDate(source.lastPathComponent)
         let stamp = suggested.map { ".\(Int64(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? ""
-        let target = staging.appendingPathComponent(String(index) + stamp)
-        try FileManager.default.copyItem(at: source, to: target)
+        let filename = String(index) + stamp
+        let target = staging.appendingPathComponent(filename)
+        let temporary = staging.appendingPathComponent("." + filename)
+        let files = FileManager.default
+        defer { if files.fileExists(atPath: temporary.path) { try? files.removeItem(at: temporary) } }
+        try files.copyItem(at: source, to: temporary)
         #if os(iOS)
-        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
+        try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
         #endif
+        try files.moveItem(at: temporary, to: target)
     }
 
     /// PC album names look like Unix milliseconds. Offer this as a hint only, never automatic count evidence.
@@ -64,9 +69,10 @@ public struct SharedScreenshots: Sendable {
                                                    options: .skipsHiddenFiles)
         return try folders.compactMap { folder -> Batch? in
             guard let id = UUID(uuidString: folder.lastPathComponent) else { return nil }
-            let pictures = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            let pictures = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
                 .filter { Int($0.deletingPathExtension().lastPathComponent) != nil }
                 .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            guard !pictures.isEmpty else { return nil }
             let received = try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
             return Batch(id: id, pictures: pictures, received: received)
         }.sorted { $0.received < $1.received }

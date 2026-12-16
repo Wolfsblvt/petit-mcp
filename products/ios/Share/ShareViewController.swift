@@ -43,27 +43,32 @@ final class ShareViewController: UIViewController {
             do {
                 guard let inbox = SharedScreenshots.device, !pictures.isEmpty else { throw CocoaError(.fileNoSuchFile) }
                 let staging = try inbox.begin()
+                var accepted = 0
                 do {
                     for (index, provider) in pictures.enumerated() {
                         message.text = "Keeping picture \(index + 1) of \(pictures.count)…"
                         let filename = provider.suggestedName
-                        try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+                        let copied = await withCheckedContinuation { (reply: CheckedContinuation<Bool, Never>) in
                             provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, error in
                                 do {
                                     guard let url else { throw error ?? CocoaError(.fileReadUnknown) }
                                     try inbox.copy(url, to: staging, index: index, suggestedName: filename)
-                                    reply.resume()
-                                } catch { reply.resume(throwing: error) }
+                                    reply.resume(returning: true)
+                                } catch { reply.resume(returning: false) }
                             }
                         }
+                        if copied { accepted += 1 }
                     }
+                    guard accepted > 0 else { throw CocoaError(.fileReadCorruptFile) }
                     try inbox.finish(staging)
                 } catch {
                     try FileManager.default.removeItem(at: staging)
                     throw error
                 }
                 saved = true
-                message.text = "Saved on this device. Open Planet Journal to choose a planet and use your pictures."
+                let receipt = accepted == pictures.count ? "Saved on this device."
+                    : "Kept \(accepted) of \(pictures.count) pictures. Some couldn’t be opened."
+                message.text = receipt + " Open Planet Journal to choose a destination."
             } catch {
                 message.text = "Couldn’t keep these pictures. Try again or choose them inside Planet Journal."
             }

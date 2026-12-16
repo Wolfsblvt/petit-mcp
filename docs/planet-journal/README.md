@@ -16,6 +16,8 @@ The planet’s play plan and its exports keep a small colour sample with the cou
 
 On a build signed with the Share extension, select pictures in Photos or the screenshot preview and choose **Share → Planet Journal**. After the copy finishes, open the journal home screen and tap the shared batch to choose its destination. Swipe the batch to remove the inbox copies when finished. Filed pages, saved counts and the Photos originals stay separate.
 
+If one picture in a shared batch can’t be opened, the Share sheet tells you how many it kept. Open the batch to use those pictures. You can try sharing the missing picture by itself or choose it inside Planet Journal.
+
 Tap **Add screenshots** on the home screen, in Saved data, or while looking at a saved planet, journal, plan, collection, crop bag or packing list. Choose the destination if asked. Select pictures in order, paste or drop them into the open window. Pictures are read on the device. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. When a time or grade is uncertain, check **When** and **Review crop counts**. The app leaves unseen stacks alone.
