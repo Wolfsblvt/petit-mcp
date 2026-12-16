@@ -6,7 +6,7 @@ The private HTTP origin is a single-player MCP server for an operator who contro
 
 ## Remember an attached screenshot
 
-If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. Check the saved page ID and the picture receipt. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.
+If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. The save receipt identifies the connected server's single-player journal and the saved page ID. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.
 
 The private HTTP server advertises `remember_journal_attachment` with the [ChatGPT file input contract](https://developers.openai.com/plugins/reference#file-apis). It reads the temporary HTTPS link directly from `files.oaiusercontent.com`, with no redirects. The server bounds each download to 20 MiB in memory. It keeps the original bytes, including any embedded metadata, with the selected words. It discards the temporary link and file ID. Use a cropped or redacted copy if needed.
 

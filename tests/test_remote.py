@@ -54,9 +54,11 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
             saved = await session.call_tool(tool.name, page)
             self.assertFalse(saved.isError, saved.content)
             self.assertTrue(saved.structuredContent["image_saved"])
+            self.assertEqual(saved.structuredContent["storage"], "single_player_journal")
             self.assertNotIn("test=temporary", str(saved))
             retry = await session.call_tool(tool.name, page)
             self.assertEqual(retry.structuredContent["status"], "already_saved")
+            self.assertEqual(retry.structuredContent["storage"], "single_player_journal")
         original = await session.call_tool("open_journal_picture", key)
         self.assertEqual(original.content[0].data, png)
         return key, png

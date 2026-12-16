@@ -25,7 +25,8 @@ from .server import mcp, remember_journal_page
 def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "", player_text: str = "",
                                 agent_note: str = "", happened_at: AwareDatetime | None = None,
                                 planet: PlanetRole | None = None) -> dict[str, Any]:
-    """When asked to remember an attached ChatGPT screenshot, save the original PNG or JPEG in this private journal.
+    """Only on explicit request, save the original PNG or JPEG to the connected private MCP server's journal.
+    Tell the player that the picture was saved on this server.
     Pass the actual file input. Use a new UUID per memory. If the reply was interrupted, first search_journal_pages
     with that entry_id and planet to check whether the image was saved. Reuse the UUID if you need to retry.
     Preserve exact player words separately from your agent note. Omit unknown event time and use no planet for the personal book.

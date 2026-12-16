@@ -83,7 +83,8 @@ def journal() -> Journal:
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                           planet: PlanetRole | None = None) -> dict[str, Any]:
-    """Only on explicit request, save a dated memory. Generate a UUID and reuse it for retries.
+    """Only on explicit request, save a dated memory to this connected companion's single-player journal.
+    Say where the memory was saved. Generate a UUID and reuse it for retries.
     Put exact player words in player_text and your interpretation in agent_note. Omit unknown event time.
     Omit planet for the personal book. For a requested picture supply actual base64 PNG or JPEG bytes.
     If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes."""

@@ -18,6 +18,12 @@ On 15 December 2026 Wolf chose “Write along by default, let me turn it off” 
 
 On 16 December 2026 Wolf chose automatic recovery of unfinished journal pages. Interruptions should leave the writer able to resume without publishing a half-written page to Sprout. Drafts belong to the selected journal on that device and stay outside journal exports. This choice applies to the page editor. An unsent chat picture remains temporary.
 
+### Choose where journal data lives
+
+The iOS journal, its local tools and its on-device model can work with text and pictures entirely on the device. Wolf selected an opt-in connection in the app’s settings for players who want a private MCP. An enabled connection makes a destination available. The player chooses what to send there.
+
+The community MCP is an additional service players can choose for their own workspace. Uploaded data is stored by its operator. A self-hosted copy puts the destination under the player's control. A one-click deployment path is a possibility. Neither path is required to use the native journal. The [native plan](ios-companion.md#device-journal-and-chosen-mcp-connections) describes the selected behavior and current implementation.
+
 ### Preserve source access for hosted modifications
 
 Wolf selected AGPL-3.0-or-later. Use it for original project code. Upstream game data, art and catalogue material keep their own terms. The native architecture update does not change this license decision; the concrete App Store distribution and dependency terms still need to be resolved for that release.

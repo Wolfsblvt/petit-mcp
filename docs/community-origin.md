@@ -8,7 +8,7 @@ This development server lets two authenticated players maintain separate plans a
 
 Ask “Remember this bench. I moved it for the sunset.” Choose the connected workspace and specify a planet, or keep it in the workspace’s personal book. A write connection can save a dated page, record a correction or forget a page. A client with read access to that workspace can search either voice or both and open the original picture. Other players have separate books, even when they use identical planet numbers.
 
-Saving here sends your selected text and original picture to the community host. Check the image for names, identifiers and location metadata first. Keep anything you want excluded from assistants in your local journal instead. This server supports one PNG or JPEG up to 20 MiB per page. The [ChatGPT file route](private-origin.md#remember-an-attached-screenshot) has the same client limitations as the private origin.
+Saving here sends your selected text and original picture to the community host. The save receipt identifies the hosted workspace as the destination. Check the image for names, identifiers and location metadata first. Keep anything you want excluded from assistants in your local journal instead. This server supports one PNG or JPEG up to 20 MiB per page. The [ChatGPT file route](private-origin.md#remember-an-attached-screenshot) has the same client limitations as the private origin.
 
 Workspace export includes the words, corrections and picture references. Retrieve each original separately with `open_journal_picture` before clearing this workspace. Deleting a page removes the active hosted copy. Older conversations, exports and operator backups have their own lifetimes.
 

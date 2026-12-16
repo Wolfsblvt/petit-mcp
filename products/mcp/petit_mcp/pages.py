@@ -66,7 +66,7 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
             raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
     return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
             "recorded_at": row["recorded_at"], "happened_at": event, "image_sha256": digest,
-            "image_saved": image is not None, "title": title, "recall": recall}
+            "image_saved": image is not None, "title": title, "recall": recall, "storage": "single_player_journal"}
 
 
 def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled: bool) -> dict:

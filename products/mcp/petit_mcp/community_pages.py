@@ -75,7 +75,8 @@ def register(app: FastMCP, journal, player_subject) -> None:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
                 "entry_id": str(entry_id), "recorded_at": row["recorded_at"].isoformat(), "happened_at": event,
-                "image_saved": image is not None, "image_sha256": digest, "title": title, "recall": True}
+                "image_saved": image is not None, "image_sha256": digest, "title": title, "recall": True,
+                "storage": "hosted_workspace"}
 
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
     edit = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
@@ -85,6 +86,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                                     planet: PlanetRole | None = None) -> dict[str, Any]:
         """Only on request, save this to the hosted workspace, visible to its authorized readers.
+        Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
         Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file."""
         return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet)
@@ -96,6 +98,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
                                           happened_at: AwareDatetime | None = None,
                                           planet: PlanetRole | None = None) -> dict[str, Any]:
         """When asked to save an attached picture to this hosted workspace, keep the original and both voices.
+        Tell the player that the picture was saved on the workspace server.
         Authorized workspace readers can open it. Reuse the page UUID on retry. Never substitute a caption."""
         player = owner(write=True)
         encoded = await asyncio.to_thread(read_attachment, picture)

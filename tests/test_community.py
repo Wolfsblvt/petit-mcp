@@ -254,8 +254,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async with self.running():
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
+            self.assertEqual(saved["storage"], "hosted_workspace")
             retry = await answer(writer, "remember_journal_page", page)
             self.assertEqual(retry["status"], "already_saved")
+            self.assertEqual(retry["storage"], "hosted_workspace")
             self.assertTrue((await self.call(writer, "remember_journal_page", {**page, "title": "Changed"}))["isError"])
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"], [])
             self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])

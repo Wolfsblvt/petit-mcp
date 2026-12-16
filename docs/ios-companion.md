@@ -175,7 +175,13 @@ Switching providers does not automatically upload the complete local history. Bu
 
 Use Keychain and appropriate file protection, account-scoped storage, privacy-conscious backup choices and redacted diagnostics. Make export/deletion and disconnection understandable. Removing a local credential stops this app’s access; explain separately when upstream session revocation is needed.
 
-Optional synchronization, shared plans or cross-device history may be added later with an explicit design and opt-in. They are not required to make the first public app usable, and there is no invisible synchronization service in this architecture.
+### Device journal and chosen MCP connections
+
+Planet Journal can keep pictures, words and memory entirely on the device. The on-device model can receive selected originals and their journal context through the tools running in the app. **Write along** can add a page to this local journal, with the per-book switch and the one-time **Just look this time** choice.
+
+The selected design adds an optional private MCP connection in Settings. It opens access to a player-chosen destination. Show where the selected picture and words will be stored before they leave the device, and confirm the destination in the save receipt. A connection remains separate from the decision to send a page. An existing journal, private pages and unfinished drafts do not sync as a consequence of connecting.
+
+Players can also choose a hosted workspace, where the operator stores the data they upload. The Python origins already accept explicit page saves and authenticated recall. Connecting them from iOS, transferring selected pages in the app, and admitting the public hosted service remain in development. Self-hosting remains supported through the repository’s [private origin](private-origin.md) and [community workspace](community-origin.md) instructions. The one-click self-hosting experience is a possible next delivery route.
 
 ## Reference data, icons and images
 
