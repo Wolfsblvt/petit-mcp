@@ -474,9 +474,6 @@ private final class ScreenshotItem: ObservableObject {
                 time = hint
                 albumHint = hint
             }
-            if scope.role != nil {
-                refreshBag(try await PlayGoalJournal.device.read(scope))
-            }
             let reading = try await ScreenshotText.read(bytes)
             text = reading
             slots = await BackpackGrid.slots(in: bytes)
@@ -502,6 +499,7 @@ private final class ScreenshotItem: ObservableObject {
                 guard reading.hasAutomaticCounts else { return }
             } else {
                 status = "Tap an icon to teach this planet its name and count."
+                refreshBag(try await PlayGoalJournal.device.read(scope))
                 let known = (bag + named).filter { $0.iconSample != nil }
                 guard !known.isEmpty, let image = UIImage(data: bytes), image.imageOrientation == .up,
                       let source = image.cgImage else { return }
