@@ -76,12 +76,16 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(partial["status"], "partial")
                 self.assertEqual(partial["updated"], ["shop", "crop_list"])
                 self.assertEqual(partial["missing_boards"], ["seed_list"])
+                self.assertEqual([call["arguments"]["kind"] for call in partial["readings_to_open"]],
+                                 ["shop", "crop_list"])
                 self.assertFalse(partial["market_views"]["seed_list"]["same_visit_as_shop"])
                 day = 3
                 complete = await refresh_player_data("market")
                 self.assertEqual(complete["status"], "refreshed")
                 self.assertEqual(complete["missing_boards"], [])
                 self.assertEqual(complete["read_with"], "get_market_observation")
+                self.assertEqual([call["arguments"]["kind"] for call in complete["readings_to_open"]],
+                                 ["shop", "crop_list", "seed_list"])
                 unchanged = await refresh_player_data("market")
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
@@ -102,6 +106,11 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 market = await request_collection(path, "market", wait_seconds=0)
                 packet["collector_refresh"] = {"web_check_in": attempt}
                 web = await request_collection(path, "web_check_in", wait_seconds=0)
+                packet["collector_refresh"] = {}
+                packet["observations"] = [{
+                    "role": {"uid": "42", "server": "test"}, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
+                    "facts": {"profile": {"level": 1}, "omnidex": {"score": 10}}}]
+                ready = await request_collection(path, "planet_card", wait_seconds=0)
             self.assertIn("HoYoLAB", web["action"])
             self.assertIn("web_check_in", web["action"])
             self.assertEqual(failed["status"], "sign_in_required")
@@ -110,6 +119,8 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(unchanged["status"], "refresh_unconfirmed")
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
+            self.assertEqual(ready["readings_to_open"], [
+                {"tool": "get_saved_planet", "arguments": {"server": "test", "uid": "42"}}])
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
     async def test_coalesced_request_only_succeeds_after_import(self):
@@ -130,6 +141,8 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(a, b)
             self.assertEqual(a["status"], "refreshed")
             self.assertEqual(a["updated"], ["test/42"])
+            self.assertEqual(a["readings_to_open"], [
+                {"tool": "get_saved_planet", "arguments": {"server": "test", "uid": "42"}}])
             with self.assertRaises(BlockingIOError):
                 receiver.recv(80)
             unchanged = await request_collection(path, "planet_card", wait_seconds=0)

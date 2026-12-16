@@ -116,10 +116,18 @@ def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
         if "shop" in advanced:
             missing = [k for k in ("crop_list", "seed_list")
                        if k not in advanced or not views[k].get("same_visit_as_shop")]
+            calls = [{"tool": "get_market_observation", "arguments": {"kind": kind}}
+                     for kind in advanced if kind not in missing]
             return {**answer, "status": "partial" if missing else "refreshed", "missing_boards": missing,
+                    "readings_to_open": calls,
                     "action": "Use only matching lists and check the shop and board deadlines before recommending a sale."}
     elif advanced:
-        return {**answer, "status": "refreshed"}
+        if source == "planet_card":
+            calls = [{"tool": "get_saved_planet", "arguments": {"server": server, "uid": uid}}
+                     for server, uid in (key.split("/", 1) for key in advanced)]
+        else:
+            calls = [{"tool": "get_web_check_in", "arguments": {}}]
+        return {**answer, "status": "refreshed", "readings_to_open": calls}
     return {**answer, "status": "refresh_unconfirmed",
             "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}
 

@@ -173,7 +173,8 @@ def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
 async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict:
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
-    Check timestamps and source coverage. With partial market results, skip missing_boards.
+    Follow readings_to_open for new records when provided. Check timestamps and source coverage.
+    With partial market results, skip missing_boards.
     Never claim a reward. Reuse fresh readings for follow-up questions."""
     directory = private_dir()
     if (directory / REFRESH_SOCKET).is_socket():
