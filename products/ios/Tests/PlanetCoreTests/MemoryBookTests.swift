@@ -378,6 +378,18 @@ final class MemoryBookTests: XCTestCase {
         let first = try await book.save(id: UUID(), in: source, agentNote: "Wait for winter", pictures: [png])
         let second = try await book.save(id: UUID(), in: source, playerText: "My bridge", pictures: [png])
         let privatePage = try await book.revise(second, in: source, correction: "My pier", allowsRecall: false)
+        let selected = try await book.backup(privatePage, in: source)
+        let selectedTarget = PlayGoalScope(journalID: UUID(), role: role)
+        let selectedPreview = try await copy.preview(selected, in: selectedTarget)
+        XCTAssertEqual(selectedPreview.additions, [privatePage])
+        XCTAssertEqual(selectedPreview.pictureCount, 1)
+        try await copy.restore(selectedPreview, in: selectedTarget)
+        let selectedRecall = try await copy.recall("", in: selectedTarget)
+        XCTAssertTrue(selectedRecall.isEmpty)
+        do {
+            _ = try await book.backup(second, in: source)
+            XCTFail("Exported a page from before its privacy change")
+        } catch MemoryBook.Problem.changed {}
         let reviewed = try await book.pages(in: source)
         let backup = try await book.backup(in: source, matching: reviewed)
         do {

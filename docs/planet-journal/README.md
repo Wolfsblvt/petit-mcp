@@ -88,6 +88,8 @@ Clearing a device plan keeps personal pages. Deleting a saved planet also delete
 
 Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
 
+To move just one entry, open it and choose **Export this page to Files**. You can restore the resulting file the same way as a full backup. A page kept just for you keeps that choice when restored.
+
 On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
 
 ### Read or print an offline album

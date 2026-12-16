@@ -536,12 +536,20 @@ extension MemoryBook {
     /// Export the reviewed pages in this book. Do not copy the device's internal journal identifier.
     public func backup(in scope: PlayGoalScope, matching reviewed: [MemoryPage]) throws -> Data {
         guard !reviewed.isEmpty, try pages(in: scope) == reviewed else { throw Problem.changed }
+        return try archive(reviewed, in: scope)
+    }
+
+    /// Keep a portable copy of just the open page, including its privacy choice and originals.
+    public func backup(_ page: MemoryPage, in scope: PlayGoalScope) throws -> Data {
+        guard try pages(in: scope).contains(page) else { throw Problem.changed }
+        return try archive([page], in: scope)
+    }
+
+    private func archive(_ reviewed: [MemoryPage], in scope: PlayGoalScope) throws -> Data {
         let index = try JSONEncoder().encode(Index(role: scope.role, pages: reviewed))
         var pictures: [String: Data] = [:]
         for key in Set(reviewed.flatMap(\.pictures)) {
-            let bytes = try open().picture(key, in: scope)
-            guard Self.digest(bytes) == key else { throw Problem.damaged }
-            pictures[key] = bytes
+            pictures[key] = try original(key, in: scope)
         }
         let archive = Archive(format: "petit-journal-v1", index: index, indexSHA256: Self.digest(index), pictures: pictures)
         return try JSONEncoder().encode(archive)

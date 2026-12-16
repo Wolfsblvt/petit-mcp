@@ -903,6 +903,9 @@ struct ReviewMemoryPage: View {
     @State private var deleting = false
     @State private var busy = false
     @State private var failure = false
+    @State private var exportDocument: JournalExportDocument?
+    @State private var exporting = false
+    @State private var exportMessage: String?
 
     var body: some View {
         Form {
@@ -946,6 +949,13 @@ struct ReviewMemoryPage: View {
             } header: { Text("Correct the record") } footer: {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
             }
+            Section {
+                Button("Export this page to Files") { exportPage() }
+                    .disabled(hasChanges)
+                if let exportMessage { Text(exportMessage).font(.footnote) }
+            } footer: {
+                Text("The file contains this page, both voices and any original pictures with their metadata. Anyone with the file can read it.")
+            }
             if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
             Button("Delete page", role: .destructive) { deleting = true }
         }
@@ -974,6 +984,15 @@ struct ReviewMemoryPage: View {
         }
         .disabled(busy)
         .interactiveDismissDisabled(busy)
+        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .json,
+                      defaultFilename: "Planet Journal page") { result in
+            exportDocument = nil
+            switch result {
+            case .success(let url): exportMessage = "Saved " + url.lastPathComponent
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { exportMessage = "Couldn’t save the file." }
+            }
+        }
         .onAppear {
             guard !initialized else { return }
             initialized = true
@@ -1018,6 +1037,21 @@ struct ReviewMemoryPage: View {
     private var wouldBeEmpty: Bool {
         firstWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             page.wouldBeEmpty(removingPictures: removals, correction: correction)
+    }
+
+    private func exportPage() {
+        busy = true
+        exportMessage = nil
+        Task {
+            defer { busy = false }
+            do {
+                let data = try await MemoryBook.device.backup(page, in: scope)
+                exportDocument = JournalExportDocument(data: data)
+                exporting = true
+            } catch {
+                exportMessage = "Couldn’t export this page. Reopen it to check for newer changes."
+            }
+        }
     }
 
     private func change(delete: Bool) {
