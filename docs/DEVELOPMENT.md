@@ -475,6 +475,8 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
+The iOS target bundles [its required-reason API manifest](../products/ios/App/PrivacyInfo.xcprivacy). The app uses standard defaults for local journal identifiers and the Share inbox’s App Group file timestamps to order batches on-device. Review the [Apple reason list](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) if either use changes. Before App Store submission, inspect the signed archive’s combined privacy report, including dependencies, and review the App Store Connect disclosures for its optional provider connections.
+
 For device sharing, provision both the app and its embedded JournalShare extension (the app bundle ID plus `.share`). Assign both targets the same App Group in `products/ios/Share/Journal.entitlements`. Use your own registered IDs and update the matching container in SharedScreenshots.swift when building under another team. An unsigned build does not verify group access. On a device, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives.
 
 On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **PlanetJournal** scheme and run it on an iPhone simulator.
