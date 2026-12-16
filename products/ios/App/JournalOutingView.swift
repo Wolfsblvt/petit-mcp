@@ -137,6 +137,10 @@ struct JournalOutingView: View {
             reload()
         }
         .task(id: LoadingKey(planet: planet, retry: retry)) { await load() }
+        .onDisappear {
+            // A linked page can change while this screen is behind it.
+            context = nil
+        }
         .sheet(item: $memoryDestination) { destination in
             WriteMemoryPage(scope: destination.scope, name: destination.name, startingPlace: destination.place,
                             onSave: { _ in saved = true })
