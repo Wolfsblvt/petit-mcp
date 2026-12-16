@@ -1377,8 +1377,15 @@ struct WriteMemoryPage: View {
                             }
                         }
                         ForEach(pictures.indices, id: \.self) { index in
-                            if let image = UIImage(data: pictures[index]) {
-                                Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected picture \(index + 1)")
+                            VStack(alignment: .leading) {
+                                if let image = UIImage(data: pictures[index]) {
+                                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected picture \(index + 1)")
+                                }
+                                Button("Remove picture \(index + 1)", role: .destructive) {
+                                    pictures.remove(at: index)
+                                    photoChange += 1
+                                }
+                                .disabled(reading)
                             }
                         }
                         if !pictures.isEmpty {

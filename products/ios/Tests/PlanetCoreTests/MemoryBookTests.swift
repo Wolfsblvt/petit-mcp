@@ -540,16 +540,18 @@ final class MemoryBookTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "garden"))
         let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let otherPicture = try Data(contentsOf: fixture)
         let book = MemoryBook(directory: directory)
         let older = try await book.save(id: UUID(), in: scope, playerText: "Earlier page")
-        let draft = try await book.keepDraft(id: UUID(), replacing: nil, in: scope, title: "Bench", pictures: [png])
+        let draft = try await book.keepDraft(id: UUID(), replacing: nil, in: scope, title: "Bench", pictures: [otherPicture, png])
         let edited = try await book.keepDraft(id: draft.id, replacing: draft, in: scope, title: "Bench",
             playerText: "Sunset", agentNote: "Lamp", pictures: nil, happenedAt: older.date, allowsRecall: false)
         let restarted = MemoryBook(directory: directory)
         let recovered = try await restarted.drafts(in: scope)
         XCTAssertEqual(recovered, [edited])
         let images = try await restarted.draftPictures(edited, in: scope)
-        XCTAssertEqual(images, [png])
+        XCTAssertEqual(images, [otherPicture, png])
         let personal = try await restarted.drafts(in: .personal)
         XCTAssertTrue(personal.isEmpty)
         let visible = try await restarted.recall("", in: scope)
@@ -565,8 +567,12 @@ final class MemoryBookTests: XCTestCase {
             try await restarted.discardDraft(draft, in: scope)
             XCTFail("Discarded a newer edit")
         } catch MemoryBook.Problem.changed {}
-        let saved = try await restarted.finishDraft(edited, in: scope)
+        let reduced = try await restarted.keepDraft(id: edited.id, replacing: edited, in: scope, title: edited.title,
+            playerText: edited.playerText, agentNote: edited.agentNote, pictures: [png],
+            happenedAt: edited.happenedAt, allowsRecall: edited.allowsRecall)
+        let saved = try await restarted.finishDraft(reduced, in: scope)
         XCTAssertEqual(saved.id, draft.id)
+        XCTAssertEqual(saved.pictures, [try XCTUnwrap(draft.pictures.last)])
         XCTAssertEqual(saved.happenedAt, older.date)
         XCTAssertFalse(saved.allowsRecall)
         XCTAssertEqual(saved.playerText, "Sunset")
