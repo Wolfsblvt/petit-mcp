@@ -546,8 +546,7 @@ private final class ScreenshotItem: ObservableObject {
                 status = "Tap an icon to teach this planet its name and count."
                 refreshBag(try await PlayGoalJournal.device.read(scope))
                 let known = (bag + named).filter { $0.iconSample != nil }
-                guard !known.isEmpty, let image = UIImage(data: bytes), image.imageOrientation == .up,
-                      let source = image.cgImage else { return }
+                guard !known.isEmpty, let source = BackpackGrid.uprightImage(in: bytes) else { return }
                 for rect in slots {
                     try Task.checkCancellation()
                     if let icon = source.bagIcon(rect), let match = try await BackpackSlot.read(icon, known: known) {
@@ -641,6 +640,7 @@ private struct ScreenshotCard: View {
     let done: String
     let advance: () -> Void
     @State private var data: Data?
+    @State private var slotImage: CGImage?
     @State private var started = false
     private var scope: PlayGoalScope { item.scope }
 
@@ -649,9 +649,9 @@ private struct ScreenshotCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(name).font(.headline)
                 if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
-                if let data, let image = UIImage(data: data) {
+                if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
-                    if !item.slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
+                    if let source = slotImage {
                         BackpackStrip(source: source, slots: item.slots, scope: scope, known: item.bag + item.named,
                                       time: bagCountTime) { plan in
                             item.refreshBag(plan)
@@ -710,7 +710,11 @@ private struct ScreenshotCard: View {
             busy = true
             defer { busy = false }
             do {
-                if item.preview != nil { data = try await item.original() }
+                if item.preview != nil {
+                    let original = try await item.original()
+                    data = original
+                    if !item.slots.isEmpty { slotImage = BackpackGrid.uprightImage(in: original) }
+                }
                 if scope.role != nil {
                     item.refreshBag(try await PlayGoalJournal.device.read(scope))
                     item.shop = try? await HomeShopReading.forJournal(sample: false)

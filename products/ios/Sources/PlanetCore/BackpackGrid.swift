@@ -7,11 +7,7 @@ import ImageIO
 public enum BackpackGrid {
     public static func slots(in bytes: Data) async -> [CGRect] {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1720
-              ] as CFDictionary) else { return [] }
+              let image = orientedThumbnail(source, pixels: 1720) else { return [] }
         let w = image.width, h = image.height
         guard w > h else { return [] }
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
@@ -28,6 +24,26 @@ public enum BackpackGrid {
             let i = (y * w + x) * 4
             return max(abs(Int(rgba[i]) - 230), abs(Int(rgba[i + 1]) - 225), abs(Int(rgba[i + 2]) - 203))
         }
+    }
+
+    /// Decode at original resolution so a detected slot can be cropped upright for reading its small count.
+    public static func uprightImage(in bytes: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let raw = properties?[kCGImagePropertyOrientation] as? UInt32 ?? 1
+        let orientation = CGImagePropertyOrientation(rawValue: raw) ?? .up
+        if orientation == .up { return CGImageSourceCreateImageAtIndex(source, 0, nil) }
+        guard let width = properties?[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties?[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return orientedThumbnail(source, pixels: max(width, height))
+    }
+
+    private static func orientedThumbnail(_ source: CGImageSource, pixels: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels
+        ] as CFDictionary)
     }
 
     static func locate(width: Int, height: Int, distanceFromPaper: (Int, Int) -> Int) -> [CGRect] {

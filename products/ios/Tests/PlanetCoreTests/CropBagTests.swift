@@ -1,4 +1,7 @@
+import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 @testable import PlanetCore
 import PlanetTools
@@ -51,21 +54,39 @@ final class CropBagTests: XCTestCase {
     }
 
     func testBackpackFollowsRightEdgeWithoutCountingWalletOrPartialRow() {
-        for width in [2560, 3440] {
-            let edge = width - 810
-            let result = BackpackGrid.locate(width: width, height: 1440) { x, y in
+        for (width, height) in [(2560, 1440), (3440, 1440), (1920, 1080), (1720, 720)] {
+            let scale = Double(height) / 1440
+            let edge = Int(Double(width) - 810 * scale)
+            let result = BackpackGrid.locate(width: width, height: height) { x, y in
                 guard x >= edge else { return 100 }
-                let column = (x - edge - 45) / 139
-                let row = (y - 131) / 138
+                let localX = Int(Double(x - edge) / scale)
+                let localY = Int(Double(y) / scale)
+                let column = (localX - 45) / 139
+                let row = (localY - 131) / 138
                 guard column >= 0, column < 4, row >= 0, row < 5 || (row == 5 && column == 0) else { return 0 }
-                let dx = x - edge - 115 - column * 139
-                let dy = y - 200 - row * 138
+                let dx = localX - 115 - column * 139
+                let dy = localY - 200 - row * 138
                 return dx * dx + dy * dy < 58 * 58 ? 80 : 0
             }
             XCTAssertEqual(result.count, 21)
-            XCTAssertEqual((result.first?.midX ?? 0) * Double(width), Double(edge + 115), accuracy: 1)
+            XCTAssertEqual((result.first?.midX ?? 0) * Double(width), Double(edge) + 115 * scale, accuracy: 1)
         }
         XCTAssertTrue(BackpackGrid.locate(width: 1920, height: 1080) { _, _ in 0 }.isEmpty)
+    }
+
+    func testBackpackSlotImageAppliesCaptureOrientationAtFullResolution() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 256, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let raw = try XCTUnwrap(context.makeImage())
+        let bytes = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(bytes as CFMutableData,
+            UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, raw,
+            [kCGImagePropertyOrientation: CGImagePropertyOrientation.right.rawValue] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let image = try XCTUnwrap(BackpackGrid.uprightImage(in: bytes as Data))
+        XCTAssertEqual(image.width, raw.height)
+        XCTAssertEqual(image.height, raw.width)
     }
 
     func testBackpackShortcutAndSetupRequirementsNeverCountAsBagStacks() {
