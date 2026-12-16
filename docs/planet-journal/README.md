@@ -4,6 +4,8 @@
 
 Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
+[Planet Journal support](support.md) · [Privacy and data](privacy.md)
+
 ## Take a little outing
 
 Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Show the source and the license texts that travel with this build.
+/// Show the build, public help and the license texts that travel with the app.
 struct JournalAboutView: View {
     var body: some View {
         List {
@@ -13,6 +13,10 @@ struct JournalAboutView: View {
                 Link("Source code on GitHub", destination: URL(string: "https://github.com/Wolfsblvt/petit-mcp")!)
                 license("Planet Journal · AGPL-3.0-or-later", file: "LICENSE")
             }
+            Section("Help and privacy") {
+                Link("Planet Journal support", destination: Self.documentation.appendingPathComponent("support.md"))
+                Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
+            }
             Section("Third-party licenses") {
                 license("Swift MCP SDK", file: "swift-sdk", in: "OpenSourceNotices")
                 license("EventSource", file: "eventsource", in: "OpenSourceNotices")
@@ -23,6 +27,8 @@ struct JournalAboutView: View {
         }
         .navigationTitle("About Planet Journal")
     }
+
+    private static let documentation = URL(string: "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/planet-journal/")!
 
     private func license(_ title: String, file: String, in directory: String? = nil) -> some View {
         NavigationLink(title) {
