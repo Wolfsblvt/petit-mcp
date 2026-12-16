@@ -931,11 +931,18 @@ async def browser_specimen():
 
                     # The card predates this save. Search reads the journal without replanning.
                     clue_rows = rows
+                    episode = await client.call_tool("edit_goal", {"id": saved.structuredContent["id"], "changes": {
+                        "story_entry": {"kind": "attempt", "text": "Waited until dusk. No ripple by the bridge."}}})
+                    assert not episode.isError
                     search = await find_saved("bridge", wrong=True)
                     await search.get_by_text("Couldn’t confirm these goals. Try again.").wait_for()
                     assert not await search.locator("li").count()
                     await find_saved("absent")
                     await search.get_by_text("No matching goals.", exact=False).wait_for()
+                    await find_saved("no ripple")
+                    await search.get_by_text("Story so far", exact=True).wait_for()
+                    await search.get_by_text("Attempt ·", exact=False).wait_for()
+                    await search.get_by_text("Waited until dusk. No ripple by the bridge.", exact=True).wait_for()
                     await find_saved("bridge 00:00")
                     await search.get_by_text("Look near the bridge", exact=True).wait_for()
                     await search.get_by_text("Inland river · Small shadow · 00:00").wait_for()

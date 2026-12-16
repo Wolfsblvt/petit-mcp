@@ -40,7 +40,7 @@ For the first scheduled goal, choose **Note or bookmark** beside its title. The 
 
 Choose **Finish goal** on either card and check the title. For a timed visit, adjust the suggested minutes left or enter zero to end the visit. **Mark finished** updates your journal and shows what fits next if you have time. **Undo finish** on the confirmation reopens the goal and restores the previous visit settings. Your saved estimate, note and bookmark stay intact.
 
-In chat, try “Add to the bridge mystery that I waited through dusk and saw nothing.” With write access, the assistant can use `edit_goal` with `story_entry` to append an `attempt` or `guess` to that exact goal. Use `list_goals(query="dusk")` to find the dated report later. Finishing or reopening the goal keeps the story.
+In chat, try “Add to the bridge mystery that I waited through dusk and saw nothing.” With write access, the assistant can use `edit_goal` with `story_entry` to append an `attempt` or `guess` to that exact goal. Search for `dusk` in **Find saved goals** to read the dated report under **Story so far**. In chat, use `list_goals(query="dusk")`. Finishing or reopening the goal keeps the story.
 
 On the play card, batches linked to the finished goal move to extra crafts for this visit. Check your counts and adjust those batches if you used ingredients. Finishing alone leaves the bag counts unchanged. After replanning, the play card can share the goal ID, completion state and updated visit choices with your assistant. The preview in **What changed?** keeps its visit choices inside the card.
 

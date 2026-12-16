@@ -96,6 +96,19 @@
       savedClues(block, row);
     }
 
+    function showGoalStory(block, entries) {
+      if (!Array.isArray(entries)) return;
+      const story = element("ol", "");
+      for (const entry of [...entries].reverse()) {
+        if (!["attempt", "guess"].includes(entry?.kind) || typeof entry.text !== "string") continue;
+        const row = element("li", "");
+        const kind = entry.kind === "guess" ? "Guess" : "Attempt";
+        row.append(element("p", kind + " · " + seenAt(entry.saved_at), "source"), element("p", entry.text));
+        story.append(row);
+      }
+      if (story.childElementCount) block.append(element("strong", "Story so far"), story);
+    }
+
     function showBookmarkOffer(area, plan, apply) {
       const offer = plan.bookmark_offer;
       if (!offer) return;
@@ -520,6 +533,7 @@
             item.append(element("strong", goal.title), element("p", state + " · " + time, "source"));
             if (goal.note) item.append(element("p", goal.note));
             showGoalBookmark(item, goal);
+            showGoalStory(item, goal.story_entries);
             if (goal.crafts) item.append(element("p", Object.entries(goal.crafts)
               .map(([slug, count]) => count + " × " + slug).join(", ")));
             if (!goal.done && !goal.paused) {
