@@ -149,13 +149,16 @@ final class CropBagTests: XCTestCase {
             let lines = ["Inventory", first, second]
             return .text(ScreenshotText(lines: lines, confident: lines))
         }
-        let older = try await journal.recordCrop(itemID: "0", name: "Wheat", quantity: 3, in: scope, now: time)
+        let wheat = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 10, confident: true)
+        let older = try await journal.identifySlot(wheat, name: "", grade: grades[0], quantity: 3,
+                                                   replacing: nil, in: scope, takenAt: time)
         let result = try await journal.applyScreenshotBatch(
-            [photo("Wheat × 12", "Pear × 4"), photo("Wheat × 10", "Apple × 2")],
+            [photo("Wheat × 12", "Pear × 4"), .slots([wheat]), photo("Apple × 2", "Story")],
             grades: grades, takenAt: time.addingTimeInterval(60), in: scope)
-        XCTAssertEqual(result.map(\.repeatedStacks), [["Wheat"], ["Wheat"]])
+        XCTAssertEqual(result.map(\.repeatedStacks), [["Wheat"], ["Wheat"], []])
         let first = try XCTUnwrap(result[0].update)
-        let second = try XCTUnwrap(result[1].update)
+        XCTAssertNil(result[1].update)
+        let second = try XCTUnwrap(result[2].update)
         XCTAssertEqual(first.applied.map(\.itemID), ["1"])
         XCTAssertEqual(second.applied.map(\.itemID), ["2"])
         let combined = try await journal.read(scope)

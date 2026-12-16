@@ -208,15 +208,23 @@ private struct ScreenshotInbox: View {
         List {
             Section {
                 if processing {
-                    ProgressView("Reading picture \(min(total, items.count + 1)) of \(total)",
-                                 value: Double(items.count), total: Double(total))
-                    if total > 1 {
-                        Button(stopAfterCurrent ? "Stopping after this picture…" : "Stop after this picture") {
-                            stopAfterCurrent = true
-                        }.disabled(stopAfterCurrent)
+                    if items.count == total {
+                        ProgressView("Checking bag counts…")
+                    } else {
+                        ProgressView("Reading picture \(items.count + 1) of \(total)",
+                                     value: Double(items.count), total: Double(total))
+                        if total > 1 {
+                            Button(stopAfterCurrent ? "Stopping after this picture…" : "Stop after this picture") {
+                                stopAfterCurrent = true
+                            }.disabled(stopAfterCurrent)
+                        }
                     }
                 } else if items.count < total {
                     Button("Read remaining pictures") { Task { await process() } }
+                    if items.contains(where: { $0.automaticCapture != nil }) {
+                        Text("Read the rest of the batch to compare pictures before updating the bag.")
+                            .font(.footnote)
+                    }
                 }
                 if !processing && items.count > 1 {
                     Toggle("Hide saved pages", isOn: $reviewOnly)
@@ -319,7 +327,43 @@ private struct ScreenshotInbox: View {
             await item.load(keepOriginal: selection.count == 1)
             items.append(item)
         }
+        if items.count == selection.count && !Task.isCancelled {
+            await applyCapturedCounts()
+        }
         if total == 1 && !items.isEmpty { selected = 0 }
+    }
+
+    @MainActor private func applyCapturedCounts() async {
+        var groups: [Date: [(item: ScreenshotItem, reading: PlayGoalJournal.ScreenshotInventory)]] = [:]
+        for item in items {
+            guard let capture = item.automaticCapture, let reading = item.automaticReading else { continue }
+            groups[capture, default: []].append((item, reading))
+        }
+        var loadedGrades: [CropGrade]?
+        // A newer reading wins regardless of picker order. Equal times share the same conflict check.
+        for time in groups.keys.sorted(by: >) {
+            guard let group = groups[time], !Task.isCancelled else { return }
+            do {
+                let needsGrades = group.contains { if case .text = $0.reading { true } else { false } }
+                if needsGrades && loadedGrades == nil {
+                    loadedGrades = try await CatalogueReader.shared.cropGrades()
+                }
+                try Task.checkCancellation()
+                let result = try await PlayGoalJournal.device.applyScreenshotBatch(group.map(\.reading),
+                    grades: needsGrades ? (loadedGrades ?? []) : [], takenAt: time, in: scope)
+                for (selection, picture) in zip(group, result) {
+                    selection.item.inventoryTime = time
+                    selection.item.finishCounts(picture.update)
+                    selection.item.repeatedStacks = picture.repeatedStacks
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                for selection in group {
+                    selection.item.problem = "Couldn’t update the bag from this picture. Review its counts manually."
+                }
+            }
+        }
     }
 }
 
@@ -402,6 +446,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
     @Published var inventoryTime: Date?
+    private(set) var automaticCapture: Date?
     @Published var hasEventTime = false
     var albumHint: Date?
     @Published var words = ""
@@ -516,7 +561,7 @@ private final class ScreenshotItem: ObservableObject {
                 status = "Check when you took this picture before saving counts. The image has no reliable capture time."
                 return
             }
-            try await applyCounts(reading, at: capture)
+            automaticCapture = capture
         } catch {
             problem = preview == nil ? "Couldn’t open this picture. Try another copy." :
                 "Couldn’t finish reading this screenshot. Check the bag or save a note with the picture."
@@ -529,7 +574,11 @@ private final class ScreenshotItem: ObservableObject {
     }
 
     var inventoryReading: PlayGoalJournal.ScreenshotInventory? {
-        guard needsTime, subject == .inventory, let text else { return nil }
+        needsTime ? automaticReading : nil
+    }
+
+    var automaticReading: PlayGoalJournal.ScreenshotInventory? {
+        guard subject == .inventory, let text else { return nil }
         return slots.isEmpty ? .text(text) : .slots(recognized)
     }
 
