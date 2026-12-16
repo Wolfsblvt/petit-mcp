@@ -539,7 +539,7 @@ private struct ScreenshotCard: View {
         TextField(item.subject == .memory ? "What do you want to remember?" : "What does this show?",
                   text: $item.words, axis: .vertical).textFieldStyle(.roundedBorder)
             .accessibilityIdentifier("screenshot-words")
-            .onChange(of: item.edits) { _, _ in keepDraft(data) }
+            .onChange(of: item.edits) { _ in keepDraft(data) }
         if item.draftFailed {
             Text("Draft not saved. Try again before closing or you could lose your changes.").foregroundStyle(.red)
             Button("Retry draft") { keepDraft(data) }
