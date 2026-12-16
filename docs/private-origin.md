@@ -6,11 +6,11 @@ The private HTTP origin is a single-player MCP server for an operator who contro
 
 ## Remember an attached screenshot
 
-Attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. Check the saved page ID and the picture receipt. In a fresh conversation, ask why you moved the bench and request the original picture.
+If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. Check the saved page ID and the picture receipt. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.
 
 The private HTTP server advertises `remember_journal_attachment` with the [ChatGPT file input contract](https://developers.openai.com/plugins/reference#file-apis). It reads the temporary HTTPS link directly from `files.oaiusercontent.com`, with no redirects. The server bounds each download to 20 MiB in memory. It keeps the original bytes, including any embedded metadata, with the selected words. It discards the temporary link and file ID. Use a cropped or redacted copy if needed.
 
-This route has been exercised with a simulated file service. A live client may supply a different host, omit the file or be unable to display the returned MCP image. If the link expires, attach the picture again with the same page ID. If the route is unsupported, use [local capture](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the machine with the journal. A caption alone cannot recover the original.
+The HTTP test saves against a simulated file service, closes the session and opens the original again through a new session. A live client may supply a different host, omit the file or be unable to display the returned MCP image. If a save reply is interrupted, look up the exact page ID in the same journal before reattaching. If the page is absent and the link expired, attach the picture again with the same page ID. If the route is unsupported, use [local capture](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the machine with the journal. A caption alone cannot recover the original.
 
 ## Find a web reward
 

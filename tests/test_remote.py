@@ -30,6 +30,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
         picture = schema["$defs"][schema["properties"]["picture"]["$ref"].split("/")[-1]]
         self.assertEqual(set(picture["properties"]), {"file_name", "mime_type", "download_url", "file_id"})
         self.assertEqual(set(picture["required"]), {"download_url", "file_id"})
+        self.assertTrue(all(field["type"] == "string" for field in picture["properties"].values()))
         png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
         key = {"planet": role, "entry_id": str(uuid4())}
         file = {"file_id": "file-fixture", "download_url": "https://files.oaiusercontent.com/bench?test=temporary"}
@@ -58,6 +59,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(retry.structuredContent["status"], "already_saved")
         original = await session.call_tool("open_journal_picture", key)
         self.assertEqual(original.content[0].data, png)
+        return key, png
 
     async def test_admitted_player_can_return_to_a_dated_plan_over_http(self):
         settings = Settings("fixture-team", "fixture-app", "player@example.test", "https://planet.example.test/mcp")
@@ -113,7 +115,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
                     tools = {tool.name: tool for tool in (await session.list_tools()).tools}
-                    await self.check_attached_memory(session, tools, role)
+                    memory, picture_bytes = await self.check_attached_memory(session, tools, role)
                     self.assertIn("Refresh now", tools["refresh_player_data"].description)
                     self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
                     resources = {str(item.uri): item for item in (await session.list_resources()).resources}
@@ -191,3 +193,12 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                                               "bookmarked_at": goal["bookmarked_at"]}])
                     following = await session.call_tool("what_should_i_do_next", {"minutes": 15})
                     self.assertEqual(following.structuredContent["session_plan"]["ordered_goal_ids"], [])
+                async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as reopened:
+                    await reopened.initialize()
+                    with patch("petit_mcp.attachments.HTTPSConnection") as https:
+                        recalled = await reopened.call_tool("search_journal_pages", memory)
+                        page, = recalled.structuredContent["pages"]
+                        self.assertEqual(page["player_text"], "The trees frame the sunset.")
+                        original = await reopened.call_tool("open_journal_picture", memory)
+                        self.assertEqual(original.content[0].data, picture_bytes)
+                        https.assert_not_called()

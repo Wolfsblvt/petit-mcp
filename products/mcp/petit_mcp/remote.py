@@ -26,8 +26,9 @@ def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: 
                                 agent_note: str = "", happened_at: AwareDatetime | None = None,
                                 planet: PlanetRole | None = None) -> dict[str, Any]:
     """When asked to remember an attached ChatGPT screenshot, save the original PNG or JPEG in this private journal.
-    Pass the actual file input. Use a new UUID per memory and reuse it for retries. Preserve exact player words
-    separately from your agent note. Omit unknown event time. Omit planet for the personal book.
+    Pass the actual file input. Use a new UUID per memory. If the reply was interrupted, first search_journal_pages
+    with that entry_id and planet to check whether the image was saved. Reuse the UUID if you need to retry.
+    Preserve exact player words separately from your agent note. Omit unknown event time and use no planet for the personal book.
     If saving fails, say so. Never silently substitute a caption for a picture."""
     return remember_journal_page(entry_id, title, player_text, agent_note, happened_at, read_attachment(picture), planet)
 
