@@ -457,6 +457,11 @@ private struct HomeBidAssessmentView: View {
             }
             if let base = reference.base { LabeledContent("Base price", value: "\(base) Dough") }
             if let detail = reference.comparison { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+            if let grade = reference.itemID, reading.watchableCrops.contains(where: { $0.itemID == grade }) {
+                NavigationLink("Watch this grade") {
+                    PriceWatchesView(reading: reading, journal: .device, sample: false, initialGrade: grade)
+                }
+            }
         }
         .textSelection(.enabled)
     }
