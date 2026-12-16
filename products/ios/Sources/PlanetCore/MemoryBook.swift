@@ -19,7 +19,14 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var correction: String?
     public fileprivate(set) var allowsRecall: Bool
     public fileprivate(set) var place: String?
+    fileprivate var formerPlaceNames: [String]?
     public var date: Date { happenedAt ?? recordedAt }
+
+    /// Old links and searches follow a deliberate rename within this journal.
+    public func hasPlace(named name: String) -> Bool {
+        ([place].compactMap { $0 } + (formerPlaceNames ?? []))
+            .contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
 
     /// A preview for the goal editor. A private page starts with a blank plan.
     public func goalDraft() -> PlayGoal {
@@ -53,7 +60,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         let player = [playerText, correction ?? ""]
         if voice == .player && pictures.isEmpty && player.allSatisfy({ $0.isEmpty }) { return false }
         if voice == .agent && agentNote.isEmpty { return false }
-        var words = [title, place ?? ""]
+        var words = [title, place ?? ""] + (formerPlaceNames ?? [])
         if voice != .player { words.append(agentNote) }
         if voice != .agent { words += player }
         return phrase.split(whereSeparator: \.isWhitespace).allSatisfy { term in
@@ -65,7 +72,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
 /// One writer for every window. Photos and entries commit together, separate from play plans and readings.
 public actor MemoryBook {
     public static let device = MemoryBook(directory: .applicationSupportDirectory)
-    public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged }
+    public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse }
     private let directory: URL
     private var storage: Storage?
     private var revisions: [PlayGoalScope: Int] = [:]
@@ -172,7 +179,8 @@ public actor MemoryBook {
         let page = MemoryPage(id: id, recordedAt: existing?.recordedAt ?? Date(), happenedAt: happenedAt,
                               title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
                               pictures: identifiers,
-                              correction: existing?.correction, allowsRecall: allowsRecall, place: existing?.place)
+                              correction: existing?.correction, allowsRecall: allowsRecall, place: existing?.place,
+                              formerPlaceNames: existing?.formerPlaceNames)
         if let existing {
             guard existing == page else { throw Problem.changed }
             return existing
@@ -269,8 +277,10 @@ public actor MemoryBook {
         if let happenedAt { current[index].happenedAt = happenedAt }
         if let place {
             let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
-            let listed = current.compactMap(\.place).first { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
-            current[index].place = name.isEmpty ? nil : listed ?? name
+            let listed = current.first { $0.place?.localizedCaseInsensitiveCompare(name) == .orderedSame }
+                ?? current.first { $0.hasPlace(named: name) }
+            current[index].place = name.isEmpty ? nil : listed?.place ?? name
+            current[index].formerPlaceNames = name.isEmpty ? nil : listed?.formerPlaceNames
         }
         guard !current[index].wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
         current[index].pictures = kept.map { page.pictures[$0] }
@@ -281,6 +291,32 @@ public actor MemoryBook {
         try open().write(current, in: scope, removing: Set(removingPictures.map { page.pictures[$0] }))
         revisions[scope, default: 0] += 1
         return updated
+    }
+
+    /// Rename the place across every page in this book in one write.
+    public func renamePlace(_ name: String, to proposedName: String, in scope: PlayGoalScope) throws {
+        let updatedName = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !updatedName.isEmpty else { throw Problem.empty }
+        var current = try pages(in: scope)
+        let affected = Set(current.indices.filter { current[$0].place?.localizedCaseInsensitiveCompare(name) == .orderedSame })
+        guard !affected.isEmpty else { throw Problem.changed }
+        guard affected.contains(where: { current[$0].place != updatedName }) else { return }
+        let conflicts = current.indices.contains { index in
+            !affected.contains(index) && current[index].hasPlace(named: updatedName)
+        }
+        guard !conflicts else { throw Problem.placeNameInUse }
+        for index in affected {
+            guard let previous = current[index].place, previous != updatedName else { continue }
+            var history = current[index].formerPlaceNames ?? []
+            if previous.localizedCaseInsensitiveCompare(updatedName) != .orderedSame {
+                history.removeAll { $0.localizedCaseInsensitiveCompare(updatedName) == .orderedSame }
+                history.append(previous)
+            }
+            current[index].place = updatedName
+            current[index].formerPlaceNames = history.isEmpty ? nil : history
+        }
+        try open().write(current, in: scope)
+        revisions[scope, default: 0] += 1
     }
 
     /// Resolve a one-based picture reference against the current book, including later privacy changes.

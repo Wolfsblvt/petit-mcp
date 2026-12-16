@@ -254,6 +254,27 @@ final class JournalNavigationTests: XCTestCase {
         history.tap()
         XCTAssertTrue(app.navigationBars[place].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
+        guard filter.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        filter.tap()
+        let choose = app.buttons[place].firstMatch
+        guard choose.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        choose.tap()
+        openJournalRow("Rename place", in: app)
+        let rename = app.alerts["Rename this place"]
+        let name = rename.textFields.firstMatch
+        guard name.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: place.count))
+        let newName = "Lantern landing " + String(UUID().uuidString.prefix(6))
+        name.typeText(newName)
+        rename.buttons["Rename"].tap()
+        XCTAssertTrue(app.staticTexts[newName].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[words].exists, app.debugDescription)
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {

@@ -71,12 +71,16 @@ struct MemoryBookView: View {
 struct DatedPages: View {
     let scope: PlayGoalScope
     let name: String
+    private let allowsPlaceRename: Bool
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
     @State private var gallery = false
     @State private var month: Date?
     @State private var place: String?
+    @State private var renamingPlace = false
+    @State private var newPlaceName = ""
+    @State private var placeNotice: String?
     @State private var scanning = false
     @State private var composing = false
     @State private var drafts: [MemoryPage] = []
@@ -89,6 +93,7 @@ struct DatedPages: View {
     init(scope: PlayGoalScope, name: String, startingAt place: String? = nil) {
         self.scope = scope
         self.name = name
+        allowsPlaceRename = place == nil
         _place = State(initialValue: place)
     }
 
@@ -124,6 +129,16 @@ struct DatedPages: View {
                     Text("All places").tag(String?.none)
                     ForEach(places, id: \.self) { Text($0).tag(Optional($0)) }
                 }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("journal-place-filter")
+                if allowsPlaceRename, let place {
+                    Button("Rename place") {
+                        placeNotice = nil
+                        newPlaceName = place
+                        renamingPlace = true
+                    }
+                }
+                if let placeNotice { Text(placeNotice).font(.footnote) }
             }
             if !drafts.isEmpty {
                 Section("Unfinished · Only on this device") {
@@ -176,6 +191,28 @@ struct DatedPages: View {
         }
         .searchable(text: $query, prompt: "Search page words and places")
         .toolbar { ScreenshotButton(scope: scope, name: name) { Task { await reload() } } }
+        .alert("Rename this place", isPresented: $renamingPlace) {
+            TextField("Place name", text: $newPlaceName)
+            Button("Rename") {
+                guard let place else { return }
+                let name = newPlaceName.trimmingCharacters(in: .whitespacesAndNewlines)
+                Task {
+                    do {
+                        try await MemoryBook.device.renamePlace(place, to: name, in: scope)
+                        self.place = name
+                        await reload()
+                    } catch MemoryBook.Problem.placeNameInUse {
+                        placeNotice = "That name belongs to another place in this journal."
+                    } catch {
+                        placeNotice = "Couldn’t rename this place. Reopen the journal and try again."
+                    }
+                }
+            }
+            .disabled(newPlaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("All pages from this place will use the new name. You can still search for the old name.")
+        }
         .sheet(isPresented: $scanning, onDismiss: { Task { await reload() } }) {
             NavigationStack {
                 PictureTextSearch(scope: scope, query: query, pages: pages.filter {
@@ -230,7 +267,11 @@ struct DatedPages: View {
             pages = try await MemoryBook.device.pages(in: scope).sorted { $0.date > $1.date }
             if !pages.contains(where: { !$0.pictures.isEmpty }) { gallery = false }
             if let month, !pages.contains(where: { $0.month == month }) { self.month = nil }
-            if place != nil && !pages.contains(where: { matchesPlace($0) }) { place = nil }
+            if let place {
+                let selected = pages.first { $0.place?.localizedCaseInsensitiveCompare(place) == .orderedSame }
+                    ?? pages.first { $0.hasPlace(named: place) }
+                self.place = selected?.place
+            }
             drafts = try await MemoryBook.device.drafts(in: scope)
             failure = false
         } catch { failure = true }

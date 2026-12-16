@@ -76,6 +76,8 @@ Open a page and choose **Look again or compare pictures** to see a saved view. C
 
 Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. On a narrow display, swipe or tap **First view** and **Second view**. Wider layouts show both views together. Pages kept just for you stay out of Sprout’s search.
 
+From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
+
 From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
 
 Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Earlier chat messages remain separate.

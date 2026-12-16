@@ -77,6 +77,38 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertFalse(visible.contains { $0.id == draft.journalPageID })
     }
 
+    func testRenamingAPlaceKeepsItsHistoryAndRespectsEachPageVisibility() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "Moved the bench")
+        let later = try await book.save(id: UUID(), in: .personal, playerText: "Added a lamp")
+        let garden = try await book.save(id: UUID(), in: .personal, playerText: "Planted mint")
+        let elsewhere = try await book.save(id: UUID(), in: other, playerText: "Added stairs")
+        _ = try await book.revise(first, in: .personal, correction: "", allowsRecall: true, place: "Blue dock")
+        _ = try await book.revise(later, in: .personal, correction: "", allowsRecall: false, place: "blue dock")
+        _ = try await book.revise(garden, in: .personal, correction: "", allowsRecall: true, place: "Garden")
+        _ = try await book.revise(elsewhere, in: other, correction: "", allowsRecall: true, place: "Blue dock")
+        do {
+            try await book.renamePlace("Blue dock", to: "Garden", in: .personal)
+            XCTFail("Two places were merged by a rename")
+        } catch MemoryBook.Problem.placeNameInUse {}
+        try await book.renamePlace("Blue dock", to: " Lantern landing ", in: .personal)
+
+        let reopened = MemoryBook(directory: directory)
+        let pages = try await reopened.pages(in: .personal)
+        XCTAssertEqual(Set(pages.filter { $0.place == "Lantern landing" }.map(\.id)), [first.id, later.id])
+        let remembered = try await reopened.recall("Blue dock", in: .personal)
+        XCTAssertEqual(remembered.map(\.id), [first.id])
+        XCTAssertEqual(remembered.first?.place, "Lantern landing")
+        let separate = try await reopened.pages(in: other)
+        XCTAssertEqual(separate.first?.place, "Blue dock")
+        let newPage = try await reopened.save(id: UUID(), in: .personal, playerText: "A new picture")
+        let filed = try await reopened.revise(newPage, in: .personal, correction: "", allowsRecall: true, place: "Blue dock")
+        XCTAssertEqual(filed.place, "Lantern landing")
+    }
+
     func testJournalPeriodsUseLocalBoundariesAndTheLastFinishedWeekend() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "de_DE")
