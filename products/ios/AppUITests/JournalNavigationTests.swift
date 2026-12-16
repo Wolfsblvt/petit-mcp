@@ -164,6 +164,16 @@ final class JournalNavigationTests: XCTestCase {
         match.tap()
         XCTAssertTrue(app.navigationBars["Look again"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.images["Picture 1 of 1 · An afternoon harvest"].waitForExistence(timeout: 8), app.debugDescription)
+        let postcard = app.buttons["Make a postcard"]
+        for _ in 0..<3 where !postcard.isHittable { app.swipeUp() }
+        guard postcard.isHittable else { return XCTFail(app.debugDescription) }
+        postcard.tap()
+        let preview = app.buttons["Preview postcard"]
+        guard preview.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(app.buttons["Share postcard"].exists)
+        preview.tap()
+        XCTAssertTrue(app.images["Postcard preview"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Share postcard"].exists)
     }
 
     func testWritePersonalPageAndReadItAfterRelaunch() {

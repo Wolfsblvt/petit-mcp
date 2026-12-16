@@ -909,6 +909,7 @@ private struct PictureReunion: View {
     @State private var first = 0
     @State private var second: Choice?
     @State private var choosing = false
+    @State private var makingPostcard = false
     @State private var question = "What stands out in this view?"
     @State private var answer: String?
     @State private var warning: String?
@@ -944,6 +945,7 @@ private struct PictureReunion: View {
                     question = "What stands out in this view?"
                 }
             }
+            Button("Make a postcard") { makingPostcard = true }
             if let warning { Text(warning) }
             if page.allowsRecall && second?.page.allowsRecall != false {
                 #if canImport(FoundationModels) && compiler(>=6.4)
@@ -964,6 +966,10 @@ private struct PictureReunion: View {
         }
         .navigationTitle("Look again")
         .disabled(asking)
+        .sheet(isPresented: $makingPostcard) {
+            let selected = [Choice(page: page, index: first), second].compactMap { $0 }
+            JournalPostcard(scope: scope, pictures: selected.map { ($0.page, $0.index) })
+        }
         .sheet(isPresented: $choosing) {
             NavigationStack {
                 List {
@@ -1066,4 +1072,82 @@ private struct PictureReunion: View {
         """
     }
     #endif
+}
+
+/// Render only the selected views and a new caption into a shareable image.
+private struct JournalPostcard: View {
+    let scope: PlayGoalScope
+    let pictures: [(page: MemoryPage, index: Int)]
+    @Environment(\.dismiss) private var dismiss
+    @State private var caption = ""
+    @State private var preview: PostcardImage?
+    @State private var working = false
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Caption (optional)", text: $caption, axis: .vertical)
+                    .disabled(working)
+                    .onChange(of: caption) { _ in preview = nil }
+                Button(working ? "Making preview…" : "Preview postcard") { prepare() }
+                    .disabled(working)
+                if let preview, let image = UIImage(data: preview.png) {
+                    Section {
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .accessibilityLabel("Postcard preview")
+                        ShareLink(item: preview, preview: SharePreview("Planet postcard", image: Image(uiImage: image))) {
+                            Label("Share postcard", systemImage: "square.and.arrow.up")
+                        }
+                    } footer: {
+                        Text("Check the picture for visible names or account details before sharing.")
+                    }
+                }
+                if failed { Text("Couldn’t open the selected pictures. Close and reopen the page to try again.") }
+            }
+            .navigationTitle("Postcard")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+
+    private func prepare() {
+        working = true
+        failed = false
+        preview = nil
+        let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                var views: [CGImage] = []
+                for (page, index) in pictures {
+                    let image = try await MemoryBook.device.thumbnail(page.pictures[index], on: page, in: scope)
+                    views.append(image)
+                }
+                let postcard = VStack(alignment: .leading, spacing: 16) {
+                    ForEach(views.indices, id: \.self) { index in
+                        Image(uiImage: UIImage(cgImage: views[index])).resizable().scaledToFit()
+                    }
+                    if !words.isEmpty {
+                        Text(words).font(.system(size: 23)).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(22)
+                .foregroundStyle(Color.black)
+                .frame(width: 520, alignment: .leading)
+                .background(Color(red: 0.98, green: 0.96, blue: 0.91))
+                guard let png = ImageRenderer(content: postcard).uiImage?.pngData() else {
+                    throw MemoryBook.Problem.unreadableImage
+                }
+                preview = PostcardImage(png: png)
+            } catch { failed = true }
+        }
+    }
+}
+
+private struct PostcardImage: Transferable {
+    let png: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { postcard in postcard.png }
+    }
 }

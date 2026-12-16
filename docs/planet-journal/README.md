@@ -6,6 +6,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
+From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Write a caption if you like, then preview the image and check for visible names or account details before sharing. The recipient gets an image they can open without Planet Journal.
+
 You can reopen the original journal page while editing a goal created from it. The link works in the same journal while the page is available to Sprout.
 
 Open a saved quest or setup page and tap **Plan from this page**. Check the suggested title and steps, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer in your note describes the screenshot. The planner won’t infer a deadline or mark anything complete. Sprout can read the saved goal independently of the page, so a private page starts with a blank goal. Hiding or deleting the page later leaves the goal in your plan.
