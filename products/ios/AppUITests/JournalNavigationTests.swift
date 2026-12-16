@@ -171,12 +171,15 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !postcard.isHittable { app.swipeUp() }
         guard postcard.isHittable else { return XCTFail(app.debugDescription) }
         postcard.tap()
-        let preview = app.buttons["Preview postcard"]
-        guard preview.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        XCTAssertFalse(app.buttons["Share postcard"].exists)
-        preview.tap()
-        XCTAssertTrue(app.images["Postcard preview"].waitForExistence(timeout: 8), app.debugDescription)
+        let preview = app.images["Postcard preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Share postcard"].exists)
+        let caption = app.descendants(matching: .any)["postcard-caption"].firstMatch
+        guard caption.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        caption.tap()
+        caption.typeText("First harvest")
+        let rendering = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "First harvest"), object: preview)
+        XCTAssertEqual(XCTWaiter.wait(for: [rendering], timeout: 8), .completed, app.debugDescription)
         let postcardScreen = XCTAttachment(screenshot: app.screenshot())
         postcardScreen.name = "Synthetic journal postcard preview"
         postcardScreen.lifetime = .keepAlways

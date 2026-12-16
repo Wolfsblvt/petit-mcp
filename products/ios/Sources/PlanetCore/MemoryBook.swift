@@ -291,11 +291,11 @@ public actor MemoryBook {
         return try original(key, in: scope)
     }
 
-    /// Decode at gallery size off the main thread. The original remains the only stored image.
-    public func thumbnail(_ key: String, on page: MemoryPage, in scope: PlayGoalScope) throws -> CGImage {
+    /// Decode at the requested display size off the main thread. The original is the only stored image.
+    public func thumbnail(_ key: String, on page: MemoryPage, in scope: PlayGoalScope, pixels: Int = 480) throws -> CGImage {
         try Task.checkCancellation()
         let data = try picture(key, on: page, in: scope, forAssistant: false)
-        return try Self.preview(data, pixels: 480)
+        return try Self.preview(data, pixels: pixels)
     }
 
     private func original(_ key: String, in scope: PlayGoalScope) throws -> Data {

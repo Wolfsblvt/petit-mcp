@@ -10,7 +10,7 @@ Use **Choose from Files** to select screenshots from iCloud Drive, On My iPhone,
 
 A screenshot without a verified capture time shows when you saved it. Use **Keep a capture date with this page** or accept the suggested album date to record when you took it. This choice survives draft recovery.
 
-From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Write a caption if you like, then preview the image and check for visible names or account details before sharing. The recipient gets an image they can open without Planet Journal.
+From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Write a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
 
 You can reopen the original journal page while editing a goal created from it. The link works in the same journal while the page is available to Sprout.
 
