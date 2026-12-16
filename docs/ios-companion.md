@@ -250,9 +250,43 @@ The public native destination is delivered when:
 
 Public release also needs accurate privacy/support pages, source attribution, a buildable repository and normal contributor/support information. The project’s existing AGPL-3.0-or-later decision remains in force. Resolve the exact native distribution/dependency license terms before submission; any required additional permission or license change is a concrete maintainer decision, not something silently introduced by this architecture update.
 
-The development app links to [Privacy and data](planet-journal/privacy.md) and [Planet Journal support](planet-journal/support.md) from **About Planet Journal**. Before submission, confirm the final operator disclosure and contact details, verify the published destinations, and complete the App Privacy answers for the exact distributed build and its providers. [Apple App Privacy instructions](https://developer.apple.com/app-store/app-privacy-details/) · [App Review submission requirements](https://developer.apple.com/app-store/review/)
+### App Store product page draft
 
-In App Store Connect, use a Support URL that reaches current contact information without a sign-in. From a clean install, verify that **About Planet Journal** reaches both help and privacy, **Connection → Manage saved data** removes a selected local journal, and **Clear game website sign-ins** disconnects the game sites on that device. Explain these controls in the review notes. The current app creates no Planet Journal account. Check the exact submission’s game sign-in flow for any exposed account creation and apply Apple’s in-app deletion requirement if that flow qualifies. [App Store Connect Support URL](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) · [Apple’s account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+This English copy is for the first native listing. Check it against the submission build. The selected subtitle needs the same third-party name and metadata review as the rest of the listing.
+
+| Field | Draft |
+| --- | --- |
+| Name | Dear Little Planet |
+| Subtitle | Companion for Petit Planet |
+| Promotional text | Every little world has a story. Plan a short visit, keep a picture of your favorite corner, and bring Sprout along for the memories. |
+| Keywords | journal,planner,scrapbook,harvest,photobook,recipes,market,garden,keepsake |
+
+**Description**
+
+Give your next visit to Petit Planet a little direction, then keep the moments you want to come back to.
+
+Plan what fits into the time you have. Keep a harvest list, look up a recipe, or check a saved crop price and see when it was read. Try a sample planet before connecting a game account.
+
+Save game screenshots with your own words. Find a memory by date, place, or something you wrote. Put your favorite pages into a printable album or share a postcard a friend can open without the app.
+
+On supported devices, ask Sprout about a place you kept and open the saved page behind the answer. You choose which pages stay just for you. The journal and visit planner work offline, and optional online features explain their connection when you use them.
+
+Dear Little Planet is an independent, open-source companion for Petit Planet, built by Wolfsblvt Works.
+
+**Screenshot order**
+
+1. **What fits into fifteen minutes?** Show the first move and remaining time in the sample visit on a standard iPhone.
+2. **Some moments deserve a page.** Open a dated journal page with a picture and clearly attributed writing. Use an original or cleared image and a synthetic journal.
+3. **Remember the corner you made yours.** On a supported device, capture a real Sprout answer with a link back to its saved page.
+4. **Give the journal room to breathe.** Capture the native iPad layout at its actual viewport, with a page and its companion navigation visible where the shipped layout supports that. Add a Duo capture only when its distinct layout is verified in the submission build.
+
+Use the real submission build for captures. Check the first screenshots at listing size and the final files against the device specifications. The [Apple product-page guide](https://developer.apple.com/app-store/product-page/), [metadata reference](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) and [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) define the store inputs.
+
+### App Review and distribution
+
+The development app links to [Privacy and data](planet-journal/privacy.md) and [Dear Little Planet support](planet-journal/support.md) from **About Dear Little Planet**. Before submission, confirm the final operator disclosure and contact details, verify the published destinations, and complete the App Privacy answers for the exact distributed build and its providers. [Apple App Privacy instructions](https://developer.apple.com/app-store/app-privacy-details/) · [App Review submission requirements](https://developer.apple.com/app-store/review/)
+
+In App Store Connect, use a Support URL that reaches current contact information without a sign-in. From a clean install, verify that **About Dear Little Planet** reaches both help and privacy, **Connection → Manage saved data** removes a selected local journal, and **Clear game website sign-ins** disconnects the game sites on that device. Explain these controls in the review notes. The current app creates no Dear Little Planet account. Check the exact submission’s game sign-in flow for any exposed account creation and apply Apple’s in-app deletion requirement if that flow qualifies. [App Store Connect Support URL](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) · [Apple’s account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
 
 Review the store’s redistribution and platform restrictions alongside the project license before choosing the App Store agreement. Apple supports custom agreements by territory and specifies minimum terms for them. The app’s bundled notices and source link document the build’s terms. App Store distribution terms still require a decision. [App Store license settings](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement/) · [Required minimum terms](https://www.apple.com/legal/internet-services/itunes/dev/minterms/) · [Project license](../LICENSE)
 
