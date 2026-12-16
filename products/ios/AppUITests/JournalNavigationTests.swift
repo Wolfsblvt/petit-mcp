@@ -3363,9 +3363,18 @@ final class JournalNavigationTests: XCTestCase {
 
         try launchCard(name: "Lantern Landing", region: server, instant: "2026-12-02T10:00:00Z", dishes: 7)
         openJournalRow(savedCard, in: app)
+        openJournalRow("What should I do first?", in: app)
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
+        budget.tap()
+        budget.typeText("13")
+        app.buttons["Done"].tap()
         openJournalRow("Refresh Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.navigationBars["First move"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "13")
+        goBack(in: app)
         XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 8), app.debugDescription)
         let difference = app.staticTexts["Since the previous reading"]
         for _ in 0..<4 where !difference.isHittable { app.swipeUp() }

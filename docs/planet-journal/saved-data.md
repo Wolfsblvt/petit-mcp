@@ -10,6 +10,8 @@ To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the pro
 
 To update a previously saved HoYoLAB card, open its planet and tap **Saved readings → Refresh Planet Card**. Open the saved planet on the HoYoLAB page, review the new reading, and save it to return to the same timeline. The app checks both UID and region before reading and saving. To add a different planet, use **Open HoYoLAB Planet Card** on the home screen.
 
+If you’re already in **First move** for a HoYoLAB planet, use **Planet Card for this visit → Refresh Planet Card**. The app uses the new collection and resident readings with your current visit time, order and packing choices. Plans based on a file still use their imported readings.
+
 **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
 Your journal shows planet and galaxy names when the latest reading supplies them. The UID and region keep the history together through a rename. To see the name at a particular date, open that entry under **Saved readings**. In the sample planet, ask **What’s in my latest planet reading?** and open the reading to see Mooncake in Little Dipper. The earlier Planet Card says Pebble.

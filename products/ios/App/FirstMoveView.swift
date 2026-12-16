@@ -68,6 +68,8 @@ struct FirstMoveView: View {
     private let readings: @MainActor (Planet?) async throws -> (PlayGoalScope, [PlanetReading])
     private let planets: [Planet]
     private let initialGoalID: UUID?
+    private let cardJournal: DeviceJournal?
+    private let cardsChanged: (([PlanetReading]) -> Void)?
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
@@ -76,6 +78,8 @@ struct FirstMoveView: View {
         goals = .device
         sample = false
         initialGoalID = nil
+        cardJournal = cards
+        cardsChanged = nil
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -88,18 +92,26 @@ struct FirstMoveView: View {
     }
 
     /// Stay in the open timeline, including its in-memory sample journal.
-    init(goals: PlayGoalJournal, scope: PlayGoalScope, cards: [PlanetReading], sample: Bool, firstGoalID: UUID? = nil) {
+    init(goals: PlayGoalJournal, scope: PlayGoalScope, cards: [PlanetReading], sample: Bool, firstGoalID: UUID? = nil,
+         cardJournal: DeviceJournal? = nil, cardsChanged: (([PlanetReading]) -> Void)? = nil) {
         self.goals = goals
         self.sample = sample
         initialGoalID = firstGoalID
         planets = []
-        readings = { _ in (scope, cards) }
+        self.cardJournal = cardJournal
+        self.cardsChanged = cardsChanged
+        readings = { _ in
+            guard let cardJournal, let role = scope.role else { return (scope, cards) }
+            return (scope, try await cardJournal.readings(for: role))
+        }
         _visitMinutes = State(initialValue: sample ? "15" : "")
     }
 
     var body: some View {
+        let connected = planets.isEmpty || planet?.origin == .planetCard ? cardJournal : nil
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
-                         initialGoalID: initialGoalID, visitMinutes: $visitMinutes) {
+                         initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
+                         visitMinutes: $visitMinutes) {
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -132,6 +144,8 @@ private struct FirstMoveDetails<Controls: View>: View {
     let sample: Bool
     let readings: @MainActor () async throws -> (PlayGoalScope, [PlanetReading])
     let initialGoalID: UUID?
+    let cardJournal: DeviceJournal?
+    let cardsChanged: (([PlanetReading]) -> Void)?
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
     private struct Visit {
@@ -201,6 +215,20 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Button("Read current Starmigo prices") { readingShop = true }
+            }
+        }
+    }
+
+    @ViewBuilder private var planetReading: some View {
+        if let cardJournal, let saved, let role = saved.scope.role, let latest = saved.readings.first {
+            Section("Planet Card for this visit") {
+                LabeledContent("Observed", value: latest.observedAt.formatted())
+                RefreshPlanetCardButton(journal: cardJournal, role: role) { cards in
+                    guard let current = self.saved, current.scope == saved.scope else { return }
+                    self.saved = Visit(scope: current.scope, readings: cards,
+                                       progress: OmnidexProgress(for: role, in: cards), plan: current.plan)
+                    cardsChanged?(cards)
+                }
             }
         }
     }
@@ -549,6 +577,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
             List {
                 controls()
+                planetReading
                 marketReading(at: context.date)
                 suggestions(at: context.date, visit: visit, agenda: agenda)
             }

@@ -589,7 +589,6 @@ private struct SavedPlanetView: View {
     var request: Request?
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
-    @State private var refreshing = false
 
     var body: some View {
         Group {
@@ -610,7 +609,8 @@ private struct SavedPlanetView: View {
                     }
                 } else {
                     PlanetTimeline(cards: saved.cards, goals: .device, journalID: saved.id,
-                                   refreshCard: journal.origin == .planetCard ? { refreshing = true } : nil)
+                                   cardJournal: journal.origin == .planetCard ? journal : nil,
+                                   cardsChanged: { cards in self.saved = (saved.id, cards) })
                 }
             } else if failed { Text("Couldn’t read this planet’s history.") }
             else { ProgressView() }
@@ -620,13 +620,6 @@ private struct SavedPlanetView: View {
             if let saved, request == nil {
                 ScreenshotButton(scope: PlayGoalScope(journalID: saved.id, role: role),
                                  name: saved.cards.first?.planetName)
-            }
-        }
-        .sheet(isPresented: $refreshing) {
-            PlanetCardSheet(expectedRole: role) { reading in
-                let id = try await journal.journalID()
-                let cards = try await journal.refreshCard(reading, for: role)
-                saved = (id, cards)
             }
         }
         .task(id: role) {
@@ -658,7 +651,8 @@ private struct PlanetTimeline: View {
     let goals: PlayGoalJournal
     let journalID: UUID
     var sample = false
-    var refreshCard: (() -> Void)?
+    var cardJournal: DeviceJournal?
+    var cardsChanged: (([PlanetReading]) -> Void)?
     @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
 
@@ -715,7 +709,8 @@ private struct PlanetTimeline: View {
             }
             if let role = cards.first?.role {
                 NavigationLink(sample ? "Try a 15-minute visit" : "What should I do first?") {
-                    FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards, sample: sample)
+                    FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
+                                  sample: sample, cardJournal: cardJournal, cardsChanged: cardsChanged)
                 }
             }
             if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
@@ -728,8 +723,8 @@ private struct PlanetTimeline: View {
                 }
             }
             Section("Saved readings") {
-                if let refreshCard, !cards.isEmpty {
-                    Button("Refresh Planet Card", action: refreshCard)
+                if let cardJournal, let role = cards.first?.role, let cardsChanged {
+                    RefreshPlanetCardButton(journal: cardJournal, role: role, changed: cardsChanged)
                 }
                 ForEach(cards.indices.prefix(3), id: \.self) { index in
                     let card = cards[index]

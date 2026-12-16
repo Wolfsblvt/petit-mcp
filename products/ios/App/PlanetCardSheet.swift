@@ -135,6 +135,24 @@ struct ProviderPage: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
+/// Refresh one saved Card and let the open view use the committed timeline.
+struct RefreshPlanetCardButton: View {
+    let journal: DeviceJournal
+    let role: PlanetReading.Role
+    let changed: ([PlanetReading]) -> Void
+    @State private var presenting = false
+
+    var body: some View {
+        Button("Refresh Planet Card") { presenting = true }
+            .sheet(isPresented: $presenting) {
+                PlanetCardSheet(expectedRole: role) { reading in
+                    let readings = try await journal.refreshCard(reading, for: role)
+                    changed(readings)
+                }
+            }
+    }
+}
+
 struct PlanetCardSheet: View {
     var expectedRole: PlanetReading.Role? = nil
     let save: (PlanetReading) async throws -> Void
