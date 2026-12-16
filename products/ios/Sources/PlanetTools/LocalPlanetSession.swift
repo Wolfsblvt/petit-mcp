@@ -598,7 +598,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. For a fresh reading open Web check-in rewards on the device.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool]
+        let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
         let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
         let canReadShop = homeShop != nil || shopJournal != nil
@@ -659,6 +659,11 @@ public struct LocalPlanetSession: Sendable {
                 let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope, memories: memories)
                 let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
                 return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
+            }
+            if request.name == JournalOutingTool.tool.name, let memories {
+                let result = try await JournalOutingTool.suggest(request.arguments ?? [:], in: scope, memories: memories, goals: goals)
+                let metadata = result.pageID.map { Metadata(additionalFields: [Self.pageKey: .array([.string($0.uuidString)])]) }
+                return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
             }
             if request.name == "get_saved_web_check_in", let checkIn {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }

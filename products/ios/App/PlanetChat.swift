@@ -922,7 +922,7 @@ private struct ApplePlanetChat: View {
         tools += direct
         // Paged questions use the full filters and page controls from their MCP schemas.
         let questions = catalogue.questions.filter {
-            selected.contains($0.id) && !["list_collection_entries", "get_progress_timeline"].contains($0.id)
+            selected.contains($0.id) && !["list_collection_entries", "get_progress_timeline", "suggest_journal_outing"].contains($0.id)
         }
         if !questions.isEmpty {
             tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),
@@ -935,8 +935,12 @@ private struct ApplePlanetChat: View {
         let purpose = guidesOnly
             ? "Use public Petit Planet guides and information the player typed. Saved records are unavailable. Do not claim to save or read them."
             : "Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals. Read current state again before relying on an earlier answer, as the player may have edited the journal."
+        let outings = catalogue.contains("suggest_journal_outing")
+            ? "For a mood-led outing, use suggest_journal_outing. Preserve hints until the player asks for the outing. Keep their mood and time if they ask for another idea. Leave market and task recommendations out of outings unless requested."
+            : ""
         let instructions = """
             \(purpose)
+            \(outings)
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.

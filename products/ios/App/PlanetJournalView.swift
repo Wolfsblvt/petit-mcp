@@ -71,6 +71,10 @@ struct PlanetJournalView: View {
                     }
                 }
                 .disabled(loading || importing)
+                NavigationLink("Take me somewhere") {
+                    JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
+                }
+                .disabled(loading || importing)
                 NavigationLink("Open my journal") {
                     MemoryBookView(files: journal, cards: cardJournal, planets: planets)
                 }

@@ -4,6 +4,41 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testOutingUsesThePlayersReasonAndKeepsPrivatePlacesOutOfHints() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let bench = try await book.save(id: UUID(), in: .personal, title: "First sunset",
+                                        playerText: "I moved the bench for the view.", place: "River bench")
+        try await book.save(id: UUID(), in: .personal, playerText: "A private landmark.",
+                            allowsRecall: false, place: "Hidden hollow")
+        let pages = try await book.pages(in: .personal)
+        let quiet = JournalOuting.suggest(mood: .unwind, minutes: 5, pages: pages, plan: nil)
+        XCTAssertEqual(quiet.pageID, bench.id)
+        XCTAssertTrue(quiet.opening.contains("River bench"))
+        XCTAssertTrue(quiet.reason?.contains("I moved the bench for the view.") == true)
+        XCTAssertFalse(quiet.hint.contains("River bench"))
+        XCTAssertNil(quiet.optionalStep)
+
+        let detour = JournalOuting.suggest(mood: .unwind, minutes: 15, pages: pages, plan: nil, reroll: 1)
+        XCTAssertNil(detour.pageID)
+        XCTAssertNotEqual(detour.opening, quiet.opening)
+        XCTAssertNotNil(detour.optionalStep)
+        XCTAssertFalse(detour.opening.contains("Hidden hollow"))
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let hint = try await tools.reply("suggest_journal_outing", argumentsJSON: #"{"mood":"unwind","minutes":5}"#)
+        XCTAssertTrue(hint.pageIDs.isEmpty)
+        XCTAssertFalse(hint.text.contains("River bench"))
+        let reveal = try await tools.reply("suggest_journal_outing",
+                                          argumentsJSON: #"{"mood":"unwind","minutes":5,"reveal_outing":true}"#)
+        XCTAssertEqual(reveal.pageIDs, [bench.id])
+        XCTAssertTrue(reveal.text.contains("River bench"))
+        XCTAssertFalse(reveal.text.contains("Hidden hollow"))
+        await session.close()
+    }
+
     func testScreenshotImportRecoversOnlyOneMatchingDraftInTheSamePlace() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

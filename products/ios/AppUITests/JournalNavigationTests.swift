@@ -2843,6 +2843,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
     }
 
+    func testTakeMeSomewhereStartsWithAHintAndLetsMeStop() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["What should I do first?"].waitForExistence(timeout: 45), app.debugDescription)
+        openJournalRow("Take me somewhere", in: app)
+        let hint = app.buttons["Give me a hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 8), app.debugDescription)
+        hint.tap()
+        let route = app.buttons["Show the outing"]
+        XCTAssertTrue(route.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["Keep a memory"].exists)
+        route.tap()
+        let start = app.buttons["Start this outing"]
+        if !start.isHittable { app.swipeUp() }
+        start.tap()
+        XCTAssertTrue(app.buttons["Keep a memory"].waitForExistence(timeout: 8))
+        let end = app.buttons["End the outing"]
+        if !end.isHittable { app.swipeUp() }
+        end.tap()
+        XCTAssertTrue(hint.waitForExistence(timeout: 8))
+    }
+
     func testAddASeparateSightingToASavedGoalOffline() {
         continueAfterFailure = false
         let app = XCUIApplication()

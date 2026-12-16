@@ -4,6 +4,12 @@
 
 Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
+## Take a little outing
+
+Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. **Show the outing** reveals what to try and why a saved place or clue came up. **Try another idea** keeps the mood and time. You can start from the hint alone, keep a memory afterward, or end the outing whenever you like. This works offline, including with an empty journal. Private pages stay out of automatic suggestions.
+
+In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
+
 ## Add a game screenshot
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
