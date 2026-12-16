@@ -634,8 +634,10 @@ public struct LocalPlanetSession: Sendable {
                                "properties": ["query": ["type": "string", "minLength": 1]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_shop_stock_changes", title: "Which seeds and goods changed?",
-                 description: "Read seed and goods shelf refresh times and compare the two most recent displays by item ID. Quantities and current availability are unknown.",
-                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+                 description: "Read seed and goods shelf refresh times. Compare each shelf with its last saved display at or before since, or with its previous display if no date is supplied. Quantities and current availability are unknown.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                               "properties": ["since": ["type": "string", "format": "date-time"]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_crop_price_history", title: "Compare saved home prices",
                  description: "Compare dated home bids by grade. Try minimum_unit_bid against confirmed periods on this page without saving a watch. Defaults to 14 displays, oldest first. Use the first timestamp as before for an earlier page.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"],
@@ -914,7 +916,7 @@ public struct LocalPlanetSession: Sendable {
                     return .text(text: report.text, annotations: nil, _meta: metadata)
                 })
             }
-            guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
+            guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
                    "plan_neighbor_round", "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
@@ -989,7 +991,8 @@ public struct LocalPlanetSession: Sendable {
             case "get_shop_stock_changes":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let prefix = sampleDate == nil ? "" : "Sample shelves.\n"
-                let shelves = homeShop.shopShelves
+                let since = try Self.comparisonStart(request.arguments ?? [:])
+                let shelves = homeShop.shelfChanges(since: since?.instant)
                 answer = prefix + shelves.map { $0.report(at: priceTime) }.joined(separator: "\n\n") + "\n" + HomeShopReading.stockCoverage
                 if sampleDate == nil {
                     priceChange = shelves.flatMap { [$0.observedAt, $0.endsAt] }.compactMap { $0 }.filter { $0 > priceTime }.min()

@@ -1426,7 +1426,7 @@ private struct JournalAnswer: View {
                         goalFilters
                     case "list_collection_entries":
                         reportFilters
-                    case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline":
+                    case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline", "get_shop_stock_changes":
                         if question.id == "compare_planet_readings" || isTimeline {
                             let sources = Set(cards.filter { $0.role == scope.role }.map(\.source)).sorted()
                             if sources.count > 1 {
@@ -1441,7 +1441,8 @@ private struct JournalAnswer: View {
                         Toggle("Compare from a date", isOn: $options.useDate)
                         if options.useDate {
                             DatePicker("Since", selection: $options.date)
-                            Text("Uses the last reading at or before this time.").font(.footnote).foregroundStyle(.secondary)
+                            Text(question.id == "get_shop_stock_changes" ? "Uses each shelf’s last reading at or before this time."
+                                 : "Uses the last reading at or before this time.").font(.footnote).foregroundStyle(.secondary)
                         }
                     case "get_home_crop_bids":
                         if let harvest {

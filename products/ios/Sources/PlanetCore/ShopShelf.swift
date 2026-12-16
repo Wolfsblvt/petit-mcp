@@ -108,16 +108,29 @@ public struct ShopShelfComparison: Identifiable, Sendable {
     public let listed: [String]
     public let changes: [String]
 
-    init(_ section: ShopShelf.Section, readings: [ShopShelf]) {
+    init(_ section: ShopShelf.Section, readings: [ShopShelf], since: Date? = nil) {
         id = section.rawValue.capitalized
-        let pair = readings.filter { $0.section == section }.suffix(2)
-        let latest = pair.last
+        let displays = readings.filter { $0.section == section }
+        let latest = displays.last
         observedAt = latest?.observedAt
         endsAt = latest?.endsAt
         listed = latest?.items.map(\.label) ?? []
-        guard pair.count == 2, let before = pair.first, let latest else {
+        guard let latest else {
             previousDate = nil
-            changes = [latest == nil ? "No saved reading of this shelf." : "Save another display of this shelf to compare."]
+            changes = ["No saved reading of this shelf."]
+            return
+        }
+        if let since, latest.observedAt <= since {
+            previousDate = nil
+            changes = ["No saved display of this shelf after " + since.ISO8601Format() + "."]
+            return
+        }
+        guard let before = displays.dropLast().last(where: { reading in
+            since.map { reading.observedAt <= $0 } ?? true
+        }) else {
+            previousDate = nil
+            changes = [since.map { "No saved display of this shelf at or before " + $0.ISO8601Format() + "." }
+                       ?? "Save another display of this shelf to compare."]
             return
         }
         previousDate = before.observedAt
@@ -186,7 +199,12 @@ extension HomeShopReading {
     }
 
     public var shopShelves: [ShopShelfComparison] {
-        ShopShelf.Section.allCases.map { ShopShelfComparison($0, readings: shelves ?? []) }
+        shelfChanges(since: nil)
+    }
+
+    /// Use each shelf's own saved baseline. The shop and the two shelves may have different dates.
+    public func shelfChanges(since: Date?) -> [ShopShelfComparison] {
+        ShopShelf.Section.allCases.map { ShopShelfComparison($0, readings: shelves ?? [], since: since) }
     }
 
     public var hasOtherShelves: Bool {
