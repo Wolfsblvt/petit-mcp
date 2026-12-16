@@ -200,14 +200,14 @@ public actor MemoryBook {
     public func keepDraft(id: UUID, replacing prior: MemoryPage?, in scope: PlayGoalScope,
                           title: String = "", playerText: String = "", agentNote: String = "",
                           agentName: String = "Sprout", pictures: [Data]? = nil,
-                          happenedAt: Date? = nil, allowsRecall: Bool = true) throws -> MemoryPage {
+                          happenedAt: Date? = nil, allowsRecall: Bool = true, place: String? = nil) throws -> MemoryPage {
         var drafts = try self.drafts(in: scope)
         guard drafts.first(where: { $0.id == id }) == prior,
               try !pages(in: scope).contains(where: { $0.id == id }) else { throw Problem.changed }
         let (keys, originals) = try pictures.map(Self.preparePictures) ?? (prior?.pictures ?? [], [:])
         let draft = MemoryPage(id: id, recordedAt: Date(), happenedAt: happenedAt, title: title,
                                playerText: playerText, agentNote: agentNote, agentName: agentNote.isEmpty ? nil : agentName,
-                               pictures: keys, correction: nil, allowsRecall: allowsRecall)
+                               pictures: keys, correction: nil, allowsRecall: allowsRecall, place: place ?? prior?.place)
         drafts.removeAll { $0.id == id }
         drafts.insert(draft, at: 0)
         let removed = pictures == nil ? Set<String>() : Set(prior?.pictures ?? [])
@@ -235,9 +235,11 @@ public actor MemoryBook {
         let words = draft.playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !draft.agentNote.isEmpty || !draft.pictures.isEmpty else { throw Problem.empty }
         for key in Set(draft.pictures) { _ = try original(key, in: scope) }
+        let currentPlace = draft.place.flatMap { Self.placePage(named: $0, in: current) }
         let page = MemoryPage(id: draft.id, recordedAt: Date(), happenedAt: draft.happenedAt, title: draft.title,
                               playerText: words, agentNote: draft.agentNote, agentName: draft.agentName,
-                              pictures: draft.pictures, correction: nil, allowsRecall: draft.allowsRecall)
+                              pictures: draft.pictures, correction: nil, allowsRecall: draft.allowsRecall,
+                              place: currentPlace?.place ?? draft.place)
         current.append(page)
         current.sort { $0.date > $1.date }
         unfinished.removeAll { $0.id == draft.id }
@@ -277,10 +279,12 @@ public actor MemoryBook {
         if let happenedAt { current[index].happenedAt = happenedAt }
         if let place {
             let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
-            let listed = current.first { $0.place?.localizedCaseInsensitiveCompare(name) == .orderedSame }
-                ?? current.first { $0.hasPlace(named: name) }
-            current[index].place = name.isEmpty ? nil : listed?.place ?? name
-            current[index].formerPlaceNames = name.isEmpty ? nil : listed?.formerPlaceNames
+            let listed = Self.placePage(named: name, in: current)
+            let selected = name.isEmpty ? nil : listed?.place ?? name
+            if selected != current[index].place {
+                current[index].place = selected
+                current[index].formerPlaceNames = nil
+            }
         }
         guard !current[index].wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
         current[index].pictures = kept.map { page.pictures[$0] }
@@ -291,6 +295,11 @@ public actor MemoryBook {
         try open().write(current, in: scope, removing: Set(removingPictures.map { page.pictures[$0] }))
         revisions[scope, default: 0] += 1
         return updated
+    }
+
+    private static func placePage(named name: String, in pages: [MemoryPage]) -> MemoryPage? {
+        pages.first { $0.place?.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            ?? pages.first { $0.hasPlace(named: name) }
     }
 
     /// Rename the place across every page in this book in one write.

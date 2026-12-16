@@ -90,6 +90,8 @@ final class MemoryBookTests: XCTestCase {
         _ = try await book.revise(later, in: .personal, correction: "", allowsRecall: false, place: "blue dock")
         _ = try await book.revise(garden, in: .personal, correction: "", allowsRecall: true, place: "Garden")
         _ = try await book.revise(elsewhere, in: other, correction: "", allowsRecall: true, place: "Blue dock")
+        let unfinished = try await book.keepDraft(id: UUID(), replacing: nil, in: .personal,
+                                                  playerText: "New angle", place: "Blue dock")
         do {
             try await book.renamePlace("Blue dock", to: "Garden", in: .personal)
             XCTFail("Two places were merged by a rename")
@@ -104,6 +106,10 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(remembered.first?.place, "Lantern landing")
         let separate = try await reopened.pages(in: other)
         XCTAssertEqual(separate.first?.place, "Blue dock")
+        let recovered = try await reopened.drafts(in: .personal)
+        XCTAssertEqual(recovered, [unfinished])
+        let finished = try await reopened.finishDraft(try XCTUnwrap(recovered.first), in: .personal)
+        XCTAssertEqual(finished.place, "Lantern landing")
         let newPage = try await reopened.save(id: UUID(), in: .personal, playerText: "A new picture")
         let filed = try await reopened.revise(newPage, in: .personal, correction: "", allowsRecall: true, place: "Blue dock")
         XCTAssertEqual(filed.place, "Lantern landing")

@@ -146,6 +146,7 @@ struct DatedPages: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
                                  ?? "Untitled page").lineLimit(2)
+                            if let place = draft.place { Text(place).font(.footnote) }
                             Text("\(draft.recordedAt.formatted()) · \(draft.pictures.count) pictures").font(.caption)
                             HStack(spacing: 24) {
                                 Button("Resume") { resuming = draft }
@@ -234,20 +235,20 @@ struct DatedPages: View {
         .task { await reload() }
         .sheet(item: $resuming, onDismiss: { Task { await reload() } }) { draft in
             WriteMemoryPage(scope: scope, name: name, agentNote: draft.agentNote,
-                            agentName: draft.agentName ?? "Sprout", resume: draft) { _ in
+                            agentName: draft.agentName ?? "Sprout", resume: draft) { saved in
                 query = ""
                 voice = .all
                 month = nil
-                place = nil
+                place = saved.place
                 gallery = false
             }
         }
         .sheet(isPresented: $composing, onDismiss: { Task { await reload() } }) {
-            WriteMemoryPage(scope: scope, name: name) { saved in
+            WriteMemoryPage(scope: scope, name: name, startingPlace: place) { saved in
                 query = ""
                 voice = .all
                 month = nil
-                place = nil
+                place = saved.place
                 gallery = false
                 pages = [saved] + pages.filter { $0.id != saved.id }
             }
@@ -625,6 +626,7 @@ private struct JournalPicture: View {
 struct WriteMemoryPage: View {
     let scope: PlayGoalScope
     let name: String
+    var startingPlace: String?
     var agentNote = ""
     var agentName = "Sprout"
     var resume: MemoryPage?
@@ -662,6 +664,9 @@ struct WriteMemoryPage: View {
             } else {
                 Form {
                     Section(name) {
+                        if let place = resume?.place ?? startingPlace, place != name {
+                            Text("Place · " + place).foregroundStyle(.secondary)
+                        }
                         TextField("Title (optional)", text: $title)
                         TextField("What happened? Why did it matter?", text: $words, axis: .vertical)
                             .lineLimit(3...10)
@@ -798,7 +803,7 @@ struct WriteMemoryPage: View {
                     checkpoint = try await MemoryBook.device.keepDraft(id: id, replacing: checkpoint, in: scope,
                         title: edits.title, playerText: edits.words, agentNote: agentNote, agentName: agentName,
                         pictures: edits.photos == persistedPhotos ? nil : pictures,
-                        happenedAt: edits.date, allowsRecall: !edits.privatePage)
+                        happenedAt: edits.date, allowsRecall: !edits.privatePage, place: resume?.place ?? startingPlace)
                     persistedPhotos = edits.photos
                     storedEdits = edits
                 } else if let checkpoint {
