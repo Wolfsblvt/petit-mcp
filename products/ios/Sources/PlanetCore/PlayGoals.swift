@@ -794,11 +794,63 @@ public actor PlayGoalJournal {
         public let applied: [BagCrop]
     }
 
+    public enum ScreenshotInventory: Sendable {
+        case text(ScreenshotText)
+        case slots([BackpackSlot])
+    }
+
+    public struct ScreenshotBatchUpdate: Sendable {
+        public let pictures: [ScreenshotUpdate?]
+        public let repeatedItems: Int
+    }
+
+    /// Resolve every picture against the same bag before writing. Leave repeated stacks for review.
+    public func applyScreenshotBatch(_ pictures: [ScreenshotInventory], grades: [CropGrade], takenAt: Date,
+                                     in scope: PlayGoalScope, now: Date = .now) throws -> ScreenshotBatchUpdate {
+        guard scope.role != nil, takenAt <= now else { throw InputError.invalidBagCount }
+        let plan = try read(scope)
+        let proposals = pictures.map { picture in
+            switch picture {
+            case .text(let text): return screenshotUpdate(text, grades: grades, takenAt: takenAt, in: scope, plan: plan)
+            case .slots(let slots): return slotUpdate(slots, takenAt: takenAt, in: scope, plan: plan)
+            }
+        }
+        var seen = Set<String>()
+        var repeated = Set<String>()
+        for row in proposals.compactMap({ $0 }).flatMap(\.applied) where !seen.insert(row.itemID).inserted {
+            repeated.insert(row.itemID)
+        }
+        let updates: [ScreenshotUpdate?] = proposals.map { proposal in
+            guard let proposal else { return nil }
+            let rows = proposal.applied.filter { !repeated.contains($0.itemID) }
+            guard !rows.isEmpty else { return nil }
+            let before = proposal.before.filter { !repeated.contains($0.itemID) }
+            return ScreenshotUpdate(scope: scope, before: before, ingredients: proposal.ingredients, applied: rows)
+        }
+        let accepted = updates.compactMap { $0 }
+        if !accepted.isEmpty {
+            let ingredients = accepted.reduce(into: Set<String>()) { ids, change in
+                ids.formUnion(change.applied.lazy.map(\.itemID).filter { change.ingredients.contains($0) })
+            }
+            try replaceScreenshotRows(.init(scope: scope, before: accepted.flatMap(\.before),
+                                            ingredients: ingredients, applied: accepted.flatMap(\.applied)), undo: false)
+        }
+        return ScreenshotBatchUpdate(pictures: updates, repeatedItems: repeated.count)
+    }
+
     /// Resolve a whole image against the same catalogue and plan. Repeated images replace counts, never add them.
     public func applyScreenshot(_ text: ScreenshotText, grades: [CropGrade], takenAt: Date,
                                 in scope: PlayGoalScope, now: Date = .now) throws -> ScreenshotUpdate? {
         guard scope.role != nil, takenAt <= now, !grades.isEmpty else { return nil }
-        let plan = try read(scope)
+        guard let update = screenshotUpdate(text, grades: grades, takenAt: takenAt, in: scope, plan: try read(scope))
+        else { return nil }
+        try replaceScreenshotRows(update, undo: false)
+        return update
+    }
+
+    private func screenshotUpdate(_ text: ScreenshotText, grades: [CropGrade], takenAt: Date,
+                                  in scope: PlayGoalScope, plan: PlayGoals) -> ScreenshotUpdate? {
+        guard !grades.isEmpty else { return nil }
         var matches: [String: Set<String>] = [:]
         var names: [String: String] = [:]
         for grade in grades {
@@ -833,15 +885,19 @@ public actor PlayGoalJournal {
                                    iconSample: bag.first { $0.itemID == id }?.iconSample))
         }
         guard !applied.isEmpty else { return nil }
-        let update = ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
-        try replaceScreenshotRows(update, undo: false)
-        return update
+        return ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
     }
 
     /// Only very close icon repeats with an independently readable number may change a learned stack.
     public func applySlots(_ slots: [BackpackSlot], takenAt: Date, in scope: PlayGoalScope) throws -> ScreenshotUpdate? {
         guard scope.role != nil, takenAt <= Date.now else { return nil }
-        let plan = try read(scope)
+        guard let update = slotUpdate(slots, takenAt: takenAt, in: scope, plan: try read(scope)) else { return nil }
+        try replaceScreenshotRows(update, undo: false)
+        return update
+    }
+
+    private func slotUpdate(_ slots: [BackpackSlot], takenAt: Date,
+                            in scope: PlayGoalScope, plan: PlayGoals) -> ScreenshotUpdate? {
         let known = plan.cropBag + plan.namedStacks
         var matches: [String: [BackpackSlot]] = [:]
         for slot in slots {
@@ -859,10 +915,8 @@ public actor PlayGoalJournal {
                                    origin: .automaticScreenshot, iconSample: row.iconSample))
         }
         guard !applied.isEmpty else { return nil }
-        let update = ScreenshotUpdate(scope: scope, before: before,
-                                      ingredients: Set(plan.namedStacks.map(\.itemID)), applied: applied)
-        try replaceScreenshotRows(update, undo: false)
-        return update
+        return ScreenshotUpdate(scope: scope, before: before,
+                                ingredients: Set(plan.namedStacks.map(\.itemID)), applied: applied)
     }
 
     public func undoScreenshot(_ change: ScreenshotUpdate) throws {

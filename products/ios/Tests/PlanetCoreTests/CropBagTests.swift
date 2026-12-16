@@ -134,6 +134,33 @@ final class CropBagTests: XCTestCase {
         } catch PlayGoalJournal.InputError.changedPlan {}
     }
 
+    func testOneBatchTimeLeavesOverlappingStacksForReviewAndUndoIsPerPicture() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let time = Date(timeIntervalSince1970: 3600)
+        let grades = ["Wheat", "Pear", "Apple"].enumerated().map {
+            CropGrade(id: "crop.\($0.offset)", itemID: String($0.offset), name: $0.element)
+        }
+        func photo(_ first: String, _ second: String) -> PlayGoalJournal.ScreenshotInventory {
+            let lines = ["Inventory", first, second]
+            return .text(ScreenshotText(lines: lines, confident: lines))
+        }
+        let older = try await journal.recordCrop(itemID: "0", name: "Wheat", quantity: 3, in: scope, now: time)
+        let result = try await journal.applyScreenshotBatch(
+            [photo("Wheat × 12", "Pear × 4"), photo("Wheat × 10", "Apple × 2")],
+            grades: grades, takenAt: time.addingTimeInterval(60), in: scope)
+        XCTAssertEqual(result.repeatedItems, 1)
+        let first = try XCTUnwrap(result.pictures[0])
+        let second = try XCTUnwrap(result.pictures[1])
+        XCTAssertEqual(first.applied.map(\.itemID), ["1"])
+        XCTAssertEqual(second.applied.map(\.itemID), ["2"])
+        let combined = try await journal.read(scope)
+        XCTAssertEqual(combined.cropBag.first { $0.itemID == "0" }, older.cropBag.first)
+        try await journal.undoScreenshot(first)
+        let remaining = try await journal.read(scope)
+        XCTAssertEqual(remaining.cropBag.filter { $0.itemID != "0" }, second.applied)
+    }
+
     func testScreenshotHeadingsSuggestContextWithoutTreatingHUDAsInventory() {
         let photo = ScreenshotText(lines: ["18:54", "A bag by the river", "× 12"])
         XCTAssertNil(photo.suggestedSubject)

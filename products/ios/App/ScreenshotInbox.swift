@@ -108,6 +108,12 @@ private struct ScreenshotInbox: View {
     @State private var reviewOnly = false
     @State private var reviewing = false
     @State private var writing = false
+    @State private var choosingBatchTime = false
+    @State private var batchTime = Date()
+    @State private var timedPictures = Set<Int>()
+    @State private var savingBatchTime = false
+    @State private var batchTimeProblem: String?
+    @State private var batchTimeReceipt: String?
 
     init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil) {
         self.scope = scope
@@ -185,6 +191,7 @@ private struct ScreenshotInbox: View {
             .alert("Couldn’t open Files", isPresented: $fileSelectionFailed) {
                 Button("OK", role: .cancel) {}
             } message: { Text("Try choosing the pictures again.") }
+            .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
             .task(id: total) {
                 guard total > 0, items.isEmpty else { return }
                 await process()
@@ -214,6 +221,15 @@ private struct ScreenshotInbox: View {
                 if !processing && items.count > 1 {
                     Toggle("Hide saved pages", isOn: $reviewOnly)
                 }
+                if !processing && items.indices.filter({ items[$0].needsTime }).count > 1 {
+                    Button("Use one capture time") {
+                        timedPictures = []
+                        batchTime = .now
+                        batchTimeProblem = nil
+                        choosingBatchTime = true
+                    }
+                }
+                if let batchTimeReceipt { Text(batchTimeReceipt).font(.footnote) }
                 Text("Open a picture to check details or undo. Find drafts in this journal under Unfinished.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text(name) }
@@ -224,6 +240,70 @@ private struct ScreenshotInbox: View {
                         .disabled(processing)
                         .accessibilityIdentifier("batch-picture-\(i)")
                 }
+            }
+        }
+    }
+
+    private var batchTimeSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Capture time", selection: $batchTime, in: ...Date.now)
+                } footer: {
+                    Text("Choose pictures taken at the same time. Items seen in multiple pictures need individual review.")
+                }
+                ForEach(items.indices.filter { items[$0].needsTime }, id: \.self) { index in
+                    Toggle(isOn: Binding(get: { timedPictures.contains(index) }, set: { keep in
+                        if keep { timedPictures.insert(index) } else { timedPictures.remove(index) }
+                    })) {
+                        ScreenshotRow(item: items[index], number: index + 1)
+                    }
+                }
+                if let batchTimeProblem { Text(batchTimeProblem) }
+            }
+            .disabled(savingBatchTime)
+            .navigationTitle("Capture time")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { choosingBatchTime = false }.disabled(savingBatchTime)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(savingBatchTime ? "Applying…" : "Apply time", action: applyBatchTime)
+                        .disabled(savingBatchTime || timedPictures.isEmpty)
+                }
+            }
+            .interactiveDismissDisabled(savingBatchTime)
+        }
+    }
+
+    private func applyBatchTime() {
+        let selected = timedPictures.sorted().compactMap { index in
+            items[index].inventoryReading.map { (item: items[index], reading: $0) }
+        }
+        guard !selected.isEmpty else { return }
+        let time = batchTime
+        savingBatchTime = true
+        batchTimeProblem = nil
+        Task {
+            defer { savingBatchTime = false }
+            do {
+                let needsGrades = selected.contains { if case .text = $0.reading { true } else { false } }
+                let grades = needsGrades ? try await CatalogueReader.shared.cropGrades() : []
+                let result = try await PlayGoalJournal.device.applyScreenshotBatch(selected.map(\.reading),
+                                                                                     grades: grades, takenAt: time, in: scope)
+                if let plan = try? await PlayGoalJournal.device.read(scope) {
+                    for item in items { item.refreshBag(plan) }
+                }
+                for (selection, update) in zip(selected, result.pictures) {
+                    selection.item.inventoryTime = time
+                    if !selection.item.hasEventTime { selection.item.time = time }
+                    selection.item.finishCounts(update)
+                }
+                let count = result.pictures.compactMap { $0 }.reduce(0) { $0 + $1.applied.count }
+                batchTimeReceipt = "Updated \(count) counts. Repeated items to review: \(result.repeatedItems)."
+                choosingBatchTime = false
+            } catch {
+                batchTimeProblem = "Couldn’t update the bag. Try again or review the pictures individually."
             }
         }
     }
@@ -318,6 +398,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var text: ScreenshotText?
     @Published var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
+    var inventoryTime: Date?
     @Published var hasEventTime = false
     var albumHint: Date?
     @Published var words = ""
@@ -443,19 +524,30 @@ private final class ScreenshotItem: ObservableObject {
         named = plan.namedStacks
     }
 
+    var inventoryReading: PlayGoalJournal.ScreenshotInventory? {
+        guard needsTime, subject == .inventory, let text else { return nil }
+        return slots.isEmpty ? .text(text) : .slots(recognized)
+    }
+
+    func finishCounts(_ update: PlayGoalJournal.ScreenshotUpdate?) {
+        applied = update
+        needsTime = false
+        status = applied == nil ? "No newer, unambiguous counts found. Check the picture above."
+                                : "Only the items listed above changed. Check any remaining stacks."
+    }
+
     func applyCounts(_ reading: ScreenshotText, at capture: Date) async throws {
+        let update: PlayGoalJournal.ScreenshotUpdate?
         if slots.isEmpty {
             let grades = try await CatalogueReader.shared.cropGrades()
             try Task.checkCancellation()
-            applied = try await PlayGoalJournal.device.applyScreenshot(reading, grades: grades, takenAt: capture, in: scope)
+            update = try await PlayGoalJournal.device.applyScreenshot(reading, grades: grades, takenAt: capture, in: scope)
         } else {
             try Task.checkCancellation()
-            applied = try await PlayGoalJournal.device.applySlots(recognized, takenAt: capture, in: scope)
+            update = try await PlayGoalJournal.device.applySlots(recognized, takenAt: capture, in: scope)
         }
-        needsTime = false
+        finishCounts(update)
         refreshBag(try await PlayGoalJournal.device.read(scope))
-        status = applied == nil ? "No newer, unambiguous counts found. Check the picture above."
-                                : "Only the items listed above changed. Check any remaining stacks."
     }
 
     #if canImport(FoundationModels) && compiler(>=6.4)
@@ -508,7 +600,9 @@ private struct ScreenshotCard: View {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
                     if !item.slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
                         BackpackStrip(source: source, slots: item.slots, scope: scope, known: item.bag + item.named,
-                                      time: $item.time) { plan in
+                                      time: Binding(get: { item.inventoryTime ?? item.time }, set: {
+                                          if item.inventoryTime == nil { item.time = $0 } else { item.inventoryTime = $0 }
+                                      })) { plan in
                             item.refreshBag(plan)
                             item.reviewed = true
                         }
@@ -617,7 +711,7 @@ private struct ScreenshotCard: View {
                     let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
                     item.refreshBag(plan)
                     item.reviewed = true
-                }, original: data, originalTime: item.time)
+                }, original: data, originalTime: item.inventoryTime ?? item.time)
             }
         }
         TextField(item.subject == .memory ? "What do you want to remember?" : "What does this show?",
