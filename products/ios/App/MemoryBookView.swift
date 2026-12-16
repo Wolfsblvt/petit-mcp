@@ -1185,7 +1185,7 @@ private struct JournalPostcard: View {
                 guard !views.isEmpty else { return }
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard !Task.isCancelled else { return }
-                render()
+                render(views, caption: caption)
             }
         }
     }
@@ -1199,15 +1199,16 @@ private struct JournalPostcard: View {
             }
             try Task.checkCancellation()
             views = selected
-            render()
+            render(selected, caption: caption)
         } catch { failed = true }
     }
 
-    @MainActor private func render() {
+    @MainActor private func render(_ images: [CGImage], caption: String) {
         let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         let postcard = VStack(alignment: .leading, spacing: 16) {
-            ForEach(views.indices, id: \.self) { index in
-                Image(uiImage: UIImage(cgImage: views[index])).resizable().scaledToFit()
+            // ImageRenderer lays out outside this view's state. Give it complete image values.
+            ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                Image(uiImage: UIImage(cgImage: image)).resizable().scaledToFit()
             }
             if !words.isEmpty {
                 Text(words).font(.system(size: 23)).fixedSize(horizontal: false, vertical: true)
