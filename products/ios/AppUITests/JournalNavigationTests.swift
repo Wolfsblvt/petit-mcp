@@ -126,6 +126,61 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testMovePersonalPageToTheNamedPlanetAndReopenFromItsGoal() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        openJournalRow("Transfer play plan", in: app)
+        openJournalRow("Save both files in Planet Journal", in: app)
+        let receipt = app.staticTexts["plan-file-feedback"]
+        guard receipt.waitForExistence(timeout: 10),
+              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+        else { return XCTFail(app.debugDescription) }
+        app.terminate()
+        app.launch()
+        openJournalRow("Import progress readings", in: app)
+        let file = app.buttons[readings]
+        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        file.tap()
+
+        let journal = app.buttons["Open my journal"]
+        for _ in 0..<4 where !journal.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        openJournalRow("Open my journal", in: app)
+        app.buttons["Write a page"].tap()
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        guard input.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        input.tap()
+        let words = "Moved lantern " + String(UUID().uuidString.prefix(6))
+        input.typeText(words)
+        openJournalRow("Save page", in: app)
+        openJournalRow("Plan from this page", in: app)
+        app.buttons["Save"].firstMatch.tap()
+        guard app.staticTexts["page-goal-saved"].waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+
+        openJournalRow("Move to another journal", in: app)
+        let destination = app.buttons["Mooncake · Planet 1 · fixture · Files"]
+        guard destination.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        destination.tap()
+        let confirm = app.buttons["Move to Mooncake · Planet 1 · fixture · Files"]
+        guard confirm.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        confirm.tap()
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+
+        goBack(in: app)
+        openJournalRow("My play plan", in: app)
+        let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        goal.tap()
+        openJournalRow("Open original journal page", in: app)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+    }
+
     func testQuietJournalStaysQuietAfterRelaunch() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
         let app = XCUIApplication()

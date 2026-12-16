@@ -20,6 +20,7 @@ struct MemoryBookView: View {
     @State private var selected: FirstMoveView.Planet?
     @State private var loaded: FirstMoveView.Planet?
     @State private var scope: PlayGoalScope?
+    @State private var planetNames: [FirstMoveView.Planet: String] = [:]
     @State private var failure = false
 
     var body: some View {
@@ -28,7 +29,7 @@ struct MemoryBookView: View {
                 Picker("Journal", selection: $selected) {
                     Text("Personal journal").tag(FirstMoveView.Planet?.none)
                     ForEach(planets, id: \.self) { planet in
-                        Text(planet.title).tag(Optional(planet))
+                        Text(journalTitle(planet)).tag(Optional(planet))
                     }
                 }
                 .pickerStyle(.menu)
@@ -37,19 +38,34 @@ struct MemoryBookView: View {
                 Text("Couldn’t open this journal. Choose another or try again.").padding()
                 Button("Try again") { Task { await load() } }
             } else if let scope, loaded == selected {
-                DatedPages(scope: scope, name: selected?.title ?? "Personal journal",
+                DatedPages(scope: scope, name: selected.map(journalTitle) ?? "Personal journal",
                            moveDestinations: moveDestinations) { selected = $0.id }
                     .id(scope)
             } else { ProgressView() }
         }
         .navigationTitle("My journal")
         .task(id: selected) { await load() }
+        .task(id: planets) { await loadPlanetNames() }
+    }
+
+    private func journalTitle(_ planet: FirstMoveView.Planet) -> String {
+        guard let name = planetNames[planet] else { return planet.title }
+        return "\(name) · \(planet.title)"
+    }
+
+    private func loadPlanetNames() async {
+        var names: [FirstMoveView.Planet: String] = [:]
+        for planet in planets {
+            let journal = planet.origin == .planetCard ? cards : files
+            names[planet] = try? await journal.latest(for: planet.role)?.planetName
+        }
+        if !Task.isCancelled { planetNames = names }
     }
 
     private var moveDestinations: [PageMoveDestination] {
         var choices = planets.filter { $0 != selected }.map { planet in
             let journal = planet.origin == .planetCard ? cards : files
-            return PageMoveDestination(id: planet, title: planet.title) {
+            return PageMoveDestination(id: planet, title: journalTitle(planet)) {
                 PlayGoalScope(journalID: try await journal.journalID(), role: planet.role)
             }
         }
@@ -259,7 +275,8 @@ struct DatedPages: View {
         .task { await reload() }
         .sheet(item: $resuming, onDismiss: { Task { await reload() } }) { draft in
             WriteMemoryPage(scope: scope, name: name, agentNote: draft.agentNote,
-                            agentName: draft.agentName ?? "Sprout", resume: draft) { saved in
+                            agentName: draft.agentName ?? "Sprout", resume: draft,
+                            moveDestinations: moveDestinations, didMove: didMove) { saved in
                 query = ""
                 voice = .all
                 month = nil
@@ -268,7 +285,8 @@ struct DatedPages: View {
             }
         }
         .sheet(isPresented: $composing, onDismiss: { Task { await reload() } }) {
-            WriteMemoryPage(scope: scope, name: name, startingPlace: place) { saved in
+            WriteMemoryPage(scope: scope, name: name, startingPlace: place,
+                            moveDestinations: moveDestinations, didMove: didMove) { saved in
                 query = ""
                 voice = .all
                 month = nil
@@ -656,6 +674,8 @@ struct WriteMemoryPage: View {
     var agentNote = ""
     var agentName = "Sprout"
     var resume: MemoryPage?
+    var moveDestinations: [PageMoveDestination] = []
+    var didMove: ((PageMoveDestination) -> Void)? = nil
     var onSave: (MemoryPage) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -683,7 +703,7 @@ struct WriteMemoryPage: View {
     var body: some View {
         NavigationStack {
             if let saved {
-                ReviewMemoryPage(scope: scope, page: saved)
+                ReviewMemoryPage(scope: scope, page: saved, moveDestinations: moveDestinations, didMove: didMove)
             } else if !ready, let problem {
                 Text(problem).padding()
                 Button("Close") { dismiss() }
