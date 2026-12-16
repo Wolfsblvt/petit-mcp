@@ -2939,8 +2939,12 @@ final class JournalNavigationTests: XCTestCase {
         }
         #endif
         app.buttons["Ask the journal"].tap()
+        let search = app.searchFields["Find a journal question"]
+        guard search.waitForExistence(timeout: 10), search.isHittable else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText("changed on my planet")
         let progress = app.buttons["What changed on my planet?"]
-        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        guard progress.waitForExistence(timeout: 10), progress.isHittable else { return XCTFail(app.debugDescription) }
         progress.tap()
         let compare = app.switches["Compare from a date"]
         XCTAssertTrue(compare.waitForExistence(timeout: 5))

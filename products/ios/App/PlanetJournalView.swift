@@ -1183,6 +1183,7 @@ struct PlanetQuestions: View {
     @State private var session: LocalPlanetSession?
     @State private var choices: [LocalPlanetSession.Question] = []
     @State private var selected: Selection?
+    @State private var questionSearch = ""
     @State private var failure: String?
     @State private var attempt = 0
 
@@ -1194,16 +1195,22 @@ struct PlanetQuestions: View {
     }
 
     private var questions: some View {
-        List {
+        let terms = questionSearch.split(whereSeparator: \.isWhitespace)
+        let matches = choices.filter { question in
+            terms.allSatisfy { term in
+                question.title.localizedStandardContains(term) || question.detail.localizedStandardContains(term)
+            }
+        }
+        return List {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
-            if let savedGoal, let list = choices.first(where: { $0.id == "list_play_goals" }) {
+            if terms.isEmpty, let savedGoal, let list = choices.first(where: { $0.id == "list_play_goals" }) {
                 Section("From your play plan") {
                     Button("Check “\(savedGoal.title)”") {
                         selected = Selection(question: list, harvest: nil, goalID: savedGoal.id)
                     }
                 }
             }
-            if let visit, let plan = choices.first(where: { $0.id == "plan_play_session" }) {
+            if terms.isEmpty, let visit, let plan = choices.first(where: { $0.id == "plan_play_session" }) {
                 Section("From First move") {
                     Button("Check original visit") { selected = Selection(question: plan, harvest: nil, visit: visit) }
                     if let sale = choices.first(where: { $0.id == "plan_bag_sale" }) {
@@ -1213,7 +1220,7 @@ struct PlanetQuestions: View {
                     Text("Uses your original visit choices. Edits to the chat draft stay in chat.").font(.footnote)
                 }
             }
-            if let harvest, let bids = choices.first(where: { $0.id == "get_home_crop_bids" }) {
+            if terms.isEmpty, let harvest, let bids = choices.first(where: { $0.id == "get_home_crop_bids" }) {
                 Section {
                     Button("Compare original harvest") { selected = Selection(question: bids, harvest: harvest) }
                 } footer: {
@@ -1221,8 +1228,12 @@ struct PlanetQuestions: View {
                 }
             }
             Section {
-                ForEach(choices) { question in
+                ForEach(matches) { question in
                     Button(question.title) { selected = Selection(question: question, harvest: nil) }
+                }
+                if session != nil && !terms.isEmpty && matches.isEmpty {
+                    Text("No journal questions match. Try a topic like crops, Neighbors or readings.")
+                        .foregroundStyle(.secondary)
                 }
             } footer: {
                 Text("These questions use saved readings and plans. They work without Apple Intelligence or a network connection.")
@@ -1233,6 +1244,8 @@ struct PlanetQuestions: View {
             }
         }
         .navigationTitle("Planet questions")
+        .searchable(text: $questionSearch, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Find a journal question")
         .sheet(item: $selected) { choice in
             if let session {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
