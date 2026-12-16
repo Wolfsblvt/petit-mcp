@@ -149,6 +149,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Remember this"].tap()
         let savedPage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open saved page")).firstMatch
         guard savedPage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.staticTexts["Saved on this device"].exists)
         savedPage.tap()
         XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
     }

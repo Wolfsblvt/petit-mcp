@@ -145,6 +145,7 @@ struct JournalChatCapture: View {
             }
             if let message { Text(message).font(.footnote) }
             if let receipt {
+                Text("Saved on this device").font(.footnote).foregroundStyle(.secondary)
                 HStack {
                     Button("Open saved page · " + receipt.recordedAt.formatted(date: .omitted, time: .shortened)) {
                         reviewing = true
@@ -242,7 +243,6 @@ struct JournalChatCapture: View {
                 selected = nil
                 photo = nil
                 busy = false
-                message = picture == nil ? "Words saved." : "Original picture saved."
                 if fromChat {
                     appendExchange(JournalMessage(speaker: "You", text: text, savedPageID: page.id),
                         JournalMessage(speaker: "Sprout", text: picture == nil ? "I saved your words in this journal." :
