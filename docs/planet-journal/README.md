@@ -61,6 +61,8 @@ Then ask on-device Sprout, “What did the garden setup need? Compare it with th
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
 
+Recognized Settings screens and pictures you label **Settings** start with **Keep just for me** enabled. The picture stays in your journal. You can turn the switch off for a picture you want Sprout to recall.
+
 Automatic count updates wait until the whole batch has been read. When several pictures have the same capture time, a stack seen in more than one of those pictures stays for individual review. The rows name the repeated stacks beside each matching picture. For pictures that need a timestamp, choose **Review capture times**. Supply one time for pictures taken together, or choose **Use individual album dates**, check the suggested dates and select the pictures they match. Filenames suggest dates and only update counts after you confirm them. Open a picture to undo the counts it updated.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. For uncertain counts, use **Time for bag counts** and **Review crop counts**. You can still review the bag after saving the picture as a journal page. The app leaves unseen stacks alone.
