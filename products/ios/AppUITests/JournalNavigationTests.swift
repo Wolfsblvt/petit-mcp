@@ -171,6 +171,21 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testReadTheReturningPlayerBriefFromSavedReadings() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("What changed since I last played?", in: app)
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Neighbor lists", "Seed and goods shelves")).firstMatch
+        guard result.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(result.label.contains("Each section uses its own dates."), result.label)
+        let compare = app.switches["Compare from a date"]
+        guard compare.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        changeSwitch(compare, to: "1")
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = XCUIApplication()

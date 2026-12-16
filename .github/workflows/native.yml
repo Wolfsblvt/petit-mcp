@@ -146,6 +146,7 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
               -only-testing:JournalUITests/JournalNavigationTests/testPreviewPrintableKeepsakeShowsItsCoverAndPages
+              -only-testing:JournalUITests/JournalNavigationTests/testReadTheReturningPlayerBriefFromSavedReadings
             )
           fi
           set -o pipefail
