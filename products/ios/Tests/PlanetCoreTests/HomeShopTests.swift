@@ -146,7 +146,11 @@ final class HomeShopTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
         let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let questions = try await planet.questions()
-        XCTAssertFalse(questions.contains { $0.id == "get_home_crop_bids" || $0.id == "get_shop_stock_changes" })
+        XCTAssertTrue(questions.contains { $0.id == "get_home_crop_bids" })
+        XCTAssertTrue(questions.contains { $0.id == "get_shop_stock_changes" })
+        let market = try await planet.answer("get_home_crop_bids")
+        XCTAssertTrue(market.contains("The display has no planet ID."), market)
+        XCTAssertTrue(market.hasSuffix(answer), market)
         await planet.close()
     }
 
@@ -370,7 +374,9 @@ final class HomeShopTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
         let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reading)
         let planetTools = try await planet.catalogue()
-        XCTAssertFalse(planetTools.contains(operation))
+        let inPlanetChat = try await planetTools.perform(operation, argumentsJSON: #"{"crop":"41"}"#)
+        XCTAssertTrue(inPlanetChat.contains("The display has no planet ID."), inPlanetChat)
+        XCTAssertTrue(inPlanetChat.hasSuffix(full), inPlanetChat)
         await planet.close()
     }
 
