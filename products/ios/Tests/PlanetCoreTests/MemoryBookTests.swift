@@ -839,6 +839,31 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testReadChecklistFromSavedScreenshotWithoutSavingRecognizedText() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-setup-checklist", withExtension: "png", subdirectory: "Fixtures"))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let page = try await book.save(id: UUID(), in: scope, title: "Garden idea", pictures: [Data(contentsOf: image)])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let request = #"{"entry_id":"\#(page.id)","reference_picture":1}"#
+        let reference = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(reference.pageIDs, [page.id])
+        XCTAssertTrue(reference.text.contains("Setup checklist · Pocket Park"), reference.text)
+        XCTAssertTrue(reference.text.contains("Garden Bench"), reference.text)
+        XCTAssertTrue(reference.text.contains("requirements at capture"), reference.text)
+        let saved = try await book.pages(in: scope)
+        XCTAssertEqual(saved, [page])
+        _ = try await book.revise(page, in: scope, correction: "", allowsRecall: false)
+        let hidden = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertTrue(hidden.pageIDs.isEmpty)
+        XCTAssertFalse(hidden.text.contains("Garden Bench"), hidden.text)
+        await session.close()
+    }
+
+    @MainActor
     func testAssistantFindsOnlyPicturesFromTheRequestedDay() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

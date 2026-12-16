@@ -65,7 +65,7 @@ A screenshot without a verified capture time shows when you saved it. A picture 
 
 After saving a quest, setup, blueprint or placement screenshot, tap **Plan from this page**. You can also start from the page in your journal. Check the suggested title and any details you kept with the screenshot, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer stays in the note as a record of what you saw. Setup checklists describe requirements, and placement previews show an unfinished layout. Mark the goal finished when you complete it in the game.
 
-In on-device chat, try “What materials did my garden setup screenshot list? Show me the page.” Keeping the suggested note makes those materials searchable in the journal. The quantities describe the setup requirements. Check your bag separately before gathering anything.
+In on-device chat, try “What materials did my garden setup screenshot list? Show me the page.” Keeping the suggested note makes those materials searchable. If you skipped the note, Sprout can read the checklist from a specific picture on a page it can recall. The quantities describe the setup requirements at capture. Ask for a gathering plan to compare them with your planet’s dated bag counts.
 
 Reopen the original page while editing a linked goal. Sprout can read a saved goal independently of the page, so a private page starts with a blank goal. Hiding or deleting the page later leaves the goal in your plan.
 
