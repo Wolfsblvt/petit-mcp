@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Pick the guide for the journal you use. Planet Journal keeps its own data on iPhone and iPad. The computer and hosted versions use separate journals. You can try the samples without a game account.
+Pick the guide for the journal you use. Dear Little Planet (development builds currently named Planet Journal) keeps its own data on iPhone and iPad. The computer and hosted versions use separate journals. You can try the samples without a game account.
 
 ## Play
 
@@ -19,4 +19,5 @@ Pick the guide for the journal you use. Planet Journal keeps its own data on iPh
 - [Run and test the iOS app](DEVELOPMENT.md#native-game-operations) and [see the native design](ios-companion.md).
 - [Run the server locally](DEVELOPMENT.md) or [in a container](DEVELOPMENT.md#run-the-local-mcp-server-in-a-container).
 - Compare the [single-player server](private-origin.md) with the [community development server](community-origin.md). Public sign-up is still in development.
+- Read the [Dear Little Planet identity and voice](BRANDING.md) for product, app and website language.
 - Follow the [repository map](PROJECT-MAP.md) for the architecture, product vision and design decisions.
