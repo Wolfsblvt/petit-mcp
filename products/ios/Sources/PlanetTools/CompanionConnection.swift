@@ -12,7 +12,7 @@ public struct CompanionConnection: Equatable, Sendable {
     }
 
     public enum Problem: Error, Equatable {
-        case invalidAddress, invalidCallback, missingJournal, authorizationRequired, secureStorage
+        case invalidAddress, invalidCallback, missingJournal, authorizationRequired, secureStorage, issuerChanged
         case readOnlyWorkspace, unsupportedPage, pictureRequired, unsupportedPicture, unconfirmedSave
     }
 
@@ -39,7 +39,8 @@ public struct CompanionConnection: Equatable, Sendable {
             clientName: "Planet Journal",
             authorizationDelegate: Browser(present: authorize))
         let transport = CompanionHTTPTransport(endpoint: endpoint,
-                                               authorizer: OAuthAuthorizer(configuration: authorization, tokenStorage: tokens))
+                                               authorizer: CompanionAuthorization(endpoint: endpoint, tokens: tokens,
+                                                                                 configuration: authorization))
         let client = Client(name: "Planet Journal", version: "0.1")
         do {
             let server = try await client.connect(transport: transport)
@@ -205,13 +206,13 @@ public struct CompanionConnection: Equatable, Sendable {
     }
 }
 
-/// The SDK calls these synchronous methods while authorizing requests.
-private final class CompanionTokens: TokenStorage, @unchecked Sendable {
+/// Stores the grant in a device-only Keychain record for the exact MCP address.
+private final class CompanionTokens: @unchecked Sendable {
     private let endpoint: URL
-    private let lock = NSLock()
+    private static let lock = NSLock()
     private var storageFailed = false
 
-    var failed: Bool { lock.withLock { storageFailed } }
+    var failed: Bool { Self.lock.withLock { storageFailed } }
 
     init(endpoint: URL) { self.endpoint = endpoint }
 
@@ -221,9 +222,14 @@ private final class CompanionTokens: TokenStorage, @unchecked Sendable {
          kSecAttrAccount as String: endpoint.absoluteString]
     }
 
-    func save(_ token: OAuthAccessToken) {
-        lock.withLock {
-            guard let data = try? JSONEncoder().encode(token) else { storageFailed = true; return }
+    func replace(_ token: OAuthAccessToken, previous: OAuthAccessToken?) throws {
+        try Self.lock.withLock {
+            let current = loadLocked()
+            guard !storageFailed else { throw CompanionConnection.Problem.secureStorage }
+            guard current?.value == previous?.value, current?.refreshToken == previous?.refreshToken else {
+                throw CompanionConnection.Problem.authorizationRequired
+            }
+            let data = try JSONEncoder().encode(token)
             let values = [kSecValueData as String: data]
             var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
             if status == errSecItemNotFound {
@@ -232,30 +238,106 @@ private final class CompanionTokens: TokenStorage, @unchecked Sendable {
                 item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
                 status = SecItemAdd(item as CFDictionary, nil)
             }
-            if status != errSecSuccess { storageFailed = true }
+            if status != errSecSuccess { throw CompanionConnection.Problem.secureStorage }
         }
     }
 
     func load() -> OAuthAccessToken? {
-        lock.withLock {
-            var search = query
-            search[kSecReturnData as String] = true
-            var value: CFTypeRef?
-            let status = SecItemCopyMatching(search as CFDictionary, &value)
-            if status == errSecItemNotFound { return nil }
-            guard status == errSecSuccess, let bytes = value as? Data,
-                  let token = try? JSONDecoder().decode(OAuthAccessToken.self, from: bytes) else {
-                storageFailed = true
-                return nil
-            }
-            return token
+        Self.lock.withLock { loadLocked() }
+    }
+
+    private func loadLocked() -> OAuthAccessToken? {
+        var search = query
+        search[kSecReturnData as String] = true
+        var value: CFTypeRef?
+        let status = SecItemCopyMatching(search as CFDictionary, &value)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let bytes = value as? Data,
+              let token = try? JSONDecoder().decode(OAuthAccessToken.self, from: bytes) else {
+            storageFailed = true
+            return nil
         }
+        return token
     }
 
     func clear() {
-        lock.withLock {
+        Self.lock.withLock {
             let status = SecItemDelete(query as CFDictionary)
             if status != errSecSuccess && status != errSecItemNotFound { storageFailed = true }
+        }
+    }
+}
+
+/// Keeps retained refresh tokens out of the pinned SDK's unbound 401 renewal path.
+private final class CompanionAuthorization: HTTPClientAuthorizer {
+    let maxAuthorizationAttempts = 1
+    private let endpoint: URL
+    private let tokens: CompanionTokens
+    private let configuration: OAuthConfiguration
+
+    init(endpoint: URL, tokens: CompanionTokens, configuration: OAuthConfiguration) {
+        self.endpoint = endpoint
+        self.tokens = tokens
+        self.configuration = configuration
+    }
+
+    func validateEndpointSecurity(for endpoint: URL) throws {
+        guard endpoint == self.endpoint else { throw CompanionConnection.Problem.invalidAddress }
+    }
+
+    func authorizationHeader(for endpoint: URL) -> String? {
+        guard endpoint == self.endpoint, let token = tokens.load(), !token.isExpired() else { return nil }
+        return "Bearer " + token.value
+    }
+
+    func handleChallenge(statusCode: Int, headers: [String: String], endpoint: URL,
+                         operationKey: String?, session: URLSession) async throws -> Bool {
+        try validateEndpointSecurity(for: endpoint)
+        let previous = tokens.load()
+        guard !tokens.failed else { throw CompanionConnection.Problem.secureStorage }
+        if statusCode == 401, let previous, previous.refreshToken != nil {
+            let renewed = try await Self.renewals.run(endpoint: endpoint) {
+                do {
+                    if let replacement = try await CompanionRenewal.refresh(previous, endpoint: endpoint, headers: headers,
+                                                                             request: { try await session.data(for: $0) }) {
+                        try self.tokens.replace(replacement, previous: previous)
+                        return true
+                    }
+                    return false
+                } catch CompanionRenewal.Problem.issuerChanged {
+                    throw CompanionConnection.Problem.issuerChanged
+                }
+            }
+            if renewed { return true }
+        }
+
+        let interactive = InMemoryTokenStorage()
+        if statusCode == 403, let previous {
+            interactive.save(OAuthAccessToken(value: previous.value, tokenType: previous.tokenType,
+                                              expiresAt: previous.expiresAt, scopes: previous.scopes,
+                                              authorizationServer: previous.authorizationServer, refreshToken: nil,
+                                              clientID: previous.clientID))
+        }
+        let authorizer = OAuthAuthorizer(configuration: configuration, tokenStorage: interactive)
+        guard try await authorizer.handleChallenge(statusCode: statusCode, headers: headers, endpoint: endpoint,
+                                                   operationKey: operationKey, session: session),
+              let replacement = interactive.load() else { return false }
+        try tokens.replace(replacement, previous: previous)
+        return true
+    }
+
+    private static let renewals = RenewalInFlight()
+
+    /// Two iPad windows may enter renewal together. A rotating refresh token has one exchange.
+    private actor RenewalInFlight {
+        private var byEndpoint: [URL: Task<Bool, any Error>] = [:]
+
+        func run(endpoint: URL, refresh: @escaping @Sendable () async throws -> Bool) async throws -> Bool {
+            if let existing = byEndpoint[endpoint] { return try await existing.value }
+            let task = Task { try await refresh() }
+            byEndpoint[endpoint] = task
+            defer { byEndpoint[endpoint] = nil }
+            return try await task.value
         }
     }
 }

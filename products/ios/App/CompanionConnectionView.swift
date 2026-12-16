@@ -95,6 +95,8 @@ struct CompanionConnectionView: View {
                     message = "This companion did not provide an authenticated workspace. Choose a connection that asks you to sign in."
                 } else if (error as? CompanionConnection.Problem) == .secureStorage {
                     message = "Couldn’t save the connection in this device’s Keychain."
+                } else if (error as? CompanionConnection.Problem) == .issuerChanged {
+                    message = "This companion reports a different sign-in provider. Disconnect and reconnect if you expect that change."
                 } else {
                     message = "Couldn’t connect. Check the address and complete the sign-in before trying again."
                 }
