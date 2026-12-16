@@ -85,7 +85,7 @@ struct JournalChatCapture: View {
     @Binding var busy: Bool
     let sendTitle: String
     let send: () -> Void
-    let appendExchange: (String, String, [LocalPlanetSession.Reply], Int?) -> Void
+    let appendExchange: (JournalMessage, JournalMessage, Int?) -> Void
     @State private var writing: Bool?
     @State private var selected: PhotosPickerItem?
     @State private var loaded: PhotosPickerItem?
@@ -225,8 +225,9 @@ struct JournalChatCapture: View {
                 busy = false
                 message = picture == nil ? "Words saved." : "Original picture saved."
                 if fromChat {
-                    appendExchange(text, picture == nil ? "I saved your words in this journal." :
-                        "I saved the original picture and your words in this journal.", [], nil)
+                    appendExchange(JournalMessage(speaker: "You", text: text, savedPageID: page.id),
+                        JournalMessage(speaker: "Sprout", text: picture == nil ? "I saved your words in this journal." :
+                            "I saved the original picture and your words in this journal."), nil)
                 }
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *), let picture, !Task.isCancelled {
@@ -245,7 +246,8 @@ struct JournalChatCapture: View {
     private func sendPicture(once: Bool) {
         guard let photo, selected == loaded else { return }
         let text = words
-        let eligible = !once && writing == true && !MemoryBook.declinesMemory(text)
+        let permitsSaving = !once && !MemoryBook.declinesMemory(text)
+        let eligible = writing == true && permitsSaving
         let id = entryID
         noteTask?.cancel()
         busy = true
@@ -291,7 +293,13 @@ struct JournalChatCapture: View {
                     message = "The journal changed. Check saved pages before asking again."
                     return
                 }
-                appendExchange(text, reply.answer, readings, revision)
+                let original = receipt == nil && permitsSaving ? photo : nil
+                let question = JournalMessage(speaker: "You", text: text.isEmpty && !permitsSaving ? "Picture" : text,
+                                              originalPicture: original, savedPageID: receipt?.id,
+                                              permitsJournalSave: permitsSaving)
+                let answer = JournalMessage(speaker: "Sprout", text: reply.answer, readings: readings,
+                                            permitsJournalSave: permitsSaving)
+                appendExchange(question, answer, revision)
                 message = receipt == nil ? "No journal page saved." : "Sprout wrote a page · " + reply.observation
                 entryID = UUID()
                 words = ""

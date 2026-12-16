@@ -202,6 +202,9 @@ struct JournalMessage: Identifiable {
     let speaker: String
     let text: String
     var readings: [LocalPlanetSession.Reply] = []
+    var originalPicture: Data?
+    var savedPageID: UUID?
+    var permitsJournalSave = true
 
     var priceChecks: [LocalPlanetSession.PriceCheck] {
         var seen = Set<LocalPlanetSession.PriceCheck>()
@@ -243,6 +246,7 @@ struct JournalMessage: Identifiable {
 struct JournalMessageRow: View {
     let message: JournalMessage
     @State private var writingPage = false
+    @State private var savedFromMessage: UUID?
     let catalogue: LocalPlanetSession.Catalogue?
     let busy: Bool
     let guidesOnly: Bool
@@ -258,15 +262,22 @@ struct JournalMessageRow: View {
                 JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample)
                     .disabled(busy)
             }
-            Text(message.text).textSelection(.enabled)
-            if !sample && !guidesOnly && message.speaker != "Journal" {
+            if message.text.isEmpty && (message.originalPicture != nil || message.savedPageID != nil) {
+                Text("Picture")
+            } else {
+                Text(message.text).textSelection(.enabled)
+            }
+            if !sample && !guidesOnly && message.speaker != "Journal", let pageID = message.savedPageID ?? savedFromMessage {
+                RecalledPages(scope: scope, ids: [pageID]).disabled(busy)
+            } else if !sample && !guidesOnly && message.speaker != "Journal" && message.permitsJournalSave {
                 Button("Save to journal") { writingPage = true }
                     .disabled(busy)
                     .sheet(isPresented: $writingPage) {
                         let mine = message.speaker == "You"
                         WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
                                         agentNote: mine ? "" : message.text, agentName: message.speaker,
-                                        onSave: { _ in }, words: mine ? message.text : "")
+                                        startingPicture: message.originalPicture,
+                                        onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")
                     }
             }
             if !message.readings.isEmpty {
@@ -917,7 +928,7 @@ private struct ApplePlanetChat: View {
                     if let response { Button("Stop response") { response.cancel() } }
                     else if !guidesOnly && !sample && !provider.isCloud, let catalogue {
                         JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
-                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { text, answer, readings, revision in
+                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
                             if let revision {
                                 if let memoryRevision, revision != memoryRevision {
                                     contextStart = messages.count
@@ -925,10 +936,9 @@ private struct ApplePlanetChat: View {
                                     interruptedReadings.removeAll()
                                 }
                                 memoryRevision = revision
-                                pictureContext = "Player: \(text.prefix(600))\nSprout: \(answer.prefix(1200))"
+                                pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
                             }
-                            messages.append(Message(speaker: "You", text: text.isEmpty ? "Picture" : text))
-                            messages.append(Message(speaker: "Sprout", text: answer, readings: readings))
+                            messages += [question, answer]
                         }
                     }
                     else {

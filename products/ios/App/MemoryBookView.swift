@@ -1313,6 +1313,7 @@ struct WriteMemoryPage: View {
     var startingPlace: String?
     var agentNote = ""
     var agentName = "Sprout"
+    var startingPicture: Data?
     var resume: MemoryPage?
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
@@ -1472,6 +1473,13 @@ struct WriteMemoryPage: View {
             backdate = resume.happenedAt != nil
             date = resume.happenedAt ?? Date()
             storedEdits = changes
+        } else if let startingPicture {
+            pictures = [startingPicture]
+            photoChange += 1
+            if let capture = ScreenshotText.captureTime(startingPicture) {
+                date = capture
+                backdate = true
+            }
         }
         ready = true
         if resume == nil && hasContent { queueDraft() }
