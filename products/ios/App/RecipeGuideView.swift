@@ -204,9 +204,7 @@ private struct TravelingRecipeView: View {
 
     var body: some View {
         Form {
-            if received == nil {
-                JournalImportButton(title: "Open a traveling recipe from Files", select: open)
-            }
+            JournalImportButton(title: "Open a traveling recipe from Files", select: open)
             if let received {
                 Section("The bowl that reached you") {
                     Text(received.readableCard).textSelection(.enabled)
@@ -218,18 +216,22 @@ private struct TravelingRecipeView: View {
                         }
                     }
                     TextField("Replacement and quantity", text: $replacement)
+                        .accessibilityIdentifier("traveling-recipe-replacement")
                 }
             } else {
                 Section("What went in your bowl?") {
                     TextField("Ingredients, one per line", text: $ingredientLines, axis: .vertical)
                         .lineLimit(4...9)
+                        .accessibilityIdentifier("traveling-recipe-ingredients")
                 } footer: {
                     Text("Write the ingredients and quantities you used in the game.")
                 }
             }
             Section("On the card") {
                 TextField("Name this version", text: $title)
+                    .accessibilityIdentifier("traveling-recipe-title")
                 TextField("What made it yours?", text: $note, axis: .vertical).lineLimit(2...5)
+                    .accessibilityIdentifier("traveling-recipe-note")
             }
             if let problem { Text(problem) }
             Button("Review traveling recipe", action: review)
@@ -288,7 +290,10 @@ private struct TravelingRecipeShare: View {
                 if card.versions.count > 1 {
                     Toggle("Include earlier versions", isOn: $earlier)
                 }
-                Section("Preview") { Text(selection.readableCard).textSelection(.enabled) }
+                Section("Preview") {
+                    Text(selection.readableCard).textSelection(.enabled)
+                        .accessibilityIdentifier("traveling-recipe-preview")
+                }
                 Section {
                     ShareLink(item: selection.readableCard) { Label("Share as text", systemImage: "square.and.arrow.up") }
                     Button("Save card to Files") {
@@ -304,6 +309,7 @@ private struct TravelingRecipeShare: View {
             }
             .navigationTitle("Share this recipe")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .journalTransferDirectory()
             .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                           defaultFilename: "Traveling recipe") { result in
                 switch result {

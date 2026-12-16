@@ -181,6 +181,51 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
+    func testPassTheBowlViaFilesAndPreviewTheSelectedHistory() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Recipe guide", in: app)
+        openJournalRow("Pass the Bowl", in: app)
+        func enter(_ value: String, in identifier: String) {
+            let field = app.descendants(matching: .any)[identifier].firstMatch
+            guard field.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+            field.tap()
+            field.typeText(value)
+        }
+        enter("1 pear\n1 cup rice", in: "traveling-recipe-ingredients")
+        enter("Moonlit Bowl", in: "traveling-recipe-title")
+        enter("Pick the tart pear.", in: "traveling-recipe-note")
+        openJournalRow("Review traveling recipe", in: app)
+        let card = app.staticTexts["traveling-recipe-preview"]
+        guard card.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(card.label.contains("Pick the tart pear."))
+        openJournalRow("Save card to Files", in: app)
+        let save = app.buttons["Save"]
+        guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Saved traveling recipe."].waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Done"].tap()
+        let open = app.buttons["Open a traveling recipe from Files"]
+        for _ in 0..<4 where !open.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        openJournalRow("Open a traveling recipe from Files", in: app)
+        let file = app.buttons["Traveling recipe.json"]
+        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        file.tap()
+        enter("1 apple", in: "traveling-recipe-replacement")
+        enter("Picked an apple this time.", in: "traveling-recipe-note")
+        openJournalRow("Review traveling recipe", in: app)
+        guard card.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(card.label.contains("1 apple"))
+        XCTAssertTrue(card.label.contains("1 cup rice"))
+        XCTAssertTrue(card.label.contains("Picked an apple this time."))
+        XCTAssertFalse(card.label.contains("Pick the tart pear."))
+        let history = app.switches["Include earlier versions"].firstMatch
+        changeSwitch(history, to: "1")
+        XCTAssertTrue(card.label.contains("Pick the tart pear."))
+    }
+
     func testQuietJournalStaysQuietAfterRelaunch() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
         let app = XCUIApplication()
