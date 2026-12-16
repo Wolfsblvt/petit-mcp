@@ -83,10 +83,12 @@ struct MemoryBookView: View {
            let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
             let sample = PlayGoalScope(journalID: id, role: .init(uid: "42", server: "garden"))
             do {
+                let landmarks = ProcessInfo.processInfo.arguments.contains("-JournalPlanet")
                 _ = try await MemoryBook.device.save(id: id, in: sample, title: "An afternoon harvest",
-                    pictures: [Data(contentsOf: url)])
+                    pictures: [Data(contentsOf: url)], place: landmarks ? "Orchard" : nil)
                 _ = try await MemoryBook.device.save(id: earlierID, in: sample, title: "The earlier garden",
-                    pictures: [Data(contentsOf: url)], happenedAt: Date(timeIntervalSince1970: 1_767_225_600))
+                    pictures: [Data(contentsOf: url)], happenedAt: Date(timeIntervalSince1970: 1_767_225_600),
+                    place: landmarks ? "Pond" : nil)
                 scope = sample
             } catch { failure = true }
             return
@@ -171,6 +173,11 @@ struct DatedPages: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("journal-place-filter")
+                if allowsPlaceRename {
+                    NavigationLink("My little planet") {
+                        JournalPlanetView(scope: scope, name: name)
+                    }
+                }
                 if allowsPlaceRename, let place {
                     Button("Rename place") {
                         placeNotice = nil
@@ -590,6 +597,184 @@ private struct PageContent: View {
         }
         .padding(.vertical, 6)
         .textSelection(.enabled)
+    }
+}
+
+private struct JournalPlanetView: View {
+    let scope: PlayGoalScope
+    let name: String
+    @State private var landmarks: [JournalLandmark]?
+    @State private var selected: JournalLandmark?
+    @State private var bearing: Double = 0
+    @GestureState private var drag: Double = 0
+    @State private var failure: String?
+    @State private var saving = false
+
+    var body: some View {
+        List {
+            if let landmarks, !landmarks.isEmpty {
+                Section {
+                    globe(landmarks)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    if landmarks.count > 1 {
+                        HStack {
+                            Button("Turn left") { rotate(1, count: landmarks.count) }
+                            Spacer(minLength: 16)
+                            Button("Turn right") { rotate(-1, count: landmarks.count) }
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                } footer: {
+                    Text("An illustration of places from your journal. Tap a landmark to revisit it.")
+                }
+                Section("Landmarks") {
+                    ForEach(landmarks) { landmark in
+                        Button {
+                            selected = landmark
+                        } label: {
+                            LabeledContent(landmark.name, value: landmark.pages.count == 1 ? "1 page" : "\(landmark.pages.count) pages")
+                        }
+                    }
+                    .onMove { from, to in arrange(landmarks, from: from, to: to) }
+                    if saving { ProgressView("Saving landmark order…") }
+                }
+            } else if landmarks != nil {
+                Text("Name a place on a journal page to add it to your planet.")
+            } else if failure == nil {
+                ProgressView("Opening places…")
+            }
+            if let failure {
+                Text(failure).foregroundStyle(.secondary)
+                Button("Reload places") { Task { await load() } }
+            }
+        }
+        .navigationTitle("My little planet")
+        .toolbar { if (landmarks?.count ?? 0) > 1 { EditButton().disabled(saving) } }
+        .task { if landmarks == nil { await load() } }
+        .navigationDestination(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
+            if let selected {
+                DatedPages(scope: scope, name: name, startingAt: selected.name)
+                    .navigationTitle(selected.name)
+            }
+        }
+    }
+
+    private struct Pin: Identifiable {
+        let landmark: JournalLandmark
+        let x: CGFloat
+        let y: CGFloat
+        let depth: Double
+        var id: String { landmark.id }
+    }
+
+    private func pins(_ landmarks: [JournalLandmark], diameter: CGFloat) -> [Pin] {
+        let radius = diameter * 0.39
+        let projected = landmarks.enumerated().compactMap { index, landmark -> Pin? in
+            let angle = Double(index) * 2 * .pi / Double(landmarks.count) + bearing + drag
+            let depth = cos(angle)
+            guard depth > 0 else { return nil }
+            let latitude = Double(index % 3 - 1) * 0.20
+            return Pin(landmark: landmark, x: CGFloat(sin(angle)) * radius,
+                       y: CGFloat(latitude) * diameter, depth: depth)
+        }.sorted { $0.depth > $1.depth }
+        var visible: [Pin] = []
+        for pin in projected {
+            guard !visible.contains(where: { hypot(pin.x - $0.x, pin.y - $0.y) < 70 }) else { continue }
+            visible.append(pin)
+        }
+        return Array(visible.reversed())
+    }
+
+    private func globe(_ landmarks: [JournalLandmark]) -> some View {
+        GeometryReader { geometry in
+            let diameter = max(1, min(geometry.size.width - 22, geometry.size.height - 18))
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [Color(red: 0.66, green: 0.85, blue: 0.66),
+                                                  Color(red: 0.16, green: 0.44, blue: 0.47),
+                                                  Color(red: 0.12, green: 0.24, blue: 0.36)],
+                                         center: .topLeading, startRadius: 0, endRadius: diameter))
+                ZStack {
+                    Ellipse().stroke(.white.opacity(0.25), lineWidth: 1)
+                        .frame(width: diameter, height: diameter * 0.48)
+                        .rotationEffect(.degrees(-15))
+                    Ellipse().fill(.mint.opacity(0.20))
+                        .frame(width: diameter * 0.63, height: diameter * 0.24)
+                        .rotationEffect(.degrees(29))
+                        .offset(x: CGFloat(sin(bearing + drag)) * diameter * 0.38, y: diameter * 0.17)
+                    Circle().strokeBorder(.white.opacity(0.28), lineWidth: 2)
+                }
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+                ForEach(pins(landmarks, diameter: diameter)) { pin in
+                    Button { selected = pin.landmark } label: {
+                        landmarkPin(pin.landmark)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open " + pin.landmark.name)
+                    .offset(x: pin.x, y: pin.y)
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .simultaneousGesture(DragGesture(minimumDistance: 12)
+                .updating($drag) { value, angle, _ in
+                    guard landmarks.count > 1, abs(value.translation.width) > abs(value.translation.height) else { return }
+                    angle = Double(value.translation.width / diameter) * .pi
+                }
+                .onEnded { value in
+                    guard landmarks.count > 1, abs(value.translation.width) > abs(value.translation.height) else { return }
+                    bearing = (bearing + Double(value.translation.width / diameter) * .pi).truncatingRemainder(dividingBy: 2 * .pi)
+                })
+        }
+        .frame(height: 340)
+    }
+
+    private func landmarkPin(_ landmark: JournalLandmark) -> some View {
+        VStack(spacing: 3) {
+            if let index = landmark.pictureIndex {
+                JournalPicture(scope: scope, page: landmark.featuredPage, index: index, thumbnail: true)
+                    .frame(width: 50, height: 50).clipShape(Circle())
+                    .overlay { Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2) }
+            } else {
+                Circle().fill(.white).frame(width: 14, height: 14)
+                    .frame(width: 50, height: 50)
+            }
+            Text(landmark.name).font(.caption.bold()).lineLimit(1)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(.regularMaterial, in: Capsule())
+        }
+        .frame(maxWidth: 108)
+        .contentShape(Rectangle())
+    }
+
+    private func rotate(_ direction: Double, count: Int) {
+        bearing = (bearing + direction * 2 * .pi / Double(count)).truncatingRemainder(dividingBy: 2 * .pi)
+    }
+
+    @MainActor private func load() async {
+        do {
+            landmarks = try await MemoryBook.device.landmarks(in: scope)
+            failure = nil
+        } catch { failure = "Couldn’t open this journal’s places." }
+    }
+
+    private func arrange(_ current: [JournalLandmark], from: IndexSet, to: Int) {
+        guard !saving else { return }
+        var names = current.map(\.name)
+        names.move(fromOffsets: from, toOffset: to)
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                landmarks = try await MemoryBook.device.arrangeLandmarks(names, matching: current.map(\.name), in: scope)
+                failure = nil
+            } catch {
+                await load()
+                failure = "Couldn’t save that order. Review the current landmarks and try again."
+            }
+        }
     }
 }
 

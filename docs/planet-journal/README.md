@@ -88,6 +88,8 @@ Open a page and choose **Look again or compare pictures** to see a saved view. C
 
 Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. On a narrow display, swipe or tap **First view** and **Second view**. Wider layouts show both views together. Pages kept just for you stay out of Sprout’s search.
 
+Open **My little planet** after naming a place. Turn the illustrated globe by dragging or using the turn buttons. Tap a landmark or its name in the list to open that place’s pages. A pinned picture can be the landmark’s face. Use **Edit** to arrange places around the globe. Each journal remembers its own arrangement, including after a place is renamed.
+
 From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
 
 Try asking Sprout “Show me the pictures from Blue dock last weekend.” Sprout can check the named place and the date together. Pages that simply mention the name somewhere else stay out of those results.

@@ -110,6 +110,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
     }
 
+    func testRotateJournalPlanetAndOpenALandmark() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch", "-JournalPlanet"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("My little planet", in: app)
+        let orchard = app.buttons["Open Orchard"]
+        XCTAssertTrue(orchard.waitForExistence(timeout: 8), app.debugDescription)
+        openJournalRow("Turn left", in: app)
+        let pond = app.buttons["Open Pond"]
+        XCTAssertTrue(pond.waitForExistence(timeout: 8), app.debugDescription)
+        if !pond.isHittable { app.swipeDown() }
+        pond.tap()
+        XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
+        XCTAssertFalse(app.staticTexts["An afternoon harvest"].exists)
+    }
+
     func testKeepsakeTitleSurvivesRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

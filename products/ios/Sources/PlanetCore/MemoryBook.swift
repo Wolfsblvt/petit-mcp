@@ -124,13 +124,13 @@ public actor MemoryBook {
     }
 
     public func keepsake(in scope: PlayGoalScope) throws -> KeepsakeDraft? {
-        try open().keepsake(scope)
+        try open().setting(KeepsakeDraft.self, key: "keepsake", in: scope)
     }
 
     /// Only replace the version this editor opened. Backups and assistant recall read separate rows.
     public func keepKeepsake(_ draft: KeepsakeDraft?, replacing previous: KeepsakeDraft?, in scope: PlayGoalScope) throws {
         let store = try open()
-        guard try store.keepsake(scope) == previous else { throw Problem.changed }
+        guard try store.setting(KeepsakeDraft.self, key: "keepsake", in: scope) == previous else { throw Problem.changed }
         if let draft {
             let ids = Set(draft.order)
             guard ids.count == draft.order.count, draft.omitted.isSubset(of: ids), draft.start <= draft.end else {
@@ -140,7 +140,24 @@ public actor MemoryBook {
                 throw Problem.changed
             }
         }
-        try store.writeKeepsake(draft, in: scope)
+        try store.writeSetting(draft, key: "keepsake", in: scope)
+    }
+
+    public func landmarks(in scope: PlayGoalScope) throws -> [JournalLandmark] {
+        let store = try open()
+        return try JournalLandmark.arrange(store.read(scope), using: store.setting([[UUID]].self, key: "landmarks", in: scope) ?? [])
+    }
+
+    /// Keep landmark placement local to the selected book. Refuse an order based on a stale set of places.
+    public func arrangeLandmarks(_ names: [String], matching previous: [String], in scope: PlayGoalScope) throws -> [JournalLandmark] {
+        let current = try landmarks(in: scope)
+        guard current.map(\.name) == previous, names.count == previous.count, Set(names) == Set(previous) else {
+            throw Problem.changed
+        }
+        let byName = Dictionary(uniqueKeysWithValues: current.map { ($0.name, $0) })
+        let arranged = names.compactMap { byName[$0] }
+        try open().writeSetting(arranged.map { $0.pages.map(\.id) }, key: "landmarks", in: scope)
+        return arranged
     }
 
     private static func normalizedCaption(_ words: String) -> String {
@@ -581,20 +598,20 @@ public actor MemoryBook {
             }
         }
 
-        func keepsake(_ scope: PlayGoalScope) throws -> KeepsakeDraft? {
+        func setting<Value: Decodable>(_ type: Value.Type, key: String, in scope: PlayGoalScope) throws -> Value? {
             try context.performAndWait {
-                guard let record = try row(scope, "keepsake") else { return nil }
+                guard let record = try row(scope, key) else { return nil }
                 guard let bytes = record.value(forKey: "payload") as? Data else { throw Problem.damaged }
-                return try JSONDecoder().decode(KeepsakeDraft.self, from: bytes)
+                return try JSONDecoder().decode(type, from: bytes)
             }
         }
 
-        func writeKeepsake(_ draft: KeepsakeDraft?, in scope: PlayGoalScope) throws {
+        func writeSetting<Value: Encodable>(_ value: Value?, key: String, in scope: PlayGoalScope) throws {
             try context.performAndWait {
                 defer { context.reset() }
-                if let draft {
-                    try row(scope, "keepsake", create: true)?.setValue(JSONEncoder().encode(draft), forKey: "payload")
-                } else if let record = try row(scope, "keepsake") {
+                if let value {
+                    try row(scope, key, create: true)?.setValue(JSONEncoder().encode(value), forKey: "payload")
+                } else if let record = try row(scope, key) {
                     context.delete(record)
                 }
                 try context.save()
@@ -623,8 +640,9 @@ public actor MemoryBook {
             try context.performAndWait {
                 defer { context.reset() }
                 if clearSettings {
-                    if let quiet = try row(scope, "quiet") { context.delete(quiet) }
-                    if let keepsake = try row(scope, "keepsake") { context.delete(keepsake) }
+                    for key in ["quiet", "keepsake", "landmarks"] {
+                        if let record = try row(scope, key) { context.delete(record) }
+                    }
                     let moves = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
                     moves.predicate = NSPredicate(format: "book == %@ AND item BEGINSWITH %@", try bookKey(scope), "moved-")
                     for record in try context.fetch(moves) { context.delete(record) }

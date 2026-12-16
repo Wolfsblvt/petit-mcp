@@ -217,6 +217,27 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertNil(cleared.place)
     }
 
+    func testJournalLandmarksKeepTheirArrangementAfterARenameAndReopen() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let orchard = try await book.save(id: UUID(), in: .personal, playerText: "A place for pears", place: "Orchard")
+        let pond = try await book.save(id: UUID(), in: .personal, playerText: "A quiet spot", place: "Pond")
+        let original = try await book.landmarks(in: .personal)
+        XCTAssertEqual(original.map(\.name), ["Orchard", "Pond"])
+        _ = try await book.arrangeLandmarks(["Pond", "Orchard"], matching: original.map(\.name), in: .personal)
+        try await book.renamePlace("Pond", to: "Blue pond", in: .personal)
+
+        let reopened = MemoryBook(directory: directory)
+        let renamed = try await reopened.landmarks(in: .personal)
+        XCTAssertEqual(renamed.map(\.name), ["Blue pond", "Orchard"])
+        XCTAssertEqual(renamed.map(\.featuredPage.id), [pond.id, orchard.id])
+        do {
+            _ = try await reopened.arrangeLandmarks(original.map(\.name), matching: original.map(\.name), in: .personal)
+            XCTFail("An editor must review the renamed places before rearranging them")
+        } catch MemoryBook.Problem.changed {}
+    }
+
     func testKeepsakeHonorsTheReviewedOrderAndSelectedVoice() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
