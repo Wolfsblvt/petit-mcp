@@ -97,6 +97,9 @@ private struct ScreenshotInbox: View {
     @Environment(\.dismiss) private var dismiss
     @State private var photos: [PhotosPickerItem] = []
     @State private var drops: [DroppedScreenshot] = []
+    @State private var documents: [URL] = []
+    @State private var choosingFiles = false
+    @State private var fileSelectionFailed = false
     @State private var items: [ScreenshotItem] = []
     @State private var selected: Int?
     @State private var stopAfterCurrent = false
@@ -105,37 +108,52 @@ private struct ScreenshotInbox: View {
     @State private var reviewing = false
     @State private var writing = false
 
-    private var total: Int { shared?.pictures.count ?? (photos.isEmpty ? drops.count : photos.count) }
+    private var sources: [ScreenshotSource] {
+        if let shared { return shared.pictures.map(ScreenshotSource.shared) }
+        if !documents.isEmpty { return documents.map(ScreenshotSource.document) }
+        if !photos.isEmpty { return photos.map(ScreenshotSource.photo) }
+        return drops.map { .pasted($0.data) }
+    }
+
+    private var total: Int {
+        if let shared { return shared.pictures.count }
+        if !documents.isEmpty { return documents.count }
+        return photos.isEmpty ? drops.count : photos.count
+    }
     var body: some View {
         NavigationStack {
             Group {
                 if total == 0 {
-                    VStack(spacing: 20) {
-                        Text(name).font(.headline)
-                        Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
-                            .font(.footnote)
-                        Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
-                             : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
-                        PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
-                                     matching: .images, preferredItemEncoding: .current)
-                            .buttonStyle(.borderedProminent)
-                        PasteButton(payloadType: DroppedScreenshot.self) { drops = $0 }
-                        Text("Or drop pictures here").foregroundStyle(.secondary)
-                        #if targetEnvironment(simulator)
-                        if ProcessInfo.processInfo.arguments.contains("-ImportScreenshot"),
-                           let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
-                            Button("Use sample screenshot") {
-                                if let data = try? Data(contentsOf: url) { drops = [.init(data: data)] }
-                            }
-                            Button("Use sample batch") {
-                                if let data = try? Data(contentsOf: url) {
-                                    drops = [.init(data: data), .init(data: Data())]
+                    ScrollView {
+                        VStack(spacing: 20) {
+                            Text(name).font(.headline)
+                            Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
+                                .font(.footnote)
+                            Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
+                                 : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
+                            PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
+                                         matching: .images, preferredItemEncoding: .current)
+                                .buttonStyle(.borderedProminent)
+                            Button("Choose from Files") { choosingFiles = true }
+                            PasteButton(payloadType: DroppedScreenshot.self) { drops = $0 }
+                            Text("Or drop pictures here").foregroundStyle(.secondary)
+                            #if targetEnvironment(simulator)
+                            if ProcessInfo.processInfo.arguments.contains("-ImportScreenshot"),
+                               let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
+                                Button("Use sample screenshot") {
+                                    documents = [url]
+                                }
+                                Button("Use sample batch") {
+                                    if let data = try? Data(contentsOf: url) {
+                                        drops = [.init(data: data), .init(data: Data())]
+                                    }
                                 }
                             }
+                            #endif
                         }
-                        #endif
+                        .multilineTextAlignment(.center).padding()
+                        .frame(maxWidth: .infinity)
                     }
-                    .multilineTextAlignment(.center).padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .dropDestination(for: DroppedScreenshot.self) { items, _ in
@@ -157,6 +175,15 @@ private struct ScreenshotInbox: View {
                 Button("Close") { dismiss() }.disabled(reviewing || processing || writing)
             } }
             .interactiveDismissDisabled(reviewing || processing || writing)
+            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
+                switch $0 {
+                case .success(let urls): documents = urls
+                case .failure: fileSelectionFailed = true
+                }
+            }
+            .alert("Couldn’t open Files", isPresented: $fileSelectionFailed) {
+                Button("OK", role: .cancel) {}
+            } message: { Text("Try choosing the pictures again.") }
             .task(id: total) {
                 guard total > 0, items.isEmpty else { return }
                 await process()
@@ -200,11 +227,10 @@ private struct ScreenshotInbox: View {
         processing = true
         stopAfterCurrent = false
         defer { processing = false }
-        while items.count < total && !stopAfterCurrent && !Task.isCancelled {
-            let i = items.count
-            let item = ScreenshotItem(scope: scope, photo: photos.isEmpty ? nil : photos[i],
-                                      dropped: drops.isEmpty ? nil : drops[i].data, sharedURL: shared?.pictures[i])
-            await item.load(keepOriginal: total == 1)
+        let selection = sources
+        while items.count < selection.count && !stopAfterCurrent && !Task.isCancelled {
+            let item = ScreenshotItem(scope: scope, source: selection[items.count])
+            await item.load(keepOriginal: selection.count == 1)
             items.append(item)
         }
         if total == 1 && !items.isEmpty { selected = 0 }
@@ -237,20 +263,49 @@ private struct ScreenshotRow: View {
     }
 }
 
+private enum ScreenshotSource {
+    case photo(PhotosPickerItem)
+    case pasted(Data)
+    case shared(URL)
+    case document(URL)
+
+    var albumHint: Date? {
+        switch self {
+        case .shared(let url): return SharedScreenshots.albumDate(url.pathExtension)
+        case .document(let url): return SharedScreenshots.albumDate(url.lastPathComponent)
+        default: return nil
+        }
+    }
+
+    @MainActor func read() async throws -> Data {
+        switch self {
+        case .photo(let photo):
+            guard let bytes = try await photo.loadTransferable(type: Data.self) else {
+                throw MemoryBook.Problem.unreadableImage
+            }
+            return bytes
+        case .pasted(let data): return data
+        case .shared(let url): return try Data(contentsOf: url, options: .mappedIfSafe)
+        case .document(let url):
+            return try await Task.detached {
+                let granted = url.startAccessingSecurityScopedResource()
+                defer { if granted { url.stopAccessingSecurityScopedResource() } }
+                return try Data(contentsOf: url)
+            }.value
+        }
+    }
+}
+
 @MainActor
 private final class ScreenshotItem: ObservableObject {
     let scope: PlayGoalScope
-    let photo: PhotosPickerItem?
-    let dropped: Data?
-    let sharedURL: URL?
+    let source: ScreenshotSource
     var preview: CGImage?
     private var singlePicture: Data?
 
-    init(scope: PlayGoalScope, photo: PhotosPickerItem?, dropped: Data?, sharedURL: URL?) {
+    init(scope: PlayGoalScope, source: ScreenshotSource) {
         self.scope = scope
-        self.photo = photo
-        self.dropped = dropped
-        self.sharedURL = sharedURL
+        self.source = source
     }
     @Published var text: ScreenshotText?
     @Published var subject = ScreenshotText.Subject.memory
@@ -308,10 +363,7 @@ private final class ScreenshotItem: ObservableObject {
 
     func original() async throws -> Data {
         if let singlePicture { return singlePicture }
-        if let sharedURL { return try Data(contentsOf: sharedURL, options: .mappedIfSafe) }
-        if let photo, let bytes = try await photo.loadTransferable(type: Data.self) { return bytes }
-        if let dropped { return dropped }
-        throw MemoryBook.Problem.unreadableImage
+        return try await source.read()
     }
 
     func load(keepOriginal: Bool) async {
@@ -321,7 +373,7 @@ private final class ScreenshotItem: ObservableObject {
             if keepOriginal { singlePicture = bytes }
             let capture = ScreenshotText.captureTime(bytes)
             if let capture, capture <= Date.now { time = capture }
-            else if let sharedURL, let hint = SharedScreenshots.albumDate(sharedURL.pathExtension) {
+            else if let hint = source.albumHint {
                 time = hint
                 albumHint = hint
                 status = "Check the date suggested by the album filename."

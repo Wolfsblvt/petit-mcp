@@ -6,6 +6,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
+Use **Choose from Files** to select screenshots from iCloud Drive, On My iPhone, On My iPad or another Files provider. This works with batches copied from a desktop. A Petit Planet album filename can suggest a date for review. Automatic counts still need a reliable capture time.
+
 From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Write a caption if you like, then preview the image and check for visible names or account details before sharing. The recipient gets an image they can open without Planet Journal.
 
 You can reopen the original journal page while editing a goal created from it. The link works in the same journal while the page is available to Sprout.
