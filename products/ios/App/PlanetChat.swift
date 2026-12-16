@@ -360,7 +360,7 @@ struct OpenJournalPicture: FoundationModels.Tool {
 @available(iOS 27, *)
 struct RecallForPicture: FoundationModels.Tool {
     let name = "search_journal_pages"
-    let description = "Read saved reasons, dates, and corrections in the current journal. Search using page words or a place. Pass a known page UUID to read it again before opening its picture."
+    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
     let catalogue: LocalPlanetSession.Catalogue
     let evidence: JournalEvidence
 
@@ -369,6 +369,9 @@ struct RecallForPicture: FoundationModels.Tool {
         @Guide(description: "An exact named place, when known.") var place: String?
         @Guide(description: "The exact UUID of a previously returned journal page.") var entryID: String?
         @Guide(description: "Words visible inside a saved screenshot, when relevant.") var pictureText: String?
+        @Guide(description: "Inclusive starting calendar date and time in ISO 8601 with a time zone.") var since: String?
+        @Guide(description: "Exclusive ending calendar date and time in ISO 8601 with a time zone.") var before: String?
+        @Guide(description: "Use true when looking for a picture to compare. Leave off if written pages could answer.") var picturesOnly: Bool?
         @Guide(description: "An offset returned by the previous search.") var offset: Int?
     }
 
@@ -378,7 +381,10 @@ struct RecallForPicture: FoundationModels.Tool {
         filters["place"] = arguments.place
         filters["entry_id"] = arguments.entryID
         filters["picture_text"] = arguments.pictureText
+        filters["since"] = arguments.since
+        filters["before"] = arguments.before
         var input: [String: Any] = filters
+        if let picturesOnly = arguments.picturesOnly { input["pictures_only"] = picturesOnly }
         if let offset = arguments.offset { input["offset"] = offset }
         let body = try JSONSerialization.data(withJSONObject: input)
         let result = try await catalogue.reply(name, argumentsJSON: String(decoding: body, as: UTF8.self))
