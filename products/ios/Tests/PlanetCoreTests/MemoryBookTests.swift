@@ -16,6 +16,9 @@ final class MemoryBookTests: XCTestCase {
         let pinned = try await book.revise(page, in: .personal, correction: "", allowsRecall: false,
                                           referencePicture: .select(1))
         XCTAssertEqual(pinned.referencePictureIndex, 1)
+        let retried = try await book.save(id: page.id, in: .personal, playerText: page.playerText,
+                                          pictures: [first, reference], allowsRecall: false, place: "Old orchard")
+        XCTAssertEqual(retried, pinned)
         try await book.renamePlace("Old orchard", to: "Lantern bridge", in: .personal)
         let reopened = MemoryBook(directory: directory)
         let history = try await reopened.pages(in: .personal)

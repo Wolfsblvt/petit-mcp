@@ -188,7 +188,7 @@ public actor MemoryBook {
                               title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
                               pictures: identifiers,
                               correction: existing?.correction, allowsRecall: allowsRecall, place: currentPlace ?? existing?.place,
-                              formerPlaceNames: existing?.formerPlaceNames)
+                              formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture)
         if let existing {
             guard existing == page else { throw Problem.changed }
             return existing
