@@ -38,6 +38,26 @@ final class ScreenshotReferenceTests: XCTestCase {
                               ("The orchard", 0.04, 0.76), ("Outside", 0.04, 0.56)]).referenceNote)
     }
 
+    func testQuestLogIncludesWrappedObjectiveWithoutDescriptionOrAnotherObjective() {
+        let photo = reading([
+            ("The night orchard", 0.53, 0.86), ("Current Area", 0.53, 0.8),
+            ("Travel to the orchard", 0.55, 0.743), ("via the lantern bridge", 0.55, 0.714),
+            ("• Ask about the parcel", 0.55, 0.682), ("A warm light guides the way.", 0.53, 0.57),
+            ("Stop Tracking", 0.86, 0.1)
+        ])
+        XCTAssertEqual(photo.suggestedSubject, .quest)
+        XCTAssertEqual(photo.referenceNote, "Tracked quest · The night orchard\nTravel to the orchard via the lantern bridge")
+    }
+
+    func testReadingAnUntrackedQuestDoesNotClaimItIsTracked() {
+        let photo = reading([
+            ("Story", 0.1, 0.93), ("The night orchard", 0.53, 0.86),
+            ("Current Area", 0.53, 0.8), ("Visit the orchard", 0.55, 0.74), ("Track", 0.85, 0.1)
+        ])
+        XCTAssertEqual(photo.suggestedSubject, .quest)
+        XCTAssertEqual(photo.referenceNote, "Quest · The night orchard\nVisit the orchard")
+    }
+
     func testSetupUsesOnlyMatchedRowsAndKeepsRewardSeparate() {
         let photo = reading([
             ("Pocket park", 0.7, 0.85), ("• Setup Checklist", 0.71, 0.78),

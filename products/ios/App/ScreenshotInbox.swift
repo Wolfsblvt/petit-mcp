@@ -577,7 +577,7 @@ private struct ScreenshotCard: View {
         }.pickerStyle(.menu)
         if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
         if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
-        if item.subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
+        if item.subject == .quest { Text("Keep the objective as a clue. Check completion in the game.") }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
         if !item.hasEventTime, let hint = item.albumHint {

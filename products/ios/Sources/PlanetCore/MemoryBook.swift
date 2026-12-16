@@ -34,7 +34,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         let words = correction ?? playerText
         let lines = words.split(maxSplits: 1, whereSeparator: \.isNewline)
         let first = lines.first.map(String.init) ?? ""
-        let reference = first.hasPrefix("Tracked quest · ") || first.hasPrefix("Setup checklist · ")
+        let reference = ["Tracked quest · ", "Quest · ", "Setup checklist · "].contains(where: first.hasPrefix)
         let useWords = correction != nil || reference || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let heading = useWords ? first : title
         var goal = PlayGoal(title: heading)

@@ -66,7 +66,7 @@ public struct ScreenshotText: Sendable {
         case blueprint = "Blueprint"
         case setup = "Setup checklist"
         case placement = "Placement preview"
-        case quest = "Tracked quest"
+        case quest = "Quest"
         case settings = "Settings"
         case other = "Reference"
     }

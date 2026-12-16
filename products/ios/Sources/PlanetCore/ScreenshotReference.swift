@@ -10,13 +10,17 @@ extension ScreenshotText {
         if let checklist = rows.first(where: { $0.key == "setup checklist" }) {
             return setupNote(rows, heading: checklist)
         }
-        guard rows.contains(where: { $0.key == "stop tracking" }) else { return overlayNote(rows) }
+        let isTracked = rows.contains { $0.key == "stop tracking" }
+        let hasStory = rows.contains { $0.key == "story" }
+        guard isTracked || hasStory else { return overlayNote(rows) }
         guard let area = rows.first(where: { $0.key == "current area" }) else { return nil }
         let panel = rows.filter { area.aligned($0) }
+        let objectives = panel.drop(while: { $0.box.midY >= area.box.minY })
         guard let title = panel.last(where: { $0.box.midY > area.box.maxY }),
-              let step = panel.first(where: { $0.box.midY < area.box.minY }),
-              step.key != "stop tracking", area.box.midY - step.box.midY < 5 * area.box.height else { return nil }
-        var note = ["Tracked quest · " + title.text, step.text]
+              let step = objectives.first,
+              !step.isTrackingControl, area.box.midY - step.box.midY < 5 * area.box.height else { return nil }
+        var note = [(isTracked ? "Tracked quest · " : "Quest · ") + title.text,
+                    wrappedObjective(step, continuingWith: objectives.dropFirst())]
         if let timer = panel.first(where: { $0.key.hasPrefix("time remaining") }) {
             note.append("At capture · " + timer.text)
         }
@@ -39,16 +43,22 @@ extension ScreenshotText {
               let first = panel.dropFirst().first, title.aligned(first),
               title.box.midY - first.box.midY >= title.box.height,
               title.box.midY - first.box.midY <= 3 * title.box.height else { return nil }
+        return "Tracked quest · " + title.text + "\n" + wrappedObjective(first, continuingWith: panel.dropFirst(2))
+    }
+
+    private static func wrappedObjective(_ first: ReferenceLine, continuingWith rows: ArraySlice<ReferenceLine>) -> String {
         var step = [first.text]
         var previous = first
-        for line in panel.dropFirst(2) {
+        for line in rows {
             let gap = previous.box.midY - line.box.midY
             guard gap > 0, gap <= 1.8 * first.box.height,
-                  abs(first.box.minX - line.box.minX) <= first.box.height else { break }
+                  abs(first.box.minX - line.box.minX) <= first.box.height,
+                  !line.isTrackingControl, line.text.contains(where: \.isLetter),
+                  !line.text.trimmingCharacters(in: .whitespaces).hasPrefix("•") else { break }
             step.append(line.text)
             previous = line
         }
-        return "Tracked quest · " + title.text + "\n" + step.joined(separator: " ")
+        return step.joined(separator: " ")
     }
 
     private static func setupNote(_ rows: [ReferenceLine], heading: ReferenceLine) -> String? {
@@ -88,6 +98,7 @@ private struct ReferenceLine {
     var isMultiplier: Bool {
         text.range(of: #"^[xX×]\s*\d+$"#, options: .regularExpression) != nil
     }
+    var isTrackingControl: Bool { key == "track" || key == "stop tracking" }
     func aligned(_ line: Self) -> Bool {
         abs(line.box.minX - box.minX) <= 5 * box.height
     }
