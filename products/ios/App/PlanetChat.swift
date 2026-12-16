@@ -272,13 +272,6 @@ struct JournalMessageRow: View {
             } else if !sample && !guidesOnly && message.speaker != "Journal" && message.permitsJournalSave {
                 Button("Save to journal") { writingPage = true }
                     .disabled(busy)
-                    .sheet(isPresented: $writingPage) {
-                        let mine = message.speaker == "You"
-                        WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
-                                        agentNote: mine ? "" : message.text, agentName: message.speaker,
-                                        startingPicture: message.originalPicture,
-                                        onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")
-                    }
             }
             if !message.readings.isEmpty {
                 if message.speaker != "Journal" {
@@ -307,7 +300,15 @@ struct JournalMessageRow: View {
                         .disabled(busy)
                 }
             }
-        }.id(message.id)
+        }
+        .sheet(isPresented: $writingPage) {
+            let mine = message.speaker == "You"
+            WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
+                            agentNote: mine ? "" : message.text, agentName: message.speaker,
+                            startingPicture: message.originalPicture, sourceMessageID: message.id,
+                            onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")
+        }
+        .id(message.id)
     }
 }
 

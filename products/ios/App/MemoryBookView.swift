@@ -1314,6 +1314,7 @@ struct WriteMemoryPage: View {
     var agentNote = ""
     var agentName = "Sprout"
     var startingPicture: Data?
+    var sourceMessageID: UUID?
     var resume: MemoryPage?
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
@@ -1321,6 +1322,7 @@ struct WriteMemoryPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var ready = false
+    @State private var resumedDraft = false
     @State private var checkpoint: MemoryPage?
     @State private var storedEdits: Edits?
     @State private var photoChange = 0
@@ -1403,7 +1405,7 @@ struct WriteMemoryPage: View {
                         .disabled(reading || !selection.isEmpty ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
-                .navigationTitle(resume == nil ? "New page" : "Resume page")
+                .navigationTitle(resumedDraft ? "Resume page" : "New page")
                 .toolbar {
                     Button(ready && hasContent ? "Keep draft" : "Close") {
                         if ready && (hasContent || checkpoint != nil) { save(finish: false) }
@@ -1466,16 +1468,30 @@ struct WriteMemoryPage: View {
 
     private func prepare() async {
         guard !ready else { return }
-        if let resume {
-            do { pictures = try await MemoryBook.device.draftPictures(resume, in: scope) }
+        var draft = resume
+        if let sourceMessageID {
+            // A second visit from the same message should continue the player's existing page.
+            id = sourceMessageID
+            do {
+                if let page = try await MemoryBook.device.pages(in: scope).first(where: { $0.id == sourceMessageID }) {
+                    saved = page
+                    onSave(page)
+                    return
+                }
+                draft = try await MemoryBook.device.drafts(in: scope).first { $0.id == sourceMessageID }
+            } catch { problem = "Couldn’t open this page. Close it and reopen the journal."; return }
+        }
+        if let draft {
+            do { pictures = try await MemoryBook.device.draftPictures(draft, in: scope) }
             catch { problem = "Couldn’t open this draft. Close it and reopen the journal."; return }
-            id = resume.id
-            checkpoint = resume
-            words = resume.playerText
-            title = resume.title
-            privatePage = !resume.allowsRecall
-            backdate = resume.happenedAt != nil
-            date = resume.happenedAt ?? Date()
+            id = draft.id
+            checkpoint = draft
+            words = draft.playerText
+            title = draft.title
+            privatePage = !draft.allowsRecall
+            backdate = draft.happenedAt != nil
+            date = draft.happenedAt ?? Date()
+            resumedDraft = true
             storedEdits = changes
         } else if let startingPicture {
             pictures = [startingPicture]
@@ -1486,7 +1502,7 @@ struct WriteMemoryPage: View {
             }
         }
         ready = true
-        if resume == nil && hasContent { queueDraft() }
+        if !resumedDraft && hasContent { queueDraft() }
     }
 
     private func queueDraft() {
