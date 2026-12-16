@@ -300,6 +300,9 @@ private struct TravelingRecipeShare: View {
                 }
                 Section {
                     ShareLink(item: selection.readableCard) { Label("Share as text", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: TravelingRecipeAttachment(card: selection), preview: SharePreview(selection.current.title)) {
+                        Label("Share recipe file", systemImage: "square.and.arrow.up")
+                    }
                     if let picture, let image = UIImage(data: picture.png) {
                         DisclosureGroup("Picture of the latest version") {
                             Image(uiImage: image).resizable().scaledToFit()
@@ -363,6 +366,15 @@ private struct TravelingRecipeShare: View {
         .padding(32)
         .frame(width: 520, alignment: .leading)
         .background(Color(red: 0.98, green: 0.96, blue: 0.91))
+    }
+}
+
+private struct TravelingRecipeAttachment: Transferable {
+    let card: TravelingRecipe
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { try $0.card.file() }
+            .suggestedFileName("Traveling recipe.json")
     }
 }
 
