@@ -253,6 +253,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var text: ScreenshotText?
     @Published var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
+    var albumHint: Date?
     @Published var words = ""
     @Published var privatePage = false
     @Published var problem: String?
@@ -284,6 +285,7 @@ private final class ScreenshotItem: ObservableObject {
             if let capture, capture <= Date.now { time = capture }
             else if let sharedURL, let hint = SharedScreenshots.albumDate(sharedURL.pathExtension) {
                 time = hint
+                albumHint = hint
                 status = "Check the date suggested by the album filename."
             }
             if scope.role != nil {
@@ -378,6 +380,7 @@ private final class ScreenshotItem: ObservableObject {
 private struct ScreenshotCard: View {
     @ObservedObject var item: ScreenshotItem
     let name: String
+    @State private var editing: MemoryPage?
     @Binding var busy: Bool
     let done: String
     let advance: () -> Void
@@ -409,6 +412,9 @@ private struct ScreenshotCard: View {
                 if let saved = item.saved {
                     Text("Saved to \(name)").font(.headline)
                     if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
+                    if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
+                    Text(saved.date.formatted()).font(.footnote)
+                    Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
                 } else if !busy, let data {
                     editor(data)
@@ -422,6 +428,20 @@ private struct ScreenshotCard: View {
         }
         .disabled(busy)
         .scrollDismissesKeyboard(.interactively)
+        .sheet(item: $editing) { page in
+            NavigationStack {
+                ReviewMemoryPage(scope: scope, page: page, albumHint: item.albumHint, changed: { updated in
+                    item.saved = updated
+                    if let updated {
+                        item.privatePage = !updated.allowsRecall
+                        item.words = updated.playerText
+                        if item.albumHint != nil && updated.happenedAt != nil && item.subject == .memory {
+                            item.status = nil
+                        }
+                    }
+                })
+            }
+        }
         .task {
             guard !started else { return }
             started = true

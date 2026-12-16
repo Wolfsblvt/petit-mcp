@@ -760,6 +760,11 @@ struct RecalledPages: View {
 struct ReviewMemoryPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage
+    var albumHint: Date? = nil
+    var changed: ((MemoryPage?) -> Void)? = nil
+    @State private var firstWords = ""
+    @State private var moment: Date?
+    @State private var initialized = false
     @Environment(\.dismiss) private var dismiss
     @State private var correction = ""
     @State private var removals: Set<Int> = []
@@ -774,12 +779,34 @@ struct ReviewMemoryPage: View {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
-                    .disabled(!removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? ""))
+                    .disabled(hasChanges)
+            }
+            Section("The moment") {
+                if page.playerText.isEmpty {
+                    TextField("My side of the story", text: $firstWords, axis: .vertical)
+                        .accessibilityIdentifier("page-first-words")
+                }
+                DatePicker("When", selection: Binding(get: { moment ?? page.date }, set: { moment = $0 }))
+                if let albumHint, page.happenedAt == nil, moment == nil {
+                    Button("Use album date · " + albumHint.formatted()) { moment = albumHint }
+                } else if page.happenedAt == nil && moment == nil {
+                    Text("Showing when you saved the page. Choose a date if it happened earlier.").font(.footnote)
+                }
             }
             Section {
                 TextField("My correction", text: $correction, axis: .vertical)
                 Toggle("Keep just for me", isOn: $privatePage)
-                if wouldBeEmpty { Text("Add a correction to keep a text page, or delete the entire page below.") }
+                if wouldBeEmpty { Text("Add your words to keep a text page, or delete the entire page below.") }
+            } header: { Text("Correct the record") } footer: {
+                Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
+            }
+            if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
+            Button("Delete page", role: .destructive) { deleting = true }
+        }
+        .navigationTitle("Journal page")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
                 Button("Save changes") {
                     if removals.isEmpty { change(delete: false) }
                     else { confirmingRemoval = true }
@@ -790,24 +817,29 @@ struct ReviewMemoryPage: View {
                 } message: {
                     Text("The words on this page, pictures on other pages and existing backups stay as they are.")
                 }
-            } header: { Text("Correct the record") } footer: {
-                Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
             }
-            if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
-            Button("Delete page", role: .destructive) { deleting = true }
         }
-        .navigationTitle("Journal page")
-        .toolbar { Button("Done") { dismiss() } }
         .disabled(busy)
         .interactiveDismissDisabled(busy)
-        .onAppear { correction = page.correction ?? ""; privatePage = !page.allowsRecall }
+        .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            correction = page.correction ?? ""
+            privatePage = !page.allowsRecall
+        }
         .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete page", role: .destructive) { change(delete: true) }
         }
     }
 
+    private var hasChanges: Bool {
+        !removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? "")
+            || !firstWords.isEmpty || moment != nil
+    }
+
     private var wouldBeEmpty: Bool {
-        page.wouldBeEmpty(removingPictures: removals, correction: correction)
+        firstWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            page.wouldBeEmpty(removingPictures: removals, correction: correction)
     }
 
     private func change(delete: Bool) {
@@ -815,10 +847,13 @@ struct ReviewMemoryPage: View {
         Task {
             defer { busy = false }
             do {
-                if delete { try await MemoryBook.device.forget(page, in: scope) }
-                else {
-                    try await MemoryBook.device.revise(page, in: scope, correction: correction,
-                                                       allowsRecall: !privatePage, removingPictures: removals)
+                if delete {
+                    try await MemoryBook.device.forget(page, in: scope)
+                    changed?(nil)
+                } else {
+                    let updated = try await MemoryBook.device.revise(page, in: scope, correction: correction,
+                        allowsRecall: !privatePage, removingPictures: removals, firstWords: firstWords, happenedAt: moment)
+                    changed?(updated)
                 }
                 dismiss()
             } catch { failure = true }

@@ -20,6 +20,17 @@ final class JournalNavigationTests: XCTestCase {
         guard save.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
         for _ in 0..<3 where !save.isHittable { app.swipeUp() }
         save.tap()
+        let review = app.buttons["Review journal page"]
+        guard review.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<3 where !review.isHittable { app.swipeUp() }
+        review.tap()
+        let words = app.descendants(matching: .any)["page-first-words"].firstMatch
+        guard words.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<3 where !words.isHittable { app.swipeUp() }
+        words.tap()
+        words.typeText("Packed for the garden")
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(app.staticTexts["Me · Packed for the garden"].waitForExistence(timeout: 10), app.debugDescription)
         let undo = app.buttons["Undo page"]
         XCTAssertTrue(undo.waitForExistence(timeout: 10))
         app.buttons["Back to batch"].tap()

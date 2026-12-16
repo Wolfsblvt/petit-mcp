@@ -10,9 +10,9 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
 
     public let id: UUID
     public let recordedAt: Date
-    public let happenedAt: Date?
+    public fileprivate(set) var happenedAt: Date?
     public let title: String
-    public let playerText: String
+    public fileprivate(set) var playerText: String
     public fileprivate(set) var agentNote: String
     public fileprivate(set) var agentName: String?
     public fileprivate(set) var pictures: [String]
@@ -235,19 +235,28 @@ public actor MemoryBook {
     /// Carry the reviewed version through edits so another window cannot silently replace a correction.
     @discardableResult
     public func revise(_ page: MemoryPage, in scope: PlayGoalScope, correction: String,
-                       allowsRecall: Bool, removingPictures: Set<Int> = []) throws -> MemoryPage {
+                       allowsRecall: Bool, removingPictures: Set<Int> = [],
+                       firstWords: String = "", happenedAt: Date? = nil) throws -> MemoryPage {
         var current = try pages(in: scope)
         guard let index = current.firstIndex(of: page) else { throw Problem.changed }
         let trimmed = correction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard removingPictures.isSubset(of: page.pictures.indices) else { throw Problem.changed }
         let kept = page.pictures.indices.filter { !removingPictures.contains($0) }
-        guard !page.wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
+        let words = firstWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty {
+            guard page.playerText.isEmpty else { throw Problem.changed }
+            current[index].playerText = words
+        }
+        if let happenedAt { current[index].happenedAt = happenedAt }
+        guard !current[index].wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
         current[index].pictures = kept.map { page.pictures[$0] }
         current[index].correction = trimmed.isEmpty ? nil : trimmed
         current[index].allowsRecall = allowsRecall
+        let updated = current[index]
+        if updated.date != page.date { current.sort { $0.date > $1.date } }
         try open().write(current, in: scope, removing: Set(removingPictures.map { page.pictures[$0] }))
         revisions[scope, default: 0] += 1
-        return current[index]
+        return updated
     }
 
     /// Resolve a one-based picture reference against the current book, including later privacy changes.

@@ -47,6 +47,25 @@ final class MemoryBookTests: XCTestCase {
         let page = try await file()
         XCTAssertEqual(page?.date, when)
         XCTAssertEqual(page?.agentNote, "A bench")
+        let original = try XCTUnwrap(page)
+        let other = try await book.save(id: UUID(), in: .personal, playerText: "Walk",
+                                        happenedAt: when.addingTimeInterval(-60))
+        let sunset = when.addingTimeInterval(-120)
+        let updated = try await book.revise(original, in: .personal, correction: "", allowsRecall: true,
+                                            firstWords: "  We waited for sunset.  ", happenedAt: sunset)
+        XCTAssertEqual(updated.id, original.id)
+        XCTAssertEqual(updated.recordedAt, original.recordedAt)
+        XCTAssertEqual(updated.date, sunset)
+        XCTAssertEqual(updated.playerText, "We waited for sunset.")
+        XCTAssertEqual(updated.agentNote, original.agentNote)
+        XCTAssertEqual(updated.pictures, original.pictures)
+        let reopened = try await MemoryBook(directory: directory).pages(in: .personal)
+        XCTAssertEqual(reopened, [other, updated])
+        do {
+            _ = try await book.revise(updated, in: .personal, correction: "", allowsRecall: true,
+                                      firstWords: "Overwrite the original")
+            XCTFail("Replaced the player's words")
+        } catch MemoryBook.Problem.changed {}
         let repeated = try await file()
         XCTAssertNil(repeated)
     }
