@@ -83,9 +83,13 @@ struct MemoryBookView: View {
            let id = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096C"),
            let earlierID = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096D"),
            let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
-            let sample = PlayGoalScope(journalID: id, role: .init(uid: "42", server: "garden"))
+            let arguments = ProcessInfo.processInfo.arguments
+            let landmarks = arguments.contains("-JournalPlanet")
+            let journalID = ProcessInfo.processInfo.environment["PLANET_JOURNAL_SAMPLE_ID"]
+                .flatMap(UUID.init(uuidString:)) ?? id
+            let sample = PlayGoalScope(journalID: journalID,
+                                       role: .init(uid: "42", server: landmarks ? "garden-landmarks" : "garden"))
             do {
-                let landmarks = ProcessInfo.processInfo.arguments.contains("-JournalPlanet")
                 _ = try await MemoryBook.device.save(id: id, in: sample, title: "An afternoon harvest",
                     pictures: [Data(contentsOf: url)], place: landmarks ? "Orchard" : nil)
                 _ = try await MemoryBook.device.save(id: earlierID, in: sample, title: "The earlier garden",

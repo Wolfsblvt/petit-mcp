@@ -68,8 +68,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSavingAnInventoryReferenceKeepsCropReviewAvailable() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-ImportScreenshot", "-JournalPictureSearch"]
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         let add = app.buttons["Add screenshots"].firstMatch
@@ -195,8 +195,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch"]
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Make a keepsake", in: app)
@@ -220,8 +219,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testRotateJournalPlanetAndOpenALandmark() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch", "-JournalPlanet"]
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-JournalPlanet"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("My little planet", in: app)
@@ -240,8 +239,8 @@ final class JournalNavigationTests: XCTestCase {
     func testWidgetLinkReopensChosenLandmark() throws {
         guard #available(iOS 17, *) else { throw XCTSkip("The widget link test uses URL-based launch.") }
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch", "-JournalPlanet"]
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-JournalPlanet"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("My little planet", in: app)
@@ -255,8 +254,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testKeepsakeTitleSurvivesRelaunch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch"]
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Make a keepsake", in: app)
@@ -276,8 +274,7 @@ final class JournalNavigationTests: XCTestCase {
     @MainActor
     func testPreviewPrintableKeepsakeShowsItsCoverAndPages() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch"]
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Make a keepsake", in: app)
@@ -560,8 +557,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testFindScreenshotByVisibleTextAndOpenOriginal() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch"]
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         let pictures = app.buttons["Pictures"].firstMatch
@@ -623,8 +619,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testCreatePairedPostcardFromSavedPicture() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-JournalPictureSearch"]
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalSheetRow("Open page", in: app)
@@ -713,6 +708,14 @@ final class JournalNavigationTests: XCTestCase {
         rename.buttons["Rename"].tap()
         XCTAssertTrue(app.staticTexts[newName].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts[words].exists, app.debugDescription)
+    }
+
+    private func screenshotJournalApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch"]
+        // Relaunches within this test reopen the same book, including its draft and widget selection.
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        return app
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
