@@ -588,6 +588,7 @@ private struct SavedPlanetView: View {
     var request: Request?
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
+    @State private var refreshing = false
 
     var body: some View {
         Group {
@@ -607,7 +608,8 @@ private struct SavedPlanetView: View {
                         Text("This planet is no longer saved here.")
                     }
                 } else {
-                    PlanetTimeline(cards: saved.cards, goals: .device, journalID: saved.id)
+                    PlanetTimeline(cards: saved.cards, goals: .device, journalID: saved.id,
+                                   refreshCard: journal.origin == .planetCard ? { refreshing = true } : nil)
                 }
             } else if failed { Text("Couldn’t read this planet’s history.") }
             else { ProgressView() }
@@ -617,6 +619,13 @@ private struct SavedPlanetView: View {
             if let saved, request == nil {
                 ScreenshotButton(scope: PlayGoalScope(journalID: saved.id, role: role),
                                  name: saved.cards.first?.planetName)
+            }
+        }
+        .sheet(isPresented: $refreshing) {
+            PlanetCardSheet(expectedRole: role) { reading in
+                let id = try await journal.journalID()
+                let cards = try await journal.refreshCard(reading, for: role)
+                saved = (id, cards)
             }
         }
         .task(id: role) {
@@ -648,6 +657,7 @@ private struct PlanetTimeline: View {
     let goals: PlayGoalJournal
     let journalID: UUID
     var sample = false
+    var refreshCard: (() -> Void)?
     @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
 
@@ -717,6 +727,9 @@ private struct PlanetTimeline: View {
                 }
             }
             Section("Saved readings") {
+                if let refreshCard, !cards.isEmpty {
+                    Button("Refresh Planet Card", action: refreshCard)
+                }
                 ForEach(cards.indices.prefix(3), id: \.self) { index in
                     let card = cards[index]
                     NavigationLink {

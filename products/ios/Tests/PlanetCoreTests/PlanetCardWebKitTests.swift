@@ -34,10 +34,20 @@ final class PlanetCardWebKitTests: XCTestCase {
                 : {main_land_name: 'Pebble', galaxy_name: 'Little Dipper', register_time: 1700000000, last_login_time: '1700000300', is_online: false}})});
 
             """
-        let raw = try await browser.callAsyncJavaScript(provider + reader, arguments: [:], in: nil, contentWorld: .defaultClient)
-        let text = try XCTUnwrap(raw as? String)
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
-        let reply = try JSONDecoder().decode(Reply.self, from: Data(text.utf8))
+        @MainActor
+        func read(expecting expected: Any) async throws -> Reply {
+            let raw = try await browser.callAsyncJavaScript(provider + reader, arguments: ["expectedRole": expected],
+                                                            in: nil, contentWorld: .defaultClient)
+            let text = try XCTUnwrap(raw as? String)
+            return try JSONDecoder().decode(Reply.self, from: Data(text.utf8))
+        }
+        let initial = try await read(expecting: NSNull())
+        XCTAssertEqual(initial.status, "ok")
+        let rejected = try await read(expecting: ["uid": "100000001", "server": "another_region"])
+        XCTAssertEqual(rejected.status, "different_planet")
+        XCTAssertNil(rejected.reading)
+        let reply = try await read(expecting: ["uid": "100000001", "server": "test_region"])
         XCTAssertEqual(reply.status, "ok")
         let reading = try XCTUnwrap(reply.reading)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

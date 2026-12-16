@@ -1,6 +1,6 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
 // Only return the fields shown in the review.
-async function readDisplayedCard() {
+async function readDisplayedCard(expected) {
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
     function displayedUID() {
@@ -13,23 +13,29 @@ async function readDisplayedCard() {
 
     const uid = displayedUID();
     if (!uid) return {status: "no_card"};
+    if (expected && uid !== expected.uid) return {status: "different_planet"};
     const base = "/event/game_record_hyg/api/hyg/";
     const sections = new Map([[base + "role/basicInfo", "profile"], [base + "index", "omnidex"]]);
     const hosts = new Set(["https://sg-act-public-api.hoyolab.com", "https://sg-act-public-api.hoyoverse.com"]);
-    const resources = new Map();
-    const regions = new Set();
-    for (const entry of performance.getEntriesByType("resource")) {
-        let url;
-        try { url = new URL(entry.name); } catch { continue; }
-        const section = sections.get(url.pathname);
-        const region = url.searchParams.get("region");
-        if (!section || !hosts.has(url.origin) || url.searchParams.get("uid") !== uid || !region) continue;
-        const target = new URL(url.origin + url.pathname);
-        target.search = new URLSearchParams({uid, region}).toString();
-        resources.set(section, target);
-        regions.add(region);
+    function cardRequests() {
+        const resources = new Map();
+        const regions = new Set();
+        for (const entry of performance.getEntriesByType("resource")) {
+            let url;
+            try { url = new URL(entry.name); } catch { continue; }
+            const section = sections.get(url.pathname);
+            const region = url.searchParams.get("region");
+            if (!section || !hosts.has(url.origin) || url.searchParams.get("uid") !== uid || !region) continue;
+            const target = new URL(url.origin + url.pathname);
+            target.search = new URLSearchParams({uid, region}).toString();
+            resources.set(section, target);
+            regions.add(region);
+        }
+        return {resources, server: regions.size === 1 ? [...regions][0] : null};
     }
-    if (regions.size !== 1) return {status: "no_region"};
+    const {resources, server} = cardRequests();
+    if (!server) return {status: "no_region"};
+    if (expected && server !== expected.server) return {status: "different_planet"};
 
     function count(value) {
         if (typeof value === "string" && /^\d+$/.test(value)) value = Number(value);
@@ -112,14 +118,13 @@ async function readDisplayedCard() {
             }
         }
     }
-    if (displayedUID() !== uid) return {status: "card_changed"};
+    if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
     if (npcs || facts.omnidex || facts.profile) {
         const roster = residents(npcs ?? []);
         if (roster) facts.neighbors = roster;
     }
     if (!Object.keys(facts).length) return {status: "unavailable"};
-    const [server] = regions;
     return {status: "ok", reading: {role: {uid, server}, source: "HoYoLAB Planet Card",
                                      observed_at: new Date().toISOString(), facts}};
 }
-return JSON.stringify(await readDisplayedCard());
+return JSON.stringify(await readDisplayedCard(expectedRole));

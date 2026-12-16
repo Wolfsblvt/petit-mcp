@@ -4,12 +4,12 @@ import test from "node:test";
 
 const source = await readFile(new URL("../../App/read-planet-card.js", import.meta.url), "utf8");
 const AsyncFunction = (async () => {}).constructor;
-const read = new AsyncFunction("location", "document", "performance", "fetch", source);
+const read = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", source);
 const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
-async function visit({origin = page, regions = ["test_region"], changeRole = false, declined = false, profile = {},
+async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {},
                       residents = [], npcs, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
@@ -31,12 +31,13 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         assert.equal(options.redirect, "error");
         assert.equal(options.credentials, "include");
         if (changeRole) displayed = "200000002";
+        if (changeRegion) resources.push({name: api + "index?region=other_region&uid=" + uid});
         const data = url.pathname.endsWith("/index")
             ? {codex, npc_list: npcs}
             : {main_land_name: "  Pebble  ", galaxy_name: "Little Dipper", nickname: "private name", level: "24", ...profile};
         return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
     }
-    const result = await read(origin, document, {getEntriesByType: () => resources}, fetch);
+    const result = await read(origin, document, {getEntriesByType: () => resources}, fetch, expectedRole);
     return {result: JSON.parse(result), calls};
 }
 
@@ -114,4 +115,19 @@ test("a different page or ambiguous region cannot initiate reads", async () => {
 test("provider refusal and a changing displayed planet cannot produce a reading", async () => {
     assert.deepEqual((await visit({declined: true})).result, {status: "unavailable"});
     assert.deepEqual((await visit({changeRole: true})).result, {status: "card_changed"});
+});
+
+test("refresh reads only the selected saved planet and region", async () => {
+    const expectedRole = {uid, server: "test_region"};
+    const matched = await visit({expectedRole});
+    assert.deepEqual(matched.result.reading.role, expectedRole);
+    assert.equal(matched.calls.length, 2);
+
+    for (const options of [{expectedRole: {...expectedRole, uid: "200000002"}},
+                           {expectedRole, regions: ["other_region"]}]) {
+        const rejected = await visit(options);
+        assert.deepEqual(rejected, {result: {status: "different_planet"}, calls: []});
+    }
+    const moved = await visit({expectedRole, changeRegion: true});
+    assert.deepEqual(moved.result, {status: "card_changed"});
 });

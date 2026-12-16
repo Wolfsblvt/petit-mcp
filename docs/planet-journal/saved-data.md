@@ -8,6 +8,8 @@ A saved Planet Card and an import from Files can describe the same planet. The j
 
 To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
 
+To update a previously saved HoYoLAB card, open its planet and tap **Saved readings → Refresh Planet Card**. Open the saved planet on the HoYoLAB page, review the new reading, and save it to return to the same timeline. The app checks both UID and region before reading and saving. To add a different planet, use **Open HoYoLAB Planet Card** on the home screen.
+
 **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
 Your journal shows planet and galaxy names when the latest reading supplies them. The UID and region keep the history together through a rename. To see the name at a particular date, open that entry under **Saved readings**. In the sample planet, ask **What’s in my latest planet reading?** and open the reading to see Mooncake in Little Dipper. The earlier Planet Card says Pebble.

@@ -119,6 +119,7 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
 /// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
 actor DeviceJournal {
     enum Origin: String { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
+    enum RefreshError: Error { case differentPlanet, missingPlanet }
     let origin: Origin
     private var history: PlanetHistory?
 
@@ -154,6 +155,15 @@ actor DeviceJournal {
         let store = try open()
         try store.remember(card)
         return try store.roles()
+    }
+
+    /// Append to a still-saved Card and return its current timeline.
+    func refreshCard(_ card: PlanetReading, for role: PlanetReading.Role) throws -> [PlanetReading] {
+        guard origin == .planetCard, card.role == role else { throw RefreshError.differentPlanet }
+        let store = try open()
+        guard !(try store.readings(for: role, limit: 1)).isEmpty else { throw RefreshError.missingPlanet }
+        try store.remember(card)
+        return try store.readings(for: role)
     }
 
     func importProgress(from url: URL) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {

@@ -91,23 +91,26 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
 
-    func read() async throws -> PlanetReading {
+    func read(expecting role: PlanetReading.Role?) async throws -> PlanetReading {
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
         guard let url = view.url, url.scheme == "https", url.host == Self.page.host, url.path == Self.page.path,
               let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { throw CardError.noCard }
         let script = try String(contentsOf: file, encoding: .utf8)
-        let result = try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let expected = role.map { ["uid": $0.uid, "server": $0.server] as Any } ?? NSNull()
+        let result = try await view.callAsyncJavaScript(script, arguments: ["expectedRole": expected], in: nil, contentWorld: .defaultClient)
         guard let json = result as? String else { throw CardError.unavailable }
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
         if ["no_card", "no_region", "card_changed"].contains(reply.status) { throw CardError.noCard }
+        if reply.status == "different_planet" { throw CardError.differentPlanet }
         guard reply.status == "ok", let reading = reply.reading,
               !reading.counters.isEmpty || reading.emptyCategoryList || reading.roster != nil
         else { throw CardError.unavailable }
+        guard role == nil || reading.role == role else { throw CardError.differentPlanet }
         return reading
     }
 }
 
-private enum CardError: Error { case noCard, unavailable }
+private enum CardError: Error { case noCard, differentPlanet, unavailable }
 
 struct ProviderPage: UIViewRepresentable {
     let browser: PlanetCardBrowser
@@ -116,6 +119,7 @@ struct ProviderPage: UIViewRepresentable {
 }
 
 struct PlanetCardSheet: View {
+    var expectedRole: PlanetReading.Role? = nil
     let save: (PlanetReading) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = PlanetCardBrowser()
@@ -128,7 +132,7 @@ struct PlanetCardSheet: View {
             VStack(alignment: .leading) {
                 if let reviewed {
                     List {
-                        Section("Card to save") {
+                        Section(expectedRole == nil ? "Card to save" : "New reading for this planet") {
                             ProfileNameRows(reading: reviewed)
                             LabeledContent("Planet UID", value: reviewed.role.uid)
                             LabeledContent("Region", value: reviewed.role.server)
@@ -140,6 +144,7 @@ struct PlanetCardSheet: View {
                             Task { @MainActor in
                                 defer { busy = false }
                                 do { try await save(reviewed); dismiss() }
+                                catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
                                 catch { message = "Couldn’t save the reading. Your card is still open." }
                             }
                         }.disabled(busy)
@@ -160,6 +165,10 @@ struct PlanetCardSheet: View {
                     }
                 } else {
                     Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                    if let expectedRole {
+                        Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
+                            .font(.subheadline).padding(.horizontal)
+                    }
                     ProviderPage(browser: browser)
                     if let notice = browser.notice {
                         Text(notice).font(.footnote).padding(.horizontal)
@@ -171,7 +180,8 @@ struct PlanetCardSheet: View {
                             busy = true
                             Task { @MainActor in
                                 defer { busy = false }
-                                do { reviewed = try await browser.read() }
+                                do { reviewed = try await browser.read(expecting: expectedRole) }
+                                catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
                                 catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
                                 catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
                             }
