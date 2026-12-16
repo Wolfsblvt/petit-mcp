@@ -946,6 +946,7 @@ struct ReviewMemoryPage: View {
     @State private var place = ""
     @State private var places: [String] = []
     @State private var removals: Set<Int> = []
+    @State private var referencePicture: Int?
     @State private var confirmingRemoval = false
     @State private var privatePage = false
     @State private var deleting = false
@@ -967,6 +968,17 @@ struct ReviewMemoryPage: View {
             Section("The moment") {
                 TextField("Place (optional)", text: $place)
                     .accessibilityIdentifier("journal-page-place")
+                if !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !page.pictures.isEmpty {
+                    Picker("Pin a view for this place", selection: $referencePicture) {
+                        Text("No pinned view").tag(Int?.none)
+                        ForEach(page.pictures.indices.filter { !removals.contains($0) }, id: \.self) { index in
+                            Text("Picture \(index + 1)").tag(Optional(index))
+                        }
+                    }
+                    .onChange(of: removals) { _ in
+                        if let referencePicture, removals.contains(referencePicture) { self.referencePicture = nil }
+                    }
+                }
                 if let savedPlace = page.place {
                     NavigationLink("Pages from " + savedPlace) {
                         DatedPages(scope: scope, name: savedPlace, startingAt: savedPlace)
@@ -1053,6 +1065,7 @@ struct ReviewMemoryPage: View {
         .onAppear {
             guard !initialized else { return }
             initialized = true
+            referencePicture = page.referencePictureIndex
             correction = page.correction ?? ""
             place = page.place ?? ""
             privatePage = !page.allowsRecall
@@ -1110,6 +1123,7 @@ struct ReviewMemoryPage: View {
 
     private var hasChanges: Bool {
         !removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? "")
+            || referencePicture != page.referencePictureIndex
             || place != (page.place ?? "") || !firstWords.isEmpty || moment != nil
     }
 
@@ -1142,9 +1156,14 @@ struct ReviewMemoryPage: View {
                     try await MemoryBook.device.forget(page, in: scope)
                     changed?(nil)
                 } else {
+                    let reference: MemoryBook.ReferencePictureEdit
+                    if referencePicture == page.referencePictureIndex { reference = .keep }
+                    else if let referencePicture, !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        reference = .select(referencePicture)
+                    } else { reference = .clear }
                     let updated = try await MemoryBook.device.revise(page, in: scope, correction: correction,
                         allowsRecall: !privatePage, removingPictures: removals, firstWords: firstWords,
-                        happenedAt: moment, place: place)
+                        happenedAt: moment, place: place, referencePicture: reference)
                     changed?(updated)
                 }
                 dismiss()
@@ -1212,12 +1231,18 @@ private struct PictureReunion: View {
                     .accessibilityIdentifier("picture-comparison")
                     let current = showingSecond ? second.page : page
                     pictureCaption(current)
+                    if current.referencePictureIndex == (showingSecond ? second.index : first) {
+                        Text("Pinned view").font(.caption.weight(.semibold))
+                    }
                 }
             } else {
                 viewOf(page, first)
             }
             Button(second == nil ? "Compare with another picture" : "Choose another view") { choosing = true }
                 .disabled(!choices.contains { $0.id != page.id || $0.pictures.count > 1 })
+            if second == nil, let pinnedView {
+                Button("Compare with pinned view") { compare(pinnedView) }
+            }
             if second != nil {
                 Button("Use only the first view") {
                     second = nil
@@ -1258,10 +1283,7 @@ private struct PictureReunion: View {
                         ForEach(other.pictures.indices, id: \.self) { index in
                             if other.id != page.id || index != first {
                                 Button {
-                                    second = Choice(page: other, index: index)
-                                    showingSecond = false
-                                    answer = nil
-                                    question = "What changed between these two views?"
+                                    compare(Choice(page: other, index: index))
                                     choosing = false
                                 } label: { viewOf(other, index) }
                                     .accessibilityIdentifier("compare-view-\(other.id)-\(index)")
@@ -1290,10 +1312,28 @@ private struct PictureReunion: View {
         }
     }
 
+    private var pinnedView: Choice? {
+        guard let place = page.place else { return nil }
+        for other in choices where other.place == place {
+            if let index = other.referencePictureIndex, other.id != page.id || index != first {
+                return Choice(page: other, index: index)
+            }
+        }
+        return nil
+    }
+
+    private func compare(_ choice: Choice) {
+        second = choice
+        showingSecond = false
+        answer = nil
+        question = "What changed between these two views?"
+    }
+
     private func viewOf(_ item: MemoryPage, _ index: Int) -> some View {
         VStack(alignment: .leading) {
             JournalPicture(scope: scope, page: item, index: index)
             pictureCaption(item)
+            if item.referencePictureIndex == index { Text("Pinned view").font(.caption.weight(.semibold)) }
         }
     }
 

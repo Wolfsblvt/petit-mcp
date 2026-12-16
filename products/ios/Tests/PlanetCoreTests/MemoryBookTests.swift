@@ -4,6 +4,35 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testPinnedViewFollowsItsPictureAfterRenamingAndEditingAPlace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let first = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let reference = try Data(contentsOf: fixture)
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "This angle kept the bridge in view.",
+                                       pictures: [first, reference], allowsRecall: false, place: "Old orchard")
+        let pinned = try await book.revise(page, in: .personal, correction: "", allowsRecall: false,
+                                          referencePicture: .select(1))
+        XCTAssertEqual(pinned.referencePictureIndex, 1)
+        try await book.renamePlace("Old orchard", to: "Lantern bridge", in: .personal)
+        let reopened = MemoryBook(directory: directory)
+        let history = try await reopened.pages(in: .personal)
+        let renamed = try XCTUnwrap(history.first)
+        XCTAssertEqual(renamed.place, "Lantern bridge")
+        let afterRemoval = try await reopened.revise(renamed, in: .personal, correction: "", allowsRecall: false,
+                                                     removingPictures: [0])
+        XCTAssertEqual(afterRemoval.referencePictureIndex, 0)
+        XCTAssertFalse(afterRemoval.allowsRecall)
+        let key = try XCTUnwrap(afterRemoval.pictures.first)
+        let original = try await reopened.picture(key, on: afterRemoval, in: .personal, forAssistant: false)
+        XCTAssertEqual(original, reference)
+        let afterRemovingReference = try await reopened.revise(afterRemoval, in: .personal, correction: "",
+                                                              allowsRecall: false, removingPictures: [0])
+        XCTAssertNil(afterRemovingReference.referencePictureIndex)
+    }
+
     func testMoveKeepsBothVoicesAndPicturesAndFollowsTheGoalLink() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

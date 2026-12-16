@@ -20,7 +20,14 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var allowsRecall: Bool
     public fileprivate(set) var place: String?
     fileprivate var formerPlaceNames: [String]?
+    fileprivate var referencePicture: String?
     public var date: Date { happenedAt ?? recordedAt }
+
+    /// Keep a reference attached to the original, even when earlier pictures are removed.
+    public var referencePictureIndex: Int? {
+        guard place != nil, let referencePicture else { return nil }
+        return pictures.firstIndex(of: referencePicture)
+    }
 
     /// Old links and searches follow a deliberate rename within this journal.
     public func hasPlace(named name: String) -> Bool {
@@ -262,11 +269,14 @@ public actor MemoryBook {
         return current[index]
     }
 
+    public enum ReferencePictureEdit: Sendable { case keep, clear, select(Int) }
+
     /// Carry the reviewed version through edits so another window cannot silently replace a correction.
     @discardableResult
     public func revise(_ page: MemoryPage, in scope: PlayGoalScope, correction: String,
                        allowsRecall: Bool, removingPictures: Set<Int> = [],
-                       firstWords: String = "", happenedAt: Date? = nil, place: String? = nil) throws -> MemoryPage {
+                       firstWords: String = "", happenedAt: Date? = nil, place: String? = nil,
+                       referencePicture: ReferencePictureEdit = .keep) throws -> MemoryPage {
         var current = try pages(in: scope)
         guard let index = current.firstIndex(of: page) else { throw Problem.changed }
         let trimmed = correction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -289,6 +299,14 @@ public actor MemoryBook {
         }
         guard !current[index].wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
         current[index].pictures = kept.map { page.pictures[$0] }
+        switch referencePicture {
+        case .keep: break
+        case .clear: current[index].referencePicture = nil
+        case let .select(picture):
+            guard kept.contains(picture), current[index].place != nil else { throw Problem.changed }
+            current[index].referencePicture = page.pictures[picture]
+        }
+        if current[index].referencePictureIndex == nil { current[index].referencePicture = nil }
         current[index].correction = trimmed.isEmpty ? nil : trimmed
         current[index].allowsRecall = allowsRecall
         let updated = current[index]
