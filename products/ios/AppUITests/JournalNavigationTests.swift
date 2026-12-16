@@ -167,6 +167,21 @@ final class JournalNavigationTests: XCTestCase {
         match.tap()
         XCTAssertTrue(app.navigationBars["Look again"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.images["Picture 1 of 1 · An afternoon harvest"].waitForExistence(timeout: 8), app.debugDescription)
+        let compare = app.buttons["Compare with another picture"]
+        for _ in 0..<3 where !compare.isHittable { app.swipeUp() }
+        guard compare.isHittable else { return XCTFail(app.debugDescription) }
+        compare.tap()
+        let earlier = app.buttons["compare-view-11DAD241-39B5-4A67-86F8-E9D53AA3096D-0"]
+        guard earlier.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        earlier.tap()
+        guard app.buttons["Use only the first view"].waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let secondView = app.buttons["Second view"]
+        if secondView.exists {
+            for _ in 0..<3 where !secondView.isHittable { app.swipeDown() }
+            guard secondView.isHittable else { return XCTFail(app.debugDescription) }
+            secondView.tap()
+        }
+        XCTAssertTrue(app.images["Picture 1 of 1 · The earlier garden"].waitForExistence(timeout: 8), app.debugDescription)
         let postcard = app.buttons["Make a postcard"]
         for _ in 0..<3 where !postcard.isHittable { app.swipeUp() }
         guard postcard.isHittable else { return XCTFail(app.debugDescription) }

@@ -44,11 +44,14 @@ struct MemoryBookView: View {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-JournalPictureSearch"),
            let id = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096C"),
+           let earlierID = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096D"),
            let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
             let sample = PlayGoalScope(journalID: id, role: .init(uid: "42", server: "garden"))
             do {
                 _ = try await MemoryBook.device.save(id: id, in: sample, title: "An afternoon harvest",
                     pictures: [Data(contentsOf: url)])
+                _ = try await MemoryBook.device.save(id: earlierID, in: sample, title: "The earlier garden",
+                    pictures: [Data(contentsOf: url)], happenedAt: Date(timeIntervalSince1970: 1_767_225_600))
                 scope = sample
             } catch { failure = true }
             return
@@ -956,6 +959,7 @@ private struct PictureReunion: View {
     @State private var choices: [MemoryPage] = []
     @State private var first = 0
     @State private var second: Choice?
+    @State private var showingSecond = false
     @State private var choosing = false
     @State private var makingPostcard = false
     @State private var question = "What stands out in this view?"
@@ -979,16 +983,37 @@ private struct PictureReunion: View {
                     answer = nil
                 }
             }
-            let layout = width == .regular ? AnyLayout(HStackLayout(alignment: .top)) : AnyLayout(VStackLayout())
-            layout {
+            if let second, width == .regular {
+                HStack(alignment: .top) {
+                    viewOf(page, first).frame(maxWidth: .infinity)
+                    viewOf(second.page, second.index).frame(maxWidth: .infinity)
+                }
+            } else if let second {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Compared view", selection: $showingSecond) {
+                        Text("First view").tag(false)
+                        Text("Second view").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    TabView(selection: $showingSecond) {
+                        JournalPicture(scope: scope, page: page, index: first).tag(false)
+                        JournalPicture(scope: scope, page: second.page, index: second.index).tag(true)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(height: 270)
+                    .accessibilityIdentifier("picture-comparison")
+                    let current = showingSecond ? second.page : page
+                    pictureCaption(current)
+                }
+            } else {
                 viewOf(page, first)
-                if let second { viewOf(second.page, second.index) }
             }
             Button(second == nil ? "Compare with another picture" : "Choose another view") { choosing = true }
                 .disabled(!choices.contains { $0.id != page.id || $0.pictures.count > 1 })
             if second != nil {
-                Button("Use only this page") {
+                Button("Use only the first view") {
                     second = nil
+                    showingSecond = false
                     answer = nil
                     question = "What stands out in this view?"
                 }
@@ -1026,10 +1051,12 @@ private struct PictureReunion: View {
                             if other.id != page.id || index != first {
                                 Button {
                                     second = Choice(page: other, index: index)
+                                    showingSecond = false
                                     answer = nil
                                     question = "What changed between these two views?"
                                     choosing = false
                                 } label: { viewOf(other, index) }
+                                    .accessibilityIdentifier("compare-view-\(other.id)-\(index)")
                             }
                         }
                     }
@@ -1058,11 +1085,15 @@ private struct PictureReunion: View {
     private func viewOf(_ item: MemoryPage, _ index: Int) -> some View {
         VStack(alignment: .leading) {
             JournalPicture(scope: scope, page: item, index: index)
-            if let place = item.place { Text(place).font(.subheadline) }
-            Text(item.date.formatted()).font(.caption)
-            if !item.title.isEmpty { Text(item.title).font(.headline) }
-            if !item.allowsRecall { Text("Just for me").font(.caption) }
+            pictureCaption(item)
         }
+    }
+
+    @ViewBuilder private func pictureCaption(_ item: MemoryPage) -> some View {
+        if let place = item.place { Text(place).font(.subheadline) }
+        Text(item.date.formatted()).font(.caption)
+        if !item.title.isEmpty { Text(item.title).font(.headline) }
+        if !item.allowsRecall { Text("Just for me").font(.caption) }
     }
 
     #if canImport(FoundationModels) && compiler(>=6.4)
