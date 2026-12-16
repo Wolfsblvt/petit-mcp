@@ -4,7 +4,9 @@ import FoundationModels
 #endif
 import PlanetCore
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 struct PageMoveDestination: Identifiable {
     let id: FirstMoveView.Planet?
@@ -849,7 +851,9 @@ private struct JournalKeepsakeView: View {
     @State private var confirmingReset = false
     @State private var draftIssue: String?
     @State private var document: JournalExportDocument?
+    @State private var bookPreview: KeepsakeEdition?
     @State private var exporting = false
+    @State private var exportRequest: UUID?
     @State private var busy = false
     @State private var message: String?
 
@@ -918,15 +922,18 @@ private struct JournalKeepsakeView: View {
                     }
                 }
                 Section {
+                    Button("Preview printable book") { export(reviewed, pages: included, previewing: true) }
+                        .disabled(included.isEmpty || busy)
                     Button("Export printable album") { export(reviewed, pages: included) }
                         .disabled(included.isEmpty || busy)
                     if let message { Text(message).foregroundStyle(.secondary) }
+                    if busy { ProgressView("Preparing keepsake…") }
                     if checkpoint != nil {
                         Button("Start over", role: .destructive) { confirmingReset = true }
                             .disabled(savingDraft)
                     }
                 } footer: {
-                    Text("Open or print the HTML file in a browser. Original pictures can include location metadata.")
+                    Text("Preview and print here, or save an offline HTML copy. Original pictures can include location metadata.")
                 }
             } else if let message {
                 Text(message)
@@ -943,6 +950,9 @@ private struct JournalKeepsakeView: View {
         .confirmationDialog("Start a new keepsake draft?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Discard this draft", role: .destructive) { resetDraft() }
         }
+        .sheet(item: $bookPreview) { edition in
+            KeepsakeBookPreview(edition: edition)
+        }
         .fileExporter(isPresented: $exporting, document: document, contentType: .html,
                       defaultFilename: "Planet Journal keepsake") { result in
             document = nil
@@ -951,6 +961,10 @@ private struct JournalKeepsakeView: View {
             case .failure(let error):
                 if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
             }
+        }
+        .onChange(of: exportRequest) { request in
+            // Present after SwiftUI has installed the prepared document in the exporter.
+            if request != nil { exporting = true }
         }
         .journalTransferDirectory()
     }
@@ -1034,7 +1048,7 @@ private struct JournalKeepsakeView: View {
         }
     }
 
-    private func export(_ reviewed: [MemoryPage], pages: [MemoryPage]) {
+    private func export(_ reviewed: [MemoryPage], pages: [MemoryPage], previewing: Bool = false) {
         let name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let selection = pages.map(\.id)
         let edits = draft
@@ -1044,14 +1058,144 @@ private struct JournalKeepsakeView: View {
         Task {
             defer { busy = false }
             do {
-                let data = try await MemoryBook.device.album(in: scope, name: name.isEmpty ? "Planet Journal" : name,
+                let heading = name.isEmpty ? "Planet Journal" : name
+                let data = try await MemoryBook.device.album(in: scope, name: heading,
                     matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
-                document = JournalExportDocument(data: data)
-                exporting = true
+                if previewing {
+                    bookPreview = KeepsakeEdition(title: heading, html: data, scope: scope, reviewed: reviewed)
+                } else {
+                    document = JournalExportDocument(data: data)
+                    exportRequest = UUID()
+                }
             } catch {
                 message = "Couldn’t export the reviewed pages. Check the selection and try again."
                 await load()
             }
+        }
+    }
+}
+
+private struct KeepsakeEdition: Identifiable {
+    let id = UUID()
+    let title: String
+    let html: Data
+    let scope: PlayGoalScope
+    let reviewed: [MemoryPage]
+}
+
+private struct KeepsakeBookPreview: View {
+    let edition: KeepsakeEdition
+    @Environment(\.dismiss) private var dismiss
+    @State private var webPage: WKWebView?
+    @State private var previewError = false
+    @State private var printing = false
+    @State private var notice: String?
+
+    var body: some View {
+        NavigationStack {
+            KeepsakeWebPage(html: edition.html) { page in
+                webPage = page
+                previewError = page == nil
+            }
+            .overlay {
+                if previewError {
+                    Text("Couldn’t open this preview. Close it and try again.").padding()
+                } else if webPage == nil {
+                    ProgressView("Opening book…")
+                }
+            }
+            .navigationTitle("Book preview")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Print") { presentPrintOptions() }
+                        .disabled(webPage == nil || printing)
+                }
+            }
+            .alert("Print this keepsake", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(notice ?? "") }
+        }
+    }
+
+    private func presentPrintOptions() {
+        guard let webPage else { return }
+        printing = true
+        Task { @MainActor in
+            do {
+                guard try await MemoryBook.device.pages(in: edition.scope) == edition.reviewed else {
+                    notice = "This journal changed. Close the preview and open it again before printing."
+                    printing = false
+                    return
+                }
+            } catch {
+                notice = "Couldn’t check these pages. Reopen the preview to try again."
+                printing = false
+                return
+            }
+            guard webPage.window != nil, UIPrintInteractionController.isPrintingAvailable else {
+                notice = "Printing is unavailable here. You can export the offline album to Files."
+                printing = false
+                return
+            }
+            let printer = UIPrintInteractionController.shared
+            let job = UIPrintInfo(dictionary: nil)
+            job.jobName = edition.title
+            job.outputType = .general
+            printer.printInfo = job
+            printer.printFormatter = webPage.viewPrintFormatter()
+            let finished: UIPrintInteractionController.CompletionHandler = { controller, _, error in
+                controller.printFormatter = nil
+                printing = false
+                if error != nil { notice = "Couldn’t print this keepsake. Try again or export it to Files." }
+            }
+            let opened: Bool
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let anchor = CGRect(x: max(0, webPage.bounds.maxX - 18), y: 0, width: 1, height: 1)
+                opened = printer.present(from: anchor, in: webPage, animated: true, completionHandler: finished)
+            } else {
+                opened = printer.present(animated: true, completionHandler: finished)
+            }
+            if !opened {
+                printer.printFormatter = nil
+                printing = false
+                notice = "Couldn’t open the print options. Try again or export the album to Files."
+            }
+        }
+    }
+}
+
+private struct KeepsakeWebPage: UIViewRepresentable {
+    let html: Data
+    let finished: (WKWebView?) -> Void
+
+    func makeCoordinator() -> Reader { Reader(finished: finished) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        page.navigationDelegate = context.coordinator
+        let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        page.load(html, mimeType: "text/html", characterEncodingName: "utf-8", baseURL: base)
+        return page
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Reader: NSObject, WKNavigationDelegate {
+        let finished: (WKWebView?) -> Void
+
+        init(finished: @escaping (WKWebView?) -> Void) { self.finished = finished }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished(webView) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { finished(nil) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { finished(nil) }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(action.navigationType == .linkActivated ? .cancel : .allow)
         }
     }
 }

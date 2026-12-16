@@ -145,6 +145,7 @@ jobs:
             selection+=(
               -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
+              -only-testing:JournalUITests/JournalNavigationTests/testPreviewPrintableKeepsakeShowsItsCoverAndPages
             )
           fi
           set -o pipefail

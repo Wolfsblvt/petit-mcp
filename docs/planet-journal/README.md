@@ -120,7 +120,7 @@ Open **Make a keepsake** in your journal. Give it a title, choose whose words to
 
 The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 
-Choose **Export printable album**, then open or print the HTML file in a browser. The album carries dated pages, place names, the selected voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats show a preview with a link to the original. To restore a book into Planet Journal, use its JSON backup.
+Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves an HTML copy you can open or print in a browser. The album carries dated pages, place names, the selected voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats show a preview with a link to the original. To restore a book into Planet Journal, use its JSON backup.
 
 ## Try a first visit offline
 

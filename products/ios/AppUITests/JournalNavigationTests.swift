@@ -165,6 +165,23 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(title.value as? String, "First Snow")
     }
 
+    func testPreviewPrintableKeepsakeShowsItsCoverAndPages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Make a keepsake", in: app)
+        openJournalRow("Preview printable book", in: app)
+        XCTAssertTrue(app.navigationBars["Book preview"].waitForExistence(timeout: 12), app.debugDescription)
+        let book = app.webViews.firstMatch
+        XCTAssertTrue(book.staticTexts["Planet Journal"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(book.staticTexts["The earlier garden"].exists)
+        XCTAssertTrue(app.buttons["Print"].exists)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Make a keepsake"].waitForExistence(timeout: 8))
+    }
+
     func testResumeScreenshotNoteAfterRelaunch() {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
