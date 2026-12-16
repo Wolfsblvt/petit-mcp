@@ -10,7 +10,7 @@ from .progress import ReadingSource, check_comparison_dates, compare_readings, c
 from .collection import (CollectionAdditions, CollectionEntry, CollectionPage, EntryState,
                          collection_results, collection_search_role)
 from .ingredients import BagSource, bag_receipt
-from .goal_edits import GoalEdits, normalize_goal_edits
+from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import Visit, compare_rosters
@@ -61,6 +61,10 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS goal_crafts (id TEXT PRIMARY KEY, crafts TEXT NOT NULL);
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_crafts AFTER DELETE ON goals BEGIN
                         DELETE FROM goal_crafts WHERE id=OLD.id;
+                    END;
+                    CREATE TABLE IF NOT EXISTS goal_stories (id TEXT PRIMARY KEY, story_entries TEXT NOT NULL);
+                    CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_story AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_stories WHERE id=OLD.id;
                     END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
@@ -244,15 +248,22 @@ class Journal:
                 self._write_bookmark(db, key, changes["bookmark"])
             if "crafts" in changes:
                 self._write_crafts(db, key, changes["crafts"])
+            if "story_entry" in changes:
+                story = db.execute("SELECT story_entries FROM goal_stories WHERE id=?", (key,)).fetchone()
+                entries = json.loads(story["story_entries"]) if story else []
+                updated = append_story_entry(entries, changes["story_entry"])
+                if updated != entries:
+                    db.execute("""INSERT INTO goal_stories VALUES (?,?)
+                        ON CONFLICT(id) DO UPDATE SET story_entries=excluded.story_entries""", (key, json.dumps(updated)))
         return {"id": key, "status": "updated"}
 
     @staticmethod
     def read_goals(db) -> list[dict]:
         """Read player goals and optional instructions in a single journal snapshot."""
-        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, goal_pauses.id AS paused FROM goals
+        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, story_entries, goal_pauses.id AS paused FROM goals
                              LEFT JOIN goal_pauses USING (id)
                              LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
-                             LEFT JOIN goal_crafts USING (id)
+                             LEFT JOIN goal_crafts USING (id) LEFT JOIN goal_stories USING (id)
                              ORDER BY done, priority DESC, goals.id""")
         goals = [{key: row[key] for key in row.keys() if key == "minutes" or row[key] is not None} for row in rows]
         for goal in goals:
@@ -260,6 +271,8 @@ class Journal:
                 goal["paused"] = True
             if "crafts" in goal:
                 goal["crafts"] = json.loads(goal["crafts"])
+            if "story_entries" in goal:
+                goal["story_entries"] = json.loads(goal["story_entries"])
         return goals
 
     def list_goals(self):

@@ -1675,6 +1675,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((await answer(alice, "edit_goal", clear))["status"], "updated")
                 self.assertEqual((await answer(alice, "list_goals"))["goals"],
                                  [{"id": "garden", "title": "Plant again", "priority": 3, "minutes": None, "done": False}])
+                episode = {"id": "garden", "changes": {"story_entry": {"kind": "guess", "text": " Maybe a lost boot. "}}}
+                await answer(alice, "edit_goal", episode)
+                await answer(alice, "edit_goal", episode)
+                story, = (await answer(alice, "list_goals", {"query": "lost boot"}))["goals"]
+                entry, = story["story_entries"]
+                self.assertEqual((entry["kind"], entry["text"]), ("guess", "Maybe a lost boot."))
+                self.assertNotIn("story_entries", (await answer(bob, "list_goals", {"goal_id": "garden"}))["goals"][0])
+                self.assertEqual((await answer(bob, "list_goals", {"query": "lost boot"}))["goals"], [])
                 await answer(alice, "delete_goal", {"id": "garden"})
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")

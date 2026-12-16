@@ -29,6 +29,7 @@ def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None)
         def matches(goal: dict) -> bool:
             labels = [goal.get(key, "") for key in ("title", "note", "bookmark", "sighting_label")]
             labels.extend(goal.get("crafts", {}))
+            labels.extend(entry["text"] for entry in goal.get("story_entries", []))
             text = name_key(" ".join(labels))
             return all(word in text for word in words)
 

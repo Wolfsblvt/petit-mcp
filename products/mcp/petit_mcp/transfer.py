@@ -16,6 +16,7 @@ from .connect import save
 from .journal import Journal, utc_instant
 from .private_files import write_private
 from .collection import CollectionEntry, Note
+from .goal_edits import SavedGoalStoryEntry
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
 from .planning import PlayPreferences
@@ -23,7 +24,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 17))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 18))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -119,7 +120,9 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     has_bookmarks = any("bookmark" in goal for goal in goals)
     has_crafts = any("crafts" in goal for goal in goals)
     has_pauses = any(goal.get("paused") for goal in goals)
-    if memories or visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks or has_crafts or has_pauses:
+    has_stories = any("story_entries" in goal for goal in goals)
+    if (memories or visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes
+            or has_bookmarks or has_crafts or has_pauses or has_stories):
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
@@ -136,6 +139,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup["format"] = "petit-player-v15"
         if memories:
             backup.update(format="petit-player-v16", journal_pages=memories)
+        if has_stories:
+            backup.update(format="petit-player-v17", journal_pages=memories)
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -341,6 +346,14 @@ def restore_player(source: Path, directory: Path) -> dict:
                 if version >= 14 and "crafts" in goal:
                     crafts = TypeAdapter(CraftingList).validate_python(goal["crafts"])
                     db.execute("INSERT INTO goal_crafts VALUES (?,?)", (goal["id"], json.dumps(crafts)))
+                if "story_entries" in goal:
+                    if version < 17:
+                        raise ValueError("Goal stories require a v17 backup.")
+                    entries = TypeAdapter(list[SavedGoalStoryEntry]).validate_python(goal["story_entries"])
+                    for entry in entries:
+                        entry["saved_at"] = utc_instant(entry["saved_at"])
+                    if entries:
+                        db.execute("INSERT INTO goal_stories VALUES (?,?)", (goal["id"], json.dumps(entries)))
             for snap in observations:
                 role = snap["role"]
                 if not isinstance(snap["facts"], dict):

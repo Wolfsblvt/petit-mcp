@@ -10,11 +10,46 @@ from petit_mcp.journal import Journal
 from petit_mcp.connection_status import refresh_warnings
 from petit_mcp import checkin
 from petit_mcp.market import latest_market
-from petit_mcp.planning import PlayPreferences
+from petit_mcp.planning import PlayPreferences, find_goals
 from petit_mcp.transfer import export_player, ingest_readings, main, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_goal_stories_survive_backup_and_follow_only_the_original_goal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            book.save_goal("bridge", "Shadow at the bridge", 3, 10, False, bookmark="Check the bridge")
+            attempt = {"kind": "attempt", "text": "Waited through dusk and saw nothing."}
+            guess = {"kind": "guess", "text": "Maybe an old boot."}
+            book.edit_goal("bridge", {"story_entry": attempt})
+            book.edit_goal("bridge", {"story_entry": guess})
+            original, = book.list_goals()
+            book.edit_goal("bridge", {"story_entry": guess})
+            self.assertEqual(book.list_goals(), [original])
+            book.finish_goal("bridge")
+            book.edit_goal("bridge", {"done": False, "note": "Try again in the rain."})
+            expected, = find_goals(book.list_goals(), "dusk boot")
+            self.assertEqual(expected["story_entries"], original["story_entries"])
+            self.assertEqual(expected["bookmark"], "Check the bridge")
+
+            file = root / "story.json"
+            export_player(book.path.parent, file)
+            packet = json.loads(file.read_text(encoding="utf-8"))
+            self.assertEqual(packet["format"], "petit-player-v17")
+            restore_player(file, root / "restored")
+            restored = Journal(root / "restored" / "companion.sqlite3")
+            self.assertEqual(restored.list_goals(), book.list_goals())
+            restored.delete_goal("bridge")
+            restored.save_goal("bridge", "Other bridge", 3, None, False)
+            self.assertNotIn("story_entries", restored.list_goals()[0])
+
+            packet["goals"][0]["story_entries"][0]["saved_at"] = "2026-01-01"
+            file.write_text(json.dumps(packet), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                restore_player(file, root / "invalid")
+            self.assertFalse((root / "invalid").exists())
+
     def test_one_planet_export_preserves_its_history_and_leaves_other_player_data_behind(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

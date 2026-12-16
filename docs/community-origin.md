@@ -142,6 +142,8 @@ With write access, ask “Put my reading corner away” to leave it out of futur
 
 Try “Remember where I left the reading corner. The seat is in place, next I need a lamp.” An assistant can save this as a `bookmark` on the goal. The bookmark has its own date and leaves the note intact. Ask “Where was I with that lamp?” to search titles, notes and bookmarks with `list_goals(query="lamp")`. Results include finished goals, newest bookmarks first. Repeating the same bookmark keeps the original date. An `edit_goal` change with `bookmark` set to `null` clears it. Workspace exports include saved bookmarks. Goals apply across planets in this workspace.
 
+An assistant with write access can also record a dated attempt or guess with `edit_goal` and `story_entry`. Find those entries with `list_goals` or keep a copy in `export_workspace_data`. Each entry stays in this workspace with its goal.
+
 In **Find saved goals** on the play card or the visit preview in **What changed?**, choose **Ask about this goal**. Edit the draft, then choose **Send to chat** if your assistant offers it. Otherwise copy the question into chat. The draft includes the goal ID so the assistant can use `list_goals(goal_id="garden")` with the selected ID to read its current notes and bookmark. The question leaves your visit order alone.
 
 With write access, open **Keep an idea** on either card. A title alone creates an open goal across your planets. Use **My note** for what matters to you (“warm light for reading”) and **Where I left it** for the next step (“choose a lamp”). Choose **Save idea**. When the card offers to resume the goal, you’ll see both together.

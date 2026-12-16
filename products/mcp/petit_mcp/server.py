@@ -659,7 +659,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
+    """Recall where you left off. Find words in titles, notes, bookmarks, story entries or recipe slugs, newest bookmarks first.
     Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
@@ -673,9 +673,9 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
     return await recipes.goal_uses(journal().list_goals(), ingredient, language, offset)
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
+    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
     return journal().edit_goal(id, changes)
 
 

@@ -39,7 +39,7 @@ from .market import SaleTravel, include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
-from .goal_edits import GoalEdits, normalize_goal_edits
+from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
 from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
@@ -201,7 +201,8 @@ class CommunityJournal:
                 PRIMARY KEY (issuer, player, id))""")
             await conn.execute("""ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS note text,
                 ADD COLUMN IF NOT EXISTS bookmark text, ADD COLUMN IF NOT EXISTS bookmarked_at timestamptz,
-                ADD COLUMN IF NOT EXISTS crafts jsonb, ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false""")
+                ADD COLUMN IF NOT EXISTS crafts jsonb, ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false,
+                ADD COLUMN IF NOT EXISTS story_entries jsonb""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
@@ -837,6 +838,8 @@ class CommunityJournal:
                 del row["note"]
             if row["crafts"] is None:
                 del row["crafts"]
+            if row["story_entries"] is None:
+                del row["story_entries"]
             if row["bookmark"] is None:
                 del row["bookmark"], row["bookmarked_at"]
             else:
@@ -845,7 +848,7 @@ class CommunityJournal:
 
     async def list(self, player: str):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts FROM petit_goals
+            result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
             return await self._goal_rows(result)
 
@@ -876,25 +879,31 @@ class CommunityJournal:
 
         async with self.connect() as conn:
             owner = (self.settings.issuer, player, key)
-            current = await conn.execute("SELECT done FROM petit_goals WHERE issuer=%s AND player=%s AND id=%s FOR UPDATE", owner)
+            current = await conn.execute("""SELECT done, story_entries FROM petit_goals
+                WHERE issuer=%s AND player=%s AND id=%s FOR UPDATE""", owner)
             row = await current.fetchone()
             if row is None:
                 return {"id": key, "status": "not_found"}
             changes = normalize_goal_edits(changes, completed=row["done"])
             fields = [name for name in ("title", "priority", "minutes", "done", "paused", "note", "bookmark", "crafts") if name in changes]
-            if not fields:
-                raise ValueError("Choose at least one goal field to change.")
-            assignments = ", ".join(f"{name}=%s" for name in fields)
             values = [changes[name] or None if name in ("note", "bookmark") else changes[name] for name in fields]
             if changes.get("crafts"):
                 values[fields.index("crafts")] = Jsonb(changes["crafts"])
+            if "story_entry" in changes:
+                entries = row["story_entries"] or []
+                updated = append_story_entry(entries, changes["story_entry"])
+                if updated != entries:
+                    fields.append("story_entries")
+                    values.append(Jsonb(updated))
+            assignments = ", ".join(f"{name}=%s" for name in fields)
             if "bookmark" in changes:
                 text = changes["bookmark"] or None
                 assignments += """, bookmarked_at=CASE WHEN bookmark IS NOT DISTINCT FROM %s THEN bookmarked_at
                                                        WHEN %s THEN now() ELSE NULL END"""
                 values.extend([text, bool(text)])
-            await conn.execute(f"UPDATE petit_goals SET {assignments} WHERE issuer=%s AND player=%s AND id=%s",
-                               (*values, *owner))
+            if fields:
+                await conn.execute(f"UPDATE petit_goals SET {assignments} WHERE issuer=%s AND player=%s AND id=%s",
+                                   (*values, *owner))
             return {"id": key, "status": "updated"}
 
     async def finish(self, player: str, key: str) -> dict:
@@ -914,7 +923,7 @@ class CommunityJournal:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts FROM petit_goals
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
@@ -1286,7 +1295,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-        """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
+        """Recall where you left off. Find words in titles, notes, bookmarks, story entries or recipe slugs, newest bookmarks first.
         Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
@@ -1308,9 +1317,9 @@ def application(settings: CommunitySettings, keys=None):
             raise ValueError("Give the goal a title.")
         return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts)
 
-    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
     async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-        """Edit only supplied fields. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
+        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

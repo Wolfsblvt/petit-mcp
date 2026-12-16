@@ -63,7 +63,8 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertFalse(result.isError)
                         deferred = await client.call_tool("save_goal", {"id": "orchard", "title": "Plant the orchard", "minutes": 8})
                         self.assertFalse(deferred.isError)
-                        edited = await client.call_tool("edit_goal", {"id": "garden", "changes": {"minutes": 9}})
+                        edited = await client.call_tool("edit_goal", {"id": "garden", "changes": {
+                            "minutes": 9, "story_entry": {"kind": "attempt", "text": "  Waited until dusk.  "}}})
                         self.assertFalse(edited.isError)
                         invalid_edit = await client.call_tool("edit_goal", {"id": "garden", "changes": {"priority": 0, "title": "Wrong"}})
                         self.assertTrue(invalid_edit.isError)
@@ -105,6 +106,11 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(reserved.structuredContent["session_plan"]["ordered_goal_ids"], ["garden"])
                     self.assertEqual(reserved.structuredContent["recorded_harvest"]["status"], "all_reserved")
                     if visit == 1:
+                        saved_story = await client.call_tool("list_goals", {"query": "dusk"})
+                        self.assertFalse(saved_story.isError)
+                        goal, = saved_story.structuredContent["goals"]
+                        entry, = goal["story_entries"]
+                        self.assertEqual((goal["id"], entry["kind"], entry["text"]), ("garden", "attempt", "Waited until dusk."))
                         role = {"uid": "1", "server": "test"}
                         found = await client.call_tool("set_collection_state", {
                             **role, "entry_id": answer["recommendations"][1]["entry_id"], "state": "discovered"})
