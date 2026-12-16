@@ -14,13 +14,13 @@ public enum PlayPlanFileError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable: "Choose a Planet Journal play-plan file with valid goals and counts."
+        case .unreadable: "Choose a Dear Little Planet play-plan file with valid goals and counts."
         case .wrongPlan(let role):
             role.map { "Open the play plan for planet \($0.uid) on \($0.server) to import this file." }
                 ?? "Open My play plan on the journal home screen to import this device plan."
         case .planChanged: "This plan changed while the file was open. Import the file again to review the current plan."
         case .readingsOnly(let filename):
-            "Saved only \(filename) in Planet Journal. The plan could not be saved. Check free space and export the plan separately."
+            "Saved only \(filename) in this app’s Files folder. The plan could not be saved. Check free space and export the plan separately."
         }
     }
 }
