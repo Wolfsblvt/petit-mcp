@@ -23,6 +23,14 @@ public struct ScreenshotText: Sendable {
     private let lines: [String]
     public var counts: [ScreenshotCount] { lines.compactMap(ScreenshotCount.candidate) }
 
+    /// Search one picture at a time so terms on unrelated screenshots cannot combine into a hit.
+    public func matches(_ phrase: String) -> Bool {
+        let terms = phrase.split(whereSeparator: \.isWhitespace)
+        return !terms.isEmpty && terms.allSatisfy { term in
+            lines.contains { $0.localizedStandardContains(String(term)) }
+        }
+    }
+
     public var names: [String] {
         var seen = Set<String>()
         return lines.compactMap(Self.name).filter { seen.insert($0).inserted }

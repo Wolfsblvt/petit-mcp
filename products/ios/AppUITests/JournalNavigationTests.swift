@@ -45,6 +45,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(enabled.waitForExistence(timeout: 5), app.debugDescription)
     }
 
+    func testFindScreenshotByVisibleTextAndOpenOriginal() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let pictures = app.buttons["Pictures"].firstMatch
+        guard pictures.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        pictures.tap()
+        let search = app.searchFields.firstMatch
+        if !search.isHittable { app.swipeDown() }
+        guard search.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText("Wheat\n")
+        let scan = app.buttons["Search inside pictures"]
+        guard scan.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        if !scan.isHittable { app.swipeUp() }
+        scan.tap()
+        let match = app.buttons["journal-picture-match"].firstMatch
+        guard match.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        match.tap()
+        XCTAssertTrue(app.navigationBars["Look again"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.images["Picture 1 of 1 · An afternoon harvest"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     func testWritePersonalPageAndReadItAfterRelaunch() {
         let app = XCUIApplication()
         app.launch()

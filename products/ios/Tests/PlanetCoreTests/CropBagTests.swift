@@ -38,6 +38,9 @@ final class CropBagTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
         let text = try await ScreenshotText.read(Data(contentsOf: url))
         let suggestions = text.counts
+        XCTAssertTrue(text.matches("  wheat  12 "))
+        XCTAssertFalse(text.matches("wheat riverbank"))
+        XCTAssertFalse(text.matches("   "))
         XCTAssertTrue(text.names.contains("Wheat"), "\(text.names)")
         XCTAssertEqual(ScreenshotText.name("  Blue fin × 14 "), "Blue fin")
         XCTAssertEqual(ScreenshotText.name("Box 12"), "Box 12")

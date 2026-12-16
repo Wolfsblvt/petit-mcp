@@ -41,6 +41,19 @@ struct MemoryBookView: View {
     private func load() async {
         scope = nil
         failure = false
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-JournalPictureSearch"),
+           let id = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096C"),
+           let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
+            let sample = PlayGoalScope(journalID: id, role: .init(uid: "42", server: "garden"))
+            do {
+                _ = try await MemoryBook.device.save(id: id, in: sample, title: "An afternoon harvest",
+                    pictures: [Data(contentsOf: url)])
+                scope = sample
+            } catch { failure = true }
+            return
+        }
+        #endif
         guard let planet = selected else { loaded = nil; scope = .personal; return }
         do {
             let journal = planet.origin == .planetCard ? cards : files
@@ -60,6 +73,7 @@ struct DatedPages: View {
     @State private var voice = MemoryPage.Voice.all
     @State private var gallery = false
     @State private var month: Date?
+    @State private var scanning = false
     @State private var composing = false
     @State private var drafts: [MemoryPage] = []
     @State private var resuming: MemoryPage?
@@ -116,12 +130,15 @@ struct DatedPages: View {
             NavigationLink("Back up or restore pages") {
                 MemoryTransferView(scope: scope, name: name)
             }
+            if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Search inside pictures") { scanning = true }
+            }
             if failure {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
             } else if pages.isEmpty {
                 Text("Keep a view you love, a plan for winter or a few words about today.").foregroundStyle(.secondary)
             } else if matches.isEmpty {
-                Text(gallery ? "No pictures match these filters." : "No pages match these filters.").foregroundStyle(.secondary)
+                Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
                 Button("Show all pages") {
                     month = nil
                     gallery = false
@@ -139,6 +156,13 @@ struct DatedPages: View {
             }
         }
         .searchable(text: $query, prompt: "Search the words on these pages")
+        .sheet(isPresented: $scanning, onDismiss: { Task { await reload() } }) {
+            NavigationStack {
+                PictureTextSearch(scope: scope, query: query, pages: pages.filter {
+                    !$0.pictures.isEmpty && (month == nil || $0.month == month) && $0.matches("", voice: voice)
+                })
+            }
+        }
         .confirmationDialog("Discard this unfinished page and its pictures?", isPresented: Binding(
             get: { discarding != nil }, set: { if !$0 { discarding = nil } }
         ), titleVisibility: .visible, presenting: discarding) { draft in
@@ -184,18 +208,84 @@ struct DatedPages: View {
     }
 }
 
+private struct PictureSelection: Identifiable {
+    let page: MemoryPage
+    let index: Int
+    var id: String { "\(page.id)-\(index)" }
+}
+
+/// Only keep references to matches for the lifetime of this search, never a transcript.
+private struct PictureTextSearch: View {
+    let scope: PlayGoalScope
+    let query: String
+    let pages: [MemoryPage]
+    @Environment(\.dismiss) private var dismiss
+    @State private var checked = 0
+    @State private var missed = 0
+    @State private var hits: [PictureSelection] = []
+
+    var body: some View {
+        let total = pages.reduce(0) { $0 + $1.pictures.count }
+        List {
+            Section {
+                Text("Looking for “\(query)”").font(.headline)
+                if checked < total {
+                    ProgressView("Checked \(checked) of \(total)", value: Double(checked), total: Double(total))
+                } else if hits.isEmpty {
+                    Text(total == 0 ? "No pictures in this selection." : "No matching text recognized.")
+                }
+                if missed > 0 { Text("Couldn’t check \(missed) pictures.") }
+            } footer: {
+                Text("Reads visible text on this device using the selected month and voice. Recognition can miss words. Nothing is added to your pages.")
+            }
+            ForEach(hits) { hit in
+                NavigationLink {
+                    PictureReunion(scope: scope, page: hit.page, index: hit.index)
+                } label: {
+                    VStack(alignment: .leading) {
+                        JournalPicture(scope: scope, page: hit.page, index: hit.index, thumbnail: true)
+                            .frame(maxHeight: 180)
+                        Text(hit.page.date.formatted()).font(.caption)
+                        if !hit.page.title.isEmpty { Text(hit.page.title) }
+                        if !hit.page.allowsRecall { Text("Just for me").font(.caption) }
+                    }
+                }
+                .accessibilityIdentifier("journal-picture-match")
+            }
+        }
+        .navigationTitle("Inside pictures")
+        .toolbar { Button(checked < total ? "Cancel" : "Done") { dismiss() } }
+        .task {
+            // A navigation push may interrupt the scan. Skip positions already checked on return.
+            var position = 0
+            for page in pages {
+                for (index, key) in page.pictures.enumerated() {
+                    position += 1
+                    if position <= checked { continue }
+                    guard !Task.isCancelled else { return }
+                    do {
+                        let data = try await MemoryBook.device.picture(key, on: page, in: scope, forAssistant: false)
+                        try Task.checkCancellation()
+                        let text = try await ScreenshotText.read(data)
+                        guard !Task.isCancelled else { return }
+                        if text.matches(query) { hits.append(PictureSelection(page: page, index: index)) }
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        missed += 1
+                    }
+                    checked = position
+                }
+            }
+        }
+    }
+}
+
 private struct PictureGallery: View {
     let scope: PlayGoalScope
     let pages: [MemoryPage]
     @Binding var editing: MemoryPage?
     @ScaledMetric private var minimum: CGFloat = 136
-    @State private var selected: Selection?
-
-    private struct Selection: Identifiable {
-        let page: MemoryPage
-        let index: Int
-        var id: String { "\(page.id)-\(index)" }
-    }
+    @State private var selected: PictureSelection?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12)], alignment: .leading, spacing: 18) {
@@ -203,7 +293,7 @@ private struct PictureGallery: View {
                 ForEach(page.pictures.indices, id: \.self) { index in
                     VStack(alignment: .leading, spacing: 5) {
                         Button {
-                            selected = Selection(page: page, index: index)
+                            selected = PictureSelection(page: page, index: index)
                         } label: {
                             JournalPicture(scope: scope, page: page, index: index, thumbnail: true)
                                 .frame(maxWidth: .infinity).frame(height: 110)

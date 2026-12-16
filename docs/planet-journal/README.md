@@ -16,6 +16,8 @@ Search the words on the page, or switch between **All**, **Me** and **Agent**. *
 
 Forgot what you called a screenshot? Choose **Pictures** once you have saved a picture. Tap a thumbnail to see that original or compare it with another view. **Open page** takes you to the words that went with it. When a journal spans several months, choose **Month** to narrow either view by when things happened. Pictures use the same search and voice filters as **Pages**.
 
+In **Pictures**, type a word such as “Wheat” and tap **Search inside pictures**. Your device checks the screenshots in the selected month and voice, even on pages with no matching words. Tap a result to inspect the original. Text recognition can miss or misread words. It doesn’t save a transcript or send it to Sprout.
+
 To take a picture off one page, tap **Remove picture** beneath it. You can change your mind with **Keep picture** until you tap **Save changes** and confirm. Both voices stay on the page, including any comments about the picture. Other pages and earlier backups keep their copies.
 
 **Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or switch off **Write along** in this journal. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
