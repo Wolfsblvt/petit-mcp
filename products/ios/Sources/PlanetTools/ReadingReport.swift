@@ -17,6 +17,60 @@ struct ReadingReport {
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
+    static let returning = Tool(name: "get_returning_player_brief", title: "What changed since I last played?",
+        description: "Compare saved progress, Neighbor names, home bids and shelves using each section’s own dates. Give since for a visit and recent collection reports. Source filters only planet counters. Follow the returned report offset with the same date for more player reports. No live refresh.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "since": ["type": "string", "format": "date-time"],
+            "source": ["type": "string"],
+            "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    /// Use the same comparisons as the standalone operations and keep their independent dates.
+    static func returningBrief(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
+                               journal: PlayGoalJournal, shop: HomeShopReading?, shopUnavailable: Bool,
+                               at now: Date) async throws -> Self {
+        guard arguments.keys.allSatisfy(["since", "source", "offset"].contains),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0,
+              offset == 0 || (scope.role != nil && arguments["since"] != nil) else {
+            throw MCPError.invalidParams("Use a nonnegative report offset with a date and a selected planet.")
+        }
+        let dateArguments = arguments.filter { $0.key == "since" }
+        let since = try LocalPlanetSession.comparisonStart(dateArguments)
+        var sections = ["Saved readings only. Each section uses its own dates. Events between readings are unknown."]
+        var next: Int?
+        if let role = scope.role {
+            if offset == 0 {
+                let progress = try reports(selected, arguments: arguments.filter { $0.key != "offset" }, history: false)
+                sections.append("Planet progress\n" + progress.map(\.text).joined(separator: "\n"))
+                let roster = RosterComparison(for: role, in: selected, since: since?.instant)
+                sections.append("Neighbor lists\n" + (roster?.report ?? "No two saved resident lists for this comparison."))
+            }
+            if let since {
+                let notes = try await CollectionTools.report(CollectionTools.list.name,
+                    arguments: ["since": .string(since.stamp), "offset": .int(offset),
+                                "limit": .int(LocalPlanetSession.collectionPageSize)], journal: journal, scope: scope)
+                sections.append("Player collection reports\n" + notes.text)
+                next = notes.nextOffset
+                if let next { sections.append("More player reports · offset \(next).") }
+            }
+        } else {
+            sections.append("Open a saved planet to include its progress, Neighbors and collection reports.")
+        }
+        if offset == 0 {
+            if let shop {
+                sections.append("Starmigo home shop · No planet ID\n" + shop.bidChanges(since: since?.instant, at: now))
+                let shelves = shop.shelfChanges(since: since?.instant).map { $0.report(at: now) }
+                sections.append("Seed and goods shelves\n" + shelves.joined(separator: "\n\n")
+                                + "\n" + HomeShopReading.stockCoverage)
+            } else if shopUnavailable {
+                sections.append("Couldn’t open the saved home shop. Reopen Saved data or read Starmigo to try again.")
+            } else {
+                sections.append("No home shop display is saved. Read Starmigo to start comparing its bids and shelves.")
+            }
+        }
+        return Self(text: sections.joined(separator: "\n\n"), nextOffset: next)
+    }
+
     /// These displays have no planet ID. Never attach them to a resident's planet history.
     static func shopCoverage(_ shop: HomeShopReading, at now: Date) -> (text: String, next: Date?) {
         var lines = ["Starmigo · No planet ID. These dates don’t confirm a live connection."]

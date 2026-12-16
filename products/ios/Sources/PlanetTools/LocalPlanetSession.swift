@@ -216,7 +216,8 @@ public struct LocalPlanetSession: Sendable {
                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
                       goalQuery: String? = nil, goalID: String? = nil, marketID: String? = nil,
-                      travel: SaleTravel = .init(), lowestFavorFirst: Bool? = nil) async throws -> Reply {
+                      travel: SaleTravel = .init(), lowestFavorFirst: Bool? = nil,
+                      reportOffset: Int? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = goalQuery.map(Value.string)
         arguments["goal_id"] = goalID.map(Value.string)
@@ -226,6 +227,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["lowest_favor_first"] = lowestFavorFirst.map(Value.bool)
         arguments["since"] = since.map(Value.string)
         arguments["source"] = source.map(Value.string)
+        arguments["offset"] = reportOffset.map(Value.int)
         arguments["target_dough"] = targetDough.map(Value.int)
         if travel.homeOnly { arguments["home_only"] = .bool(true) }
         if !travel.skipped.isEmpty { arguments["skip_buyer_codes"] = .array(travel.skipped.sorted().map(Value.string)) }
@@ -606,7 +608,7 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
-        let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
+        let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
         let canReadShop = homeShop != nil || shopJournal != nil
         let watchTools = scope == .personal ? [
@@ -775,12 +777,13 @@ public struct LocalPlanetSession: Sendable {
             var shopUnavailable = false
             if let shopJournal {
                 let needsShop = shopTools.contains { $0.name == request.name }
+                    || request.name == ReadingReport.returning.name
                     || ["check_price_watches", "change_price_watch", CropBagTools.sale.name].contains(request.name)
                     || (scope == .personal && ["get_reading_coverage", planTool.name].contains(request.name))
                     || (request.name == RecipeLookup.tool.name && request.arguments?["price_surplus"] == .bool(true))
                 do {
                     currentShop = needsShop ? try await shopJournal.read() : nil
-                } catch where request.name == planTool.name {
+                } catch where [planTool.name, ReadingReport.returning.name].contains(request.name) {
                     currentShop = nil
                     shopUnavailable = true
                 }
@@ -793,6 +796,15 @@ public struct LocalPlanetSession: Sendable {
             func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
                 guard sampleDate == nil else { return nil }
                 return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
+            }
+            if request.name == ReadingReport.returning.name {
+                let report = try await ReadingReport.returningBrief(selected, arguments: request.arguments ?? [:],
+                    scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable, at: priceTime)
+                var fields: [String: Value] = [:]
+                if let offset = report.nextOffset { fields[Self.nextOffsetKey] = .int(offset) }
+                let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
+                let prefix = samplePrices ? "Sample readings.\n" : ""
+                return .init(content: [.text(text: prefix + report.text, annotations: nil, _meta: metadata)])
             }
             if request.name == RecipeLookup.tool.name {
                 let inputs = request.arguments ?? [:]

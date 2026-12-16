@@ -1304,7 +1304,7 @@ private struct JournalAnswer: View {
     private var usesMarket: Bool {
         guard !sample, goalID == nil else { return false }
         switch question.id {
-        case "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "plan_bag_sale", "check_price_watches":
+        case "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "get_returning_player_brief", "plan_bag_sale", "check_price_watches":
             return true
         case "plan_play_session", "get_reading_coverage":
             return scope == .personal
@@ -1394,7 +1394,8 @@ private struct JournalAnswer: View {
             visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID,
             reserveGoalIDs: visit?.reserveGoalIDs,
             goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel,
-            lowestFavorFirst: question.id == "plan_play_session" && visit?.lowestFavorFirst == true ? true : nil)
+            lowestFavorFirst: question.id == "plan_play_session" && visit?.lowestFavorFirst == true ? true : nil,
+            reportOffset: question.id == "get_returning_player_brief" && options.reportOffset > 0 ? options.reportOffset : nil)
     }
 
     var body: some View {
@@ -1426,8 +1427,8 @@ private struct JournalAnswer: View {
                         goalFilters
                     case "list_collection_entries":
                         reportFilters
-                    case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline", "get_shop_stock_changes":
-                        if question.id == "compare_planet_readings" || isTimeline {
+                    case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline", "get_shop_stock_changes", "get_returning_player_brief":
+                        if ["compare_planet_readings", "get_returning_player_brief"].contains(question.id) || isTimeline {
                             let sources = Set(cards.filter { $0.role == scope.role }.map(\.source)).sorted()
                             if sources.count > 1 {
                                 Picker("Reading source", selection: $options.source) {
@@ -1441,7 +1442,7 @@ private struct JournalAnswer: View {
                         Toggle("Compare from a date", isOn: $options.useDate)
                         if options.useDate {
                             DatePicker("Since", selection: $options.date)
-                            Text(question.id == "get_shop_stock_changes" ? "Uses each shelf’s last reading at or before this time."
+                            Text(["get_shop_stock_changes", "get_returning_player_brief"].contains(question.id) ? "Uses each section’s last reading at or before this time."
                                  : "Uses the last reading at or before this time.").font(.footnote).foregroundStyle(.secondary)
                         }
                     case "get_home_crop_bids":

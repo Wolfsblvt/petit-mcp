@@ -121,6 +121,42 @@ extension HomeShopReading {
 
     public var hasOtherPrices: Bool { otherPrices?.isEmpty == false }
 
+    /// Compare confirmed home bids for the same grade in the two selected displays.
+    public func bidChanges(since: Date?, at now: Date) -> String {
+        let displays = pricesByDate
+        guard let latest = displays.last else { return "No saved home bids." }
+        let stamp = latest.observedAt.ISO8601Format()
+        if let since, latest.observedAt <= since {
+            return "No later home bid display. Latest \(stamp)."
+        }
+        guard let earlier = displays.dropLast().last(where: { display in
+            since.map { display.observedAt <= $0 } ?? true
+        }) else {
+            return since.map { "No saved home bid display at or before " + $0.ISO8601Format() + ". Latest \(stamp)." }
+                ?? "Save two home bid displays to compare. Latest \(stamp)."
+        }
+        var lines = ["\(earlier.observedAt.ISO8601Format()) → \(stamp) · Dough per unit"]
+        if let end = latest.endsAt, latest.observedAt <= now {
+            lines.append(now < end ? "Latest bid period ends \(end.ISO8601Format())." : "Latest bid period ended \(end.ISO8601Format()).")
+        } else {
+            lines.append("Latest bid period unknown.")
+        }
+        var seen = Set<String>()
+        var matched = false
+        var changes: [String] = []
+        for bid in latest.bids {
+            guard let id = bid.itemID, !id.isEmpty, seen.insert(id).inserted,
+                  let previous = earlier.quote(for: id).value, let current = latest.quote(for: id).value else { continue }
+            matched = true
+            if previous != current { changes.append("\(bid.label) [\(id)] · \(previous) → \(current)") }
+        }
+        if changes.isEmpty {
+            lines.append(matched ? "Confirmed bids for matching grades stayed the same." : "No matching grades with confirmed bids in both displays.")
+        } else { lines += changes }
+        lines.append("Missing or conflicting bids remain unknown.")
+        return lines.joined(separator: "\n")
+    }
+
     /// Only adjacent observations of the same grade earn a change.
     public func priceHistory(itemID: String) -> [CropPricePoint] {
         var previous: Int?

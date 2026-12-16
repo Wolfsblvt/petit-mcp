@@ -1,9 +1,41 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
 final class HomeShopTests: XCTestCase {
+    func testReturningBriefUsesIndependentDatesAndTheSelectedPlanet() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let otherRole = PlanetReading.Role(uid: "8", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let otherScope = PlayGoalScope(journalID: UUID(), role: otherRole)
+        let journal = PlayGoalJournal()
+        let earlier = try XCTUnwrap(PlanetReading.instant("2026-02-28T08:00:00Z"))
+        let later = try XCTUnwrap(PlanetReading.instant("2026-03-01T08:00:00Z"))
+        let readings = [
+            PlanetReading(role: role, source: "Card", observedAt: earlier, counters: ["profile.level": 2],
+                          roster: .init(names: ["Fern"], unnamedCount: 0)),
+            PlanetReading(role: role, source: "Card", observedAt: later, counters: ["profile.level": 5],
+                          roster: .init(names: ["Fern", "Luma"], unnamedCount: 0)),
+            PlanetReading(role: otherRole, source: "Other Card", observedAt: later, counters: ["profile.level": 99],
+                          roster: .init(names: ["Another neighbor"], unnamedCount: 0))
+        ]
+        try await journal.recordCollection("Blue iris", category: .plants, state: .discovered, replacing: nil, in: scope)
+        try await journal.recordCollection("Other iris", category: .plants, state: .discovered, replacing: nil, in: otherScope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: readings, goals: journal, homeShop: shop)
+        let brief = try await session.reply("get_returning_player_brief", since: "2026-02-28T12:00:00Z")
+        for expected in ["2026-02-28T08:00:00Z", "Newly listed: Luma", "Blue iris", "Wheat [sample-wheat] · 13 → 17",
+                         "No longer listed · Blue Cup [51]", "No planet ID"] {
+            XCTAssertTrue(brief.text.contains(expected), brief.text)
+        }
+        for unexpected in ["Other Card", "Other iris", "Another neighbor", "Sample Brook"] {
+            XCTAssertFalse(brief.text.contains(unexpected), brief.text)
+        }
+        await session.close()
+    }
+
     private func shop(_ day: Int, crops: [[String: Any]]?) -> [String: Any] {
         var facts: [String: Any] = ["crop_refresh_end_unix": "1797076800"]
         if let crops { facts["crops"] = crops }

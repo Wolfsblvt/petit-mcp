@@ -236,7 +236,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet", "get_launch_reward_rules"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_returning_player_brief", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet", "get_launch_reward_rules"])
         let rewards = try await session.answer("get_launch_reward_rules")
         XCTAssertTrue(rewards.contains("A Letter to Planet Tenders"))
         XCTAssertTrue(rewards.contains("HoYoLAB web check-in is separate."))

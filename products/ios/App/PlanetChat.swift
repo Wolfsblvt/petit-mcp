@@ -490,10 +490,12 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var collectionFocus: String?
         @Guide(description: "For plan_play_session on a planet or plan_neighbor_round, use true when the player asks to visit Neighbors with low favor first.")
         var lowestFavorFirst: Bool?
-        @Guide(description: "For compare_planet_readings, compare_neighbor_rosters or get_shop_stock_changes, the start of the requested interval as an ISO timestamp with time zone.")
+        @Guide(description: "For the returning player brief, planet comparisons, Neighbor comparisons or shop shelf changes, the start time in ISO format with a time zone.")
         var since: String?
-        @Guide(description: "For compare_planet_readings only, the exact saved source name to restrict both readings to, if requested.")
+        @Guide(description: "For compare_planet_readings or get_returning_player_brief, the exact saved source name to restrict planet counters to, if requested.")
         var source: String?
+        @Guide(description: "For get_returning_player_brief, the offset returned for more player collection reports. Keep since unchanged.")
+        var reportOffset: Int?
         @Guide(description: "For get_home_crop_bids only: the player's quantity of a single crop to value at the dated unit bids.")
         var cropUnits: Int?
         @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
@@ -546,7 +548,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                goalID: arguments.goalID, marketID: arguments.marketID,
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
                                                                   skipped: Set(arguments.skipBuyerCodes ?? [])),
-                                               lowestFavorFirst: arguments.lowestFavorFirst)
+                                               lowestFavorFirst: arguments.lowestFavorFirst, reportOffset: arguments.reportOffset)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text
