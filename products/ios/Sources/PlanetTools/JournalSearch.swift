@@ -91,6 +91,7 @@ enum JournalSearch {
             }
             matches.append(page)
             lines.append("\(page.date.ISO8601Format()) · \(page.id) · \(page.title) · \(page.pictures.count) pictures")
+            if let place = page.place { lines.append("Place named by player: \(place)") }
             if !page.playerText.isEmpty { lines.append("Player: \(page.playerText)") }
             if !page.agentNote.isEmpty { lines.append("Agent observation: \(page.agentNote)") }
             if let correction = page.correction { lines.append("Player correction takes precedence: \(correction)") }

@@ -18,6 +18,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var pictures: [String]
     public fileprivate(set) var correction: String?
     public fileprivate(set) var allowsRecall: Bool
+    public fileprivate(set) var place: String?
     public var date: Date { happenedAt ?? recordedAt }
 
     /// A preview for the goal editor. A private page starts with a blank plan.
@@ -52,7 +53,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         let player = [playerText, correction ?? ""]
         if voice == .player && pictures.isEmpty && player.allSatisfy({ $0.isEmpty }) { return false }
         if voice == .agent && agentNote.isEmpty { return false }
-        var words = [title]
+        var words = [title, place ?? ""]
         if voice != .player { words.append(agentNote) }
         if voice != .agent { words += player }
         return phrase.split(whereSeparator: \.isWhitespace).allSatisfy { term in
@@ -171,7 +172,7 @@ public actor MemoryBook {
         let page = MemoryPage(id: id, recordedAt: existing?.recordedAt ?? Date(), happenedAt: happenedAt,
                               title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
                               pictures: identifiers,
-                              correction: existing?.correction, allowsRecall: allowsRecall)
+                              correction: existing?.correction, allowsRecall: allowsRecall, place: existing?.place)
         if let existing {
             guard existing == page else { throw Problem.changed }
             return existing
@@ -254,7 +255,7 @@ public actor MemoryBook {
     @discardableResult
     public func revise(_ page: MemoryPage, in scope: PlayGoalScope, correction: String,
                        allowsRecall: Bool, removingPictures: Set<Int> = [],
-                       firstWords: String = "", happenedAt: Date? = nil) throws -> MemoryPage {
+                       firstWords: String = "", happenedAt: Date? = nil, place: String? = nil) throws -> MemoryPage {
         var current = try pages(in: scope)
         guard let index = current.firstIndex(of: page) else { throw Problem.changed }
         let trimmed = correction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,6 +267,11 @@ public actor MemoryBook {
             current[index].playerText = words
         }
         if let happenedAt { current[index].happenedAt = happenedAt }
+        if let place {
+            let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
+            let listed = current.compactMap(\.place).first { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            current[index].place = name.isEmpty ? nil : listed ?? name
+        }
         guard !current[index].wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
         current[index].pictures = kept.map { page.pictures[$0] }
         current[index].correction = trimmed.isEmpty ? nil : trimmed

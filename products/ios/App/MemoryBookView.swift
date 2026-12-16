@@ -73,6 +73,7 @@ struct DatedPages: View {
     @State private var voice = MemoryPage.Voice.all
     @State private var gallery = false
     @State private var month: Date?
+    @State private var place: String?
     @State private var scanning = false
     @State private var composing = false
     @State private var drafts: [MemoryPage] = []
@@ -82,10 +83,18 @@ struct DatedPages: View {
     @State private var editing: MemoryPage?
     @State private var failure = false
 
+    init(scope: PlayGoalScope, name: String, startingAt place: String? = nil) {
+        self.scope = scope
+        self.name = name
+        _place = State(initialValue: place)
+    }
+
     var body: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
+        let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let matches = pages.filter {
-            (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month) && $0.matches(query, voice: voice)
+            (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month)
+                && matchesPlace($0) && $0.matches(query, voice: voice)
         }
         List {
             Picker("By", selection: $voice) {
@@ -105,6 +114,12 @@ struct DatedPages: View {
                     ForEach(months, id: \.self) { date in
                         Text(date.formatted(.dateTime.month(.wide).year())).tag(Optional(date))
                     }
+                }
+            }
+            if !places.isEmpty {
+                Picker("Place", selection: $place) {
+                    Text("All places").tag(String?.none)
+                    ForEach(places, id: \.self) { Text($0).tag(Optional($0)) }
                 }
             }
             if !drafts.isEmpty {
@@ -141,6 +156,7 @@ struct DatedPages: View {
                 Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
                 Button("Show all pages") {
                     month = nil
+                    place = nil
                     gallery = false
                     query = ""
                     voice = .all
@@ -155,12 +171,13 @@ struct DatedPages: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: "Search the words on these pages")
+        .searchable(text: $query, prompt: "Search page words and places")
         .toolbar { ScreenshotButton(scope: scope, name: name) { Task { await reload() } } }
         .sheet(isPresented: $scanning, onDismiss: { Task { await reload() } }) {
             NavigationStack {
                 PictureTextSearch(scope: scope, query: query, pages: pages.filter {
-                    !$0.pictures.isEmpty && (month == nil || $0.month == month) && $0.matches("", voice: voice)
+                    !$0.pictures.isEmpty && (month == nil || $0.month == month) && matchesPlace($0)
+                        && $0.matches("", voice: voice)
                 })
             }
         }
@@ -181,6 +198,7 @@ struct DatedPages: View {
                 query = ""
                 voice = .all
                 month = nil
+                place = nil
                 gallery = false
             }
         }
@@ -189,6 +207,7 @@ struct DatedPages: View {
                 query = ""
                 voice = .all
                 month = nil
+                place = nil
                 gallery = false
                 pages = [saved] + pages.filter { $0.id != saved.id }
             }
@@ -198,11 +217,17 @@ struct DatedPages: View {
         }
     }
 
+    private func matchesPlace(_ page: MemoryPage) -> Bool {
+        guard let place else { return true }
+        return page.place?.localizedCaseInsensitiveCompare(place) == .orderedSame
+    }
+
     private func reload() async {
         do {
             pages = try await MemoryBook.device.pages(in: scope).sorted { $0.date > $1.date }
             if !pages.contains(where: { !$0.pictures.isEmpty }) { gallery = false }
             if let month, !pages.contains(where: { $0.month == month }) { self.month = nil }
+            if place != nil && !pages.contains(where: { matchesPlace($0) }) { place = nil }
             drafts = try await MemoryBook.device.drafts(in: scope)
             failure = false
         } catch { failure = true }
@@ -436,6 +461,7 @@ private struct PageContent: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(page.date.formatted(date: .long, time: .shortened)).font(.subheadline).foregroundStyle(.secondary)
             if !page.title.isEmpty { Text(page.title).font(.title2.bold()) }
+            if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
             ForEach(page.pictures.indices, id: \.self) { index in
                 JournalPicture(scope: scope, page: page, index: index)
                 if let removals {
@@ -771,6 +797,8 @@ struct ReviewMemoryPage: View {
     @State private var initialized = false
     @Environment(\.dismiss) private var dismiss
     @State private var correction = ""
+    @State private var place = ""
+    @State private var places: [String] = []
     @State private var removals: Set<Int> = []
     @State private var confirmingRemoval = false
     @State private var privatePage = false
@@ -787,6 +815,19 @@ struct ReviewMemoryPage: View {
             }
             if canStartGoal { goalSection }
             Section("The moment") {
+                TextField("Place (optional)", text: $place)
+                if let savedPlace = page.place {
+                    NavigationLink("Pages from " + savedPlace) {
+                        DatedPages(scope: scope, name: savedPlace, startingAt: savedPlace)
+                            .navigationTitle(savedPlace)
+                    }
+                    .disabled(hasChanges)
+                }
+                if !places.isEmpty {
+                    Menu("Choose a saved place") {
+                        ForEach(places, id: \.self) { name in Button(name) { place = name } }
+                    }
+                }
                 if page.playerText.isEmpty {
                     ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
                     TextField("My side of the story", text: $firstWords, axis: .vertical)
@@ -838,7 +879,12 @@ struct ReviewMemoryPage: View {
             guard !initialized else { return }
             initialized = true
             correction = page.correction ?? ""
+            place = page.place ?? ""
             privatePage = !page.allowsRecall
+        }
+        .task {
+            do { places = Array(Set(try await MemoryBook.device.pages(in: scope).compactMap(\.place))).sorted() }
+            catch { places = [] }
         }
         .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete page", role: .destructive) { change(delete: true) }
@@ -867,7 +913,7 @@ struct ReviewMemoryPage: View {
 
     private var hasChanges: Bool {
         !removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? "")
-            || !firstWords.isEmpty || moment != nil
+            || place != (page.place ?? "") || !firstWords.isEmpty || moment != nil
     }
 
     private var wouldBeEmpty: Bool {
@@ -885,7 +931,8 @@ struct ReviewMemoryPage: View {
                     changed?(nil)
                 } else {
                     let updated = try await MemoryBook.device.revise(page, in: scope, correction: correction,
-                        allowsRecall: !privatePage, removingPictures: removals, firstWords: firstWords, happenedAt: moment)
+                        allowsRecall: !privatePage, removingPictures: removals, firstWords: firstWords,
+                        happenedAt: moment, place: place)
                     changed?(updated)
                 }
                 dismiss()
@@ -992,7 +1039,14 @@ private struct PictureReunion: View {
         }
         .task {
             do {
-                choices = try await MemoryBook.device.pages(in: scope).filter { !$0.pictures.isEmpty }
+                choices = try await MemoryBook.device.pages(in: scope).filter { !$0.pictures.isEmpty }.sorted { lhs, rhs in
+                    if let place = page.place {
+                        let leftHere = lhs.place == place
+                        let rightHere = rhs.place == place
+                        if leftHere != rightHere { return leftHere }
+                    }
+                    return lhs.date > rhs.date
+                }
                 if choices.count == 1 && page.pictures.count == 1 {
                     warning = "Save a second picture in this journal to compare views."
                 }
@@ -1003,6 +1057,7 @@ private struct PictureReunion: View {
     private func viewOf(_ item: MemoryPage, _ index: Int) -> some View {
         VStack(alignment: .leading) {
             JournalPicture(scope: scope, page: item, index: index)
+            if let place = item.place { Text(place).font(.subheadline) }
             Text(item.date.formatted()).font(.caption)
             if !item.title.isEmpty { Text(item.title).font(.headline) }
             if !item.allowsRecall { Text("Just for me").font(.caption) }

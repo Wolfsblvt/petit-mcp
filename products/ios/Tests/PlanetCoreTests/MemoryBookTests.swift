@@ -4,6 +4,24 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testNamedPlaceRecallsOnlyVisiblePagesInItsJournal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "Moved the bench")
+        let later = try await book.save(id: UUID(), in: .personal, playerText: "Added a lamp")
+        let named = try await book.revise(first, in: .personal, correction: "", allowsRecall: true, place: "  Blue dock ")
+        let hidden = try await book.revise(later, in: .personal, correction: "", allowsRecall: false, place: "blue dock")
+        XCTAssertEqual(hidden.place, "Blue dock")
+        let recall = try await book.recall("Blue dock", in: .personal)
+        XCTAssertEqual(recall.map(\.id), [named.id])
+        let differentJournal = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let remote = try await book.recall("Blue dock", in: differentJournal)
+        XCTAssertTrue(remote.isEmpty)
+        let cleared = try await book.revise(named, in: .personal, correction: "", allowsRecall: true, place: "")
+        XCTAssertNil(cleared.place)
+    }
+
     func testPlanFromPageKeepsOnlyChosenWordsAndLeavesCompletionOpen() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

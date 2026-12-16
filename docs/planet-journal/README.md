@@ -6,6 +6,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
+Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. Pages kept just for you stay out of Sprout’s search.
+
 Use **Choose from Files** to select screenshots from iCloud Drive, On My iPhone, On My iPad or another Files provider. This works with batches copied from a desktop. A Petit Planet album filename can suggest a date for review. Automatic counts still need a reliable capture time.
 
 A screenshot without a verified capture time shows when you saved it. Use **Keep a capture date with this page** or accept the suggested album date to record when you took it. This choice survives draft recovery.
