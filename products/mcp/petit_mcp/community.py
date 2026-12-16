@@ -192,6 +192,7 @@ class CommunityJournal:
     async def prepare(self):
         async with self.connect() as conn:
             await conn.execute(community_pages.CREATE_PAGES)
+            await conn.execute(community_pages.CREATE_PICTURES)
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (
                 issuer text NOT NULL, player text NOT NULL, name text NOT NULL, value jsonb NOT NULL,
                 PRIMARY KEY (issuer,player,name))""")

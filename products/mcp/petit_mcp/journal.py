@@ -133,6 +133,14 @@ class Journal:
                         correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL,
                         PRIMARY KEY(scope,id)
                     );
+                    CREATE TABLE IF NOT EXISTS journal_page_pictures (
+                        scope TEXT NOT NULL, entry_id TEXT NOT NULL, position INTEGER NOT NULL,
+                        image BLOB NOT NULL, image_format TEXT NOT NULL, image_sha256 TEXT NOT NULL,
+                        PRIMARY KEY(scope,entry_id,position)
+                    );
+                    CREATE TRIGGER IF NOT EXISTS remove_journal_page_pictures AFTER DELETE ON journal_pages BEGIN
+                        DELETE FROM journal_page_pictures WHERE scope=OLD.scope AND entry_id=OLD.id;
+                    END;
                 """)
                 yield db
         finally:

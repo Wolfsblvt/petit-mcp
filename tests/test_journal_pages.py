@@ -21,9 +21,52 @@ from petit_mcp.ingredients import PlanetRole
 
 
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_ordered_originals_survive_backup_and_phone_export(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            book = Journal(root / "companion.sqlite3")
+            entry = uuid4()
+            pictures = [PNG, GREEN_PNG]
+            save = (book, None, entry, "River", "Bench", "", None, None)
+            expected_digests = [sha256(base64.b64decode(image)).hexdigest() for image in pictures]
+            self.assertEqual(pages.save(*save, pictures_base64=pictures)["status"], "saved")
+            self.assertEqual(pages.save(*save, pictures_base64=pictures)["status"], "already_saved")
+            with self.assertRaises(ValueError):
+                pages.save(*save, pictures_base64=pictures[::-1])
+            with self.assertRaises(ValueError):
+                pages.save(book, None, uuid4(), "Invalid picture", "", "", None, None,
+                           pictures_base64=[PNG, "bad"])
+            found = pages.search(book, None, "", "all", None, 10, 0)
+            self.assertEqual(len(found["pages"]), 1)
+            self.assertEqual([item["sha256"] for item in found["pages"][0]["pictures"]], expected_digests)
+            self.assertNotIn(GREEN_PNG, json.dumps(found))
+            self.assertEqual(pages.open_picture(book, None, entry, picture_number=2).to_image_content().data, GREEN_PNG)
+            pages.set_recall(book, None, entry, False)
+            with self.assertRaises(ValueError):
+                pages.open_picture(book, None, entry, picture_number=2)
+            phone = root / "phone.json"
+            pages.export_phone_page(book, None, entry, phone)
+            phone_packet = json.loads(phone.read_text())
+            self.assertEqual(phone_packet["pictures"][expected_digests[1]], GREEN_PNG)
+            index = json.loads(base64.b64decode(phone_packet["index"]))
+            self.assertEqual(index["pages"][0]["pictures"], expected_digests)
+            self.assertFalse(index["pages"][0]["allowsRecall"])
+            packet = root / "private.json"
+            transfer.export_player(root, packet)
+            self.assertEqual(json.loads(packet.read_text())["format"], "petit-player-v18")
+            restored = root / "restored"
+            transfer.restore_player(packet, restored)
+            restored_book = Journal(restored / "companion.sqlite3")
+            self.assertEqual(pages.open_picture(restored_book, None, entry, picture_number=2,
+                                               local_player=True).to_image_content().data, GREEN_PNG)
+            pages.forget(restored_book, None, entry, local_player=True)
+            with restored_book.open() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_page_pictures").fetchone()[0], 0)
+
     def test_search_combines_terms_across_visible_fields(self):
         with TemporaryDirectory() as state:
             book = Journal(Path(state) / "companion.sqlite3")
@@ -172,13 +215,14 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             planet = {"uid": "42", "server": "garden"}
             key = {"entry_id": str(uuid4()), "planet": planet}
             page = {**key, "title": "River bench", "player_text": "I want to face the sunset.",
-                    "agent_note": "Perhaps try again in winter.", "image_base64": PNG,
+                    "agent_note": "Perhaps try again in winter.", "pictures_base64": [PNG, GREEN_PNG],
                     "happened_at": "2026-03-10T18:44:00+01:00"}
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 receipt = await client.call_tool("remember_journal_page", page)
                 self.assertFalse(receipt.isError, receipt.content)
                 self.assertTrue(receipt.structuredContent["image_saved"])
+                self.assertEqual(len(receipt.structuredContent["pictures"]), 2)
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 retry = await client.call_tool("remember_journal_page", page)
@@ -207,6 +251,8 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 picture = await client.call_tool("open_journal_picture", key)
                 image, = picture.content
                 self.assertEqual((image.type, image.mimeType, image.data), ("image", "image/png", PNG))
+                picture = await client.call_tool("open_journal_picture", {**key, "picture_number": 2})
+                self.assertEqual(picture.content[0].data, GREEN_PNG)
                 corrected = await client.call_tool("correct_journal_page", {**key, "player_correction": "It was the glare."})
                 self.assertFalse(corrected.isError)
                 recalled = await client.call_tool("search_journal_pages", {"query": "glare", "planet": planet})

@@ -240,8 +240,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         reader = self.token(alice, READ)
         other = self.token(bob, f"{READ} {WRITE}")
         png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        second = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
         key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
-        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "image_base64": png}
+        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "pictures_base64": [png, second]}
 
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
@@ -254,6 +255,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async with self.running():
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
+            self.assertEqual([item["number"] for item in saved["pictures"]], [1, 2])
             self.assertEqual(saved["storage"], "hosted_workspace")
             retry = await answer(writer, "remember_journal_page", page)
             self.assertEqual(retry["status"], "already_saved")
@@ -261,6 +263,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(writer, "remember_journal_page", {**page, "title": "Changed"}))["isError"])
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"], [])
             self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(other, "open_journal_picture", {**key, "picture_number": 2}))["isError"])
             self.assertTrue((await self.call(reader, "forget_journal_page", key))["isError"])
             self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "not_found")
             await answer(other, "remember_journal_page", {**key, "player_text": "My orchard"})
@@ -271,18 +274,23 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
             self.assertEqual(picture["content"][0]["data"], png)
+            picture = await self.call(reader, "open_journal_picture", {**key, "picture_number": 2})
+            self.assertEqual(picture["content"][0]["data"], second)
             prior = await answer(reader, "export_workspace_data")
             self.assertEqual(prior["counts"]["journal_pages"], 1)
             self.assertNotIn(png, json.dumps(prior))
+            self.assertNotIn(second, json.dumps(prior))
             await answer(writer, "correct_journal_page", {**key, "player_correction": "Sunset"})
             match, = (await answer(reader, "search_journal_pages", {**key, "query": "sunset"}))["pages"]
             self.assertEqual(match["correction"], "Sunset")
+            self.assertEqual(match["pictures"], saved["pictures"])
             review = {"expected_workspace": prior["workspace_id"], "reviewed_revision": prior["revision"]}
             self.assertEqual((await answer(writer, "clear_workspace_data", review))["status"], "workspace_changed")
             review["reviewed_revision"] = (await answer(reader, "export_workspace_data"))["revision"]
             cleared = await answer(writer, "clear_workspace_data", review)
             self.assertEqual(cleared["removed"]["journal_pages"], 1)
             self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(reader, "open_journal_picture", {**key, "picture_number": 2}))["isError"])
             remaining, = (await answer(other, "search_journal_pages", key))["pages"]
             self.assertEqual(remaining["player_text"], "My orchard")
             self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "removed")

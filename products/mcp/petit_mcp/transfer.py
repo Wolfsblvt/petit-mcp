@@ -24,7 +24,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 18))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 19))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -141,6 +141,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v16", journal_pages=memories)
         if has_stories:
             backup.update(format="petit-player-v17", journal_pages=memories)
+        if any(page.get("extra_pictures") for page in memories):
+            backup["format"] = "petit-player-v18"
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
