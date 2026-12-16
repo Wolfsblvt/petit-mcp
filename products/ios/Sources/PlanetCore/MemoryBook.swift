@@ -306,7 +306,8 @@ public actor MemoryBook {
         _ = try preview(bytes, pixels: 64)
     }
 
-    private static func preview(_ bytes: Data, pixels: Int) throws -> CGImage {
+    /// Decode a small, oriented preview without saving a picture into the journal.
+    public static func preview(_ bytes: Data, pixels: Int) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               CGImageSourceGetStatus(source) == .statusComplete,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [

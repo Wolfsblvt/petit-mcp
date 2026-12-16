@@ -97,7 +97,11 @@ private struct ScreenshotInbox: View {
     @Environment(\.dismiss) private var dismiss
     @State private var photos: [PhotosPickerItem] = []
     @State private var drops: [DroppedScreenshot] = []
-    @State private var index = 0
+    @State private var items: [ScreenshotItem] = []
+    @State private var selected: Int?
+    @State private var stopAfterCurrent = false
+    @State private var processing = false
+    @State private var reviewOnly = false
     @State private var reviewing = false
 
     private var total: Int { shared?.pictures.count ?? (photos.isEmpty ? drops.count : photos.count) }
@@ -122,6 +126,11 @@ private struct ScreenshotInbox: View {
                             Button("Use sample screenshot") {
                                 if let data = try? Data(contentsOf: url) { drops = [.init(data: data)] }
                             }
+                            Button("Use sample batch") {
+                                if let data = try? Data(contentsOf: url) {
+                                    drops = [.init(data: data), .init(data: Data())]
+                                }
+                            }
                         }
                         #endif
                     }
@@ -132,159 +141,145 @@ private struct ScreenshotInbox: View {
                         drops = items
                         return !items.isEmpty
                     }
-                } else if index < total {
-                    ScreenshotCard(scope: scope, name: name, photo: photos.isEmpty ? nil : photos[index],
-                                   dropped: drops.isEmpty ? nil : drops[index].data, sharedURL: shared?.pictures[index],
-                                   last: index + 1 == total, busy: $reviewing) {
-                        if index + 1 == total { dismiss() } else { index += 1 }
-                    }.id(index)
+                } else if let selected {
+                    ScreenshotCard(item: items[selected], name: name, busy: $reviewing,
+                                   done: total == 1 ? "Done" : "Back to batch") {
+                        if total == 1 { dismiss() } else { self.selected = nil }
+                    }.id(selected)
+                } else {
+                    batch
                 }
             }
-            .navigationTitle(total > 1 ? "Picture \(index + 1) of \(total)" : "Add screenshots")
+            .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }.disabled(reviewing)
+                Button("Close") { dismiss() }.disabled(reviewing || processing)
             } }
-            .interactiveDismissDisabled(reviewing)
+            .interactiveDismissDisabled(reviewing || processing)
+            .task(id: total) {
+                guard total > 0, items.isEmpty else { return }
+                await process()
+            }
+        }
+    }
+
+    private var batch: some View {
+        List {
+            Section {
+                if processing {
+                    ProgressView("Reading picture \(min(total, items.count + 1)) of \(total)",
+                                 value: Double(items.count), total: Double(total))
+                    if total > 1 {
+                        Button(stopAfterCurrent ? "Stopping after this picture…" : "Stop after this picture") {
+                            stopAfterCurrent = true
+                        }.disabled(stopAfterCurrent)
+                    }
+                } else if items.count < total {
+                    Button("Read remaining pictures") { Task { await process() } }
+                }
+                if !processing && items.count > 1 {
+                    Toggle("Hide saved pages", isOn: $reviewOnly)
+                }
+                Text("Open a picture to check details or undo. Closing keeps saved pages and counts only.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } header: { Text(name) }
+            ForEach(items.indices, id: \.self) { i in
+                if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil {
+                    Button { selected = i } label: { ScreenshotRow(item: items[i], number: i + 1) }
+                        .buttonStyle(.plain)
+                        .disabled(processing)
+                        .accessibilityIdentifier("batch-picture-\(i)")
+                }
+            }
+        }
+    }
+
+    @MainActor private func process() async {
+        guard !processing else { return }
+        processing = true
+        stopAfterCurrent = false
+        defer { processing = false }
+        while items.count < total && !stopAfterCurrent && !Task.isCancelled {
+            let i = items.count
+            let item = ScreenshotItem(scope: scope, photo: photos.isEmpty ? nil : photos[i],
+                                      dropped: drops.isEmpty ? nil : drops[i].data, sharedURL: shared?.pictures[i])
+            await item.load(keepOriginal: total == 1)
+            items.append(item)
+        }
+        if total == 1 && !items.isEmpty { selected = 0 }
+    }
+}
+
+private struct ScreenshotRow: View {
+    @ObservedObject var item: ScreenshotItem
+    let number: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let preview = item.preview {
+                Image(decorative: preview, scale: 1).resizable().scaledToFit().frame(width: 90)
+            }
+            VStack(alignment: .leading) {
+                Text("Picture \(number) · \(item.subject.rawValue)").font(.headline)
+                if let problem = item.problem { Text(problem).foregroundStyle(.red) }
+                if item.saved != nil { Text("Saved to journal") }
+                if let change = item.applied {
+                    Text("Updated \(change.applied.count) · Check remaining stacks")
+                } else if item.needsTime { Text("Check capture time") }
+                else if item.reviewed { Text("Counts saved") }
+                else if item.saved == nil && item.problem == nil {
+                    Text(item.words.isEmpty ? "Review" : "Unsaved note")
+                }
+            }.font(.subheadline)
         }
     }
 }
 
-private struct ScreenshotCard: View {
+@MainActor
+private final class ScreenshotItem: ObservableObject {
     let scope: PlayGoalScope
-    let name: String
     let photo: PhotosPickerItem?
     let dropped: Data?
     let sharedURL: URL?
-    let last: Bool
-    @Binding var busy: Bool
-    let advance: () -> Void
-    @State private var data: Data?
-    @State private var text: ScreenshotText?
-    @State private var subject = ScreenshotText.Subject.memory
-    @State private var time = Date()
-    @State private var words = ""
-    @State private var privatePage = false
-    @State private var problem: String?
-    @State private var status: String?
-    @State private var saved: MemoryPage?
-    @State private var applied: PlayGoalJournal.ScreenshotUpdate?
-    @State private var bag: [BagCrop] = []
-    @State private var named: [BagCrop] = []
-    @State private var recognized: [BackpackSlot] = []
-    @State private var slots: [CGRect] = []
-    @State private var shop: HomeShopReading?
-    @State private var started = false
-    @State private var reviewed = false
-    @State private var needsTime = false
+    var preview: CGImage?
+    private var singlePicture: Data?
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(name).font(.headline)
-                if let data, let image = UIImage(data: data) {
-                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
-                    if !slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
-                        BackpackStrip(source: source, slots: slots, scope: scope, known: bag + named,
-                                      time: $time, changed: refreshBag)
-                    }
-                    if let applied {
-                        ForEach(applied.applied) { row in
-                            Text("\(row.label) × \(row.quantity) · Added to bag automatically")
-                        }
-                        Button("Undo automatic counts") { undo(applied) }
-                    }
-                    if let status { Text(status).foregroundStyle(.secondary) }
-                    if let saved {
-                        Text("Saved to \(name)").font(.headline)
-                        if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
-                        Button("Undo page") { forget(saved) }
-                    } else if !busy {
-                        editor(data)
-                    }
-                }
-                if busy { ProgressView("Working on this device…") }
-                if let problem { Text(problem).foregroundStyle(.red) }
-                if !busy {
-                    Button(last ? "Done" : "Next picture", action: advance)
-                        .accessibilityHint("Leaves unsaved notes and this preview behind.")
-                }
-            }.padding().frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .disabled(busy)
-        .scrollDismissesKeyboard(.interactively)
-        .task {
-            guard !started else { return }
-            started = true
-            await load()
-        }
+    init(scope: PlayGoalScope, photo: PhotosPickerItem?, dropped: Data?, sharedURL: URL?) {
+        self.scope = scope
+        self.photo = photo
+        self.dropped = dropped
+        self.sharedURL = sharedURL
+    }
+    @Published var text: ScreenshotText?
+    @Published var subject = ScreenshotText.Subject.memory
+    @Published var time = Date()
+    @Published var words = ""
+    @Published var privatePage = false
+    @Published var problem: String?
+    @Published var status: String?
+    @Published var saved: MemoryPage?
+    @Published var applied: PlayGoalJournal.ScreenshotUpdate?
+    @Published var bag: [BagCrop] = []
+    @Published var named: [BagCrop] = []
+    @Published var recognized: [BackpackSlot] = []
+    @Published var slots: [CGRect] = []
+    @Published var shop: HomeShopReading?
+    @Published var reviewed = false
+    @Published var needsTime = false
+
+    func original() async throws -> Data {
+        if let singlePicture { return singlePicture }
+        if let sharedURL { return try Data(contentsOf: sharedURL, options: .mappedIfSafe) }
+        if let photo, let bytes = try await photo.loadTransferable(type: Data.self) { return bytes }
+        if let dropped { return dropped }
+        throw MemoryBook.Problem.unreadableImage
     }
 
-    @ViewBuilder private func editor(_ data: Data) -> some View {
-        Picker("Keep as", selection: $subject) {
-            ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }.pickerStyle(.menu)
-        if subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
-        if subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
-        if subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
-        if let text, subject == text.suggestedSubject, let note = text.referenceNote, !words.contains(note) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(note).font(.callout).textSelection(.enabled)
-                Button("Add to my note") { words += (words.isEmpty ? "" : "\n") + note }
-            }
-        }
-        DatePicker("When", selection: $time, in: ...Date.now)
-        if needsTime, subject == .inventory, let text {
-            Button("Use this time for matching stacks") {
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do { try await applyCounts(text, at: time) }
-                    catch { problem = "Couldn’t match these stacks. Review counts manually." }
-                }
-            }
-        }
-        if scope.role != nil && subject == .inventory {
-            if reviewed { Text("Counts saved to this planet.") }
-            NavigationLink("Review crop counts") {
-                ScreenshotReview(sample: false, target: .crops(bag, shop) { changes, captured in
-                    let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
-                    refreshBag(plan)
-                    reviewed = true
-                }, original: data, originalTime: time)
-            }
-        }
-        TextField(subject == .memory ? "What do you want to remember?" : "What does this show?",
-                  text: $words, axis: .vertical).textFieldStyle(.roundedBorder)
-        if let text, !text.snippets.isEmpty {
-            Text("Tap a line to keep it in your note").font(.caption)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(text.snippets, id: \.self) { line in
-                        Button(line) { words += (words.isEmpty ? "" : "\n") + line }
-                    }
-                }.buttonStyle(.bordered)
-            }
-        }
-        Toggle("Keep just for me", isOn: $privatePage)
-        Text(privatePage ? "Sprout won’t see this page. Bag counts are separate." :
-             "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
-            .font(.footnote)
-        Button(subject == .memory ? "Save moment" : "Save reference") { save(data) }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("save-screenshot")
-    }
-
-    private func load() async {
-        busy = true
-        defer { busy = false }
+    func load(keepOriginal: Bool) async {
         do {
-            let bytes: Data?
-            if let sharedURL { bytes = try Data(contentsOf: sharedURL, options: .mappedIfSafe) }
-            else if let photo { bytes = try await photo.loadTransferable(type: Data.self) }
-            else { bytes = dropped }
-            guard let bytes, UIImage(data: bytes) != nil else { throw MemoryBook.Problem.unreadableImage }
-            data = bytes
+            let bytes = try await original()
+            preview = try MemoryBook.preview(bytes, pixels: 220)
+            if keepOriginal { singlePicture = bytes }
             let capture = ScreenshotText.captureTime(bytes)
             if let capture, capture <= Date.now { time = capture }
             else if let sharedURL, let hint = SharedScreenshots.albumDate(sharedURL.pathExtension) {
@@ -293,7 +288,6 @@ private struct ScreenshotCard: View {
             }
             if scope.role != nil {
                 refreshBag(try await PlayGoalJournal.device.read(scope))
-                shop = try? await HomeShopReading.forJournal(sample: false)
             }
             let reading = try await ScreenshotText.read(bytes)
             text = reading
@@ -328,17 +322,17 @@ private struct ScreenshotCard: View {
             }
             try await applyCounts(reading, at: capture)
         } catch {
-            problem = data == nil ? "Couldn’t open this picture. Try another copy." :
+            problem = preview == nil ? "Couldn’t open this picture. Try another copy." :
                 "Couldn’t finish reading this screenshot. Check the bag or save a note with the picture."
         }
     }
 
-    private func refreshBag(_ plan: PlayGoals) {
+    func refreshBag(_ plan: PlayGoals) {
         bag = plan.cropBag
         named = plan.namedStacks
     }
 
-    private func applyCounts(_ reading: ScreenshotText, at capture: Date) async throws {
+    func applyCounts(_ reading: ScreenshotText, at capture: Date) async throws {
         if slots.isEmpty {
             let grades = try await CatalogueReader.shared.cropGrades()
             try Task.checkCancellation()
@@ -379,15 +373,135 @@ private struct ScreenshotCard: View {
     }
     #endif
 
+}
+
+private struct ScreenshotCard: View {
+    @ObservedObject var item: ScreenshotItem
+    let name: String
+    @Binding var busy: Bool
+    let done: String
+    let advance: () -> Void
+    @State private var data: Data?
+    @State private var started = false
+    private var scope: PlayGoalScope { item.scope }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(name).font(.headline)
+                if let data, let image = UIImage(data: data) {
+                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
+                    if !item.slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
+                        BackpackStrip(source: source, slots: item.slots, scope: scope, known: item.bag + item.named,
+                                      time: $item.time) { plan in
+                            item.refreshBag(plan)
+                            item.reviewed = true
+                        }
+                    }
+                }
+                if let applied = item.applied {
+                    ForEach(applied.applied) { row in
+                        Text("\(row.label) × \(row.quantity) · Added to bag automatically")
+                    }
+                    Button("Undo automatic counts") { undo(applied) }
+                }
+                if let status = item.status { Text(status).foregroundStyle(.secondary) }
+                if let saved = item.saved {
+                    Text("Saved to \(name)").font(.headline)
+                    if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
+                    Button("Undo page") { forget(saved) }
+                } else if !busy, let data {
+                    editor(data)
+                }
+                if busy { ProgressView("Working on this device…") }
+                if let problem = item.problem { Text(problem).foregroundStyle(.red) }
+                if !busy {
+                    Button(done, action: advance)
+                }
+            }.padding().frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .disabled(busy)
+        .scrollDismissesKeyboard(.interactively)
+        .task {
+            guard !started else { return }
+            started = true
+            busy = true
+            defer { busy = false }
+            do {
+                if item.preview != nil { data = try await item.original() }
+                if scope.role != nil {
+                    item.refreshBag(try await PlayGoalJournal.device.read(scope))
+                    item.shop = try? await HomeShopReading.forJournal(sample: false)
+                }
+            } catch { item.problem = "Couldn’t reopen this picture or bag. Check the original and try again." }
+        }
+    }
+
+    @ViewBuilder private func editor(_ data: Data) -> some View {
+        Picker("Keep as", selection: $item.subject) {
+            ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }.pickerStyle(.menu)
+        if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
+        if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
+        if item.subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
+        if let text = item.text, item.subject == text.suggestedSubject, let note = text.referenceNote, !item.words.contains(note) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(note).font(.callout).textSelection(.enabled)
+                Button("Add to my note") { item.words += (item.words.isEmpty ? "" : "\n") + note }
+            }
+        }
+        DatePicker("When", selection: $item.time, in: ...Date.now)
+        if item.needsTime, item.subject == .inventory, let text = item.text {
+            Button("Use this time for matching stacks") {
+                busy = true
+                Task {
+                    defer { busy = false }
+                    do { try await item.applyCounts(text, at: item.time) }
+                    catch { item.problem = "Couldn’t match these stacks. Review counts manually." }
+                }
+            }
+        }
+        if scope.role != nil && item.subject == .inventory {
+            if item.reviewed { Text("Counts saved to this planet.") }
+            NavigationLink("Review crop counts") {
+                ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
+                    let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
+                    item.refreshBag(plan)
+                    item.reviewed = true
+                }, original: data, originalTime: item.time)
+            }
+        }
+        TextField(item.subject == .memory ? "What do you want to remember?" : "What does this show?",
+                  text: $item.words, axis: .vertical).textFieldStyle(.roundedBorder)
+        if let text = item.text, !text.snippets.isEmpty {
+            Text("Tap a line to keep it in your note").font(.caption)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(text.snippets, id: \.self) { line in
+                        Button(line) { item.words += (item.words.isEmpty ? "" : "\n") + line }
+                    }
+                }.buttonStyle(.bordered)
+            }
+        }
+        Toggle("Keep just for me", isOn: $item.privatePage)
+        Text(item.privatePage ? "Sprout won’t see this page. Bag counts are separate." :
+             "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
+            .font(.footnote)
+        Button(item.subject == .memory ? "Save moment" : "Save reference") { save(data) }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("save-screenshot")
+    }
+
     private func save(_ bytes: Data) {
         busy = true
         Task {
             defer { busy = false }
             do {
-                saved = try await MemoryBook.device.save(id: UUID(), in: scope,
-                    title: subject == .memory ? "" : subject.rawValue + " · Screenshot",
-                    playerText: words, pictures: [bytes], happenedAt: time, allowsRecall: !privatePage)
-            } catch { problem = "Couldn’t save the page. Check space on this device and try again." }
+                item.saved = try await MemoryBook.device.save(id: UUID(), in: scope,
+                    title: item.subject == .memory ? "" : item.subject.rawValue + " · Screenshot",
+                    playerText: item.words, pictures: [bytes], happenedAt: item.time, allowsRecall: !item.privatePage)
+                item.problem = nil
+            } catch { item.problem = "Couldn’t save the page. Check space on this device and try again." }
         }
     }
 
@@ -397,8 +511,8 @@ private struct ScreenshotCard: View {
             defer { busy = false }
             do {
                 try await MemoryBook.device.forget(page, in: scope)
-                saved = nil
-            } catch { problem = "Couldn’t undo this page. Open the journal to check for edits." }
+                item.saved = nil
+            } catch { item.problem = "Couldn’t undo this page. Open the journal to check for edits." }
         }
     }
 
@@ -408,10 +522,10 @@ private struct ScreenshotCard: View {
             defer { busy = false }
             do {
                 try await PlayGoalJournal.device.undoScreenshot(change)
-                applied = nil
-                status = "Automatic counts undone."
-                refreshBag(try await PlayGoalJournal.device.read(scope))
-            } catch { problem = "Check the bag. A later edit may have changed these counts." }
+                item.applied = nil
+                item.status = "Automatic counts undone."
+                item.refreshBag(try await PlayGoalJournal.device.read(scope))
+            } catch { item.problem = "Check the bag. A later edit may have changed these counts." }
         }
     }
 }

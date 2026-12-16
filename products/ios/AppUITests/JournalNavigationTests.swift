@@ -2,6 +2,35 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        app.buttons["Add screenshots"].firstMatch.tap()
+        let batch = app.buttons["Use sample batch"]
+        guard batch.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        batch.tap()
+        let first = app.buttons["batch-picture-0"]
+        let second = app.buttons["batch-picture-1"]
+        guard second.waitForExistence(timeout: 45) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(second.label.contains("Couldn’t open"))
+        first.tap()
+        let save = app.buttons["save-screenshot"]
+        guard save.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        let undo = app.buttons["Undo page"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 10))
+        app.buttons["Back to batch"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertTrue(first.label.contains("Saved to journal"))
+        first.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 10))
+        undo.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+    }
+
     func testAddScreenshotAndUndoPageWithoutLeavingJournal() {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]

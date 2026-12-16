@@ -18,7 +18,9 @@ On an inventory screen, a clear named stack such as “Wheat × 12” can update
 
 For an English quest log or vignette setup screen, look for a suggested objective or materials list below the picture. Tap **Add to my note**, check it against the picture and edit any misread or missing details before **Save reference**. This records what you saw at the time. It leaves tasks and inventory unchanged.
 
-Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates. **Next picture** and **Done** leave unsaved pictures and notes behind.
+With several pictures, the journal reads them in order and shows one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change. **Back to batch** keeps unfinished notes until you close the sheet. Closing discards unsaved notes and leaves saved pages and bag changes in place.
+
+Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates.
 
 With **Write along** on and a supported iOS 27 on-device model, Sprout can keep a clear landscape or picture with friends automatically. The same original already in this book or an unfinished draft won’t be filed automatically again. If the bag screenshot lacks capture metadata, check **When** and tap **Use this time for matching stacks** to apply clear matches together.
 

@@ -51,6 +51,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             selection=(
               -only-testing:JournalUITests/JournalNavigationTests/testAddScreenshotAndUndoPageWithoutLeavingJournal
+              -only-testing:JournalUITests/JournalNavigationTests/testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture
               -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
               -only-testing:JournalUITests/JournalNavigationTests/testQuietJournalStaysQuietAfterRelaunch
               -only-testing:JournalUITests/JournalNavigationTests/testResumeUnfinishedJournalPageAfterRelaunch
