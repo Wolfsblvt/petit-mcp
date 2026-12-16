@@ -2,6 +2,30 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testAddScreenshotAndUndoPageWithoutLeavingJournal() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let add = app.buttons["Add screenshots"].firstMatch
+        guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        add.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sample.tap()
+        let save = app.buttons["save-screenshot"]
+        guard save.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        let undo = app.buttons["Undo page"]
+        guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        if !undo.isHittable { app.swipeDown() }
+        undo.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Write a page"].waitForExistence(timeout: 8))
+    }
+
     func testResumeUnfinishedJournalPageAfterRelaunch() {
         let app = XCUIApplication()
         app.launch()

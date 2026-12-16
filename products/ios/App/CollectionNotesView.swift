@@ -152,6 +152,7 @@ struct CollectionNotesView: View {
             }
         }
         .navigationTitle(category.map { "My notes · " + $0.rawValue.capitalized } ?? "Collection notes")
+        .toolbar { if !sample { ScreenshotButton(scope: scope) } }
         .searchable(text: $search.query, prompt: "Name, category or clue")
         .task { await reload() }
         .sheet(item: $editor, onDismiss: { Task { await reload() } }) { draft in

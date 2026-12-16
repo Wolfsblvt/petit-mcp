@@ -79,6 +79,16 @@ struct CropBagView: View {
             if let error { Text(error) }
         }
         .navigationTitle("Crop bag")
+        .toolbar {
+            if !sample {
+                ScreenshotButton(scope: scope) {
+                    Task {
+                        do { plan = try await journal.read(scope) }
+                        catch { error = "Couldn’t reload this bag." }
+                    }
+                }
+            }
+        }
         .task {
             let savedPlan: PlayGoals
             do { savedPlan = try await journal.read(scope) }
@@ -244,7 +254,9 @@ struct ScreenshotReview: View {
     let sample: Bool
     let target: Target
     @Environment(\.dismiss) private var dismiss
-    private enum Input: Equatable { case photo(PhotosPickerItem), sample }
+    var original: Data? = nil
+    var originalTime: Date? = nil
+    private enum Input: Equatable { case photo(PhotosPickerItem), sample, original }
     @State private var input: Input?
     @State private var preview: UIImage?
     @State private var text: ScreenshotText?
@@ -261,11 +273,13 @@ struct ScreenshotReview: View {
 
     var body: some View {
         Form {
-            PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
-                if case .photo(let item) = input { return item }
-                return nil
-            }, set: { item in if let item { input = .photo(item) } }), matching: .images) {
-                Text(preview == nil ? "Choose a " + target.title.lowercased() : "Choose another screenshot")
+            if original == nil {
+                PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
+                    if case .photo(let item) = input { return item }
+                    return nil
+                }, set: { item in if let item { input = .photo(item) } }), matching: .images) {
+                    Text(preview == nil ? "Choose a " + target.title.lowercased() : "Choose another screenshot")
+                }
             }
             if sample, preview == nil, !reading {
                 Button("Try the sample bag screenshot") { input = .sample }
@@ -337,7 +351,10 @@ struct ScreenshotReview: View {
                 }
             }
         }
-        .task(id: input) { if let input { await read(input) } }
+        .task(id: input) {
+            if let input { await read(input) }
+            else if original != nil { await read(.original) }
+        }
     }
 
     @ViewBuilder private func packingFields(_ items: [CountRow],
@@ -434,6 +451,9 @@ struct ScreenshotReview: View {
         do {
             let bytes: Data?
             switch input {
+            case .original:
+                bytes = original
+                takenAt = originalTime ?? .now
             case .photo(let item): bytes = try await item.loadTransferable(type: Data.self)
             case .sample:
                 bytes = try Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png").map { try Data(contentsOf: $0) }

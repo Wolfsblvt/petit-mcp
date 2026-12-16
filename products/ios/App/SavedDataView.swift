@@ -50,7 +50,11 @@ struct SavedDataView: View {
                 }
             }
             .navigationTitle("Saved data")
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                ScreenshotButton(planets: viewed.map { .init(origin: .planetCard, role: $0) }
+                    + imported.map { .init(origin: .files, role: $0) }, files: files, cards: cards)
+                Button("Done") { dismiss() }
+            }
             .disabled(busy)
             .interactiveDismissDisabled(busy)
             .alert(review?.title ?? "Saved data", isPresented: Binding(

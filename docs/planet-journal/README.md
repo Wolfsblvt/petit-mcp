@@ -4,6 +4,14 @@
 
 Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
+## Add a game screenshot
+
+Tap **Add screenshots** on the home screen, in Saved data, or while looking at a saved planet, journal, plan, collection, crop bag or packing list. Choose the destination if asked. Select pictures in order, paste or drop them into the open window. Pictures are read on the device. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
+
+On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. When a time or grade is uncertain, check **When** and **Review crop counts**. The app leaves unseen stacks alone.
+
+Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates. **Next picture** and **Done** leave unsaved pictures and notes behind.
+
 ## Keep a page
 
 Choose **Open my journal** on the home screen. Start in **Personal journal** even before sign-in. If you have saved planets, use the menu to switch to a Planet Card or an imported planet. Those books stay separate even if they show the same planet number.

@@ -156,6 +156,7 @@ struct DatedPages: View {
             }
         }
         .searchable(text: $query, prompt: "Search the words on these pages")
+        .toolbar { ScreenshotButton(scope: scope, name: name) { Task { await reload() } } }
         .sheet(isPresented: $scanning, onDismiss: { Task { await reload() } }) {
             NavigationStack {
                 PictureTextSearch(scope: scope, query: query, pages: pages.filter {

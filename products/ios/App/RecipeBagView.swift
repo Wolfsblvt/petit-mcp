@@ -237,6 +237,16 @@ struct RecipeBagView: View {
             if let error { Text(error) }
         }
         .navigationTitle(primary?.recipe?.title ?? primary?.giftVisit?.giftName ?? "Packing")
+        .toolbar {
+            if !sample {
+                ScreenshotButton(scope: scope) {
+                    Task {
+                        do { applyCounts(try await journal.read(scope)) }
+                        catch { error = "Couldn’t reload this bag." }
+                    }
+                }
+            }
+        }
         .onChange(of: crafts) { _ in showSale = false }
         .onChange(of: extras) { _ in showSale = false }
         .scrollDismissesKeyboard(.immediately)

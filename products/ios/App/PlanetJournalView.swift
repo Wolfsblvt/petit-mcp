@@ -190,6 +190,8 @@ struct PlanetJournalView: View {
                 if websiteReset == .cleared { websiteReset = .idle }
             }
             .toolbar {
+                ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
+                    .disabled(loading || importing)
                 Menu("Connection") {
                     Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
@@ -569,6 +571,12 @@ private struct SavedPlanetView: View {
             else { ProgressView() }
         }
         .navigationTitle(saved?.cards.first?.planetName ?? "Planet \(role.uid)")
+        .toolbar {
+            if let saved, request == nil {
+                ScreenshotButton(scope: PlayGoalScope(journalID: saved.id, role: role),
+                                 name: saved.cards.first?.planetName)
+            }
+        }
         .task(id: role) {
             do {
                 let id = try await journal.journalID()
