@@ -216,6 +216,9 @@ struct DatedPages: View {
             NavigationLink("Make a keepsake") {
                 JournalKeepsakeView(scope: scope)
             }
+            NavigationLink("Traveling invitations") {
+                TravelingInvitationView(scope: scope)
+            }
             if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("Search inside pictures") { scanning = true }
             }
@@ -1535,6 +1538,12 @@ struct ReviewMemoryPage: View {
             if let recipe = page.travelingRecipe {
                 NavigationLink("Open traveling recipe") { TravelingRecipeView(scope: scope, startingRecipe: recipe) }
                     .disabled(hasChanges)
+            }
+            if let invitation = page.travelingInvitation {
+                NavigationLink("Open traveling invitation") {
+                    TravelingInvitationView(scope: scope, startingCard: invitation)
+                }
+                .disabled(hasChanges)
             }
             if canStartGoal { goalSection }
             Section("The moment") {

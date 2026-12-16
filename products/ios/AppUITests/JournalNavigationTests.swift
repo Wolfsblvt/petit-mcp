@@ -361,6 +361,43 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(recovered.waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testTravelingInvitationReturnsThroughFilesAndKeepsAPrivateCopy() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Traveling invitations", in: app)
+        func enter(_ value: String, in identifier: String) {
+            let field = app.descendants(matching: .any)[identifier].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+            field.tap()
+            field.typeText(value)
+        }
+        enter("A twilight walk", in: "invitation-title")
+        enter("Find a quiet spot by the water.", in: "invitation-prompt")
+        openJournalSheetRow("Review invitation", in: app)
+        openJournalSheetRow("Save invitation to Files", in: app)
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Saved traveling invitation."].waitForExistence(timeout: 12))
+        app.buttons["Done"].firstMatch.tap()
+        let open = app.buttons["Open an invitation from Files"]
+        for _ in 0..<4 where !open.isHittable { app.swipeDown() }
+        openJournalRow("Open an invitation from Files", in: app)
+        let file = app.buttons["Traveling invitation.json"]
+        XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
+        file.tap()
+        enter("I picked the river bench.", in: "invitation-reply")
+        openJournalSheetRow("Review invitation", in: app)
+        XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
+        openJournalSheetRow("Keep a private journal copy", in: app)
+        openJournalSheetRow("Open the saved invitation page", in: app)
+        openJournalSheetRow("Open traveling invitation", in: app)
+        XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
+    }
+
     func testOpenInGameLaunchRewardsFromDailyTasks() {
         let app = XCUIApplication()
         app.launch()

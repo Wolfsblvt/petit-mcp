@@ -12,6 +12,12 @@ Open **Take me somewhere**, choose how you feel and how much time you have, then
 
 In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
 
+## Send an invitation
+
+Open **Traveling invitations** in your journal, or choose **Make a traveling invitation** after revealing an outing. Write a prompt for an outing, decorating idea or scavenger hunt. Review the card, then share it as readable text or a picture, or send an invitation file a friend can open in Planet Journal.
+
+Open a received file with **Open an invitation from Files**. Read the prompt and write a reply. Switch **Include the reply** on or off before sharing or saving the version you see. **Keep a private journal copy** lets you reopen that card from its page later.
+
 ## Add a game screenshot
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.

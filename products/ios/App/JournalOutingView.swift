@@ -150,6 +150,11 @@ struct JournalOutingView: View {
                         ReviewMemoryPage(scope: context.scope, page: page)
                     }
                 }
+                NavigationLink("Make a traveling invitation") {
+                    let general = outing.pageID == nil && outing.sighting == nil
+                    TravelingInvitationView(scope: context.scope, seedTitle: "\(mood.title) · \(minutes) min",
+                                             seedPrompt: general ? [outing.opening, outing.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
+                }
             } else {
                 Button("Show the outing") { revealed = true }
             }

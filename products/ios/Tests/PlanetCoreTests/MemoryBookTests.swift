@@ -4,6 +4,27 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testTravelingInvitationSharesOnlyItsChosenTextAndReopensFromAPrivatePage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let draft = try TravelingInvitation(kind: .decorating, title: "Bookshop for a witch",
+                                             prompt: "Find a corner you would turn into a bookshop.")
+        let offered = try TravelingInvitation(file: draft.file())
+        let returned = try offered.replying("I picked the quiet spot by the pears.")
+        XCTAssertEqual(try TravelingInvitation(file: returned.file()), returned)
+        XCTAssertFalse(returned.invitationOnly().readableCard.contains("quiet spot"))
+        XCTAssertThrowsError(try TravelingInvitation(file: Data(#"{"format":"planet-journal-traveling-recipe-1"}"#.utf8)))
+
+        let page = try await book.save(id: UUID(), in: .personal, title: returned.title,
+                                       playerText: returned.readableCard, allowsRecall: false, travelingInvitation: returned)
+        let reopened = MemoryBook(directory: directory)
+        let pages = try await reopened.pages(in: .personal)
+        XCTAssertEqual(pages.first { $0.id == page.id }?.travelingInvitation, returned)
+        let recall = try await reopened.recall("bookshop", in: .personal)
+        XCTAssertTrue(recall.isEmpty)
+    }
+
     func testOutingUsesThePlayersReasonAndKeepsPrivatePlacesOutOfHints() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
