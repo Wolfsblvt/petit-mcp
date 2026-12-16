@@ -58,6 +58,9 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
                                     {"id":"forage.77","kind":"forage","slug":"pear-share","name":"Pear"}]}]}
             """
             status = 200
+        } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Reeds", "limit": "8"] {
+            body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -768,6 +771,28 @@ final class RecipeGuideTests: XCTestCase {
         let outside = try? await personal.lookupRecipe(slug: "garden-bench", crafts: 2)
         XCTAssertNil(outside)
         await personal.close()
+    }
+
+    func testCatalogueLinkedIconUpdatesAGatheringTargetWithoutASavedGoal() async throws {
+        let guide = guide()
+        let matches = try await guide.reader.searchEntries("Reeds")
+        let item = try await guide.reader.backpackItem(XCTUnwrap(matches.first))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal()
+        let time = Date(timeIntervalSince1970: 3600)
+        let icon = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 3, confident: true)
+        let linked = try await journal.identifySlot(icon, name: "", grade: nil, catalogueItem: item,
+                                                   quantity: 3, replacing: nil, in: scope, takenAt: time)
+        XCTAssertEqual(linked.recordedIngredients.first?.itemID, "material.2")
+        XCTAssertEqual(linked.recordedIngredients.first?.observedAt, time)
+        let newer = BackpackSlot(sample: icon.sample, quantity: 5, confident: true)
+        _ = try await journal.applySlots([newer], takenAt: time.addingTimeInterval(60), in: scope)
+        let updated = try await journal.read(scope)
+        XCTAssertTrue(updated.goals.isEmpty)
+        XCTAssertEqual(updated.recordedIngredients.first?.quantity, 5)
+        let report = try await guide.gathering(targets: [item.id: 5], in: updated)
+        XCTAssertTrue(report.contains("Reeds [material.2]"), report)
+        XCTAssertTrue(report.contains("covered by saved count"), report)
     }
 
     func testLearnedScreenshotIngredientUpdatesTheSavedRecipeAndCanBeUndone() async throws {

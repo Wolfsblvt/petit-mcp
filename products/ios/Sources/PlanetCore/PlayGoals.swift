@@ -885,20 +885,22 @@ public actor PlayGoalJournal {
         try persist(all)
     }
 
-    /// Remember the selected grade, a material from an open goal, or a personal label for this icon.
-    public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, ingredient: RecipeIngredient? = nil, quantity: Int,
+    /// Remember a selected public item or a personal label for this icon.
+    public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, ingredient: RecipeIngredient? = nil,
+                             catalogueItem: CatalogueReader.BackpackItem? = nil, quantity: Int,
                              replacing old: BagCrop?, in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
-        let label = (old?.isPersonalItem == false ? old?.label ?? name : grade?.name ?? ingredient?.name ?? name)
+        guard [grade != nil, ingredient != nil, catalogueItem != nil].filter({ $0 }).count <= 1 else { throw InputError.invalidBagCount }
+        let marketGrade = grade ?? catalogueItem?.marketGrade
+        let label = (old?.isPersonalItem == false ? old?.label ?? name : marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard scope.role != nil, !label.isEmpty, quantity > 0, grade == nil || ingredient == nil
-        else { throw InputError.invalidBagCount }
+        guard scope.role != nil, !label.isEmpty, quantity > 0 else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             let known = plan.cropBag + plan.ingredientBag
             guard slot.match(in: known) == old else { throw InputError.changedPlan }
             if let ingredient, !plan.screenshotIngredients.contains(ingredient) { throw InputError.changedPlan }
-            let id = grade?.itemID ?? ingredient?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
+            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
             if let old, old.itemID != id { throw InputError.changedPlan }
-            let isCrop = grade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
+            let isCrop = marketGrade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
             let other = isCrop ? plan.ingredientBag : plan.cropBag
             guard !other.contains(where: { $0.itemID == id }) else { throw InputError.changedPlan }
             let previous = known.first { $0.itemID == id }

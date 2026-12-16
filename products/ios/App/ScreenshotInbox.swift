@@ -963,6 +963,7 @@ private struct SlotEditor: View {
     @State private var previous: BagCrop?
     @State private var grade: CropGrade?
     @State private var ingredient: RecipeIngredient?
+    @State private var catalogueItem: CatalogueReader.BackpackItem?
     @State private var name = ""
     @State private var count = ""
     @State private var problem: String?
@@ -977,9 +978,12 @@ private struct SlotEditor: View {
                     Button("Change \(grade.name)") { self.grade = nil }
                 } else if let ingredient {
                     Button("Change \(ingredient.name)") { self.ingredient = nil }
+                } else if let catalogueItem {
+                    Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
                     TextField("My name for this item", text: $name)
                     if previous == nil {
+                        NavigationLink("Find the item in Miracle Parade") { BackpackItemPicker { catalogueItem = $0 } }
                         NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
                         if !ingredients.isEmpty {
                             Menu("Choose an item from a saved goal") {
@@ -1009,7 +1013,7 @@ private struct SlotEditor: View {
                 Button("Save count and remember icon") { save(slot) }
                     .buttonStyle(.borderedProminent)
                     .disabled(saving || (Int(count) ?? 0) <= 0 ||
-                              (grade == nil && ingredient == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                              (grade == nil && ingredient == nil && catalogueItem == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             } else if problem == nil { ProgressView() }
             if let problem { Text(problem).foregroundStyle(.red) }
         }
@@ -1032,9 +1036,72 @@ private struct SlotEditor: View {
             defer { saving = false }
             do {
                 let plan = try await PlayGoalJournal.device.identifySlot(slot, name: name, grade: grade, ingredient: ingredient,
-                    quantity: Int(count) ?? 0, replacing: previous, in: scope, takenAt: time)
+                    catalogueItem: catalogueItem, quantity: Int(count) ?? 0, replacing: previous, in: scope, takenAt: time)
                 changed(plan)
             } catch { problem = "Check the date and count. The bag may already have a newer reading." }
+        }
+    }
+}
+
+private struct BackpackItemPicker: View {
+    let choose: (CatalogueReader.BackpackItem) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var request: String?
+    @State private var matches: [CatalogueReader.SearchMatch]?
+    @State private var selection: CatalogueReader.SearchMatch?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if request != nil { ProgressView("Searching Miracle Parade…") }
+            if let error { Text(error) }
+            if let matches {
+                if matches.isEmpty { Text("No matching backpack items. Try the in-game name.") }
+                ForEach(matches, id: \.id) { item in
+                    Button { selection = item } label: {
+                        VStack(alignment: .leading) {
+                            Text(item.name)
+                            Text(item.id).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(selection != nil)
+                }
+            } else if request == nil && error == nil {
+                Text("Search by the item’s public in-game name. Miracle Parade receives the name you enter.")
+            }
+        }
+        .navigationTitle("Find a backpack item")
+        .searchable(text: $query, prompt: "Item name")
+        .onSubmit(of: .search) {
+            selection = nil
+            request = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        .task(id: request) {
+            guard let request else { return }
+            defer { if self.request == request && !Task.isCancelled { self.request = nil } }
+            matches = nil
+            error = nil
+            do {
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: 25)
+                try Task.checkCancellation()
+                matches = results.filter(\.canLinkBackpack)
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+        .task(id: selection?.id) {
+            guard let selection else { return }
+            defer { if !Task.isCancelled { self.selection = nil } }
+            error = nil
+            do {
+                let item = try await CatalogueReader.shared.backpackItem(selection)
+                try Task.checkCancellation()
+                choose(item)
+                dismiss()
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
         }
     }
 }

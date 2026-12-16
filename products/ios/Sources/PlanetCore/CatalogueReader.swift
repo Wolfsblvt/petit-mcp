@@ -30,6 +30,32 @@ public actor CatalogueReader {
         public let kind: String
         public let slug: String
         public let name: String
+
+        public var canLinkBackpack: Bool { RecipeGuide.isGatheringItemID(id) && !name.isEmpty }
+    }
+
+    /// An exact public item selected for a screenshot, including its market grade when confirmed.
+    public struct BackpackItem: Sendable {
+        public let name: String
+        public let id: String
+        let marketGrade: CropGrade?
+
+        fileprivate init(_ match: SearchMatch, marketGrade: CropGrade?) {
+            name = match.name
+            id = match.id
+            self.marketGrade = marketGrade
+        }
+    }
+
+    /// Use the same grade table as recipes when a public crop or forage item can also be priced.
+    public func backpackItem(_ match: SearchMatch) async throws -> BackpackItem {
+        guard match.canLinkBackpack else { throw Failure.missing }
+        guard match.id.hasPrefix("crop.") || match.id.hasPrefix("forage.") else {
+            return BackpackItem(match, marketGrade: nil)
+        }
+        let grades = try await cropGrades()
+        guard !grades.isEmpty else { throw Failure.unavailable }
+        return BackpackItem(match, marketGrade: grades.first { $0.id == match.id })
     }
 
     private struct SearchResponse: Decodable, Sendable {
