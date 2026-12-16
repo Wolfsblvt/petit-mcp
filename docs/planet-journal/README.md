@@ -6,29 +6,17 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
-Open **Back up or restore pages → Offline album** to export an HTML file for reading or printing. Use **Choose dates** to make an album for a season or a year. The last day is included and the page count updates before export. The file opens without Planet Journal and includes dated pages, place names, both voices and pictures. PNG, JPEG and GIF originals are embedded. The album shows a preview and offers an original download for other image types. Turn on **Include pages kept just for me** if those belong in the file. Use the separate JSON backup to restore pages to Planet Journal.
+You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
 
-Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. On a narrow display, swipe or tap First view and Second view. Wider layouts show both views together. Pages kept just for you stay out of Sprout’s search.
+- From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. Open Planet Journal and tap the shared batch to choose its destination.
+- In Planet Journal, tap **Add screenshots** from the home screen, Saved data, or an open planet, journal, plan, collection, crop bag or packing list. Select pictures in order, paste or drop them into the window.
+- For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
 
-Use **Choose from Files** to select screenshots from iCloud Drive, On My iPhone, On My iPad or another Files provider. This works with batches copied from a desktop. A Petit Planet album filename can suggest a date for review. Automatic counts still need a reliable capture time.
+Pictures are read on the device. If a shared batch contains an image the app can’t open, the Share sheet tells you how many copies it kept. Open the batch to use those pictures or try sharing the missing one by itself. Swipe the batch to remove the inbox copies once you’ve finished. Your filed pages, saved counts and Photos originals stay separate.
 
-A screenshot without a verified capture time shows when you saved it. Use **Keep a capture date with this page** or accept the suggested album date to record when you took it. This choice survives draft recovery.
+### Review a batch
 
-From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Write a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
-
-You can reopen the original journal page while editing a goal created from it. The link works in the same journal while the page is available to Sprout.
-
-Open a saved quest or setup page and tap **Plan from this page**. Check the suggested title and steps, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer in your note describes the screenshot. The planner won’t infer a deadline or mark anything complete. Sprout can read the saved goal independently of the page, so a private page starts with a blank goal. Hiding or deleting the page later leaves the goal in your plan.
-
-For a desktop backpack, tap a visible slot below the screenshot to enlarge its icon and corner count. In a planet journal, choose a crop grade for sales or give the item a personal name. Check the picture date and quantity, then save. A personal name alone never qualifies an item for a recipe or sale.
-
-The planet’s play plan and its exports keep a small colour sample with the count. A newer screenshot can update a learned item automatically when the icon matches uniquely and the number is clear. A missing number stays unknown. Check the listed changes and use **Undo automatic counts** before moving on. Swipe a personally named stack in the crop bag to forget its count and icon. Setup checklists describe requirements and a placement preview leaves the finished layout open.
-
-On a build signed with the Share extension, select pictures in Photos or the screenshot preview and choose **Share → Planet Journal**. After the copy finishes, open the journal home screen and tap the shared batch to choose its destination. Swipe the batch to remove the inbox copies when finished. Filed pages, saved counts and the Photos originals stay separate.
-
-If one picture in a shared batch can’t be opened, the Share sheet tells you how many it kept. Open the batch to use those pictures. You can try sharing the missing picture by itself or choose it inside Planet Journal.
-
-Tap **Add screenshots** on the home screen, in Saved data, or while looking at a saved planet, journal, plan, collection, crop bag or packing list. Choose the destination if asked. Select pictures in order, paste or drop them into the open window. Pictures are read on the device. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
+The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. When a time or grade is uncertain, check **When** and **Review crop counts**. The app leaves unseen stacks alone.
 
@@ -36,7 +24,9 @@ For an English quest log or vignette setup screen, look for a suggested objectiv
 
 A gameplay photo can stay a **Moment** even with the quest tracker on screen. When the journal recognizes the English game shortcuts and the objective at the upper left, you can add that text to your note or simply keep the view. If Sprout already filed the picture, tap **Review journal page** to add the objective beside Sprout’s words.
 
-With several pictures, the journal reads them in order and shows one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
+For a desktop backpack, tap a visible slot to enlarge its icon and corner count. In a planet journal, choose a crop grade for sales or name the item yourself. Check the picture date and quantity, then save. A personal name alone never qualifies an item for a recipe or sale.
+
+The planet’s play plan and its exports keep a small colour sample with the count. A newer screenshot can update a learned item automatically when the icon matches uniquely and the number is clear. A missing number stays unknown. Check the listed changes and use **Undo automatic counts** before moving on. Swipe a personally named stack in the crop bag to forget its count and icon.
 
 Start a note under an unsaved screenshot and look for **Draft saved in Unfinished**. The picture, words, date and privacy choice stay on this device in the selected journal. Open **Unfinished** there to resume the page after closing the batch or restarting the app. Clear the note in the import screen to remove its draft. Reviewing bag counts alone creates no draft. Closing leaves saved pages and bag changes in place.
 
@@ -45,6 +35,14 @@ Use **Save moment** for a visit with friends. For a blueprint or game setting, c
 With **Write along** on and a supported iOS 27 on-device model, Sprout can keep a clear landscape or picture with friends automatically. The same original already in this book or an unfinished draft won’t be filed automatically again. If the bag screenshot lacks capture metadata, check **When** and tap **Use this time for matching stacks** to apply clear matches together.
 
 Tap **Review journal page** after saving a screenshot to add your words beside Sprout’s, change **When** or make the page private. If a shared PC album photo has a date in its filename and Sprout saved it without a capture date, you can choose **Use album date**. Check it before **Save changes**. Moving the page leaves bag observations at their original times. Later, open the page in the journal to adjust the date or add a correction.
+
+A screenshot without a verified capture time shows when you saved it. Use **Keep a capture date with this page** or accept the suggested album date to record when you took it. This choice survives draft recovery.
+
+### Make a plan from a reference screenshot
+
+Open a saved quest or setup page and tap **Plan from this page**. Check the suggested title and steps, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer stays in the note as a record of what you saw. Setup checklists describe requirements, and placement previews show an unfinished layout. Mark the goal finished when you complete it in the game.
+
+Reopen the original page while editing a linked goal. Sprout can read a saved goal independently of the page, so a private page starts with a blank goal. Hiding or deleting the page later leaves the goal in your plan.
 
 ## Keep a page
 
@@ -76,6 +74,10 @@ On-device Apple Intelligence can search saved words on the selected planet or in
 
 Open a page and choose **Look again or compare pictures** to see a saved view. Choose a second picture in the same journal to compare them together. On supported iOS 27 devices, **Ask Sprout on this device** sends the selected images and their page text to the local model. Try “Where did the lamp move?” Check its answer against the pictures. This is separate from text search in chat. You can compare private pictures by eye, with model access turned off.
 
+Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. On a narrow display, swipe or tap **First view** and **Second view**. Wider layouts show both views together. Pages kept just for you stay out of Sprout’s search.
+
+From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
+
 Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Earlier chat messages remain separate.
 
 ### Take your pages to another device
@@ -83,6 +85,10 @@ Clearing a device plan keeps personal pages. Deleting a saved planet also delete
 Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
 
 On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
+
+### Read or print an offline album
+
+Open **Back up or restore pages → Offline album** to export an HTML file. Use **Choose dates** to make an album for a season or a year. The last day is included and the page count updates before export. The file opens without Planet Journal and includes dated pages, place names, both voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats appear as previews with the originals available to download. Use **Include pages kept just for me** if those belong in the file. The JSON backup is the file to use when restoring a book to Planet Journal.
 
 ## Try a first visit offline
 
