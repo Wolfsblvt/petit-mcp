@@ -262,6 +262,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(reader, "forget_journal_page", key))["isError"])
             self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "not_found")
             await answer(other, "remember_journal_page", {**key, "player_text": "My orchard"})
+            photos = {**key, "pictures_only": True, "since": saved["recorded_at"]}
+            self.assertEqual(len((await answer(reader, "search_journal_pages", photos))["pages"]), 1)
+            self.assertEqual((await answer(other, "search_journal_pages", photos))["pages"], [])
+            earlier = {**key, "before": saved["recorded_at"]}
+            self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
             self.assertEqual(picture["content"][0]["data"], png)
             prior = await answer(reader, "export_workspace_data")

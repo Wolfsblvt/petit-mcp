@@ -24,6 +24,24 @@ PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY4
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_picture_window_filters_before_pagination(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            start = datetime.fromisoformat("2026-03-29T00:00:00+01:00")
+            end = datetime.fromisoformat("2026-03-30T00:00:00+02:00")
+            first, second = uuid4(), uuid4()
+            pages.save(book, None, first, "", "", "", start, PNG)
+            noon = datetime.fromisoformat("2026-03-29T10:00:00Z")
+            pages.save(book, None, second, "", "", "", noon, PNG)
+            pages.save(book, None, uuid4(), "", "Noon", "", noon, None)
+            pages.save(book, None, uuid4(), "", "", "", noon, PNG, recall=False)
+            pages.save(book, None, uuid4(), "", "", "", end, PNG)
+            for offset, expected in enumerate((second, first)):
+                result = pages.search(book, None, "", "player", None, 1, offset,
+                                      pictures_only=True, since=start, before=end)
+                self.assertEqual([p["entry_id"] for p in result["pages"]], [str(expected)])
+                self.assertEqual(result["has_more"], offset == 0)
+
     def test_export_one_selected_page_for_the_phone(self):
         with TemporaryDirectory() as state:
             root = Path(state)
@@ -156,6 +174,11 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                     answer = await client.call_tool("search_journal_pages", query)
                     self.assertEqual(answer.structuredContent["pages"], [])
                     self.assertTrue((await client.call_tool("open_journal_picture", {**key, **query})).isError)
+                window = {"planet": planet, "pictures_only": True, "since": "2026-03-10T17:44:00Z"}
+                photo = await client.call_tool("search_journal_pages", window)
+                self.assertEqual(photo.structuredContent["pages"][0]["entry_id"], key["entry_id"])
+                for bad in ({"since": "2026-03-10T18:44:00"}, {"before": page["happened_at"]}):
+                    self.assertTrue((await client.call_tool("search_journal_pages", {**window, **bad})).isError)
                 player = await client.call_tool("search_journal_pages", {"planet": planet, "query": "SUNSET", "voice": "player"})
                 item, = player.structuredContent["pages"]
                 self.assertEqual(item["player_text"], page["player_text"])

@@ -80,7 +80,8 @@ def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled
 
 
 def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
-           entry_id: UUID | None, limit: int, offset: int, *, local_player: bool = False) -> dict:
+           entry_id: UUID | None, limit: int, offset: int, *, local_player: bool = False,
+           since: datetime | None = None, before: datetime | None = None, pictures_only: bool = False) -> dict:
     """Search only the visible contributions. A result points to a picture without sending it."""
     with book.open() as db:
         rows = db.execute("""
@@ -89,15 +90,25 @@ def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
             FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND (? IS NULL OR id=?)
             ORDER BY utc_instant(coalesce(happened_at,recorded_at)) DESC,recorded_at DESC,id
         """, (scope(planet), local_player, str(entry_id) if entry_id else None, str(entry_id)))
-        return search_results(rows, planet, query, voice, limit, offset)
+        return search_results(rows, planet, query, voice, limit, offset,
+                              since=since, before=before, pictures_only=pictures_only)
 
 
-def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, limit: int, offset: int) -> dict:
+def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, limit: int, offset: int, *,
+                   since: datetime | None = None, before: datetime | None = None, pictures_only: bool = False) -> dict:
     """Apply the same voice, correction, text match and paging rules to both stores."""
+    if since and before and since >= before:
+        raise ValueError("Choose a since time earlier than before.")
     matches = []
     needle = query.strip().casefold()
     for row in rows:
         page = dict(row)
+        if pictures_only and not page["image_format"]:
+            continue
+        if since or before:
+            moment = datetime.fromisoformat(page["happened_at"] or page["recorded_at"])
+            if (since and moment < since) or (before and moment >= before):
+                continue
         page["recall"] = bool(page["recall"])
         if voice == "agent":
             if not page["agent_note"].strip():

@@ -104,13 +104,17 @@ def register(app: FastMCP, journal, player_subject) -> None:
     @app.tool(annotations=read)
     async def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: UUID | None = None,
                                    planet: PlanetRole | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 10,
-                                   offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                                   offset: Annotated[int, Field(ge=0)] = 0, since: AwareDatetime | None = None,
+                                   before: AwareDatetime | None = None, pictures_only: bool = False) -> dict[str, Any]:
         """Recall the reasons behind earlier choices in this workspace. Omit planet for personal pages.
+        Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
+        Set pictures_only for screenshots. Query searches words on the page, not text inside the image.
         Use all voices for current advice. Read player corrections first. Open pictures separately."""
         player = owner()
         async with journal.connect() as conn:
             rows = await records(conn, player, pages.scope(planet), entry_id)
-        return pages.search_results(rows, planet, query, voice, limit, offset)
+        return pages.search_results(rows, planet, query, voice, limit, offset,
+                                    since=since, before=before, pictures_only=pictures_only)
 
     @app.tool(annotations=read, structured_output=False)
     async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None) -> Image:

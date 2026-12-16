@@ -91,10 +91,14 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
 @mcp.tool(annotations=READ_LOCAL)
 def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: UUID | None = None,
                          planet: PlanetRole | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 10,
-                         offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                         offset: Annotated[int, Field(ge=0)] = 0, since: AwareDatetime | None = None,
+                         before: AwareDatetime | None = None, pictures_only: bool = False) -> dict[str, Any]:
     """Recall places, choices and reasons by words, page ID or recent history. Omit planet for personal pages.
+    Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
+    Set pictures_only for screenshots. Query searches words on the page, not text inside the image.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
-    return pages.search(journal(), planet, query, voice, entry_id, limit, offset)
+    return pages.search(journal(), planet, query, voice, entry_id, limit, offset,
+                        since=since, before=before, pictures_only=pictures_only)
 
 
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)

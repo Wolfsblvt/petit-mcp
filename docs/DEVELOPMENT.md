@@ -24,6 +24,8 @@ uv run python -m petit_mcp.pages --state-dir PATH --image bench.png --title "Riv
 
 In a new conversation ask “Why did I move the bench? Open the original picture.” The assistant can search with `search_journal_pages`, then use the returned `entry_id` and the same planet selection in `open_journal_picture`. Search sends words and a picture reference. Opening returns the original image as MCP image content. A text-only client may be unable to show it. Search by a phrase from the title, player words, agent note or correction. Omit the query to browse newest first. The `voice` filter accepts `all`, `player` and `agent`.
 
+For “Find the pictures from Sunday,” use `pictures_only: true` and give the start of Sunday as `since` and the start of Monday as `before`. Use the player’s UTC offset at each boundary, for example `2026-03-29T00:00:00+01:00` and `2026-03-30T00:00:00+02:00` in Berlin. Both MCP servers use the event time when given, otherwise the save time. The end is exclusive. Filters apply before pagination. Searching page words does not read text inside a picture.
+
 Add `--private` when saving to keep a page out of assistant recall from the start. Only the local command can change this setting. Use the same state directory and planet for each operation.
 
 ```sh
