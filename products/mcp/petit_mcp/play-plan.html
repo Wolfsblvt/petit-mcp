@@ -1562,8 +1562,33 @@
           if (trip?.visit_code) option("Skip " + trip.visit_code, {skip_buyer_codes: [...skipped, trip.visit_code]});
         }
         if (plan.home_only || skipped.length) option("Compare all buyers", {home_only: false, skip_buyer_codes: []});
+        if (plan.market_refresh_available === true && (sale || plan.seed_plan || toolArguments.crop)) {
+          area.append(marketRefreshButton());
+        }
       }
       area.hidden = !area.childElementCount;
+    }
+
+    function marketRefreshButton() {
+      const controls = element("div", "", "options");
+      const button = element("button", "Refresh market", "goal-choice");
+      const notice = element("p", "", "source");
+      notice.setAttribute("role", "status");
+      button.type = "button";
+      button.onclick = () => {
+        notice.textContent = "Reading Starmigo…";
+        callCardTool("refresh_player_data", {source: "market"}, result => {
+          if (result?.source === "market" && ["refreshed", "partial"].includes(result.status)) {
+            const text = result.status === "partial" ? "Shop refreshed. Some boards are still missing." : "Market refreshed.";
+            choose("this market plan", {}, null, {text});
+            return;
+          }
+          notice.textContent = result?.source === "market" && typeof result.action === "string"
+            ? result.action : "Couldn’t confirm the refresh. Check with your assistant before trying again.";
+        });
+      };
+      controls.append(button, notice);
+      return controls;
     }
 
     function saleTargetEditor(target) {

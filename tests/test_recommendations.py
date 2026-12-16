@@ -60,7 +60,10 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("refresh_warnings", server.get_saved_planet())
 
     async def test_visit_exposes_the_saved_home_crop_period_without_a_sale(self):
-        self.assertNotIn("home_crop_period", await what_should_i_do_next(minutes=15))
+        empty = await what_should_i_do_next(minutes=15)
+        self.assertNotIn("home_crop_period", empty)
+        self.assertFalse(empty["market_refresh_available"])
+        (self.root / "browser").mkdir()
         observed = "2026-01-02T00:00:00+00:00"
         self.market(end="")
         unknown = await what_should_i_do_next(minutes=15)
@@ -74,6 +77,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.market()
         current = await what_should_i_do_next(minutes=15)
         self.assertFalse(current["home_crop_period"]["period_expired"])
+        self.assertTrue(current["market_refresh_available"])
 
     async def test_followups_keep_failed_card_refresh_and_date_each_section(self):
         role = {"uid": "42", "server": "test"}

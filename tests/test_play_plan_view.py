@@ -85,7 +85,7 @@ async def browser_specimen():
             result = await client.call_tool("what_should_i_do_next", original)
             assert not result.isError
             async with async_playwright() as pw:
-                context = await pw.chromium.launch_persistent_context(str(Path(state) / "browser"),
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "view-browser"),
                     channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
                     viewport={"width": 390, "height": 844})
                 try:
@@ -4288,6 +4288,34 @@ async def browser_specimen():
                     assert await page.evaluate("requests[1].params.structuredContent.lowest_favor_first")
                     await panel.get_by_role("button", name="Use visit history").wait_for()
                     assert await panel.locator("li").all_text_contents() == ["Vale · Favor 0", "Rue · Favor unknown"]
+
+                    await page.evaluate("requests.length = 0")
+                    sale_args = {"minutes": 15, "harvest": [{"crop": "41", "quantity": 8}],
+                                 "target_dough": 40, "home_only": True}
+                    answer = await client.call_tool("what_should_i_do_next", sale_args)
+                    assert not answer.isError
+                    plan = {**answer.structuredContent, "market_refresh_available": True}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": sale_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
+                    refresh = frame.get_by_role("button", name="Refresh market", exact=True)
+                    await refresh.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector."}})
+                    await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
+                    assert await page.evaluate("requests.length") == 1
+                    await refresh.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "market", "status": "partial", "updated": ["shop"]}})
+                    await page.wait_for_function("requests.length === 3")
+                    replan = await page.evaluate("requests[2]")
+                    assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
+                    await deliver(id=replan["id"], result={"structuredContent": plan})
+                    await frame.get_by_text("Shop refreshed. Some boards are still missing.", exact=True).wait_for()
                 finally:
                     await context.close()
 

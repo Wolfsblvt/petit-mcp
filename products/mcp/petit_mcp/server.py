@@ -1235,7 +1235,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if len(roles) == 1:
         observed["planet_card"] = book.last_planet_card_at(**roles[0])
     home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
+    directory = book.path.parent
+    refresh_available = not sample_active.get() and (
+        (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
+            "market_refresh_available": refresh_available,
             **({"home_crop_period": home_crop_period} if home_crop_period else {}),
             **({"reading_times": stamps} if stamps else {}),
             **({"market_scope": MARKET_SCOPE} if uses_market and has_market else {}),
