@@ -3320,6 +3320,58 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
     }
 
+    func testRefreshKeepsTheSavedPlanetAndRejectsAnotherRegion() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        let uid = "100000091"
+        let server = "test_region"
+        let savedCard = "saved-card-\(uid)-\(server)"
+
+        func launchCard(name: String, region: String, instant: String, dishes: Int) throws {
+            let response: [String: Any] = ["status": "ok", "reading": [
+                "role": ["uid": uid, "server": region],
+                "source": "HoYoLAB Planet Card", "observed_at": instant,
+                "facts": ["profile": ["planet": name], "omnidex": ["categories": [
+                    ["type_id": 3, "collected": dishes, "total": 8]
+                ]]]
+            ]]
+            app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = String(
+                decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
+            app.launch()
+        }
+
+        try launchCard(name: "Quiet Landing", region: server, instant: "2026-12-01T10:00:00Z", dishes: 5)
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+
+        try launchCard(name: "Wrong Region", region: "other_region", instant: "2026-12-02T10:00:00Z", dishes: 6)
+        openJournalRow(savedCard, in: app)
+        openJournalRow("Refresh Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        let refused = app.alerts["Planet Card"]
+        XCTAssertTrue(refused.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["Save to this device"].exists)
+        refused.buttons["OK"].tap()
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.navigationBars["Quiet Landing"].waitForExistence(timeout: 8))
+        app.terminate()
+
+        try launchCard(name: "Lantern Landing", region: server, instant: "2026-12-02T10:00:00Z", dishes: 7)
+        openJournalRow(savedCard, in: app)
+        openJournalRow("Refresh Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 8), app.debugDescription)
+        let difference = app.staticTexts["Since the previous reading"]
+        for _ in 0..<4 where !difference.isHittable { app.swipeUp() }
+        XCTAssertTrue(difference.isHittable, app.debugDescription)
+    }
+
     func testClosePlanetCardWithoutSavingAReading() {
         let app = XCUIApplication()
         app.launch()

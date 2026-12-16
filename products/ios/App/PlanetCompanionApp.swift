@@ -118,7 +118,7 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
 
 /// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
 actor DeviceJournal {
-    enum Origin: String { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
+    enum Origin: String, Sendable { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
     enum RefreshError: Error { case differentPlanet, missingPlanet }
     let origin: Origin
     private var history: PlanetHistory?

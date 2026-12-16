@@ -118,6 +118,7 @@ struct PlanetJournalView: View {
                         NavigationLink {
                             SavedPlanetView(role: role, journal: cardJournal)
                         } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
+                        .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
                     }
                 } header: { Text("Planet Cards") } footer: {
                     Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")

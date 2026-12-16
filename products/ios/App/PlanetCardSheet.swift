@@ -44,6 +44,9 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     static let page = URL(string: "https://act.hoyolab.com/app/hyg-game-record/index.html")!
     @Published var host = "act.hoyolab.com"
     @Published var notice: String?
+    #if targetEnvironment(simulator)
+    private let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_PLANET_CARD"]
+    #endif
 
     override init() {
         super.init()
@@ -55,6 +58,12 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     func openCard() {
         notice = nil
+        #if targetEnvironment(simulator)
+        if fixture != nil {
+            host = "Sample Planet Card"
+            return
+        }
+        #endif
         view.load(URLRequest(url: Self.page))
     }
 
@@ -91,14 +100,22 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
 
-    func read(expecting role: PlanetReading.Role?) async throws -> PlanetReading {
-        struct Reply: Decodable { let status: String; let reading: PlanetReading? }
+    private func response(expecting role: PlanetReading.Role?) async throws -> String {
+        #if targetEnvironment(simulator)
+        if let fixture { return fixture }
+        #endif
         guard let url = view.url, url.scheme == "https", url.host == Self.page.host, url.path == Self.page.path,
               let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { throw CardError.noCard }
         let script = try String(contentsOf: file, encoding: .utf8)
         let expected = role.map { ["uid": $0.uid, "server": $0.server] as Any } ?? NSNull()
         let result = try await view.callAsyncJavaScript(script, arguments: ["expectedRole": expected], in: nil, contentWorld: .defaultClient)
         guard let json = result as? String else { throw CardError.unavailable }
+        return json
+    }
+
+    func read(expecting role: PlanetReading.Role?) async throws -> PlanetReading {
+        struct Reply: Decodable { let status: String; let reading: PlanetReading? }
+        let json = try await response(expecting: role)
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
         if ["no_card", "no_region", "card_changed"].contains(reply.status) { throw CardError.noCard }
         if reply.status == "different_planet" { throw CardError.differentPlanet }
