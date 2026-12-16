@@ -140,7 +140,6 @@ struct FirstMoveView: View {
 }
 
 private struct FirstMoveDetails<Controls: View>: View {
-    private static var cardCheckInterval: TimeInterval { 15 * 60 }
     let goals: PlayGoalJournal
     let sample: Bool
     let readings: @MainActor () async throws -> (PlayGoalScope, [PlanetReading])
@@ -252,35 +251,16 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @MainActor private func keepCardCurrent(in scope: PlayGoalScope) async {
-        guard let role = scope.role, let cardJournal, PlanetCardBrowser.canCheckAutomatically else { return }
-        let interval = Self.cardCheckInterval
-        while !Task.isCancelled {
-            var nextCheck = interval
-            do {
-                if let current = saved?.readings.first,
-                   let latest = try await cardJournal.latest(for: role), latest.observedAt > current.observedAt {
-                    let cards = try await cardJournal.readings(for: role)
-                    try Task.checkCancellation()
-                    applyCardReadings(cards, scope: scope, role: role)
-                }
-                if let latest = saved?.readings.first, Date.now.timeIntervalSince(latest.observedAt) < interval {
-                    nextCheck = min(interval, max(1, latest.observedAt.addingTimeInterval(interval).timeIntervalSinceNow))
-                } else if let generation = try await cardJournal.beginAutomaticCardCheck(for: role, interval: interval) {
-                    try Task.checkCancellation()
-                    checkingCard = true
-                    defer { checkingCard = false }
-                    let card = try await PlanetCardBrowser.checkAutomatically(for: role)
-                    if let cards = try await cardJournal.saveAutomaticCard(card, for: role, generation: generation),
-                       !Task.isCancelled {
-                        applyCardReadings(cards, scope: scope, role: role)
-                    }
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
+        guard let role = scope.role, let cardJournal else { return }
+        await PlanetCardBrowser.keepCurrent(in: scope, journal: cardJournal) { event in
+            guard saved?.scope == scope else { return }
+            switch event {
+            case .readings(let cards): applyCardReadings(cards, scope: scope, role: role)
+            case .checking: checkingCard = true
+            case .finished: checkingCard = false
+            case .failed:
                 cardCheckMessage = "Couldn’t update this planet. You can reopen its card to check the sign-in."
             }
-            do { try await Task.sleep(for: .seconds(nextCheck)) }
-            catch { return }
         }
     }
 

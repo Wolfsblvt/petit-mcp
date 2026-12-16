@@ -3654,6 +3654,37 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 12), app.debugDescription)
     }
 
+    func testPlanetChatReadsTheAutomaticallyUpdatedCard() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        let uid = "100000097"
+        let region = "test_region"
+        let clock = ISO8601DateFormatter()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Quiet Landing", instant: clock.string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let savedCard = "saved-card-\(uid)-\(region)"
+        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
+        app.launch()
+        openJournalRow(savedCard, in: app)
+        openJournalRow("Chat on this device", in: app)
+        XCTAssertTrue(app.staticTexts["Planet Card updated for this chat."].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What’s in my latest planet reading?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Planet: Lantern Landing")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 15), app.debugDescription)
+    }
+
     func testRefreshPlanetCardWithoutLeavingChat() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240

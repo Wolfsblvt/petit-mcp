@@ -150,6 +150,46 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         return true
     }
 
+    enum Update {
+        case readings([PlanetReading])
+        case checking
+        case finished
+        case failed
+    }
+
+    /// Keep a visible saved-Card screen current using the journal's shared refresh interval.
+    static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal, update: (Update) -> Void) async {
+        guard let role = scope.role else { return }
+        let interval: TimeInterval = 15 * 60
+        while !Task.isCancelled {
+            var delay = interval
+            do {
+                guard let cards = try await journal.connectedReadings(in: scope), let latest = cards.first else { return }
+                try Task.checkCancellation()
+                update(.readings(cards))
+                guard canCheckAutomatically else { return }
+                let untilDue = latest.observedAt.addingTimeInterval(interval).timeIntervalSinceNow
+                if untilDue > 0 {
+                    delay = min(interval, max(1, untilDue))
+                } else if let generation = try await journal.beginAutomaticCardCheck(for: role, interval: interval) {
+                    try Task.checkCancellation()
+                    update(.checking)
+                    defer { update(.finished) }
+                    let card = try await checkAutomatically(for: role)
+                    if let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation),
+                       !Task.isCancelled {
+                        update(.readings(updated))
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                update(.failed)
+            }
+            do { try await Task.sleep(for: .seconds(delay)) }
+            catch { return }
+        }
+    }
+
     /// Wait for HoYoLAB to display its usual card. Account or planet selection stays visible and manual.
     static func checkAutomatically(for role: PlanetReading.Role) async throws -> PlanetReading {
         let browser = PlanetCardBrowser(interactive: false)

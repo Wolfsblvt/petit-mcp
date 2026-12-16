@@ -26,6 +26,8 @@ struct PlanetChat: View {
     @State private var showingAnswer = false
     @State private var showingAPI = false
     @State private var connectedCards: [PlanetReading]?
+    @State private var cardStatus: String?
+    @Environment(\.scenePhase) private var phase
 
     private var currentCards: [PlanetReading] { connectedCards ?? cards }
 
@@ -93,20 +95,38 @@ struct PlanetChat: View {
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 if connectedCards?.isEmpty == false, let role = scope.role {
-                    RefreshPlanetCardButton(journal: .connectedCards, role: role) { connectedCards = $0 }
+                    RefreshPlanetCardButton(journal: .connectedCards, role: role) {
+                        connectedCards = $0
+                        cardStatus = "Planet Card updated for this chat."
+                    }
                     Spacer()
                 }
                 Button("API chat") { showingAPI = true }
             }
         }
-        .task(id: scope) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let cardStatus {
+                Text(cardStatus).font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal).padding(.vertical, 6)
+                    .background(.bar)
+            }
+        }
+        .onChange(of: scope) {
             connectedCards = nil
-            guard !sample else { return }
-            do {
-                let readings = try await DeviceJournal.connectedCards.connectedReadings(in: scope)
-                if !Task.isCancelled { connectedCards = readings }
-            } catch {
-                // Offline questions still have the dated readings the player opened.
+            cardStatus = nil
+        }
+        .task(id: phase == .active ? scope : nil) {
+            guard phase == .active, !sample else { return }
+            await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards) { event in
+                switch event {
+                case .readings(let readings) where connectedCards != readings:
+                    if connectedCards != nil { cardStatus = "Planet Card updated for this chat." }
+                    connectedCards = readings
+                case .failed where connectedCards != nil:
+                    cardStatus = "Couldn’t update the Planet Card. Tap Refresh Planet Card to check."
+                default: break
+                }
             }
         }
         .sheet(isPresented: $showingAPI) {
