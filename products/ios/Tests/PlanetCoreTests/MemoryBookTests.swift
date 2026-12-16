@@ -732,6 +732,41 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testChatWriteAlongCannotCreateARecallableCopyOfAnExistingOriginal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+
+        func writeAlong() async throws -> MemoryPage? {
+            let revision = await book.revision(in: .personal)
+            return try await book.writeAlong(id: UUID(), in: .personal, revision: revision,
+                                            playerText: "A first visit", picture: png, observation: "River bench")
+        }
+
+        let privatePage = try await book.save(id: UUID(), in: .personal, pictures: [png], allowsRecall: false)
+        let automaticCopy = try await writeAlong()
+        XCTAssertNil(automaticCopy)
+        let privatePages = try await book.pages(in: .personal)
+        XCTAssertEqual(privatePages, [privatePage])
+        let results = try await book.recall("River bench", in: .personal)
+        XCTAssertTrue(results.isEmpty)
+
+        try await book.forget(privatePage, in: .personal)
+        let draft = try await book.keepDraft(id: UUID(), replacing: nil, in: .personal, pictures: [png])
+        let automaticDraftCopy = try await writeAlong()
+        XCTAssertNil(automaticDraftCopy)
+        let drafts = try await book.drafts(in: .personal)
+        XCTAssertEqual(drafts, [draft])
+        let finished = try await book.pages(in: .personal)
+        XCTAssertTrue(finished.isEmpty)
+
+        let explicit = try await book.save(id: UUID(), in: .personal, playerText: "Keep a second copy", pictures: [png])
+        let explicitPages = try await book.recall("second copy", in: .personal)
+        XCTAssertEqual(explicitPages, [explicit])
+    }
+
+    @MainActor
     func testLateAgentNoteCannotUndoPrivacyOrRecreateADeletedPage() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

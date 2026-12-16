@@ -217,7 +217,7 @@ public actor MemoryBook {
                            picture: Data, observation: String) throws -> MemoryPage? {
         guard revisions[scope, default: 0] == revision, Self.permitsAutomaticPage(playerText),
               !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              try writesAlong(in: scope) else { return nil }
+              try writesAlong(in: scope), try !containsOriginal(picture, in: scope) else { return nil }
         return try save(id: id, in: scope, playerText: playerText, agentNote: observation, pictures: [picture],
                         happenedAt: ScreenshotText.captureTime(picture))
     }
@@ -226,11 +226,16 @@ public actor MemoryBook {
     public func keepScene(_ picture: Data, in scope: PlayGoalScope, revision: Int,
                           observation: String, captured: Date?, place: String? = nil) throws -> MemoryPage? {
         guard revisions[scope, default: 0] == revision, try writesAlong(in: scope),
-              !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let key = Self.digest(picture)
-        guard try !pages(in: scope).contains(where: { $0.pictures.contains(key) }),
-              try !drafts(in: scope).contains(where: { $0.pictures.contains(key) }) else { return nil }
+              !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              try !containsOriginal(picture, in: scope) else { return nil }
         return try save(id: UUID(), in: scope, agentNote: observation, pictures: [picture], happenedAt: captured, place: place)
+    }
+
+    private func containsOriginal(_ picture: Data, in scope: PlayGoalScope) throws -> Bool {
+        let key = Self.digest(picture)
+        // Check the whole local book, including pages and drafts the assistant cannot recall.
+        return try pages(in: scope).contains { $0.pictures.contains(key) }
+            || drafts(in: scope).contains { $0.pictures.contains(key) }
     }
 
     public init(directory: URL) { self.directory = directory }
