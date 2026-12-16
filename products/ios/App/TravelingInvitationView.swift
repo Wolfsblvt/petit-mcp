@@ -174,7 +174,7 @@ private struct InvitationShare: View {
             .fileExporter(isPresented: $exporting, document: file, contentType: .json,
                           defaultFilename: "Traveling invitation") { result in
                 switch result {
-                case .success: message = "Saved traveling invitation."
+                case .success(let url): message = "Saved " + url.lastPathComponent
                 case .failure: message = "Couldn’t save the invitation to Files."
                 }
             }

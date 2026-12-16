@@ -360,7 +360,7 @@ private struct TravelingRecipeShare: View {
             .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                           defaultFilename: "Traveling recipe") { result in
                 switch result {
-                case .success: feedback = "Saved traveling recipe."
+                case .success(let url): feedback = "Saved " + url.lastPathComponent
                 case .failure: feedback = "Couldn’t save this card. Try another location."
                 }
             }

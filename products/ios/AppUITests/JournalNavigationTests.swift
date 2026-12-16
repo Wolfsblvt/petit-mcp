@@ -452,14 +452,12 @@ final class JournalNavigationTests: XCTestCase {
         let save = app.buttons["Save"]
         guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
         save.tap()
-        XCTAssertTrue(app.staticTexts["Saved traveling recipe."].waitForExistence(timeout: 12), app.debugDescription)
+        guard let filename = exportedCardName(startingWith: "Traveling recipe", in: app) else { return }
         app.buttons["Done"].tap()
         let open = app.buttons["Open a traveling recipe from Files"]
         for _ in 0..<4 where !open.isHittable { app.collectionViews.firstMatch.swipeDown() }
         openJournalRow("Open a traveling recipe from Files", in: app)
-        let file = app.buttons["Traveling recipe.json"]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openExportedCard(filename, in: app)
         enter("1 apple", in: "traveling-recipe-replacement")
         enter("Picked an apple this time.", in: "traveling-recipe-note")
         openJournalSheetRow("Review traveling recipe", in: app)
@@ -507,14 +505,12 @@ final class JournalNavigationTests: XCTestCase {
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
         save.tap()
-        XCTAssertTrue(app.staticTexts["Saved traveling invitation."].waitForExistence(timeout: 12))
+        guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
         app.buttons["Done"].firstMatch.tap()
         let open = app.buttons["Open an invitation from Files"]
         for _ in 0..<4 where !open.isHittable { app.swipeDown() }
         openJournalRow("Open an invitation from Files", in: app)
-        let file = app.buttons["Traveling invitation.json"]
-        XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
-        file.tap()
+        openExportedCard(filename, in: app)
         enter("I picked the river bench.", in: "invitation-reply")
         openJournalSheetRow("Review invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
@@ -728,6 +724,36 @@ final class JournalNavigationTests: XCTestCase {
         }
         closeImport.tap()
         XCTAssertTrue(closeImport.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
+    private func exportedCardName(startingWith name: String, in app: XCUIApplication) -> String? {
+        let receipt = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Saved " + name, ".json"
+        )).firstMatch
+        guard receipt.waitForExistence(timeout: 12) else {
+            XCTFail("No saved-file receipt. " + app.debugDescription)
+            return nil
+        }
+        return String(receipt.label.dropFirst("Saved ".count))
+    }
+
+    private func openExportedCard(_ filename: String, in app: XCUIApplication) {
+        let local = app.buttons[filename].firstMatch
+        if local.waitForExistence(timeout: 3) {
+            local.tap()
+            return
+        }
+        let browse = app.buttons["Browse other locations…"]
+        if browse.exists { browse.tap() }
+        // Files may show the saved card without its extension.
+        let baseName = (filename as NSString).deletingPathExtension
+        let file = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@ OR label == %@", filename, baseName
+        )).firstMatch
+        guard file.waitForExistence(timeout: 12) else {
+            return XCTFail("Could not find \(filename) in Files. " + app.debugDescription)
+        }
+        file.tap()
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
