@@ -199,6 +199,8 @@ Use `petit-connect --all --state-dir PATH` to connect both official pages in seq
 
 If the sign-in provider rejects the automated window, finish the active collector run and close that window. Open the official sign-in page in a regular instance of the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. This lets you sign in directly in the browser and leaves the session in the profile that the collector reads. The market and HoYoLAB can require separate sign-ins. Wait until the specific page shows your data, close the collector’s browser window and run a refresh. Check each observation time separately with `petit-connect --status --state-dir PATH`. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
 
+On Linux with Google Chrome, `petit-connect --state-dir PATH --all --sign-in-browser /usr/bin/google-chrome-stable` opens the market, Planet Card and web check-in in that profile. Use `--planet-card` or `--web-check-in` in place of `--all` for one HoYoLAB page. Closing Chrome returns control to the collector operator. Run the normal refresh and check the new timestamps to verify the sign-in.
+
 For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A completed visit with no newer visible shop reading is `refresh_unconfirmed`. Check the dates with `get_connection_status` before retrying.
 
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
@@ -336,7 +338,7 @@ Verify two scheduled runs with `get_connection_status` in the connected assistan
 
 When a separate collector runs on the same Linux machine as one private MCP, the operator can place a Unix datagram socket named `refresh.sock` inside the server's private state directory. Keep the directory private to the server user and the socket mode 0600. The socket takes precedence over a local browser profile. With no socket, the original same-profile refresh still works.
 
-For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. Use the same lock for scheduled collection and reconnect. Limit the listener to one instance and remove only its own stale socket before a restart.
+For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. On Linux, `petit-connect` reserves the dedicated profile for each browser visit and holds it for the full reconnect window. The separate lock in this example coordinates the collection and import operation. Limit the listener to one instance and remove only its own stale socket before a restart.
 
 ```bash
 sudo -n -u player socat -u UNIX-RECV:/private/player/refresh.sock,mode=0600,unlink-close STDOUT |

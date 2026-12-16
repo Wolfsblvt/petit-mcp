@@ -10,7 +10,8 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import collect, main, refresh_once, refresh_sources
+from petit_mcp.connect import (CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources,
+                               reserve_browser_profile, sign_in_browser)
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, refresh_warnings, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
@@ -49,6 +50,73 @@ class MarketTests(unittest.TestCase):
     def test_exact_origins(self):
         self.assertIsNone(response_kind(f"https://other.example/{API_HOST}{API_PREFIX}/shop/home"))
         self.assertIsNone(response_kind(f"https://{API_HOST}{API_PREFIX}/market/publish"))
+
+
+class BrowserSignInTests(unittest.TestCase):
+    def test_all_sign_in_opens_only_the_official_pages_in_the_collector_profile(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            state = root / "collector"
+            argv = ["petit-connect", "--state-dir", str(state), "--all",
+                    "--sign-in-browser", str(executable)]
+            with patch.object(sys, "argv", argv), patch.object(sys, "platform", "linux"), \
+                    patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.subprocess.run") as browser, \
+                    patch("petit_mcp.connect.collect") as collect_page, \
+                    patch("petit_mcp.connect.refresh_sources") as refresh:
+                browser.return_value.returncode = 0
+                main()
+            self.assertEqual(browser.call_args.args[0], [
+                str(executable), f"--user-data-dir={state / 'browser'}",
+                "--disable-sync", "--no-first-run", "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
+            ])
+            collect_page.assert_not_called()
+            refresh.assert_not_called()
+            self.assertTrue((state / "browser").is_dir())
+            self.assertFalse((state / "companion.sqlite3").exists())
+
+    def test_running_collector_profile_keeps_the_sign_in_window_closed(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            with patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.socket.gethostname", return_value="collector"), \
+                    patch("petit_mcp.connect.Path.readlink", return_value=Path("collector-42")), \
+                    patch("petit_mcp.connect.os.kill", return_value=None), \
+                    patch("petit_mcp.connect.subprocess.run") as browser:
+                with self.assertRaises(CollectorBrowserError) as problem:
+                    sign_in_browser(root, executable, [MARKET_PAGE])
+            self.assertEqual(problem.exception.status, "profile_in_use")
+            browser.assert_not_called()
+
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Regular Chrome reconnect runs on Linux")
+    def test_regular_sign_in_and_collection_use_the_same_reservation(self):
+        from subprocess import CompletedProcess
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+
+            def running_browser(args, **_):
+                with self.assertRaises(CollectorBrowserError) as problem:
+                    with reserve_browser_profile(root):
+                        self.fail("An automated visit entered during sign-in.")
+                self.assertEqual(problem.exception.status, "profile_in_use")
+                return CompletedProcess(args, 0)
+
+            with patch("petit_mcp.connect.subprocess.run", side_effect=running_browser) as browser:
+                with reserve_browser_profile(root):
+                    with self.assertRaises(CollectorBrowserError) as problem:
+                        sign_in_browser(root, executable, [MARKET_PAGE])
+                    self.assertEqual(problem.exception.status, "profile_in_use")
+                    browser.assert_not_called()
+                sign_in_browser(root, executable, [MARKET_PAGE])
+                browser.assert_called_once()
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
@@ -361,7 +429,6 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""
     from playwright.async_api import async_playwright
-    from petit_mcp.connect import open_profile
 
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
     channel = "msedge" if sys.platform == "win32" else "chrome"
@@ -393,13 +460,10 @@ async def browser_specimen():
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
         async with async_playwright() as driver:
-            owner = await open_profile(driver, path, channel, headless=True)
-            try:
+            async with open_profile(driver, path, channel, headless=True) as owner:
                 status = await refresh_once(path, channel, "market")
                 assert status["status"] == "profile_in_use", status["status"]
                 assert not owner.pages[0].is_closed()
-            finally:
-                await owner.close()
         (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
             "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}],
                                       "seeds": [{"id": 71, "name": "Red seed"}], "goods": [{"id": 81, "name": "Pot"}]}}))
