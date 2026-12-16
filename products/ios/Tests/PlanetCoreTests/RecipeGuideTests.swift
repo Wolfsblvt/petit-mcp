@@ -757,16 +757,6 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(withTart.contains("Preview Garden Bench: try 1 instead."), withTart)
         let afterPreview = try await book.read(scope)
         XCTAssertEqual(afterPreview, short)
-        let material = try XCTUnwrap(short.recordedIngredients.first { $0.itemID == "material.2" })
-        let backpack = try await preview.answer("get_crop_bag")
-        let count = "[material.2] · 2 counted · \(material.observedAt.ISO8601Format())"
-        XCTAssertTrue(backpack.contains(count), backpack)
-        XCTAssertFalse(short.bagReport.contains("material.2"))
-        _ = try await book.change(.finish, title: seat.title, id: seat.id, in: scope)
-        let afterCraft = try await preview.answer("get_crop_bag")
-        let materialLine = try XCTUnwrap(afterCraft.split(separator: "\n").first { $0.contains(count) })
-        XCTAssertTrue(materialLine.contains("The remaining quantity is unknown."), afterCraft)
-        await preview.close()
         await preview.close()
 
         let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 5, in: scope)
@@ -794,9 +784,17 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(chat, result)
         let unchanged = try await book.read(scope)
         XCTAssertEqual(unchanged, ready)
+        let material = try XCTUnwrap(ready.recordedIngredients.first { $0.itemID == "material.2" })
+        let count = "[material.2] · 2 counted · \(material.observedAt.ISO8601Format())"
+        let backpack = try await session.answer("get_crop_bag")
+        XCTAssertTrue(backpack.contains(count), backpack)
+        XCTAssertFalse(ready.bagReport.contains("material.2"))
         _ = try await book.change(.finish, title: seat.title, id: seat.id, in: scope)
         let finished = try await book.read(scope)
         XCTAssertEqual(finished.agenda().recipeOrders.map { $0.goalID }, [food.id])
+        let afterCraft = try await session.answer("get_crop_bag")
+        let materialLine = try XCTUnwrap(afterCraft.split(separator: "\n").first { $0.contains(count) })
+        XCTAssertTrue(materialLine.contains("The remaining quantity is unknown."), afterCraft)
         await session.close()
     }
 
