@@ -3,6 +3,11 @@ import MCP
 import PlanetCore
 
 enum FarmingLookup {
+    static let homeBidAssessment = Tool(name: "assess_home_crop_bids", title: "How do my home bids compare with the published range?",
+        description: "Compare saved home bids to Miracle Parade's published ranges by exact harvest grade ID. Check the observed date and period before selling. Only the public crop table is requested.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [:]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
     static func balanceReport(_ count: BagCrop) -> String {
         "\(count.quantity) Dough · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
     }

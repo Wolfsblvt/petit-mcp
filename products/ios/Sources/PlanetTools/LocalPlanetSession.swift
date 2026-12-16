@@ -651,6 +651,7 @@ public struct LocalPlanetSession: Sendable {
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
         ] : []
         let shopTools = scope == .personal && canReadShop ? [
+            FarmingLookup.homeBidAssessment,
             Tool(name: "find_shop_stock", title: "Where did I see a seed or shop good?",
                  description: "Search both saved home shelves and the last paired seed board by item name or exact ID. Each section gives its own date. Confirm stock in game before traveling.",
                  inputSchema: ["type": "object", "additionalProperties": false,
@@ -829,6 +830,17 @@ public struct LocalPlanetSession: Sendable {
                 let prefix = samplePrices ? "Sample readings.\n" : ""
                 return .init(content: [.text(text: prefix + report.text, annotations: nil,
                                             _meta: Self.readingMetadata(report, includePriceChange: !samplePrices))])
+            }
+            if request.name == FarmingLookup.homeBidAssessment.name {
+                guard request.arguments?.isEmpty != false else {
+                    throw MCPError.invalidParams("No arguments needed to compare this device’s saved home bids.")
+                }
+                guard let homeShop else {
+                    return .init(content: [.text(text: "Save a Starmigo home shop reading first.", annotations: nil, _meta: nil)])
+                }
+                let table = try await CropTable.load(using: gradeReader)
+                let report = table.homeBidAssessment(homeShop, at: priceTime)
+                return .init(content: [.text(text: report, annotations: nil, _meta: Self.replyMetadata(priceChange: nextChange()))])
             }
             if request.name == RecipeLookup.tool.name {
                 let inputs = request.arguments ?? [:]

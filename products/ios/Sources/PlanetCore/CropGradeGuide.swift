@@ -26,12 +26,8 @@ extension CatalogueReader {
         for section in table.sections {
             for row in section.rows {
                 for item in row.item ?? [] {
-                    guard let ref = item.ref, let dot = ref.firstIndex(of: "."),
-                          ["crop", "forage"].contains(String(ref[..<dot])) else { continue }
-                    let id = String(ref[ref.index(after: dot)...])
-                    guard (1...24).contains(id.count), id.utf8.allSatisfy({ (48...57).contains($0) }) else { continue }
-                    let name = item.name?.eng?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    candidates[id, default: []].insert(.init(id: ref, itemID: id, name: name ?? ""))
+                    guard let grade = item.harvestGrade else { continue }
+                    candidates[grade.itemID, default: []].insert(grade)
                 }
             }
         }
@@ -147,16 +143,69 @@ public struct CropTable: Decodable, Sendable {
             let crop, grade: [String: String]?
             let stages, seed_price, limit: Int?
             let item, seed: [Item]?
+            let sell, market_low, market_high: MarketNumber?
+            struct MarketNumber: Decodable {
+                let value: Int?
+
+                init(from decoder: Decoder) throws {
+                    value = try? decoder.singleValueContainer().decode(Int.self)
+                }
+            }
             struct Item: Decodable {
                 let ref: String?
                 let name: Name?
                 struct Name: Decodable { let eng: String? }
+
+                var harvestGrade: CropGrade? {
+                    guard let ref, let dot = ref.firstIndex(of: "."),
+                          ["crop", "forage"].contains(String(ref[..<dot])) else { return nil }
+                    let id = String(ref[ref.index(after: dot)...])
+                    guard (1...24).contains(id.count), id.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+                    return .init(id: ref, itemID: id, name: name?.eng?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                }
             }
         }
     }
 
     private var seeds: [Section.Row] { sections.first { $0.id == "crops" }?.rows ?? [] }
     public var names: [String] { Array(Set(seeds.compactMap { $0.crop?["eng"] })).sorted() }
+
+    /// Compare confirmed bids to the exact grade's catalogue range, independently of period validity.
+    public func homeBidAssessment(_ shop: HomeShopReading, at now: Date) -> String {
+        var index: [String: [Section.Row]] = [:]
+        for row in sections.flatMap(\.rows) {
+            for item in row.item ?? [] {
+                if let grade = item.harvestGrade { index[grade.itemID, default: []].append(row) }
+            }
+        }
+        let display = HomePrices(shop)
+        var seen = Set<String>()
+        var lines = ["Starmigo home shop · \(shop.observedAt.ISO8601Format())", shop.period(at: now)]
+        for bid in shop.bids {
+            guard let id = bid.itemID, !id.isEmpty else {
+                lines.append("\(bid.label) · Unknown item ID. No grade comparison.")
+                continue
+            }
+            guard seen.insert(id).inserted else { continue }
+            let quote = display.quote(for: id)
+            let label = quote.value.map { $0 >= 0 ? quote.label : "Price unknown" } ?? quote.label
+            var line = "\(bid.label) [\(id)] · \(label)"
+            if let value = quote.value, value >= 0 {
+                let matches = index[id] ?? []
+                if matches.count == 1, let row = matches.first {
+                    if let base = row.sell?.value, base >= 0 { line += " · Base \(base) Dough" }
+                    if let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high {
+                        line += " · Published range \(low)–\(high)"
+                        line += (low...high).contains(value) ? " · \(high - value) below the published maximum" : " · Outside the published range"
+                    } else { line += " · Published range unavailable" }
+                } else { line += matches.isEmpty ? " · No catalogue grade for this ID" : " · Ambiguous catalogue grade" }
+            }
+            lines.append(line)
+        }
+        if shop.bids.isEmpty { lines.append("No crops were listed in this display.") }
+        lines += ["Published bounds describe the catalogue. Check the bid period before selling.", Self.source.absoluteString]
+        return lines.joined(separator: "\n")
+    }
 
     /// Price a shopping list at catalogue rates. Unknown prices cannot establish affordability.
     public func seedShopping(_ crops: [String: Int], availableDough: Int?) -> [String] {

@@ -217,6 +217,11 @@ struct HomeShopView: View {
                     NavigationLink("Home price history") {
                         HomePriceHistoryView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
                     }
+                    if sample == nil {
+                        NavigationLink("Compare with published price ranges") {
+                            HomeBidAssessmentView(reading: reading)
+                        }
+                    }
                     NavigationLink("Seeds and goods") { ShopShelvesView(reading: reading) }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
@@ -376,6 +381,35 @@ struct HomeShopView: View {
                     MarketAdviceView(advice: advice).font(.subheadline)
                 }
             }
+        }
+    }
+}
+
+private struct HomeBidAssessmentView: View {
+    let reading: HomeShopReading
+    @State private var table: CropTable?
+    @State private var loadFailed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            if let table {
+                TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { clock in
+                    Text(table.homeBidAssessment(reading, at: clock.date))
+                        .textSelection(.enabled)
+                }
+            } else if loadFailed {
+                Text("Couldn’t open the crop catalogue. Your saved bids are still available.")
+                Button("Try again") { attempt += 1 }
+            } else {
+                ProgressView("Opening the crop catalogue…")
+            }
+        }
+        .navigationTitle("Published price ranges")
+        .task(id: attempt) {
+            loadFailed = false
+            do { table = try await CropTable.load() }
+            catch { if !Task.isCancelled { loadFailed = true } }
         }
     }
 }
