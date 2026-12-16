@@ -69,7 +69,7 @@ Use **Save moment** for a visit with friends. For a blueprint or game setting, c
 
 For a listing you spotted in game, choose **Trading Rack** under **Keep as**. Add the item or price you want to remember and keep the capture date if you know it. You can turn the page into a visit goal. Check the rack again before acting on the picture.
 
-With **Write along** on and a supported iOS 27 on-device model, Sprout can keep a clear landscape or picture with friends automatically. The same original already in this book or an unfinished draft won’t be filed automatically again. If the bag screenshot lacks capture metadata, check **When** and tap **Use this time for matching stacks** to apply clear matches together.
+When you import through **Add screenshots**, the importer checks for the same original in this journal and its unfinished drafts before saving it automatically. If the bag screenshot lacks capture metadata, check **When** and tap **Use this time for matching stacks** to apply clear matches together.
 
 Tap **Review journal page** after saving a screenshot to add your words beside Sprout’s, change **When** or make the page private. If a shared PC album photo has a date in its filename and Sprout saved it without a capture date, you can choose **Use album date**. Check it before **Save changes**. Moving the page leaves bag observations at their original times. Later, open the page in the journal to adjust the date or add a correction.
 
