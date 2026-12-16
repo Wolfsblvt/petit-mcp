@@ -74,6 +74,42 @@ final class CropBagTests: XCTestCase {
         XCTAssertTrue(BackpackGrid.locate(width: 1920, height: 1080) { _, _ in 0 }.isEmpty)
     }
 
+    func testEncodedBackpackKeepsSlotCoordinatesAfterResizing() async throws {
+        for (width, height) in [(1920, 1080), (3440, 1440)] {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            let scale = CGFloat(height) / 1440
+            let edge = CGFloat(width) - 810 * scale
+            context.setFillColor(red: 0.12, green: 0.18, blue: 0.28, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(red: 230 / 255, green: 225 / 255, blue: 203 / 255, alpha: 1)
+            context.fill(CGRect(x: edge, y: 0, width: CGFloat(width) - edge, height: CGFloat(height)))
+            context.setFillColor(red: 0.30, green: 0.51, blue: 0.66, alpha: 1)
+            for row in 0..<3 {
+                let centerY = CGFloat(height) - CGFloat(200 + row * 138) * scale
+                for column in 0..<(row == 2 ? 1 : 4) {
+                    let centerX = edge + CGFloat(115 + column * 139) * scale
+                    context.fillEllipse(in: CGRect(x: centerX - 58 * scale, y: centerY - 58 * scale,
+                                                   width: 116 * scale, height: 116 * scale))
+                }
+            }
+            let original = try XCTUnwrap(context.makeImage())
+            let bytes = NSMutableData()
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithData(bytes as CFMutableData,
+                UTType.png.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, original, nil)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+            let slots = await BackpackGrid.slots(in: bytes as Data)
+            XCTAssertEqual(slots.count, 9)
+            let first = try XCTUnwrap(slots.first)
+            XCTAssertEqual(first.midX * CGFloat(width), edge + 115 * scale, accuracy: 3)
+            XCTAssertEqual(first.midY * CGFloat(height), 200 * scale, accuracy: 3)
+            let last = try XCTUnwrap(slots.last)
+            XCTAssertEqual(last.midY * CGFloat(height), 476 * scale, accuracy: 3)
+        }
+    }
+
     func testBackpackSlotImageAppliesCaptureOrientationAtFullResolution() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 256, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
