@@ -93,6 +93,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(review.exists, app.debugDescription)
     }
 
+    func testPlanFromSavedQuestScreenshotWithoutReopeningJournalPage() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        subject.tap()
+        app.buttons["Quest"].tap()
+        openJournalSheetRow("save-screenshot", in: app)
+        XCTAssertTrue(app.buttons["Plan from this page"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Plan from this page", in: app)
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(title.value as? String, "Quest · Screenshot")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["page-goal-saved"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Review journal page"].exists)
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = XCUIApplication()

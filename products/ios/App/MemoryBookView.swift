@@ -1567,6 +1567,33 @@ struct RecalledPages: View {
     }
 }
 
+struct JournalPageGoalAction: View {
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    @State private var draft: PlayGoal?
+    @State private var savedGoal: String?
+
+    var body: some View {
+        Group {
+            if let savedGoal {
+                Text("Added to plan · " + savedGoal)
+                    .accessibilityIdentifier("page-goal-saved")
+            } else {
+                Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
+                    draft = page.goalDraft()
+                }
+            }
+        }
+        .sheet(item: $draft) { goal in
+            PlayGoalEditor(goal: goal, existing: false, journal: .device, scope: scope, sample: false,
+                           save: { edited in
+                               try await PlayGoalJournal.device.save(edited, in: scope)
+                               savedGoal = edited.title
+                           }, delete: {})
+        }
+    }
+}
+
 struct ReviewMemoryPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage
@@ -1576,8 +1603,6 @@ struct ReviewMemoryPage: View {
     var canStartGoal = true
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
-    @State private var goalDraft: PlayGoal?
-    @State private var savedGoal: String?
     @State private var firstWords = ""
     @State private var moment: Date?
     @State private var initialized = false
@@ -1685,13 +1710,6 @@ struct ReviewMemoryPage: View {
             Button("Delete page", role: .destructive) { deleting = true }
         }
         .navigationTitle("Journal page")
-        .sheet(item: $goalDraft) { draft in
-            PlayGoalEditor(goal: draft, existing: false, journal: .device, scope: scope, sample: false,
-                           save: { edited in
-                               try await PlayGoalJournal.device.save(edited, in: scope)
-                               savedGoal = edited.title
-                           }, delete: {})
-        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -1759,14 +1777,7 @@ struct ReviewMemoryPage: View {
 
     private var goalSection: some View {
         Section {
-            if let savedGoal {
-                Text("Added to plan · " + savedGoal)
-                    .accessibilityIdentifier("page-goal-saved")
-            } else {
-                Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
-                    goalDraft = page.goalDraft()
-                }.disabled(hasChanges)
-            }
+            JournalPageGoalAction(scope: scope, page: page).disabled(hasChanges)
         } footer: {
             if hasChanges {
                 Text("Save your changes before planning.")

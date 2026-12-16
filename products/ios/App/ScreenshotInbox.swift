@@ -675,6 +675,9 @@ private struct ScreenshotCard: View {
                     if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
                     if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
                     Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
+                    if [.quest, .setup, .blueprint, .placement].contains(item.subject) {
+                        JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
+                    }
                     Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
                 } else if !busy, let data {

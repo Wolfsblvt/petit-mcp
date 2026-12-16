@@ -60,7 +60,7 @@ A screenshot without a verified capture time shows when you saved it. Use **Keep
 
 ### Make a plan from a reference screenshot
 
-Open a saved quest or setup page and tap **Plan from this page**. Check the suggested title and steps, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer stays in the note as a record of what you saw. Setup checklists describe requirements, and placement previews show an unfinished layout. Mark the goal finished when you complete it in the game.
+After saving a quest, setup, blueprint or placement screenshot, tap **Plan from this page**. You can also start from the page in your journal. Check the suggested title and any details you kept with the screenshot, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer stays in the note as a record of what you saw. Setup checklists describe requirements, and placement previews show an unfinished layout. Mark the goal finished when you complete it in the game.
 
 Reopen the original page while editing a linked goal. Sprout can read a saved goal independently of the page, so a private page starts with a blank goal. Hiding or deleting the page later leaves the goal in your plan.
 
