@@ -687,7 +687,7 @@ private struct ScreenshotCard: View {
                     if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
                     if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
                     Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
-                    if [.quest, .setup, .blueprint, .placement].contains(item.subject) {
+                    if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
                         JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
                     }
                     Button("Review journal page") { editing = saved }
@@ -754,6 +754,7 @@ private struct ScreenshotCard: View {
         if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
         if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if item.subject == .quest { Text("Keep the objective as a clue. Check completion in the game.") }
+        if item.subject == .tradingRack { Text("Keep the pictured listing for reference. Check the rack for current stock before traveling.") }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
         if !item.hasEventTime, let hint = item.albumHint {

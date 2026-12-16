@@ -316,6 +316,10 @@ final class JournalNavigationTests: XCTestCase {
         let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.staticTexts["screenshot-draft-saved"].exists)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        subject.tap()
+        app.buttons["Trading Rack"].tap()
         for _ in 0..<4 where !input.isHittable { app.swipeUp() }
         let words = "Garden " + String(UUID().uuidString.prefix(6))
         input.tap()
@@ -330,6 +334,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Use sample screenshot"].tap()
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(input.value as? String, words)
+        XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
         app.buttons["Done"].firstMatch.tap()
         let resume = app.buttons["Resume"].firstMatch
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }

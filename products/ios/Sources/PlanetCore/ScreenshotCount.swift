@@ -71,6 +71,7 @@ public struct ScreenshotText: Sendable {
         case setup = "Setup checklist"
         case placement = "Placement preview"
         case quest = "Quest"
+        case tradingRack = "Trading Rack"
         case settings = "Settings"
         case other = "Reference"
     }
