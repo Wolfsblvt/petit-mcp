@@ -40,6 +40,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var giftVisit: SavedGiftVisit?
     /// Keep the observation separate from the player's editable "where I left it" text.
     public var sighting: CreatureGuide.Sighting?
+    /// The original page in the same journal, if it is still available.
+    public var journalPageID: UUID?
 
     public var packingItems: [RecipeIngredient] {
         if let giftVisit { return [giftVisit.item] }

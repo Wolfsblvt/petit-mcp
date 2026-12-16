@@ -6,6 +6,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
+You can reopen the original journal page while editing a goal created from it. The link works in the same journal while the page is available to Sprout.
+
 Open a saved quest or setup page and tap **Plan from this page**. Check the suggested title and steps, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer in your note describes the screenshot. The planner won’t infer a deadline or mark anything complete. Sprout can read the saved goal independently of the page, so a private page starts with a blank goal. Hiding or deleting the page later leaves the goal in your plan.
 
 For a desktop backpack, tap a visible slot below the screenshot to enlarge its icon and corner count. In a planet journal, choose a crop grade for sales or give the item a personal name. Check the picture date and quantity, then save. A personal name alone never qualifies an item for a recipe or sale.

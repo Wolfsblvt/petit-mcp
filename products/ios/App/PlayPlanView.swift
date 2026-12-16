@@ -434,6 +434,8 @@ struct PlayGoalEditor: View {
     @State private var saving = false
     @State private var failure = false
     @State private var confirmDelete = false
+    @State private var linkedPage: MemoryPage?
+    @State private var linkedPageUnavailable = false
     @Environment(\.dismiss) private var dismiss
     let existing: Bool
     let journal: PlayGoalJournal
@@ -470,6 +472,15 @@ struct PlayGoalEditor: View {
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 TextField("Note for this goal", text: $note, axis: .vertical)
                     .accessibilityIdentifier("play-goal-note")
+                if existing, !sample, let pageID = goal.journalPageID {
+                    Button("Open original journal page") {
+                        Task {
+                            let pages = try? await MemoryBook.device.recall("", in: scope)
+                            linkedPage = pages?.first { $0.id == pageID }
+                            linkedPageUnavailable = linkedPage == nil
+                        }
+                    }
+                }
                 if !goal.isPutAway {
                     Toggle("Completed", isOn: $goal.completed)
                 }
@@ -558,6 +569,14 @@ struct PlayGoalEditor: View {
                 if failure { Text("Couldn’t update this goal. Your changes are still here.") }
             }
             .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $linkedPage) { page in
+                NavigationStack { ReviewMemoryPage(scope: scope, page: page, canStartGoal: false) }
+            }
+            .alert("Original page unavailable", isPresented: $linkedPageUnavailable) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("The page may be private, deleted or missing from this copy of the journal.")
+            }
             .sheet(isPresented: $choosingRecipe) {
                 NavigationStack {
                     RecipeGuideView(journal: journal, scope: scope, sample: sample, replacing: goal.id, choose: { recipe in

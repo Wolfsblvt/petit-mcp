@@ -763,6 +763,7 @@ struct ReviewMemoryPage: View {
     var albumHint: Date? = nil
     var suggestedNote: String? = nil
     var changed: ((MemoryPage?) -> Void)? = nil
+    var canStartGoal = true
     @State private var goalDraft: PlayGoal?
     @State private var savedGoal: String?
     @State private var firstWords = ""
@@ -784,23 +785,7 @@ struct ReviewMemoryPage: View {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)
             }
-            Section {
-                if let savedGoal {
-                    Text("Added to plan · " + savedGoal)
-                        .accessibilityIdentifier("page-goal-saved")
-                } else {
-                    Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
-                        goalDraft = page.goalDraft()
-                    }.disabled(hasChanges)
-                }
-            } footer: {
-                if hasChanges {
-                    Text("Save your changes before planning.")
-                } else {
-                    Text(scope == .personal ? "Personal plan" : "This planet’s plan")
-                    Text("Sprout can read saved goals. They stay in your plan even if you hide or delete this page.")
-                }
-            }
+            if canStartGoal { goalSection }
             Section("The moment") {
                 if page.playerText.isEmpty {
                     ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
@@ -857,6 +842,26 @@ struct ReviewMemoryPage: View {
         }
         .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete page", role: .destructive) { change(delete: true) }
+        }
+    }
+
+    private var goalSection: some View {
+        Section {
+            if let savedGoal {
+                Text("Added to plan · " + savedGoal)
+                    .accessibilityIdentifier("page-goal-saved")
+            } else {
+                Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
+                    goalDraft = page.goalDraft()
+                }.disabled(hasChanges)
+            }
+        } footer: {
+            if hasChanges {
+                Text("Save your changes before planning.")
+            } else {
+                Text(scope == .personal ? "Personal plan" : "This planet’s plan")
+                Text("Sprout can read saved goals. They stay in your plan even if you hide or delete this page.")
+            }
         }
     }
 

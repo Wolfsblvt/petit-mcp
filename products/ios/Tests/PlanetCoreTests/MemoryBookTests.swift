@@ -16,12 +16,16 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(draft.note).hasSuffix("\nVisit the dock\nAt capture · 2 days"))
         XCTAssertTrue(draft.isOpen)
         XCTAssertNil(draft.bookmark)
+        XCTAssertEqual(draft.journalPageID, page.id)
         let corrected = try await book.revise(page, in: .personal, correction: "Try the bridge", allowsRecall: true)
         XCTAssertEqual(corrected.goalDraft().title, "Try the bridge")
         XCTAssertNil(corrected.goalDraft().note)
         let hidden = try await book.revise(corrected, in: .personal, correction: "Private", allowsRecall: false)
         XCTAssertEqual(hidden.goalDraft().title, "")
         XCTAssertNil(hidden.goalDraft().note)
+        XCTAssertNil(hidden.goalDraft().journalPageID)
+        let visible = try await book.recall("", in: .personal)
+        XCTAssertFalse(visible.contains { $0.id == draft.journalPageID })
     }
 
     func testJournalPeriodsUseLocalBoundariesAndTheLastFinishedWeekend() throws {

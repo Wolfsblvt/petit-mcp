@@ -30,6 +30,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         let useWords = correction != nil || reference || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let heading = useWords ? first : title
         var goal = PlayGoal(title: heading)
+        goal.journalPageID = id
         let detail = useWords ? lines.dropFirst().joined(separator: "\n") : words
         if !detail.isEmpty {
             goal.setNote("Journal · " + date.formatted(date: .abbreviated, time: .omitted) + "\n" + detail)

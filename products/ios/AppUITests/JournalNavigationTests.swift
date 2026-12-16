@@ -194,6 +194,16 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        openJournalRow("My play plan", in: app)
+        let savedGoal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        guard savedGoal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        savedGoal.tap()
+        let original = app.buttons["Open original journal page"]
+        guard original.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        original.tap()
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
