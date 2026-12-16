@@ -1,0 +1,41 @@
+import SwiftUI
+
+/// Show the source and the license texts that travel with this build.
+struct JournalAboutView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("An independent companion for Petit Planet.")
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                   let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    LabeledContent("Version", value: "\(version) (\(build))")
+                }
+                Link("Source code on GitHub", destination: URL(string: "https://github.com/Wolfsblvt/petit-mcp")!)
+                license("Planet Journal · AGPL-3.0-or-later", file: "LICENSE")
+            }
+            Section("Third-party licenses") {
+                license("Swift MCP SDK", file: "swift-sdk", in: "OpenSourceNotices")
+                license("EventSource", file: "eventsource", in: "OpenSourceNotices")
+                license("Swift Log", file: "swift-log", in: "OpenSourceNotices")
+                license("Swift Log notices", file: "swift-log-notice", in: "OpenSourceNotices")
+                license("Swift System", file: "swift-system", in: "OpenSourceNotices")
+            }
+        }
+        .navigationTitle("About Planet Journal")
+    }
+
+    private func license(_ title: String, file: String, in directory: String? = nil) -> some View {
+        NavigationLink(title) {
+            ScrollView {
+                if let url = Bundle.main.url(forResource: file, withExtension: directory == nil ? nil : "txt", subdirectory: directory),
+                   let contents = try? String(contentsOf: url, encoding: .utf8) {
+                    Text(verbatim: contents).textSelection(.enabled)
+                        .frame(maxWidth: 700, alignment: .leading).padding()
+                } else {
+                    Text("This copy is unavailable in this build.").padding()
+                }
+            }
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}

@@ -163,6 +163,7 @@ struct PlanetJournalView: View {
                     }
                     NavigationLink("Web check-in rewards") { WebCheckInView() }
                 }
+                NavigationLink("About Planet Journal") { JournalAboutView() }
             }
             .navigationTitle("Planet journal")
             .onAppear { atHome = true }

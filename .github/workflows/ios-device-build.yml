@@ -28,6 +28,8 @@ jobs:
           test -x "$app/PlanetJournal"
           test -s "$app/progress.json"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
+          cmp ../../LICENSE "$app/LICENSE"
+          diff -r App/OpenSourceNotices "$app/OpenSourceNotices"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.wolfsblvt.petitplanet.journal
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
           test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
