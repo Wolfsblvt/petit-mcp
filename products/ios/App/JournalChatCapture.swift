@@ -293,9 +293,9 @@ struct JournalChatCapture: View {
                     message = "The journal changed. Check saved pages before asking again."
                     return
                 }
-                let original = receipt == nil && permitsSaving ? photo : nil
+                let pictureToKeep = receipt == nil && permitsSaving ? photo : nil
                 let question = JournalMessage(speaker: "You", text: text.isEmpty && !permitsSaving ? "Picture" : text,
-                                              originalPicture: original, savedPageID: receipt?.id,
+                                              originalPicture: pictureToKeep, savedPageID: receipt?.id,
                                               permitsJournalSave: permitsSaving)
                 let answer = JournalMessage(speaker: "Sprout", text: reply.answer, readings: readings,
                                             permitsJournalSave: permitsSaving)
