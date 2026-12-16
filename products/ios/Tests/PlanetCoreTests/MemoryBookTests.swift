@@ -1,9 +1,49 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 @testable import PlanetCore
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testPairedPostcardStripsImageMetadataAndReopensBothSides() async throws {
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let image = try MemoryBook.preview(png, pixels: 1200)
+        let input = NSMutableData()
+        let writer = try XCTUnwrap(CGImageDestinationCreateWithData(input as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil))
+        let location: [String: Any] = [kCGImagePropertyGPSLatitude as String: 9.0, kCGImagePropertyGPSLatitudeRef as String: "N",
+                                       kCGImagePropertyGPSLongitude as String: 1.0, kCGImagePropertyGPSLongitudeRef as String: "E"]
+        let originalMetadata = [kCGImagePropertyGPSDictionary as String: location] as CFDictionary
+        CGImageDestinationAddImage(writer, image, originalMetadata)
+        XCTAssertTrue(CGImageDestinationFinalize(writer))
+        func hasLocation(_ data: Data) -> Bool {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any] else { return false }
+            return properties[kCGImagePropertyGPSDictionary as String] != nil
+        }
+        XCTAssertTrue(hasLocation(input as Data))
+
+        let sender = try TravelingPostcard.Side(bytes: input as Data, caption: "My orchard")
+        let received = try TravelingPostcard(file: TravelingPostcard(front: sender, reply: nil).file())
+        XCTAssertFalse(hasLocation(received.front.picture))
+        let paired = try received.replying(image: image, caption: "My bridge")
+        let decoded = try TravelingPostcard(file: paired.file())
+        XCTAssertEqual(decoded.front.caption, "My orchard")
+        XCTAssertEqual(decoded.reply?.caption, "My bridge")
+        XCTAssertNil(try TravelingPostcard(file: paired.frontOnly().file()).reply)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let page = try await book.savePostcard(decoded, id: UUID(), in: .personal)
+        XCTAssertEqual(page.pictures.count, 2)
+        XCTAssertFalse(page.allowsRecall)
+        let reopened = try await MemoryBook(directory: directory).openPostcard(on: page, in: .personal)
+        XCTAssertEqual(reopened.captions, paired.captions)
+        let edited = try await book.revise(page, in: .personal, correction: "", allowsRecall: false, removingPictures: [1])
+        XCTAssertNil(edited.postcard)
+    }
+
     func testTravelingInvitationSharesOnlyItsChosenTextAndReopensFromAPrivatePage() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -492,6 +492,24 @@ final class JournalNavigationTests: XCTestCase {
         add(postcardScreen)
     }
 
+    func testCreatePairedPostcardFromSavedPicture() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Open page", in: app)
+        openJournalSheetRow("Look again or compare pictures", in: app)
+        openJournalSheetRow("Make a postcard", in: app)
+        openJournalSheetRow("Invite a picture reply", in: app)
+        openJournalSheetRow("Review postcard", in: app)
+        XCTAssertTrue(app.images["Paired postcard preview"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Keep a private journal copy", in: app)
+        openJournalSheetRow("Open the saved postcard page", in: app)
+        openJournalSheetRow("Open paired postcard", in: app)
+        XCTAssertTrue(app.images["First picture"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testWritePersonalPageAndReadItAfterRelaunch() {
         let app = XCUIApplication()
         app.launch()

@@ -219,6 +219,9 @@ struct DatedPages: View {
             NavigationLink("Traveling invitations") {
                 TravelingInvitationView(scope: scope)
             }
+            NavigationLink("Paired postcards") {
+                TravelingPostcardView(scope: scope)
+            }
             if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("Search inside pictures") { scanning = true }
             }
@@ -1545,6 +1548,12 @@ struct ReviewMemoryPage: View {
                 }
                 .disabled(hasChanges)
             }
+            if page.postcard != nil {
+                NavigationLink("Open paired postcard") {
+                    TravelingPostcardView(scope: scope, stored: page)
+                }
+                .disabled(hasChanges)
+            }
             if canStartGoal { goalSection }
             Section("The moment") {
                 TextField("Place (optional)", text: $place)
@@ -2045,6 +2054,11 @@ private struct JournalPostcard: View {
                             .textFieldStyle(.roundedBorder)
                         Text("Check the picture for visible names or account details before sharing.")
                             .font(.footnote).foregroundStyle(.secondary)
+                        if let first = views.first {
+                            NavigationLink(views.count == 1 ? "Invite a picture reply" : "Invite a reply to the first picture") {
+                                TravelingPostcardView(scope: scope, picture: first, caption: caption)
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: 620)

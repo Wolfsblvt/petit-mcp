@@ -18,6 +18,8 @@ Open **Traveling invitations** in your journal, or choose **Make a traveling inv
 
 Open a received file with **Open an invitation from Files**. Read the prompt and write a reply. Switch **Include the reply** on or off before sharing or saving the version you see. **Keep a private journal copy** lets you reopen that card from its page later.
 
+For a picture exchange, open **Paired postcards** in the journal. You can also start from a saved picture with **Make a postcard → Invite a picture reply**. Choose a picture and caption, review the postcard and send the file. A friend opens it with **Open a postcard from Files**, then chooses a reply picture. Review the two pictures together and use **Include the picture reply** to choose what goes into the file or shared image. The pictures are prepared as new copies without original capture metadata. Check them for any names or account details visible in the picture itself.
+
 ## Add a game screenshot
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.

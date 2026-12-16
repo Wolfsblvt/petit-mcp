@@ -23,6 +23,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     fileprivate var referencePicture: String?
     public fileprivate(set) var travelingRecipe: TravelingRecipe?
     public fileprivate(set) var travelingInvitation: TravelingInvitation?
+    public fileprivate(set) var postcard: TravelingPostcard.Captions?
     fileprivate var screenshotDraft: Bool?
     public var date: Date { happenedAt ?? recordedAt }
 
@@ -240,7 +241,7 @@ public actor MemoryBook {
     public func save(id: UUID, in scope: PlayGoalScope, title: String = "", playerText: String = "",
                      agentNote: String = "", agentName: String = "Sprout", pictures: [Data] = [], happenedAt: Date? = nil,
                      allowsRecall: Bool = true, place: String? = nil, travelingRecipe: TravelingRecipe? = nil,
-                     travelingInvitation: TravelingInvitation? = nil) throws -> MemoryPage {
+                     travelingInvitation: TravelingInvitation? = nil, postcard: TravelingPostcard.Captions? = nil) throws -> MemoryPage {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
@@ -255,7 +256,8 @@ public actor MemoryBook {
                               correction: existing?.correction, allowsRecall: allowsRecall, place: currentPlace ?? existing?.place,
                               formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture,
                               travelingRecipe: travelingRecipe ?? existing?.travelingRecipe,
-                              travelingInvitation: travelingInvitation ?? existing?.travelingInvitation)
+                              travelingInvitation: travelingInvitation ?? existing?.travelingInvitation,
+                              postcard: postcard)
         if let existing {
             guard existing == page else { throw Problem.changed }
             return existing
@@ -264,6 +266,20 @@ public actor MemoryBook {
         pages.sort { $0.date > $1.date }
         try store.write(pages, in: scope, adding: originals)
         return page
+    }
+
+    public func savePostcard(_ card: TravelingPostcard, id: UUID, in scope: PlayGoalScope) throws -> MemoryPage {
+        let pictures = [card.front.picture, card.reply?.picture].compactMap { $0 }
+        return try save(id: id, in: scope, title: "Traveling postcard", playerText: card.readableCard,
+                        pictures: pictures, allowsRecall: false, postcard: card.captions)
+    }
+
+    public func openPostcard(on page: MemoryPage, in scope: PlayGoalScope) throws -> TravelingPostcard {
+        guard try pages(in: scope).contains(page), let captions = page.postcard,
+              page.pictures.count == (captions.reply == nil ? 1 : 2) else { throw Problem.changed }
+        let front = try TravelingPostcard.Side(bytes: original(page.pictures[0], in: scope), caption: captions.front)
+        let reply = try captions.reply.map { try TravelingPostcard.Side(bytes: original(page.pictures[1], in: scope), caption: $0) }
+        return TravelingPostcard(front: front, reply: reply)
     }
 
     /// Drafts use a separate index, never searched by an assistant or included in a backup.
@@ -377,6 +393,7 @@ public actor MemoryBook {
         }
         guard !current[index].wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
         current[index].pictures = kept.map { page.pictures[$0] }
+        if !removingPictures.isEmpty { current[index].postcard = nil }
         switch referencePicture {
         case .keep: break
         case .clear: current[index].referencePicture = nil
