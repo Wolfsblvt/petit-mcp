@@ -35,13 +35,13 @@ final class JournalNavigationTests: XCTestCase {
         let enabled = app.staticTexts["Sprout can save milestones from pictures you send to this journal."]
         let quiet = app.staticTexts["Sprout only saves when you ask."]
         XCTAssertTrue(enabled.waitForExistence(timeout: 10), app.debugDescription)
-        toggle.tap()
+        changeSwitch(toggle, to: "0")
         XCTAssertTrue(quiet.waitForExistence(timeout: 5), app.debugDescription)
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
         XCTAssertTrue(quiet.waitForExistence(timeout: 10), app.debugDescription)
-        toggle.tap()
+        changeSwitch(toggle, to: "1")
         XCTAssertTrue(enabled.waitForExistence(timeout: 5), app.debugDescription)
     }
 
