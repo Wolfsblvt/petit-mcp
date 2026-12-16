@@ -1996,6 +1996,40 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(seedToggle.value as? String, "1")
     }
 
+    func testRefreshMarketFromAnOfflineAnswerKeepsUnits() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
+        let now = Date.now
+        let display: [String: Any] = [
+            "observedAt": now.timeIntervalSinceReferenceDate,
+            "endsAt": now.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "test-answer-wheat", "name": "Answer wheat", "unitPrice": 23]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+        openJournalRow("My play plan", in: app)
+        openJournalRow("Chat about this plan", in: app)
+        let questions = app.buttons["Ask the journal"]
+        XCTAssertTrue(questions.waitForExistence(timeout: 10), app.debugDescription)
+        questions.tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let units = app.textFields["Units to price per crop"]
+        XCTAssertTrue(units.waitForExistence(timeout: 8), app.debugDescription)
+        units.tap()
+        units.typeText("4")
+        openJournalSheetRow("Read current Starmigo prices", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Answer wheat", "92 Dough for 4")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(units.value as? String, "4")
+        XCTAssertTrue(app.navigationBars["Journal answer"].exists)
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()

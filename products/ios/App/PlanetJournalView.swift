@@ -1253,7 +1253,8 @@ struct PlanetQuestions: View {
                 do { shop = try await HomeShopReading.forJournal(sample: sample) }
                 catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
-                                                               samplePrices: sample, checkIn: .device)
+                                                               samplePrices: sample, checkIn: .device,
+                                                               shopJournal: sample ? nil : .appDisplay)
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()
@@ -1296,7 +1297,21 @@ private struct JournalAnswer: View {
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
+    @State private var readingShop = false
+    @State private var previousShop: HomeShopReading?
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
+
+    private var usesMarket: Bool {
+        guard !sample, goalID == nil else { return false }
+        switch question.id {
+        case "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "plan_bag_sale", "check_price_watches":
+            return true
+        case "plan_play_session", "get_reading_coverage":
+            return scope == .personal
+        default:
+            return false
+        }
+    }
 
     struct Options: Equatable {
         var minutes = ""
@@ -1309,6 +1324,7 @@ private struct JournalAnswer: View {
         var search = CollectionSearch() { didSet { reportOffset = 0 } }
         var source: String? { didSet { reportOffset = 0 } }
         var date = Date() { didSet { reportOffset = 0 } }
+        var savedMarketUpdates = 0
     }
 
     @ViewBuilder private var reportFilters: some View {
@@ -1441,6 +1457,15 @@ private struct JournalAnswer: View {
                 Section("From your journal") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
+                    if usesMarket {
+                        Button("Read current Starmigo prices") {
+                            editingAnswer = false
+                            Task { @MainActor in
+                                previousShop = try? await HomeShopJournal.appDisplay.read()
+                                readingShop = true
+                            }
+                        }
+                    }
                     if let nextOffset {
                         Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
                     }
@@ -1456,6 +1481,12 @@ private struct JournalAnswer: View {
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
                                    observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
                                    matchingBags: matchingBag.map { [$0] } ?? [])
+            }
+            .sheet(isPresented: $readingShop) {
+                StarmigoShopSheet(previous: previousShop) { display in
+                    try await HomeShopJournal.appDisplay.save(display)
+                    options.savedMarketUpdates += 1
+                }
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task {
