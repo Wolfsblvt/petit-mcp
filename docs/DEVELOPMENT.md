@@ -491,6 +491,8 @@ Select **Run the Swift package tests on macOS and skip iPhone and iPad simulator
 
 Select **Build and run the focused iPad journeys without starting an iPhone simulator** to exercise harvest comparison, screenshot search, and journal recovery on a fresh iPad simulator independently.
 
+Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a single journey on iPhone. The run records that method and fails if the test never passes.
+
 A main-branch push queues a full native run while the current run finishes. GitHub keeps the newest pending revision. Simulator results still apply to the revision tested. [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The device and simulator jobs both use Xcode 27. The device job checks the compiler and the packaged SDK so picture prompts don’t disappear from a successful build. The workflow summary gives the SDK and the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
