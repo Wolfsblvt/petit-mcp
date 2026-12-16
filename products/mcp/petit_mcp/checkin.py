@@ -110,8 +110,7 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
 
     try:
         async with async_playwright() as driver:
-            context = await open_profile(driver, directory, channel, headless=True, block_workers=True)
-            try:
+            async with open_profile(driver, directory, channel, headless=True, block_workers=True) as context:
                 page = context.pages[0] if context.pages else await context.new_page()
                 if fixture:
                     await fixture(page)
@@ -120,8 +119,6 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
                 if reading["status"] == "sign_in_required":
                     reading["action"] = LOGIN_ACTION
                 return {**source, **reading, "observed_at": account.now()}
-            finally:
-                await context.close()
     except CollectorBrowserError as error:
         return {**source, "status": error.status, "action": str(error)}
     except BrowserTimeout:

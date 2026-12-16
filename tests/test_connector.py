@@ -10,7 +10,7 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import CollectorBrowserError, collect, main, refresh_once, refresh_sources, sign_in_browser
+from petit_mcp.connect import CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources, sign_in_browser
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
@@ -93,6 +93,23 @@ class BrowserSignInTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Regular Chrome reconnect runs on Linux")
+    async def test_regular_sign_in_cannot_slip_between_collector_launch_and_close(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            driver = AsyncMock()
+            with patch("petit_mcp.connect.subprocess.run") as browser:
+                browser.return_value.returncode = 0
+                async with open_profile(driver, root, "chrome", headless=True):
+                    with self.assertRaises(CollectorBrowserError) as problem:
+                        sign_in_browser(root, executable, [MARKET_PAGE])
+                    self.assertEqual(problem.exception.status, "profile_in_use")
+                    browser.assert_not_called()
+                sign_in_browser(root, executable, [MARKET_PAGE])
+                browser.assert_called_once()
+
     async def test_local_callers_share_the_same_refresh_when_first_chat_disconnects(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PETIT_STATE_DIR": root}):
             entered = asyncio.Event()
@@ -381,7 +398,6 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""
     from playwright.async_api import async_playwright
-    from petit_mcp.connect import open_profile
 
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
     channel = "msedge" if sys.platform == "win32" else "chrome"
@@ -413,13 +429,10 @@ async def browser_specimen():
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
         async with async_playwright() as driver:
-            owner = await open_profile(driver, path, channel, headless=True)
-            try:
+            async with open_profile(driver, path, channel, headless=True) as owner:
                 status = await refresh_once(path, channel, "market")
                 assert status["status"] == "profile_in_use", status["status"]
                 assert not owner.pages[0].is_closed()
-            finally:
-                await owner.close()
         (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
             "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}],
                                       "seeds": [{"id": 71, "name": "Red seed"}], "goods": [{"id": 81, "name": "Pot"}]}}))

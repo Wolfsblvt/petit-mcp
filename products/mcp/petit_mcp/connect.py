@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from contextlib import asynccontextmanager, contextmanager
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,11 @@ import subprocess
 import tempfile
 import sys
 from uuid import uuid4
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 from .market import MARKET_PAGE, observation, response_kind
 from .card import CARD_PAGE, CardVisit, card_request
@@ -52,21 +58,42 @@ def save(path: Path, payload: dict) -> None:
         temp.unlink(missing_ok=True)
 
 
+@contextmanager
+def reserve_browser_profile(directory: Path):
+    """Keep regular Chrome and automated visits from launching against the same profile."""
+    if fcntl is None:
+        # The ordinary Chrome reconnect launcher only runs on Linux.
+        yield
+        return
+    with (directory / "browser-profile.lock").open("a+b") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+        yield
+
+
+@asynccontextmanager
 async def open_profile(driver, directory: Path, channel: str, *, headless: bool, block_workers: bool = False):
     """Open the collector's dedicated profile with the browser's normal credential protection."""
     from playwright.async_api import Error
 
-    try:
-        return await driver.chromium.launch_persistent_context(
-            str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
-            args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
-            ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
-    except Error as error:
-        # Chromium 21 means PROFILE_IN_USE and 24 means an existing browser received the launch.
-        if any(f"<process did exit: exitCode={code}," in str(error) for code in (21, 24)):
-            raise CollectorBrowserError("profile_in_use", "The dedicated collector profile is in use. "
-                "Finish the open sign-in or refresh, then retry. Saved readings are available in the meantime.") from None
-        raise CollectorBrowserError("browser_unavailable", "Check the selected browser installation on the collector host.") from None
+    with reserve_browser_profile(directory):
+        try:
+            context = await driver.chromium.launch_persistent_context(
+                str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
+                args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
+                ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+        except Error as error:
+            # Chromium 21 means PROFILE_IN_USE and 24 means an existing browser received the launch.
+            if any(f"<process did exit: exitCode={code}," in str(error) for code in (21, 24)):
+                raise CollectorBrowserError("profile_in_use", "The dedicated collector profile is in use. "
+                    "Finish the open sign-in or refresh, then retry. Saved readings are available in the meantime.") from None
+            raise CollectorBrowserError("browser_unavailable", "Check the selected browser installation on the collector host.") from None
+        try:
+            yield context
+        finally:
+            await context.close()
 
 
 def require_available_chrome_profile(profile: Path) -> None:
@@ -95,16 +122,17 @@ def sign_in_browser(directory: Path, executable: Path, pages: list[str]) -> None
         raise CollectorBrowserError("browser_unavailable", "Use the collector's own browser folder, without a symlink.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     profile.mkdir(mode=0o700, exist_ok=True)
-    require_available_chrome_profile(profile)
-    print("Sign in on the official pages. Close this Chrome window when those pages show your data.", flush=True)
-    result = subprocess.run(
-        [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--no-first-run",
-         "--new-window", *pages],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-    )
-    if result.returncode:
-        raise CollectorBrowserError("browser_unavailable", "Chrome closed unsuccessfully. Check the browser before retrying.")
-    require_available_chrome_profile(profile)
+    with reserve_browser_profile(directory):
+        require_available_chrome_profile(profile)
+        print("Sign in on the official pages. Close this Chrome window when those pages show your data.", flush=True)
+        result = subprocess.run(
+            [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--no-first-run",
+             "--new-window", *pages],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        )
+        if result.returncode:
+            raise CollectorBrowserError("browser_unavailable", "Chrome closed unsuccessfully. Check the browser before retrying.")
+        require_available_chrome_profile(profile)
 
 
 async def displayed_residents(page, uid: str) -> list[dict]:
@@ -159,8 +187,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     with card.journal.open() as db:
         db.execute("BEGIN IMMEDIATE")
     async with async_playwright() as driver:
-        context = await open_profile(driver, directory, channel, headless=refresh)
-        try:
+        async with open_profile(driver, directory, channel, headless=refresh) as context:
             page = context.pages[0] if context.pages else await context.new_page()
             if fixture:
                 await fixture(page)
@@ -262,8 +289,6 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                 pass
             if pending:
                 await asyncio.gather(*tuple(pending))
-        finally:
-            await context.close()
     if errors:
         print(errors[0], file=sys.stderr, flush=True)
     if completed_readings is not None and expected in saved:

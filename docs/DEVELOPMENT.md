@@ -338,7 +338,7 @@ Verify two scheduled runs with `get_connection_status` in the connected assistan
 
 When a separate collector runs on the same Linux machine as one private MCP, the operator can place a Unix datagram socket named `refresh.sock` inside the server's private state directory. Keep the directory private to the server user and the socket mode 0600. The socket takes precedence over a local browser profile. With no socket, the original same-profile refresh still works.
 
-For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. Use the same lock for scheduled collection and reconnect. Limit the listener to one instance and remove only its own stale socket before a restart.
+For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. On Linux, `petit-connect` reserves the dedicated profile for each browser visit and holds it for the full reconnect window. The separate lock in this example coordinates the collection and import operation. Limit the listener to one instance and remove only its own stale socket before a restart.
 
 ```bash
 sudo -n -u player socat -u UNIX-RECV:/private/player/refresh.sock,mode=0600,unlink-close STDOUT |
