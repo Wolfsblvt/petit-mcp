@@ -311,6 +311,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var text: ScreenshotText?
     @Published var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
+    @Published var hasEventTime = false
     var albumHint: Date?
     @Published var words = ""
     @Published var privatePage = false
@@ -331,13 +332,13 @@ private final class ScreenshotItem: ObservableObject {
     struct Edits: Equatable {
         let title: String
         let words: String
-        let time: Date
+        let time: Date?
         let privatePage: Bool
     }
 
     var edits: Edits {
         Edits(title: subject == .memory ? "" : subject.rawValue + " · Screenshot",
-              words: words, time: time, privatePage: privatePage)
+              words: words, time: hasEventTime ? time : nil, privatePage: privatePage)
     }
 
     var draftIsCurrent: Bool {
@@ -373,11 +374,13 @@ private final class ScreenshotItem: ObservableObject {
             preview = try MemoryBook.preview(bytes, pixels: 220)
             if keepOriginal { singlePicture = bytes }
             let capture = ScreenshotText.captureTime(bytes)
-            if let capture, capture <= Date.now { time = capture }
+            if let capture, capture <= Date.now {
+                time = capture
+                hasEventTime = true
+            }
             else if let hint = source.albumHint {
                 time = hint
                 albumHint = hint
-                status = "Check the date suggested by the album filename."
             }
             if scope.role != nil {
                 refreshBag(try await PlayGoalJournal.device.read(scope))
@@ -506,7 +509,7 @@ private struct ScreenshotCard: View {
                     Text("Saved to \(name)").font(.headline)
                     if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
                     if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
-                    Text(saved.date.formatted()).font(.footnote)
+                    Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
                     Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
                 } else if !busy, let data {
@@ -568,7 +571,19 @@ private struct ScreenshotCard: View {
         if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if item.subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
-        DatePicker("When", selection: $item.time, in: ...Date.now)
+        Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
+        if !item.hasEventTime, let hint = item.albumHint {
+            Button("Use album date · " + hint.formatted()) {
+                item.time = hint
+                item.hasEventTime = true
+            }
+        }
+        if item.hasEventTime || item.needsTime {
+            DatePicker("Capture time", selection: $item.time, in: ...Date.now)
+        }
+        if !item.hasEventTime && !item.needsTime {
+            Text("The page will show when you saved it.").font(.footnote)
+        }
         if item.needsTime, item.subject == .inventory, let text = item.text {
             Button("Use this time for matching stacks") {
                 busy = true
@@ -651,7 +666,8 @@ private struct ScreenshotCard: View {
                     item.draft = nil
                 } else {
                     item.saved = try await MemoryBook.device.save(id: UUID(), in: scope, title: item.edits.title,
-                        playerText: item.words, pictures: [bytes], happenedAt: item.time, allowsRecall: !item.privatePage)
+                        playerText: item.words, pictures: [bytes], happenedAt: item.edits.time,
+                        allowsRecall: !item.privatePage)
                 }
                 item.draftFailed = false
                 item.problem = nil

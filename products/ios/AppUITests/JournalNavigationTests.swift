@@ -97,6 +97,9 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         save.tap()
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10), app.debugDescription)
+        let savedDate = app.staticTexts["Showing when you saved the page. Choose a date if it happened earlier."]
+        for _ in 0..<3 where !savedDate.isHittable { app.swipeUp() }
+        XCTAssertTrue(savedDate.exists, app.debugDescription)
     }
 
     func testResumeUnfinishedJournalPageAfterRelaunch() {
