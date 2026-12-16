@@ -1,4 +1,5 @@
 import CoreData
+import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
@@ -18,6 +19,10 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var correction: String?
     public fileprivate(set) var allowsRecall: Bool
     public var date: Date { happenedAt ?? recordedAt }
+
+    public var month: Date {
+        Calendar.current.dateInterval(of: .month, for: date)?.start ?? date
+    }
 
     public func wouldBeEmpty(removingPictures: Set<Int>, correction: String) -> Bool {
         removingPictures.count == pictures.count && playerText.isEmpty && agentNote.isEmpty &&
@@ -248,6 +253,13 @@ public actor MemoryBook {
         return try original(key, in: scope)
     }
 
+    /// Decode at gallery size off the main thread. The original remains the only stored image.
+    public func thumbnail(_ key: String, on page: MemoryPage, in scope: PlayGoalScope) throws -> CGImage {
+        try Task.checkCancellation()
+        let data = try picture(key, on: page, in: scope, forAssistant: false)
+        return try Self.preview(data, pixels: 480)
+    }
+
     private func original(_ key: String, in scope: PlayGoalScope) throws -> Data {
         let data = try open().picture(key, in: scope)
         guard Self.digest(data) == key else { throw Problem.damaged }
@@ -280,12 +292,18 @@ public actor MemoryBook {
     }
 
     private static func validateImage(_ bytes: Data) throws {
+        _ = try preview(bytes, pixels: 64)
+    }
+
+    private static func preview(_ bytes: Data, pixels: Int) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               CGImageSourceGetStatus(source) == .statusComplete,
-              CGImageSourceCreateThumbnailAtIndex(source, 0, [
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: 64
-              ] as CFDictionary) != nil else { throw Problem.unreadableImage }
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels
+              ] as CFDictionary) else { throw Problem.unreadableImage }
+        return image
     }
 
     private static func digest(_ data: Data) -> String {

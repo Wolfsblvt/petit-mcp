@@ -5,6 +5,31 @@ import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
     @MainActor
+    func testGalleryUsesEventMonthAndOnlyOpensCurrentPicturesInThisBook() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let date = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2020, month: 3, day: 14)))
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await book.save(id: UUID(), in: .personal, pictures: [png], happenedAt: date, allowsRecall: false)
+        let key = try XCTUnwrap(page.pictures.first)
+        XCTAssertEqual(page.month, Calendar.current.dateInterval(of: .month, for: date)?.start)
+        let preview = try await book.thumbnail(key, on: page, in: .personal)
+        XCTAssertEqual(preview.width, 1)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "garden"))
+        do {
+            _ = try await book.thumbnail(key, on: page, in: other)
+            XCTFail("Opened a picture from another journal")
+        } catch MemoryBook.Problem.unavailable {}
+        _ = try await book.save(id: UUID(), in: .personal, pictures: [png])
+        try await book.forget(page, in: .personal)
+        do {
+            _ = try await book.thumbnail(key, on: page, in: .personal)
+            XCTFail("A shared original kept a deleted page visible")
+        } catch MemoryBook.Problem.unavailable {}
+    }
+
+    @MainActor
     func testInterruptedDraftKeepsPhotosOutsideSearchAndBackupUntilFinished() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -58,6 +58,8 @@ struct DatedPages: View {
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
+    @State private var gallery = false
+    @State private var month: Date?
     @State private var composing = false
     @State private var drafts: [MemoryPage] = []
     @State private var resuming: MemoryPage?
@@ -67,13 +69,30 @@ struct DatedPages: View {
     @State private var failure = false
 
     var body: some View {
-        let matches = pages.filter { $0.matches(query, voice: voice) }
+        let months = Set(pages.map(\.month)).sorted(by: >)
+        let matches = pages.filter {
+            (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month) && $0.matches(query, voice: voice)
+        }
         List {
             Picker("By", selection: $voice) {
                 ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             Button("Write a page") { composing = true }
+            if pages.contains(where: { !$0.pictures.isEmpty }) {
+                Picker("Browse", selection: $gallery) {
+                    Text("Pages").tag(false)
+                    Text("Pictures").tag(true)
+                }.pickerStyle(.segmented)
+            }
+            if months.count > 1 {
+                Picker("Month", selection: $month) {
+                    Text("All months").tag(Date?.none)
+                    ForEach(months, id: \.self) { date in
+                        Text(date.formatted(.dateTime.month(.wide).year())).tag(Optional(date))
+                    }
+                }
+            }
             if !drafts.isEmpty {
                 Section("Unfinished · Only on this device") {
                     ForEach(drafts) { draft in
@@ -102,9 +121,17 @@ struct DatedPages: View {
             } else if pages.isEmpty {
                 Text("Keep a view you love, a plan for winter or a few words about today.").foregroundStyle(.secondary)
             } else if matches.isEmpty {
-                Text("No pages match this search and voice.").foregroundStyle(.secondary)
+                Text(gallery ? "No pictures match these filters." : "No pages match these filters.").foregroundStyle(.secondary)
+                Button("Show all pages") {
+                    month = nil
+                    gallery = false
+                    query = ""
+                    voice = .all
+                }
+            } else if gallery {
+                PictureGallery(scope: scope, pages: matches, editing: $editing)
             }
-            ForEach(matches) { page in
+            ForEach(gallery ? [] : matches) { page in
                 Section {
                     PageContent(scope: scope, page: page, voice: voice)
                     Button("Open page") { editing = page }
@@ -128,12 +155,16 @@ struct DatedPages: View {
                             agentName: draft.agentName ?? "Sprout", resume: draft) { _ in
                 query = ""
                 voice = .all
+                month = nil
+                gallery = false
             }
         }
         .sheet(isPresented: $composing, onDismiss: { Task { await reload() } }) {
             WriteMemoryPage(scope: scope, name: name) { saved in
                 query = ""
                 voice = .all
+                month = nil
+                gallery = false
                 pages = [saved] + pages.filter { $0.id != saved.id }
             }
         }
@@ -144,10 +175,57 @@ struct DatedPages: View {
 
     private func reload() async {
         do {
-            pages = try await MemoryBook.device.pages(in: scope)
+            pages = try await MemoryBook.device.pages(in: scope).sorted { $0.date > $1.date }
+            if !pages.contains(where: { !$0.pictures.isEmpty }) { gallery = false }
+            if let month, !pages.contains(where: { $0.month == month }) { self.month = nil }
             drafts = try await MemoryBook.device.drafts(in: scope)
             failure = false
         } catch { failure = true }
+    }
+}
+
+private struct PictureGallery: View {
+    let scope: PlayGoalScope
+    let pages: [MemoryPage]
+    @Binding var editing: MemoryPage?
+    @ScaledMetric private var minimum: CGFloat = 136
+    @State private var selected: Selection?
+
+    private struct Selection: Identifiable {
+        let page: MemoryPage
+        let index: Int
+        var id: String { "\(page.id)-\(index)" }
+    }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12)], alignment: .leading, spacing: 18) {
+            ForEach(pages) { page in
+                ForEach(page.pictures.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Button {
+                            selected = Selection(page: page, index: index)
+                        } label: {
+                            JournalPicture(scope: scope, page: page, index: index, thumbnail: true)
+                                .frame(maxWidth: .infinity).frame(height: 110)
+                        }
+                        .accessibilityHint("Look again or compare pictures")
+                        Text(page.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
+                        if !page.title.isEmpty { Text(page.title).font(.subheadline.bold()).lineLimit(2) }
+                        if !page.allowsRecall { Text("Just for me").font(.caption) }
+                        Button("Open page") { editing = page }
+                            .font(.subheadline).frame(minHeight: 44)
+                            .accessibilityLabel("Open page \(page.title) from \(page.date.formatted())")
+                    }
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+        .sheet(item: $selected) { item in
+            NavigationStack {
+                PictureReunion(scope: scope, page: item.page, index: item.index)
+                    .toolbar { Button("Done") { selected = nil } }
+            }
+        }
     }
 }
 
@@ -303,6 +381,7 @@ private struct JournalPicture: View {
     let scope: PlayGoalScope
     let page: MemoryPage
     let index: Int
+    var thumbnail = false
     @State private var image: UIImage?
     @State private var failed = false
 
@@ -315,7 +394,15 @@ private struct JournalPicture: View {
             else { ProgressView() }
         }
         .task(id: page.pictures[index]) {
+            image = nil
+            failed = false
             do {
+                if thumbnail {
+                    let preview = try await MemoryBook.device.thumbnail(page.pictures[index], on: page, in: scope)
+                    guard !Task.isCancelled else { return }
+                    image = UIImage(cgImage: preview)
+                    return
+                }
                 let bytes = try await MemoryBook.device.picture(page.pictures[index], on: page, in: scope, forAssistant: false)
                 guard !Task.isCancelled else { return }
                 image = UIImage(data: bytes)
@@ -652,6 +739,12 @@ struct ReviewMemoryPage: View {
 private struct PictureReunion: View {
     let scope: PlayGoalScope
     let page: MemoryPage
+
+    init(scope: PlayGoalScope, page: MemoryPage, index: Int = 0) {
+        self.scope = scope
+        self.page = page
+        _first = State(initialValue: index)
+    }
     @Environment(\.horizontalSizeClass) private var width
     @State private var choices: [MemoryPage] = []
     @State private var first = 0
