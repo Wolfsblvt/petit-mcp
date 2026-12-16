@@ -248,6 +248,43 @@ final class MemoryBookTests: XCTestCase {
         }
     }
 
+    func testKeepsakeDraftRecoversItsOrderWithinOneJournalAndRejectsAnOlderEditor() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "First page")
+        let second = try await book.save(id: UUID(), in: .personal, playerText: "Second page")
+        var draft = KeepsakeDraft()
+        draft.title = "My first season"
+        draft.voice = .player
+        draft.order = [second.id, first.id]
+        draft.omitted = [first.id]
+        try await book.keepKeepsake(draft, replacing: nil, in: .personal)
+
+        let reopened = MemoryBook(directory: directory)
+        let restored = try await reopened.keepsake(in: .personal)
+        XCTAssertEqual(restored, draft)
+        let otherScope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let other = try await reopened.keepsake(in: otherScope)
+        XCTAssertNil(other)
+        let recalled = try await reopened.recall("My first season", in: .personal)
+        XCTAssertTrue(recalled.isEmpty)
+
+        let newPage = try await reopened.save(id: UUID(), in: .personal, playerText: "A new page")
+        let pages = try await reopened.pages(in: .personal)
+        draft.reconcile(with: pages, includeNew: false)
+        XCTAssertEqual(draft.order, [second.id, first.id, newPage.id])
+        XCTAssertEqual(draft.omitted, [first.id, newPage.id])
+        try await reopened.keepKeepsake(draft, replacing: restored, in: .personal)
+        do {
+            try await reopened.keepKeepsake(nil, replacing: restored, in: .personal)
+            XCTFail("An older editor must not discard the current draft")
+        } catch MemoryBook.Problem.changed {}
+        try await reopened.clear(.personal, matching: pages)
+        let cleared = try await reopened.keepsake(in: .personal)
+        XCTAssertNil(cleared)
+    }
+
     func testPlanFromPageKeepsOnlyChosenWordsAndLeavesCompletionOpen() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

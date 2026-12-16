@@ -19,6 +19,7 @@ struct SavedDataView: View {
         let plan: PlayGoals
         let pages: [MemoryPage]
         let drafts: [MemoryPage]
+        let hasKeepsake: Bool
         let title: String
 
         var details: String {
@@ -27,7 +28,8 @@ struct SavedDataView: View {
             if scope.role != nil {
                 let pictures = Set((pages + drafts).flatMap(\.pictures)).count
                 let diary = pages.isEmpty && drafts.isEmpty ? "" : " This also deletes \(pages.count) journal pages, \(drafts.count) drafts and \(pictures) pictures, including private pages. Plan and readings exports don’t include them."
-                return "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences?" + diary + " Other planets, the device plan and exports stay."
+                let keepsake = hasKeepsake ? " This also deletes this journal’s keepsake draft." : ""
+                return "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences?" + diary + keepsake + " Other planets, the device plan and exports stay."
             }
             return "Clear \(counts), \(plan.watches.count) price watches and device preferences? Personal journal pages, saved planets, shop displays, reminders and exports stay."
         }
@@ -96,7 +98,9 @@ struct SavedDataView: View {
                 let plan = try await PlayGoalJournal.device.read(scope)
                 let pages: [MemoryPage] = scope.role == nil ? [] : try await MemoryBook.device.pages(in: scope)
                 let drafts: [MemoryPage] = scope.role == nil ? [] : try await MemoryBook.device.drafts(in: scope)
-                review = Review(journal: planet?.0, scope: scope, readings: readings, plan: plan, pages: pages, drafts: drafts, title: title)
+                let hasKeepsake = if scope.role != nil { try await MemoryBook.device.keepsake(in: scope) != nil } else { false }
+                review = Review(journal: planet?.0, scope: scope, readings: readings, plan: plan, pages: pages, drafts: drafts,
+                                hasKeepsake: hasKeepsake, title: title)
             } catch { message = "Couldn’t open the saved data for review. Try again." }
         }
     }

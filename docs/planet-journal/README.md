@@ -114,6 +114,8 @@ On the other device, open the personal book or the same planet and region. If yo
 
 Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included. Tap **Edit** beside the page list to reorder pages or leave some out. You can put a page back from **Left out**. Use **Include pages kept just for me** if those belong in the file.
 
+The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
+
 Choose **Export printable album**, then open or print the HTML file in a browser. The album carries dated pages, place names, the selected voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats show a preview with a link to the original. To restore a book into Planet Journal, use its JSON backup.
 
 ## Try a first visit offline

@@ -204,10 +204,8 @@ struct DatedPages: View {
             NavigationLink("Back up or restore pages") {
                 MemoryTransferView(scope: scope, name: name)
             }
-            if !pages.isEmpty {
-                NavigationLink("Make a keepsake") {
-                    JournalKeepsakeView(scope: scope)
-                }
+            NavigationLink("Make a keepsake") {
+                JournalKeepsakeView(scope: scope)
             }
             if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("Search inside pictures") { scanning = true }
@@ -599,54 +597,62 @@ private struct JournalKeepsakeView: View {
     let scope: PlayGoalScope
     @Environment(\.calendar) private var calendar
     @State private var reviewed: [MemoryPage]?
-    @State private var title = ""
-    @State private var voice: MemoryPage.Voice = .all
-    @State private var order: [UUID] = []
-    @State private var omitted = Set<UUID>()
-    @State private var includePrivate = false
-    @State private var chooseDates = false
-    @State private var start = Date.now
-    @State private var end = Date.now
+    @State private var draft = KeepsakeDraft()
+    @State private var loadedDraft: KeepsakeDraft?
+    @State private var checkpoint: KeepsakeDraft?
+    @State private var savingDraft = false
+    @State private var confirmingReset = false
+    @State private var draftIssue: String?
     @State private var document: JournalExportDocument?
     @State private var exporting = false
     @State private var busy = false
     @State private var message: String?
 
     private var dates: Range<Date>? {
-        guard chooseDates, let last = calendar.dateInterval(of: .day, for: end)?.end else { return nil }
-        let first = calendar.startOfDay(for: start)
+        guard draft.chooseDates, let last = calendar.dateInterval(of: .day, for: draft.end)?.end else { return nil }
+        let first = calendar.startOfDay(for: draft.start)
         return first..<max(first, last)
     }
 
     var body: some View {
         List {
             if let reviewed {
-                let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: includePrivate, within: dates)
+                let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: draft.includePrivate, within: dates)
                 let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
-                let included = order.filter { !omitted.contains($0) }.compactMap { byID[$0] }
-                let excluded = order.filter { omitted.contains($0) }.compactMap { byID[$0] }
+                let included = draft.order.filter { !draft.omitted.contains($0) }.compactMap { byID[$0] }
+                let excluded = draft.order.filter { draft.omitted.contains($0) }.compactMap { byID[$0] }
                 Section("Cover") {
-                    TextField("Title", text: $title, prompt: Text("Planet Journal"))
-                    Picker("Voices", selection: $voice) {
+                    TextField("Title", text: $draft.title, prompt: Text("Planet Journal"))
+                        .accessibilityIdentifier("keepsake-title")
+                    Picker("Voices", selection: $draft.voice) {
                         Text("Both").tag(MemoryPage.Voice.all)
                         Text("Mine").tag(MemoryPage.Voice.player)
                         Text("Sprout’s").tag(MemoryPage.Voice.agent)
                     }
-                    Toggle("Choose dates", isOn: $chooseDates)
-                    if chooseDates {
-                        DatePicker("From", selection: $start, in: ...end, displayedComponents: .date)
-                        DatePicker("Through", selection: $end, in: start..., displayedComponents: .date)
+                    Toggle("Choose dates", isOn: $draft.chooseDates)
+                    if draft.chooseDates {
+                        DatePicker("From", selection: $draft.start, in: ...draft.end, displayedComponents: .date)
+                        DatePicker("Through", selection: $draft.end, in: draft.start..., displayedComponents: .date)
                     }
                     if reviewed.contains(where: { !$0.allowsRecall }) {
-                        Toggle("Include pages kept just for me", isOn: $includePrivate)
+                        Toggle("Include pages kept just for me", isOn: $draft.includePrivate)
+                    }
+                    if let draftIssue {
+                        Text(draftIssue).font(.footnote)
+                        Button("Retry saving draft") { checkpointDraft() }.disabled(savingDraft)
+                        Button("Reload saved draft") { Task { await load(reopen: true) } }.disabled(savingDraft)
+                    } else if checkpoint == draft {
+                        Text("Draft saved on this device").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                .disabled(reviewed.isEmpty)
                 Section {
                     ForEach(included) { page in pageRow(page) }
                         .onMove { from, to in reorder(included, from: from, to: to) }
-                        .onDelete { rows in omitted.formUnion(rows.map { included[$0].id }) }
+                        .onDelete { rows in draft.omitted.formUnion(rows.map { included[$0].id }) }
                     if included.isEmpty {
-                        Text("No pages selected. Change the dates or put a page back.")
+                        Text(reviewed.isEmpty ? "Add a journal page to start a keepsake."
+                                              : "No pages selected. Change the dates or put a page back.")
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -658,7 +664,7 @@ private struct JournalKeepsakeView: View {
                     Section("Left out") {
                         ForEach(excluded) { page in
                             Button {
-                                omitted.remove(page.id)
+                                draft.omitted.remove(page.id)
                             } label: {
                                 Label(heading(page), systemImage: "plus.circle")
                             }
@@ -670,6 +676,10 @@ private struct JournalKeepsakeView: View {
                     Button("Export printable album") { export(reviewed, pages: included) }
                         .disabled(included.isEmpty || busy)
                     if let message { Text(message).foregroundStyle(.secondary) }
+                    if checkpoint != nil {
+                        Button("Start over", role: .destructive) { confirmingReset = true }
+                            .disabled(savingDraft)
+                    }
                 } footer: {
                     Text("Open or print the HTML file in a browser. Original pictures can include location metadata.")
                 }
@@ -684,6 +694,10 @@ private struct JournalKeepsakeView: View {
         .toolbar { EditButton() }
         .disabled(busy)
         .task { if reviewed == nil { await load() } }
+        .onChange(of: draft) { _ in checkpointDraft() }
+        .confirmationDialog("Start a new keepsake draft?", isPresented: $confirmingReset, titleVisibility: .visible) {
+            Button("Discard this draft", role: .destructive) { resetDraft() }
+        }
         .fileExporter(isPresented: $exporting, document: document, contentType: .html,
                       defaultFilename: "Planet Journal keepsake") { result in
             document = nil
@@ -720,34 +734,73 @@ private struct JournalKeepsakeView: View {
         var moved = pages.map(\.id)
         moved.move(fromOffsets: from, toOffset: to)
         let movedIDs = Set(moved)
-        order = moved + order.filter { !movedIDs.contains($0) }
+        draft.order = moved + draft.order.filter { !movedIDs.contains($0) }
     }
 
-    @MainActor private func load() async {
+    @MainActor private func load(reopen: Bool = false) async {
         do {
             let current = try await MemoryBook.device.pages(in: scope)
-            let byDate = current.sorted { $0.date < $1.date }
-            let ids = Set(current.map(\.id))
-            let previous = Set(order)
-            if reviewed == nil, let first = byDate.first, let last = byDate.last {
-                start = calendar.startOfDay(for: first.date)
-                end = calendar.startOfDay(for: last.date)
+            if reviewed == nil || reopen {
+                let stored = try await MemoryBook.device.keepsake(in: scope)
+                var next = stored ?? KeepsakeDraft()
+                if stored == nil, let first = current.map(\.date).min(), let last = current.map(\.date).max() {
+                    next.start = calendar.startOfDay(for: first)
+                    next.end = calendar.startOfDay(for: last)
+                }
+                next.reconcile(with: current, includeNew: stored == nil)
+                checkpoint = stored
+                loadedDraft = next
+                draft = next
+                draftIssue = nil
+            } else {
+                draft.reconcile(with: current, includeNew: false)
             }
-            order = order.filter(ids.contains) + byDate.map(\.id).filter { !previous.contains($0) }
             reviewed = current
         } catch { message = "Couldn’t read this journal." }
     }
 
+    private func checkpointDraft() {
+        guard reviewed != nil, draft != loadedDraft, !savingDraft else { return }
+        loadedDraft = nil
+        savingDraft = true
+        Task { @MainActor in
+            defer { savingDraft = false }
+            do {
+                while checkpoint != draft {
+                    let edits = draft
+                    try await MemoryBook.device.keepKeepsake(edits, replacing: checkpoint, in: scope)
+                    checkpoint = edits
+                }
+                draftIssue = nil
+            } catch {
+                draftIssue = "Couldn’t save this draft. If another window edited it, reload the saved copy."
+            }
+        }
+    }
+
+    private func resetDraft() {
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await MemoryBook.device.keepKeepsake(nil, replacing: checkpoint, in: scope)
+                await load(reopen: true)
+            } catch { draftIssue = "Couldn’t discard this draft. Reload the saved copy and try again." }
+        }
+    }
+
     private func export(_ reviewed: [MemoryPage], pages: [MemoryPage]) {
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let selection = pages.map(\.id)
+        let edits = draft
+        let range = dates
         busy = true
         message = nil
         Task {
             defer { busy = false }
             do {
                 let data = try await MemoryBook.device.album(in: scope, name: name.isEmpty ? "Planet Journal" : name,
-                    matching: reviewed, includePrivate: includePrivate, within: dates, order: selection, voice: voice)
+                    matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                 document = JournalExportDocument(data: data)
                 exporting = true
             } catch {

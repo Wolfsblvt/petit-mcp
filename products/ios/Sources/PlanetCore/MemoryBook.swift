@@ -6,7 +6,7 @@ import ImageIO
 
 /// Both voices belong to one moment. Reading an agent's note never changes who said what.
 public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
-    public enum Voice: String, CaseIterable, Sendable { case all = "All", player = "Me", agent = "Agent" }
+    public enum Voice: String, CaseIterable, Codable, Sendable { case all = "All", player = "Me", agent = "Agent" }
 
     public let id: UUID
     public let recordedAt: Date
@@ -78,6 +78,30 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// One local keepsake draft. References are resolved against the journal each time it opens.
+public struct KeepsakeDraft: Codable, Equatable, Sendable {
+    public var title = ""
+    public var voice: MemoryPage.Voice = .all
+    public var order: [UUID] = []
+    public var omitted = Set<UUID>()
+    public var includePrivate = false
+    public var chooseDates = false
+    public var start = Date.now
+    public var end = Date.now
+
+    public init() {}
+
+    public mutating func reconcile(with pages: [MemoryPage], includeNew: Bool) {
+        let byDate = pages.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }.map(\.id)
+        let current = Set(byDate)
+        let existing = Set(order)
+        let added = byDate.filter { !existing.contains($0) }
+        order = order.filter(current.contains) + added
+        omitted.formIntersection(current)
+        if !includeNew { omitted.formUnion(added) }
+    }
+}
+
 /// One writer for every window. Photos and entries commit together, separate from play plans and readings.
 public actor MemoryBook {
     public static let device = MemoryBook(directory: .applicationSupportDirectory)
@@ -97,6 +121,26 @@ public actor MemoryBook {
     public func setWriteAlong(_ enabled: Bool, in scope: PlayGoalScope) throws {
         try open().setWriteAlong(enabled, in: scope)
         revisions[scope, default: 0] += 1
+    }
+
+    public func keepsake(in scope: PlayGoalScope) throws -> KeepsakeDraft? {
+        try open().keepsake(scope)
+    }
+
+    /// Only replace the version this editor opened. Backups and assistant recall read separate rows.
+    public func keepKeepsake(_ draft: KeepsakeDraft?, replacing previous: KeepsakeDraft?, in scope: PlayGoalScope) throws {
+        let store = try open()
+        guard try store.keepsake(scope) == previous else { throw Problem.changed }
+        if let draft {
+            let ids = Set(draft.order)
+            guard ids.count == draft.order.count, draft.omitted.isSubset(of: ids), draft.start <= draft.end else {
+                throw Problem.changed
+            }
+            if previous == nil, try !store.read(scope).contains(where: { ids.contains($0.id) }) {
+                throw Problem.changed
+            }
+        }
+        try store.writeKeepsake(draft, in: scope)
     }
 
     private static func normalizedCaption(_ words: String) -> String {
@@ -537,6 +581,26 @@ public actor MemoryBook {
             }
         }
 
+        func keepsake(_ scope: PlayGoalScope) throws -> KeepsakeDraft? {
+            try context.performAndWait {
+                guard let record = try row(scope, "keepsake") else { return nil }
+                guard let bytes = record.value(forKey: "payload") as? Data else { throw Problem.damaged }
+                return try JSONDecoder().decode(KeepsakeDraft.self, from: bytes)
+            }
+        }
+
+        func writeKeepsake(_ draft: KeepsakeDraft?, in scope: PlayGoalScope) throws {
+            try context.performAndWait {
+                defer { context.reset() }
+                if let draft {
+                    try row(scope, "keepsake", create: true)?.setValue(JSONEncoder().encode(draft), forKey: "payload")
+                } else if let record = try row(scope, "keepsake") {
+                    context.delete(record)
+                }
+                try context.save()
+            }
+        }
+
         func read(_ scope: PlayGoalScope, item: String = "pages") throws -> [MemoryPage] {
             try context.performAndWait { try readIndex(scope, item) }
         }
@@ -560,6 +624,7 @@ public actor MemoryBook {
                 defer { context.reset() }
                 if clearSettings {
                     if let quiet = try row(scope, "quiet") { context.delete(quiet) }
+                    if let keepsake = try row(scope, "keepsake") { context.delete(keepsake) }
                     let moves = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
                     moves.predicate = NSPredicate(format: "book == %@ AND item BEGINSWITH %@", try bookKey(scope), "moved-")
                     for record in try context.fetch(moves) { context.delete(record) }

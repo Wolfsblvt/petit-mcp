@@ -110,6 +110,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
     }
 
+    func testKeepsakeTitleSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Make a keepsake", in: app)
+        let title = app.textFields["keepsake-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        title.tap()
+        title.typeText("First Snow")
+        XCTAssertTrue(app.staticTexts["Draft saved on this device"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Make a keepsake", in: app)
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(title.value as? String, "First Snow")
+    }
+
     func testResumeScreenshotNoteAfterRelaunch() {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
