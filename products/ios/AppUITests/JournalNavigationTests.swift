@@ -240,6 +240,19 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(recovered.waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testOpenInGameLaunchRewardsFromDailyTasks() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Daily tasks", in: app)
+        openJournalRow("In-game launch rewards", in: app)
+        let requirements = app.staticTexts["Complete Miracle Parade Station to unlock the Event Center."]
+        XCTAssertTrue(requirements.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["A Letter to Planet Tenders"].exists, app.debugDescription)
+        let growth = app.staticTexts["Planet Growth Rewards"]
+        for _ in 0..<4 where !growth.isHittable { app.swipeUp() }
+        XCTAssertTrue(growth.isHittable, app.debugDescription)
+    }
+
     func testQuietJournalStaysQuietAfterRelaunch() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
         let app = XCUIApplication()
