@@ -875,22 +875,27 @@ public actor PlayGoalJournal {
         try persist(all)
     }
 
-    /// Name an icon without inventing a catalogue identity. A selected grade goes directly into the crop bag.
-    public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, quantity: Int,
+    /// Remember the selected grade, a material from an open goal, or a personal label for this icon.
+    public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, ingredient: RecipeIngredient? = nil, quantity: Int,
                              replacing old: BagCrop?, in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
-        let label = (old?.isPersonalItem == false ? old?.label ?? name : grade?.name ?? name)
+        let label = (old?.isPersonalItem == false ? old?.label ?? name : grade?.name ?? ingredient?.name ?? name)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard scope.role != nil, !label.isEmpty, quantity > 0 else { throw InputError.invalidBagCount }
+        guard scope.role != nil, !label.isEmpty, quantity > 0, grade == nil || ingredient == nil
+        else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
-            let known = plan.cropBag + plan.namedStacks
+            let known = plan.cropBag + plan.ingredientBag
             guard slot.match(in: known) == old else { throw InputError.changedPlan }
-            let id = grade?.itemID ?? old?.itemID ?? ("personal." + UUID().uuidString)
-            let previous = known.first { $0.itemID == id }
+            if let ingredient, !plan.screenshotIngredients.contains(ingredient) { throw InputError.changedPlan }
+            let id = grade?.itemID ?? ingredient?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
             if let old, old.itemID != id { throw InputError.changedPlan }
+            let isCrop = grade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
+            let other = isCrop ? plan.ingredientBag : plan.cropBag
+            guard !other.contains(where: { $0.itemID == id }) else { throw InputError.changedPlan }
+            let previous = known.first { $0.itemID == id }
             var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
                                        now: .now, screenshotTakenAt: takenAt)
             stack.iconSample = slot.sample
-            if grade != nil || old?.isPersonalItem == false {
+            if isCrop {
                 plan.reportedCrops = (plan.cropBag.filter { $0.itemID != id } + [stack])
                     .sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
             } else {
@@ -979,14 +984,10 @@ public actor PlayGoalJournal {
             names[grade.itemID] = grade.name
         }
         var ingredients = Set<String>()
-        for goal in plan.openPackingGoals {
-            for item in goal.packingItems where item.id != PlayGoals.doughID {
-                if item.id.hasPrefix("crop.") || item.id.hasPrefix("forage.") { continue }
-                guard goal.marketIDs?[item.id] == nil else { continue }
-                ingredients.insert(item.id)
-                matches[item.name.lowercased(), default: []].insert(item.id)
-                names[item.id] = item.name
-            }
+        for item in plan.screenshotIngredients {
+            ingredients.insert(item.id)
+            matches[item.name.lowercased(), default: []].insert(item.id)
+            names[item.id] = item.name
         }
         var applied: [BagCrop] = []
         var before: [BagCrop] = []
@@ -1019,7 +1020,9 @@ public actor PlayGoalJournal {
 
     private func slotUpdate(_ slots: [BackpackSlot], takenAt: Date,
                             in scope: PlayGoalScope, plan: PlayGoals) -> ScreenshotUpdate? {
-        let known = plan.cropBag + plan.namedStacks
+        let known = plan.cropBag + plan.ingredientBag
+        let ingredients = Set(plan.ingredientBag.map(\.itemID))
+        let ambiguousIDs = ingredients.intersection(plan.cropBag.map(\.itemID))
         var matches: [String: [BackpackSlot]] = [:]
         for slot in slots {
             if let row = slot.match(in: known) { matches[row.itemID, default: []].append(slot) }
@@ -1027,8 +1030,7 @@ public actor PlayGoalJournal {
         var before: [BagCrop] = []
         var applied: [BagCrop] = []
         for row in known {
-            let other = row.isPersonalItem ? plan.cropBag : plan.ingredientBag
-            guard !other.contains(where: { $0.itemID == row.itemID }) else { continue }
+            guard !ambiguousIDs.contains(row.itemID) else { continue }
             guard row.observedAt < takenAt, let found = matches[row.itemID], found.count == 1,
                   let slot = found.first, let units = slot.automaticQuantity else { continue }
             before.append(row)
@@ -1036,8 +1038,7 @@ public actor PlayGoalJournal {
                                    origin: .automaticScreenshot, iconSample: row.iconSample))
         }
         guard !applied.isEmpty else { return nil }
-        return ScreenshotUpdate(scope: scope, before: before,
-                                ingredients: Set(plan.namedStacks.map(\.itemID)), applied: applied)
+        return ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
     }
 
     public func undoScreenshot(_ change: ScreenshotUpdate) throws {

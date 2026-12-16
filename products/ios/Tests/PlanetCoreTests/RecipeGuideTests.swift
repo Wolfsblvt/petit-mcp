@@ -718,6 +718,33 @@ final class RecipeGuideTests: XCTestCase {
         await personal.close()
     }
 
+    func testLearnedScreenshotIngredientUpdatesTheSavedRecipeAndCanBeUndone() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal()
+        let recipe = SavedRecipe(try await guide().recipe("garden-bench"))
+        let goal = try await journal.change(.save, title: recipe.defaultGoalTitle, recipe: recipe, in: scope)
+        let plan = try await journal.read(scope)
+        let material = try XCTUnwrap(plan.screenshotIngredients.first { $0.id == "material.2" })
+        let old = Date(timeIntervalSince1970: 3600)
+        let icon = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 1, confident: true)
+        let learned = try await journal.identifySlot(icon, name: "", grade: nil, ingredient: material,
+                                                      quantity: 1, replacing: nil, in: scope, takenAt: old)
+        XCTAssertEqual(learned.recordedIngredients.first?.itemID, material.id)
+        XCTAssertTrue(learned.cropBag.isEmpty)
+        let visible = BackpackSlot(sample: icon.sample, quantity: 3, confident: true)
+        let result = try await journal.applySlots([visible], takenAt: old.addingTimeInterval(60), in: scope)
+        let update = try XCTUnwrap(result)
+        XCTAssertEqual(update.applied.first?.quantity, 3)
+        let updated = try await journal.read(scope)
+        XCTAssertEqual(updated.recordedIngredients.first?.quantity, 3)
+        XCTAssertTrue(updated.cropBag.isEmpty)
+        let packing = updated.packRecipes([(goal.id, 1)]).report
+        XCTAssertTrue(packing.contains("\(material.name): 1 of 1 allocated."), packing)
+        try await journal.undoScreenshot(update)
+        let restored = try await journal.read(scope)
+        XCTAssertEqual(restored.recordedIngredients, learned.recordedIngredients)
+    }
+
     func testSharedBagReassignsFlexibleFruitBeforePricingTheSurplus() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let book = PlayGoalJournal()

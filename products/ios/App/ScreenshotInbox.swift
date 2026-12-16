@@ -466,7 +466,8 @@ private final class ScreenshotItem: ObservableObject {
     @Published var applied: PlayGoalJournal.ScreenshotUpdate?
     @Published var repeatedStacks: [String] = []
     @Published var bag: [BagCrop] = []
-    @Published var named: [BagCrop] = []
+    @Published var otherStacks: [BagCrop] = []
+    @Published var ingredients: [RecipeIngredient] = []
     @Published var recognized: [BackpackSlot] = []
     @Published var slots: [CGRect] = []
     @Published var shop: HomeShopReading?
@@ -552,7 +553,7 @@ private final class ScreenshotItem: ObservableObject {
             } else {
                 status = "Tap an icon to teach this planet its name and count."
                 refreshBag(try await PlayGoalJournal.device.read(scope))
-                let known = (bag + named).filter { $0.iconSample != nil }
+                let known = (bag + otherStacks).filter { $0.iconSample != nil }
                 guard !known.isEmpty, let source = BackpackGrid.uprightImage(in: bytes) else { return }
                 for rect in slots {
                     try Task.checkCancellation()
@@ -576,7 +577,10 @@ private final class ScreenshotItem: ObservableObject {
 
     func refreshBag(_ plan: PlayGoals) {
         bag = plan.cropBag
-        named = plan.namedStacks
+        otherStacks = plan.ingredientBag
+        var seen = Set<String>()
+        ingredients = plan.screenshotIngredients.filter { seen.insert($0.id).inserted }
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
     var inventoryReading: PlayGoalJournal.ScreenshotInventory? {
@@ -659,7 +663,8 @@ private struct ScreenshotCard: View {
                 if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
                     if let source = slotImage {
-                        BackpackStrip(source: source, slots: item.slots, scope: scope, known: item.bag + item.named,
+                        BackpackStrip(source: source, slots: item.slots, scope: scope,
+                                      known: item.bag + item.otherStacks, ingredients: item.ingredients,
                                       time: bagCountTime) { plan in
                             item.refreshBag(plan)
                             item.reviewed = true
@@ -912,6 +917,7 @@ private struct BackpackStrip: View {
     let slots: [CGRect]
     let scope: PlayGoalScope
     let known: [BagCrop]
+    let ingredients: [RecipeIngredient]
     @Binding var time: Date
     let changed: (PlayGoals) -> Void
     @State private var selected: Int?
@@ -935,7 +941,7 @@ private struct BackpackStrip: View {
             if let selected, let icon = source.bagIcon(slots[selected]) {
                 Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 150)
                 if scope.role != nil {
-                    SlotEditor(icon: icon, scope: scope, known: known, time: $time) { plan in
+                    SlotEditor(icon: icon, scope: scope, known: known, ingredients: ingredients, time: $time) { plan in
                         changed(plan)
                         self.selected = nil
                     }.id(selected)
@@ -949,11 +955,13 @@ private struct SlotEditor: View {
     let icon: CGImage
     let scope: PlayGoalScope
     let known: [BagCrop]
+    let ingredients: [RecipeIngredient]
     @Binding var time: Date
     let changed: (PlayGoals) -> Void
     @State private var slot: BackpackSlot?
     @State private var previous: BagCrop?
     @State private var grade: CropGrade?
+    @State private var ingredient: RecipeIngredient?
     @State private var name = ""
     @State private var count = ""
     @State private var problem: String?
@@ -966,10 +974,19 @@ private struct SlotEditor: View {
                     Text(previous.label).bold()
                 } else if let grade {
                     Button("Change \(grade.name)") { self.grade = nil }
+                } else if let ingredient {
+                    Button("Change \(ingredient.name)") { self.ingredient = nil }
                 } else {
                     TextField("My name for this item", text: $name)
                     if previous == nil {
                         NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
+                        if !ingredients.isEmpty {
+                            Menu("Choose an item from a saved goal") {
+                                ForEach(ingredients) { item in
+                                    Button(item.name == item.id ? item.name : "\(item.name) · \(item.id)") { ingredient = item }
+                                }
+                            }
+                        }
                     }
                 }
                 TextField("Count in this picture", text: $count).keyboardType(.numberPad)
@@ -979,7 +996,7 @@ private struct SlotEditor: View {
                 Button("Save count and remember icon") { save(slot) }
                     .buttonStyle(.borderedProminent)
                     .disabled(saving || (Int(count) ?? 0) <= 0 ||
-                              (grade == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                              (grade == nil && ingredient == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             } else if problem == nil { ProgressView() }
             if let problem { Text(problem).foregroundStyle(.red) }
         }
@@ -1001,7 +1018,7 @@ private struct SlotEditor: View {
         Task {
             defer { saving = false }
             do {
-                let plan = try await PlayGoalJournal.device.identifySlot(slot, name: name, grade: grade,
+                let plan = try await PlayGoalJournal.device.identifySlot(slot, name: name, grade: grade, ingredient: ingredient,
                     quantity: Int(count) ?? 0, replacing: previous, in: scope, takenAt: time)
                 changed(plan)
             } catch { problem = "Check the date and count. The bag may already have a newer reading." }
