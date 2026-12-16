@@ -296,7 +296,6 @@ private struct ScreenshotInbox: View {
                 }
                 for (selection, picture) in zip(selected, result) {
                     selection.item.inventoryTime = time
-                    if !selection.item.hasEventTime { selection.item.time = time }
                     selection.item.finishCounts(picture.update)
                     selection.item.repeatedStacks = picture.repeatedStacks
                 }
@@ -402,7 +401,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var text: ScreenshotText?
     @Published var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
-    var inventoryTime: Date?
+    @Published var inventoryTime: Date?
     @Published var hasEventTime = false
     var albumHint: Date?
     @Published var words = ""
@@ -605,9 +604,7 @@ private struct ScreenshotCard: View {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
                     if !item.slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
                         BackpackStrip(source: source, slots: item.slots, scope: scope, known: item.bag + item.named,
-                                      time: Binding(get: { item.inventoryTime ?? item.time }, set: {
-                                          if item.inventoryTime == nil { item.time = $0 } else { item.inventoryTime = $0 }
-                                      })) { plan in
+                                      time: bagCountTime) { plan in
                             item.refreshBag(plan)
                             item.reviewed = true
                         }
@@ -623,6 +620,7 @@ private struct ScreenshotCard: View {
                 if !item.repeatedStacks.isEmpty {
                     Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
                 }
+                inventoryReview
                 if let saved = item.saved {
                     Text("Saved to \(name)").font(.headline)
                     if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
@@ -696,31 +694,11 @@ private struct ScreenshotCard: View {
                 item.hasEventTime = true
             }
         }
-        if item.hasEventTime || item.needsTime {
+        if item.hasEventTime {
             DatePicker("Capture time", selection: $item.time, in: ...Date.now)
         }
-        if !item.hasEventTime && !item.needsTime {
+        if !item.hasEventTime {
             Text("The page will show when you saved it.").font(.footnote)
-        }
-        if item.needsTime, item.subject == .inventory, let text = item.text {
-            Button("Use this time for matching stacks") {
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do { try await item.applyCounts(text, at: item.time) }
-                    catch { item.problem = "Couldn’t match these stacks. Review counts manually." }
-                }
-            }
-        }
-        if scope.role != nil && item.subject == .inventory {
-            if item.reviewed { Text("Counts saved to this planet.") }
-            NavigationLink("Review crop counts") {
-                ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
-                    let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
-                    item.refreshBag(plan)
-                    item.reviewed = true
-                }, original: data, originalTime: item.inventoryTime ?? item.time)
-            }
         }
         TextField(item.subject == .memory ? "What do you want to remember?" : "What does this show?",
                   text: $item.words, axis: .vertical).textFieldStyle(.roundedBorder)
@@ -750,6 +728,34 @@ private struct ScreenshotCard: View {
         Button(item.subject == .memory ? "Save moment" : "Save reference") { save(data) }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("save-screenshot")
+    }
+
+    @ViewBuilder private var inventoryReview: some View {
+        if scope.role != nil, item.subject == .inventory, let data {
+            if item.needsTime, let text = item.text {
+                DatePicker("Time for bag counts", selection: bagCountTime, in: ...Date.now)
+                Button("Use this time for matching stacks") {
+                    busy = true
+                    Task {
+                        defer { busy = false }
+                        do { try await item.applyCounts(text, at: bagCountTime.wrappedValue) }
+                        catch { item.problem = "Couldn’t match these stacks. Review counts manually." }
+                    }
+                }
+            }
+            if item.reviewed { Text("Counts saved to this planet.") }
+            NavigationLink("Review crop counts") {
+                ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
+                    let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
+                    item.refreshBag(plan)
+                    item.reviewed = true
+                }, original: data, originalTime: bagCountTime.wrappedValue)
+            }
+        }
+    }
+
+    private var bagCountTime: Binding<Date> {
+        Binding(get: { item.inventoryTime ?? item.time }, set: { item.inventoryTime = $0 })
     }
 
     private func keepDraft(_ bytes: Data) {

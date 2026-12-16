@@ -66,6 +66,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Write a page"].waitForExistence(timeout: 8))
     }
 
+    func testSavingAnInventoryReferenceKeepsCropReviewAvailable() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot", "-JournalPictureSearch"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let add = app.buttons["Add screenshots"].firstMatch
+        guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        add.tap()
+        app.buttons["Use sample screenshot"].tap()
+        let review = app.buttons["Review crop counts"]
+        let save = app.buttons["save-screenshot"]
+        guard save.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(review.exists, app.debugDescription)
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(review.exists, app.debugDescription)
+    }
+
     func testResumeScreenshotNoteAfterRelaunch() {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
