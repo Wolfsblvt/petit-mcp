@@ -631,6 +631,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testWritePersonalPageAndReadItAfterRelaunch() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -687,12 +689,27 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        func keepDraft(_ words: String) {
+            app.buttons["Write a page"].tap()
+            XCTAssertTrue(input.waitForExistence(timeout: 8), app.debugDescription)
+            input.tap()
+            input.typeText(words)
+            XCTAssertTrue(app.staticTexts["memory-draft-saved"].waitForExistence(timeout: 8), app.debugDescription)
+            app.buttons["Keep draft"].tap()
+            XCTAssertTrue(input.waitForNonExistence(timeout: 8), app.debugDescription)
+            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+        }
+        let unrelatedDraft = "Not at the dock " + String(UUID().uuidString.prefix(6))
+        keepDraft(unrelatedDraft)
         let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
         guard filter.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         filter.tap()
         let choose = app.buttons[place].firstMatch
         guard choose.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         choose.tap()
+        XCTAssertFalse(app.staticTexts[unrelatedDraft].exists)
+        let placeDraft = "A thought at the dock " + String(UUID().uuidString.prefix(6))
+        keepDraft(placeDraft)
         openJournalRow("Rename place", in: app)
         let rename = app.alerts["Rename this place"]
         let name = rename.textFields.firstMatch
@@ -703,7 +720,11 @@ final class JournalNavigationTests: XCTestCase {
         name.typeText(newName)
         rename.buttons["Rename"].tap()
         XCTAssertTrue(app.staticTexts[newName].waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertTrue(app.staticTexts[words].exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts[placeDraft].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.staticTexts[unrelatedDraft].exists)
+        let savedPage = app.staticTexts[words]
+        for _ in 0..<4 where !savedPage.isHittable { app.swipeUp() }
+        XCTAssertTrue(savedPage.isHittable, app.debugDescription)
     }
 
     private func screenshotJournalApp() -> XCUIApplication {

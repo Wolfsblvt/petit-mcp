@@ -152,6 +152,7 @@ struct DatedPages: View {
             (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month)
                 && matchesPlace($0) && $0.matches(query, voice: voice)
         }
+        let visibleDrafts = draftsForPlace
         List {
             Picker("By", selection: $voice) {
                 ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -193,9 +194,9 @@ struct DatedPages: View {
                 }
                 if let placeNotice { Text(placeNotice).font(.footnote) }
             }
-            if !drafts.isEmpty {
+            if !visibleDrafts.isEmpty {
                 Section("Unfinished · Only on this device") {
-                    ForEach(drafts) { draft in
+                    ForEach(visibleDrafts) { draft in
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
                                  ?? "Untitled page").lineLimit(2)
@@ -327,6 +328,16 @@ struct DatedPages: View {
     private func matchesPlace(_ page: MemoryPage) -> Bool {
         guard let place else { return true }
         return page.place?.localizedCaseInsensitiveCompare(place) == .orderedSame
+    }
+
+    private var draftsForPlace: [MemoryPage] {
+        guard place != nil else { return drafts }
+        let placePages = pages.filter(matchesPlace)
+        // A draft kept under an earlier name still belongs to the same place.
+        return drafts.filter { draft in
+            guard let name = draft.place else { return false }
+            return matchesPlace(draft) || placePages.contains { $0.hasPlace(named: name) }
+        }
     }
 
     private func reload() async {

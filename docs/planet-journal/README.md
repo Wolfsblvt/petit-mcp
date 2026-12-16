@@ -127,7 +127,7 @@ From **Open my journal**, select a **Place** and tap **Rename place** to update 
 
 Try asking Sprout “Show me the pictures from Blue dock last weekend.” Sprout can check the named place and the date together. Pages that simply mention the name somewhere else stay out of those results.
 
-Tap **Write a page** or **Add screenshots** from a selected place to start there. A page saved from that screen joins the place. An unfinished draft also keeps the place. If you rename it while the draft is open, the saved page joins the renamed place.
+Tap **Write a page** or **Add screenshots** from a selected place to start there. A page saved from that screen joins the place. Its unfinished draft appears under that place even after a rename. If you rename the place while the draft is open, saving the page uses the new name. Switch to **All places** to see drafts from anywhere in this journal.
 
 Open a page with a place name and pictures. Under **Pin a view for this place**, choose a picture and save. On another page from that place, **Look again or compare pictures → Compare with pinned view** opens a pinned picture from the newest matching page. The choice follows the original picture even if you rename the place.
 
