@@ -990,6 +990,18 @@ private struct SlotEditor: View {
                     }
                 }
                 TextField("Count in this picture", text: $count).keyboardType(.numberPad)
+                if count.isEmpty {
+                    if let suggested = slot.quantity {
+                        Button("Use suggested count · \(suggested)") { count = String(suggested) }
+                    } else {
+                        Text("The number isn’t readable. Enter the count you can verify.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if let previous {
+                    Text("Last recorded · \(previous.quantity) · \(previous.observedAt.formatted())")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 DatePicker("Taken", selection: $time, in: ...Date.now)
                 Text("Check the count. Future pictures can update this item on this planet when the icon and number are clear.")
                     .font(.footnote)
@@ -1007,7 +1019,7 @@ private struct SlotEditor: View {
                 guard let read = try await BackpackSlot.read(icon) else { throw MemoryBook.Problem.unreadableImage }
                 previous = read.match(in: known)
                 name = previous?.label ?? ""
-                count = read.quantity.map { String($0) } ?? ""
+                count = read.automaticQuantity.map { String($0) } ?? ""
                 slot = read
             } catch { problem = "Couldn’t read this icon. Try a larger picture." }
         }

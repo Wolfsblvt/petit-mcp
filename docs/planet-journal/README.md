@@ -45,7 +45,7 @@ For an English quest log or vignette setup screen, look for a suggested objectiv
 
 A gameplay photo can stay a **Moment** even with the quest tracker on screen. When the journal recognizes the English game shortcuts and the objective at the upper left, you can add that text to your note or simply keep the view. If Sprout already filed the picture, tap **Review journal page** to add the objective beside Sprout’s words.
 
-For a desktop backpack, tap a visible slot to enlarge its icon and corner count. In a planet journal, choose a crop grade for sales, link the icon to an exact item from an open recipe or gift goal, or name the item yourself. Check the picture date and quantity, then save. A personal name alone never qualifies an item for a recipe or sale.
+For a desktop backpack, tap a visible slot to enlarge its icon and corner count. In a planet journal, choose a crop grade for sales, link the icon to an exact item from an open recipe or gift goal, or name the item yourself. If there is a possible count, check it against the picture before choosing **Use suggested count**. You can also enter the count yourself. Check the picture date before saving. A personal name alone never qualifies an item for a recipe or sale.
 
 The planet’s play plan and its exports keep a small colour sample with the count. A newer screenshot can update a learned item automatically when the icon matches uniquely and the number is clear. A missing number stays unknown. Check the listed changes and use **Undo automatic counts** before moving on. In the crop bag, swipe a learned stack and choose **Forget icon** to stop automatic matching while keeping the count. For a personally named item, **Forget** removes the count and icon together.
 
