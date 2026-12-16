@@ -93,11 +93,9 @@ private struct DroppedScreenshot: Transferable {
 private struct ScreenshotInbox: View {
     let scope: PlayGoalScope
     let name: String
-    let shared: SharedScreenshots.Batch?
     @Environment(\.dismiss) private var dismiss
     @State private var photos: [PhotosPickerItem] = []
-    @State private var drops: [DroppedScreenshot] = []
-    @State private var documents: [URL] = []
+    @State private var sources: [ScreenshotSource]
     @State private var choosingFiles = false
     @State private var fileSelectionFailed = false
     @State private var items: [ScreenshotItem] = []
@@ -108,18 +106,14 @@ private struct ScreenshotInbox: View {
     @State private var reviewing = false
     @State private var writing = false
 
-    private var sources: [ScreenshotSource] {
-        if let shared { return shared.pictures.map(ScreenshotSource.shared) }
-        if !documents.isEmpty { return documents.map(ScreenshotSource.document) }
-        if !photos.isEmpty { return photos.map(ScreenshotSource.photo) }
-        return drops.map { .pasted($0.data) }
+    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?) {
+        self.scope = scope
+        self.name = name
+        _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
     }
 
-    private var total: Int {
-        if let shared { return shared.pictures.count }
-        if !documents.isEmpty { return documents.count }
-        return photos.isEmpty ? drops.count : photos.count
-    }
+    private var total: Int { sources.count }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -135,17 +129,17 @@ private struct ScreenshotInbox: View {
                                          matching: .images, preferredItemEncoding: .current)
                                 .buttonStyle(.borderedProminent)
                             Button("Choose from Files") { choosingFiles = true }
-                            PasteButton(payloadType: DroppedScreenshot.self) { drops = $0 }
+                            PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }
                             Text("Or drop pictures here").foregroundStyle(.secondary)
                             #if targetEnvironment(simulator)
                             if ProcessInfo.processInfo.arguments.contains("-ImportScreenshot"),
                                let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
                                 Button("Use sample screenshot") {
-                                    documents = [url]
+                                    accept([.document(url)])
                                 }
                                 Button("Use sample batch") {
                                     if let data = try? Data(contentsOf: url) {
-                                        drops = [.init(data: data), .init(data: Data())]
+                                        accept([.pasted(data), .pasted(Data())])
                                     }
                                 }
                             }
@@ -157,7 +151,8 @@ private struct ScreenshotInbox: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .dropDestination(for: DroppedScreenshot.self) { items, _ in
-                        drops = items
+                        guard sources.isEmpty else { return false }
+                        accept(items.map { .pasted($0.data) })
                         return !items.isEmpty
                     }
                 } else if let selected {
@@ -175,9 +170,10 @@ private struct ScreenshotInbox: View {
                 Button("Close") { dismiss() }.disabled(reviewing || processing || writing)
             } }
             .interactiveDismissDisabled(reviewing || processing || writing)
+            .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }
             .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
                 switch $0 {
-                case .success(let urls): documents = urls
+                case .success(let urls): accept(urls.map(ScreenshotSource.document))
                 case .failure: fileSelectionFailed = true
                 }
             }
@@ -189,6 +185,11 @@ private struct ScreenshotInbox: View {
                 await process()
             }
         }
+    }
+
+    private func accept(_ selection: [ScreenshotSource]) {
+        // A late picker or drop must not replace the remaining pictures in an active batch.
+        if sources.isEmpty { sources = selection }
     }
 
     private var batch: some View {
