@@ -1334,7 +1334,6 @@ struct WriteMemoryPage: View {
     @State private var backdate = false
     @State private var date = Date()
     @State private var selection: [PhotosPickerItem] = []
-    @State private var loadedSelection: [PhotosPickerItem] = []
     @State private var pictures: [Data] = []
     @State private var reading = false
     @State private var saving = false
@@ -1366,18 +1365,23 @@ struct WriteMemoryPage: View {
                         if backdate { DatePicker("When", selection: $date) }
                     }
                     Section {
-                        PhotosPicker("Choose pictures", selection: $selection, selectionBehavior: .ordered,
+                        PhotosPicker("Add pictures", selection: $selection, selectionBehavior: .ordered,
                                      matching: .images, preferredItemEncoding: .current)
                         if reading { ProgressView("Opening pictures…") }
+                        if !reading && !selection.isEmpty && problem != nil {
+                            Button("Discard new selection") {
+                                selection = []
+                                problem = nil
+                            }
+                        }
                         ForEach(pictures.indices, id: \.self) { index in
                             if let image = UIImage(data: pictures[index]) {
                                 Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected picture \(index + 1)")
                             }
                         }
-                        if !pictures.isEmpty || !selection.isEmpty {
-                            Button("Remove pictures") {
+                        if !pictures.isEmpty {
+                            Button("Remove all pictures") {
                                 selection = []
-                                loadedSelection = []
                                 pictures = []
                                 photoChange += 1
                                 problem = nil
@@ -1391,12 +1395,12 @@ struct WriteMemoryPage: View {
                     if draftFailure {
                         Text("Couldn’t update the draft. Keep this page open and check available space or changes in another window.")
                         Button("Close without the latest changes", role: .destructive) { dismiss() }
-                    } else if checkpoint != nil && storedEdits == changes && !saving && loadedSelection == selection {
+                    } else if checkpoint != nil && storedEdits == changes && !saving && selection.isEmpty {
                         Text("Draft on this device · Excluded from Sprout and journal exports").font(.footnote)
                             .accessibilityIdentifier("memory-draft-saved")
                     }
                     Button(saving ? "Saving…" : "Save page") { save() }
-                        .disabled(reading || loadedSelection != selection ||
+                        .disabled(reading || !selection.isEmpty ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
                 .navigationTitle(resume == nil ? "New page" : "Resume page")
@@ -1404,7 +1408,7 @@ struct WriteMemoryPage: View {
                     Button(ready && hasContent ? "Keep draft" : "Close") {
                         if ready && (hasContent || checkpoint != nil) { save(finish: false) }
                         else { dismiss() }
-                    }.disabled(saving || reading || (ready && loadedSelection != selection))
+                    }.disabled(saving || reading || (ready && !selection.isEmpty))
                 }
                 .disabled(saving || !ready)
                 .interactiveDismissDisabled(saving || (ready && (hasContent || checkpoint != nil)))
@@ -1434,12 +1438,12 @@ struct WriteMemoryPage: View {
                 loaded.append(data)
             }
             if !Task.isCancelled && selection == picked {
-                pictures = loaded
-                loadedSelection = picked
+                for data in loaded where !pictures.contains(data) { pictures.append(data) }
                 photoChange += 1
+                selection = []
             }
         } catch {
-            if !Task.isCancelled { problem = "A picture couldn’t be opened. Choose it again or remove the pictures." }
+            if !Task.isCancelled { problem = "A new picture couldn’t be opened. Choose it again or discard the new selection." }
         }
         if !Task.isCancelled { reading = false }
     }
@@ -1512,7 +1516,7 @@ struct WriteMemoryPage: View {
     }
 
     private func save(finish: Bool = true) {
-        guard ready, !reading, loadedSelection == selection, !saving else { return }
+        guard ready, !reading, selection.isEmpty, !saving else { return }
         saving = true
         queueDraft()
         Task {
