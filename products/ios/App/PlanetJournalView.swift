@@ -1477,9 +1477,6 @@ private struct JournalAnswer: View {
                 Section("From your journal") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
-                    if usesMarket {
-                        ReadStarmigoButton(beforeOpening: { editingAnswer = false }, saved: { options.savedMarketUpdates += 1 })
-                    }
                     if let nextOffset {
                         Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
                     }
@@ -1552,7 +1549,15 @@ private struct JournalAnswer: View {
             .navigationTitle("Journal answer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { Button("Close answer") { dismiss() } }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if usesMarket {
+                        ReadStarmigoButton(title: "Market", beforeOpening: { editingAnswer = false },
+                                           saved: { options.savedMarketUpdates += 1 })
+                            .accessibilityLabel("Read current Starmigo prices")
+                            .accessibilityIdentifier("journal-answer-market")
+                    }
+                    Button("Close answer") { dismiss() }
+                }
                 ToolbarItemGroup(placement: .keyboard) {
                     if question.id != "list_collection_entries" {
                         Spacer()

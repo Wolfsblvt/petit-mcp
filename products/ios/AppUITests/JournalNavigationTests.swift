@@ -2189,8 +2189,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(units.waitForExistence(timeout: 8), app.debugDescription)
         units.tap()
         units.typeText("4")
-        openJournalSheetRow("Read current Starmigo prices", in: app)
-        app.buttons["Review crop bids"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        let market = app.buttons["journal-answer-market"]
+        XCTAssertTrue(market.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(market.isHittable, app.debugDescription)
+        market.tap()
+        let review = app.buttons["Review crop bids"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10), app.debugDescription)
+        review.tap()
         openJournalSheetRow("Save this display", in: app)
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Answer wheat", "92 Dough for 4")).firstMatch
@@ -2263,8 +2269,12 @@ final class JournalNavigationTests: XCTestCase {
         guard search.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("cup\n")
-        openJournalSheetRow("Read current Starmigo prices", in: app)
-        app.buttons["Review crop bids"].tap()
+        let market = app.buttons["journal-answer-market"]
+        guard market.waitForExistence(timeout: 8), market.isHittable else { return XCTFail(app.debugDescription) }
+        market.tap()
+        let review = app.buttons["Review crop bids"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10), app.debugDescription)
+        review.tap()
         openJournalSheetRow("Save this display", in: app)
 
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
