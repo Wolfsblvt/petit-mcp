@@ -55,7 +55,7 @@ public struct NeighborGuide: Sendable {
     private struct Notes: Decodable, Sendable {
         struct Row: Decodable, Sendable {
             let likes, avoids: [String]
-            let caution: String?
+            let caution, checked: String?
         }
         let checked: String
         let guide, wiki: URL
@@ -77,10 +77,11 @@ public struct NeighborGuide: Sendable {
         var syntheticExample = false
         public var hints: Hints? {
             guard !syntheticExample, let notes = Notes.bundled, let row = notes.neighbors[neighbor.slug] else { return nil }
-            var lines = ["May like · " + row.likes.joined(separator: ", ")]
+            var lines: [String] = []
+            if !row.likes.isEmpty { lines.append("May like · " + row.likes.joined(separator: ", ")) }
             if !row.avoids.isEmpty { lines.append("May dislike · " + row.avoids.joined(separator: ", ")) }
             if let caution = row.caution { lines.append(caution) }
-            lines.append("Community guides compared \(notes.checked). These clues don’t confirm individual gifts.")
+            lines.append("Community guides compared \(row.checked ?? notes.checked). These clues don’t confirm individual gifts.")
             return Hints(lines: lines, guide: notes.guide, wiki: notes.wiki.appendingPathComponent(neighbor.slug, isDirectory: true))
         }
         public var source: URL? {

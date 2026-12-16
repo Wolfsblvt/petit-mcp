@@ -79,6 +79,8 @@ Ask “What kinds of gifts does Heyu like, and which dishes are actually listed?
 
 A missing profile or empty list means unknown. For Heyu, versions of the wiki differed about food, so the hints flag that uncertainty. Only individual item records from Miracle Parade enter the gift ranking and packing list. Neither community source confirms a player's own experience.
 
+The gift guides flag Frostia and Nerina as pre-launch profiles with an unverified current encounter. Miracle Parade returned both profiles with empty gift lists on 16 December 2026. Ask the game about an encounter before planning a visit or gift for either. [Launch roster](https://petitplanet.tools/neighbors) · [Earlier test profiles](https://gamenavi.net/petit-planet/guides/gift-guide/#frostia-and-nerina)
+
 ## Cooking and crafting
 
 Ask “What dish could I try discovering with my Cooking Pot at Chef Level 2?” `plan_dish_discoveries` compares the catalogue’s cooking table with the recipe IDs you have marked wanted or discovered on this planet. It lists wanted dishes first among confirmed matches and shows uncertain requirements separately on each suggestion. Unrecorded dishes can already be known in-game. Use the returned slug to check a dish’s ingredient slots against your bag with `plan_recipe_from_journal`. [Miracle Parade cooking data](https://api.miracleparade.com/v1/datasets/cooking?langs=eng)

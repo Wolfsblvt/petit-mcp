@@ -21,8 +21,8 @@ def category_hints(slug: str) -> dict | None:
         return None
     notes = json.loads(path.read_text(encoding="utf-8"))
     if row := notes["neighbors"].get(slug):
-        return {**row, "checked": notes["checked"], "sources": [notes["guide"], notes["wiki"] + slug + "/"],
-                "coverage": "Partial overlap between community guides. Empty means unknown. Never infer an individual item's reaction from a category."}
+        return {**row, "checked": row.get("checked", notes["checked"]), "sources": [notes["guide"], notes["wiki"] + slug + "/"],
+                "coverage": "Dated community guide notes. Empty means unknown. Never infer an individual item's reaction from a category."}
     return None
 
 

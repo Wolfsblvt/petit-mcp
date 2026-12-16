@@ -62,6 +62,18 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertNil(visit.hints)
     }
 
+    func testPreLaunchProfilesShowEncounterCautionWithoutGiftAdvice() throws {
+        for slug in ["frostia", "nerina"] {
+            let visit = NeighborGuide.Visit(neighbor: .init(id: "neighbor.sample", slug: slug, name: nil),
+                                            birthday: nil, gifts: [], namesUnavailable: false, marketIDs: nil)
+            let hints = try XCTUnwrap(visit.hints)
+            XCTAssertTrue(hints.report.contains("before planning a visit or gift"))
+            XCTAssertTrue(hints.report.contains("2026-12-16"))
+            XCTAssertFalse(hints.report.contains("May like"))
+            XCTAssertTrue(visit.favorites(in: PlayGoals()).isEmpty)
+        }
+    }
+
     func testPracticeGiftsShareTheSampleCropBagWithoutClaimingACatalogueSource() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-birthdays", withExtension: "json", subdirectory: "Fixtures"))
         let data = try Data(contentsOf: url)

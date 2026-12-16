@@ -26,6 +26,19 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
         self.assertIsNone(neighbors.category_hints("unknown"))
 
+    async def test_pre_launch_profiles_keep_their_encounter_caution_without_gift_advice(self):
+        for slug in ("frostia", "nerina"):
+            entry = {"id": "neighbor.sample", "kind": "neighbor", "slug": slug,
+                     "lovedGifts": [], "likedGifts": [], "dislikedGifts": []}
+            with self.subTest(slug=slug), patch("petit_mcp.catalogue.detail", return_value={
+                "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
+            }):
+                visit = await server.plan_neighbor_visit(slug)
+            self.assertIn("before planning a visit or gift", visit["category_hints"]["caution"])
+            self.assertEqual(visit["category_hints"]["likes"], [])
+            self.assertEqual(visit["category_hints"]["checked"], "2026-12-16")
+            self.assertIsNone(visit["suggestion"])
+
     def test_dated_favor_in_round_and_comparison_requires_two_known_levels(self):
         role = {"uid": "42", "server": "test"}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):
