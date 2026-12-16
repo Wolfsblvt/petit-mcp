@@ -156,12 +156,12 @@ final class JournalNavigationTests: XCTestCase {
         input.tap()
         let words = "Moved lantern " + String(UUID().uuidString.prefix(6))
         input.typeText(words)
-        openJournalRow("Save page", in: app)
-        openJournalRow("Plan from this page", in: app)
+        openJournalSheetRow("Save page", in: app)
+        openJournalSheetRow("Plan from this page", in: app)
         app.buttons["Save"].firstMatch.tap()
         guard app.staticTexts["page-goal-saved"].waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
 
-        openJournalRow("Move to another journal", in: app)
+        openJournalSheetRow("Move to another journal", in: app)
         let destination = app.buttons["Mooncake · Planet 1 · fixture · Files"]
         guard destination.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         destination.tap()
@@ -176,7 +176,7 @@ final class JournalNavigationTests: XCTestCase {
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
         guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         goal.tap()
-        openJournalRow("Open original journal page", in: app)
+        openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
@@ -201,7 +201,7 @@ final class JournalNavigationTests: XCTestCase {
         let card = app.staticTexts["traveling-recipe-preview"]
         guard card.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(card.label.contains("Pick the tart pear."))
-        openJournalRow("Save card to Files", in: app)
+        openJournalSheetRow("Save card to Files", in: app)
         let save = app.buttons["Save"]
         guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
         save.tap()
@@ -382,6 +382,14 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let row = list.buttons[name]
         for _ in 0..<4 where !row.isHittable { list.swipeUp() }
+        guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        row.tap()
+    }
+
+    private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
+        // The journal list stays in the accessibility tree behind a presented form.
+        let row = app.buttons[name].firstMatch
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
     }
