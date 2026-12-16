@@ -656,6 +656,7 @@ private struct PlanetTimeline: View {
     var cardsChanged: (([PlanetReading]) -> Void)?
     @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
+    @State private var showingCatchUp = false
 
     var body: some View {
         List {
@@ -726,6 +727,9 @@ private struct PlanetTimeline: View {
             Section("Saved readings") {
                 if let cardJournal, let role = cards.first?.role, let cardsChanged {
                     RefreshPlanetCardButton(journal: cardJournal, role: role, changed: cardsChanged)
+                }
+                if !cards.isEmpty {
+                    Button("What changed since I last played?") { showingCatchUp = true }
                 }
                 ForEach(cards.indices.prefix(3), id: \.self) { index in
                     let card = cards[index]
@@ -802,6 +806,12 @@ private struct PlanetTimeline: View {
                 NavigationLink("Crop care") {
                     CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
+            }
+        }
+        .sheet(isPresented: $showingCatchUp) {
+            if let role = cards.first?.role {
+                PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals,
+                                sample: sample, directQuestion: "get_returning_player_brief")
             }
         }
         .task {
@@ -1160,6 +1170,7 @@ struct PlanetQuestions: View {
     var targetDough: Int?
     var travel = SaleTravel()
     var directAnswer = false
+    var directQuestion: String?
     @Environment(\.dismiss) private var dismiss
     private struct Selection: Identifiable {
         let question: LocalPlanetSession.Question
@@ -1176,6 +1187,7 @@ struct PlanetQuestions: View {
     @State private var attempt = 0
 
     private var directOperation: String {
+        if let directQuestion { return directQuestion }
         if savedGoal != nil { return "list_play_goals" }
         if clue != nil { return "list_collection_entries" }
         return harvest == nil ? "plan_play_session" : "get_home_crop_bids"
@@ -1232,13 +1244,14 @@ struct PlanetQuestions: View {
     }
 
     var body: some View {
+        let showsDirectly = directAnswer || directQuestion != nil
         ZStack {
-            if directAnswer, let session,
+            if showsDirectly, let session,
                let question = choices.first(where: { $0.id == directOperation }) {
                 JournalAnswer(question: question, session: session, scope: scope, cards: cards,
                               goals: goals, sample: sample, goalID: savedGoal?.id, visit: visit, harvest: harvest,
                               targetDough: targetDough, travel: travel, options: .init(search: clue ?? CollectionSearch()))
-            } else if directAnswer {
+            } else if showsDirectly {
                 NavigationStack {
                     questions.toolbar { Button("Done") { dismiss() } }
                 }

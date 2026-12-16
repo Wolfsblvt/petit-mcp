@@ -330,7 +330,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         try await journal.save(PlayGoal(title: "Check my shopping list", minutes: 2), in: .personal)
         let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
         let choices = try await personal.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "check_price_watches", "get_reading_coverage", "get_launch_reward_rules"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "get_returning_player_brief", "check_price_watches", "get_reading_coverage", "get_launch_reward_rules"])
         let coverage = try await personal.reply("get_reading_coverage")
         XCTAssertTrue(coverage.text.contains("No home shop open"))
         XCTAssertTrue(coverage.observations.isEmpty)
