@@ -85,7 +85,12 @@ struct PlanetChat: View {
             #endif
         }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { Button("Ask the journal") { showingQuestions = true } }
+            ToolbarItemGroup(placement: .primaryAction) {
+                if !sample {
+                    ScreenshotButton(scope: scope, name: currentCards.first { $0.role == scope.role }?.planetName)
+                }
+                Button("Ask the journal") { showingQuestions = true }
+            }
             ToolbarItemGroup(placement: .bottomBar) {
                 if connectedCards?.isEmpty == false, let role = scope.role {
                     RefreshPlanetCardButton(journal: .connectedCards, role: role) { connectedCards = $0 }

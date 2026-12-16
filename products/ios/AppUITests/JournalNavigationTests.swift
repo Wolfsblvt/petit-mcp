@@ -116,6 +116,24 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Review journal page"].exists)
     }
 
+    func testImportScreenshotFromPlanetChatWithoutStartingAModel() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("My play plan", in: app)
+        openJournalRow("Chat about this plan", in: app)
+        let add = app.buttons["Add screenshots"].firstMatch
+        guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        add.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        sample.tap()
+        XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = XCUIApplication()
