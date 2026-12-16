@@ -10,7 +10,7 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import collect, main, refresh_once, refresh_sources
+from petit_mcp.connect import CollectorBrowserError, collect, main, refresh_once, refresh_sources, sign_in_browser
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
@@ -49,6 +49,47 @@ class MarketTests(unittest.TestCase):
     def test_exact_origins(self):
         self.assertIsNone(response_kind(f"https://other.example/{API_HOST}{API_PREFIX}/shop/home"))
         self.assertIsNone(response_kind(f"https://{API_HOST}{API_PREFIX}/market/publish"))
+
+
+class BrowserSignInTests(unittest.TestCase):
+    def test_all_sign_in_opens_only_the_official_pages_in_the_collector_profile(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            state = root / "collector"
+            argv = ["petit-connect", "--state-dir", str(state), "--all",
+                    "--sign-in-browser", str(executable)]
+            with patch.object(sys, "argv", argv), patch.object(sys, "platform", "linux"), \
+                    patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.subprocess.run") as browser, \
+                    patch("petit_mcp.connect.collect") as collect_page, \
+                    patch("petit_mcp.connect.refresh_sources") as refresh:
+                browser.return_value.returncode = 0
+                main()
+            self.assertEqual(browser.call_args.args[0], [
+                str(executable), f"--user-data-dir={state / 'browser'}",
+                "--disable-sync", "--no-first-run", "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
+            ])
+            collect_page.assert_not_called()
+            refresh.assert_not_called()
+            self.assertTrue((state / "browser").is_dir())
+            self.assertFalse((state / "companion.sqlite3").exists())
+
+    def test_running_collector_profile_keeps_the_sign_in_window_closed(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            with patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.socket.gethostname", return_value="collector"), \
+                    patch("petit_mcp.connect.Path.readlink", return_value=Path("collector-42")), \
+                    patch("petit_mcp.connect.os.kill", return_value=None), \
+                    patch("petit_mcp.connect.subprocess.run") as browser:
+                with self.assertRaises(CollectorBrowserError) as problem:
+                    sign_in_browser(root, executable, [MARKET_PAGE])
+            self.assertEqual(problem.exception.status, "profile_in_use")
+            browser.assert_not_called()
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
