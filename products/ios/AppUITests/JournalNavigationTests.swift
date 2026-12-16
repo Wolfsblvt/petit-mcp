@@ -2130,6 +2130,44 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
     }
 
+    func testSearchDatedShopGoodsFromAnOfflineAnswer() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
+        let now = Date.now
+        let shelf = now.addingTimeInterval(-3600)
+        let display: [String: Any] = [
+            "observedAt": now.timeIntervalSinceReferenceDate,
+            "endsAt": now.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "test-answer-wheat", "name": "Answer wheat", "unitPrice": 23]],
+            "shelves": [["section": "goods", "observedAt": shelf.timeIntervalSinceReferenceDate,
+                         "items": [["id": "51", "name": "Blue Cup"], ["id": "52", "name": "Lantern"]]]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+        openJournalRow("My play plan", in: app)
+        openJournalRow("Chat about this plan", in: app)
+        let questions = app.buttons["Ask the journal"]
+        guard questions.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        questions.tap()
+        openJournalSheetRow("Where did I see a seed or shop good?", in: app)
+        let search = app.textFields["Item name or ID"]
+        guard search.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText("cup\n")
+        openJournalSheetRow("Read current Starmigo prices", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Blue Cup [51]", shelf.ISO8601Format())).firstMatch
+        guard result.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(search.value as? String, "cup")
+        XCTAssertFalse(result.label.contains("Lantern"), result.label)
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()
