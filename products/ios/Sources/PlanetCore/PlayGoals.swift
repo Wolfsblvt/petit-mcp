@@ -306,6 +306,16 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate static let doughID = "currency.200002"
     /// The same dated count used for this currency in the player's bag. Missing means unknown.
     public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }
+
+    /// Requirements that can be counted directly by catalogue ID without choosing a market grade.
+    public var screenshotIngredients: [RecipeIngredient] {
+        openPackingGoals.flatMap { goal in
+            goal.packingItems.filter { item in
+                item.id != Self.doughID && !item.id.hasPrefix("crop.") && !item.id.hasPrefix("forage.") &&
+                    goal.marketIDs?[item.id] == nil
+            }
+        }
+    }
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 

@@ -75,16 +75,6 @@ extension PlayGoals {
         goals.filter { $0.packingTarget != nil }
     }
 
-    /// Requirements that can be counted directly by catalogue ID without choosing a market grade.
-    public var screenshotIngredients: [RecipeIngredient] {
-        openPackingGoals.flatMap { goal in
-            goal.packingItems.filter { item in
-                item.id != PlayGoals.doughID && !item.id.hasPrefix("crop.") && !item.id.hasPrefix("forage.") &&
-                    goal.marketIDs?[item.id] == nil
-            }
-        }
-    }
-
     /// Protect selected later goals without changing the visit or packing a scheduled goal twice.
     public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:],
                               reserveVisit: Bool = true, availableMinutes: Int? = nil,
