@@ -21,7 +21,8 @@ from pydantic import AwareDatetime, Field
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, pages, seed_shopping, snowfall, wallet
-from .connection_status import REFRESH_SOCKET, connection_status, refresh_warnings, request_collection, saved_check_in
+from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
+                                request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
@@ -172,7 +173,8 @@ def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
 async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict:
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
-    Check timestamps and source coverage. Never claim a reward. Reuse fresh readings for follow-up questions."""
+    Check timestamps and source coverage. With partial market results, skip missing_boards.
+    Never claim a reward. Reuse fresh readings for follow-up questions."""
     directory = private_dir()
     if (directory / REFRESH_SOCKET).is_socket():
         key = directory, source
@@ -187,7 +189,11 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     from .connect import refresh_once
     async with _browser_lock:
         channel = os.environ.get("PETIT_BROWSER_CHANNEL", "msedge" if sys.platform == "win32" else "chrome")
+        before = reading_times(connection_status(directory), source) if source == "market" else None
         result = await refresh_once(directory, channel, source)
+        if before is not None and result["status"] == "refreshed":
+            return {**result, **refresh_progress(before, connection_status(directory), source),
+                    "read_with": "get_market_observation"}
     if result.get("action"):
         return result
     actions = {"not_connected": "Use petit-connect on the collector host.",

@@ -104,6 +104,26 @@ def reading_times(status: dict, source: str) -> dict[str, str]:
     return {"web_check_in": at} if at else {}
 
 
+def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
+    """Verify what a caller can read after a local or upstream visit, independently of the attempt receipt."""
+    current = reading_times(status, source)
+    advanced = [key for key, at in current.items()
+                if key not in before or datetime.fromisoformat(at) > datetime.fromisoformat(before[key])]
+    answer = {"source": source, "observed_at": current, "updated": advanced}
+    if source == "market":
+        views = status["market_views"]
+        answer["market_views"] = views
+        if "shop" in advanced:
+            missing = [k for k in ("crop_list", "seed_list")
+                       if k not in advanced or not views[k].get("same_visit_as_shop")]
+            return {**answer, "status": "partial" if missing else "refreshed", "missing_boards": missing,
+                    "action": "Use only matching lists and check the shop and board deadlines before recommending a sale."}
+    elif advanced:
+        return {**answer, "status": "refreshed"}
+    return {**answer, "status": "refresh_unconfirmed",
+            "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}
+
+
 async def request_collection(directory: Path, source: str, *, wait_seconds: float = 25) -> dict:
     """Signal a separate collector and verify new observations in this server's journal."""
     initial = connection_status(directory)
@@ -119,24 +139,13 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
     deadline = asyncio.get_running_loop().time() + wait_seconds
     while True:
         status = connection_status(directory)
-        current = reading_times(status, source)
-        advanced = [key for key, at in current.items()
-                    if key not in before or datetime.fromisoformat(at) > datetime.fromisoformat(before[key])]
-        answer = {"source": source, "observed_at": current, "updated": advanced}
-        if source == "market":
-            views = status["market_views"]
-            answer["market_views"] = views
-            if "shop" in advanced:
-                complete = all(k in advanced and views[k].get("same_visit_as_shop") for k in ("crop_list", "seed_list"))
-                return {**answer, "status": "refreshed" if complete else "partial",
-                        "action": "Use only matching lists and check crop_period_expired before recommending a sale."}
-        elif advanced:
-            return {**answer, "status": "refreshed"}
+        answer = refresh_progress(before, status, source)
+        if answer["status"] != "refresh_unconfirmed":
+            return answer
         attempt = status["collector_refresh"].get(source)
         if attempt and attempt != previous and attempt["status"] != "refreshed":
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
-            return {**answer, "status": "refresh_unconfirmed",
-                    "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}
+            return answer
         await asyncio.sleep(1)

@@ -197,6 +197,8 @@ The private market path has now also been exercised with a signed-in global acco
 
 Use `petit-connect --all --state-dir PATH` to connect both official pages in sequence. Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
 
+For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A completed visit with no newer visible shop reading is `refresh_unconfirmed`. Check the dates with `get_connection_status` before retrying.
+
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
 
 When the Greenmarket Board opens, crop and seed listings can arrive in either order. The collector waits for the board button, saves each list as it arrives and waits up to ten seconds for both. A successful shop refresh can still have an older or missing board. Check each list’s date and `same_visit_as_shop` in `petit-connect --status` before comparing buyers. A matching visit can still have expired prices.

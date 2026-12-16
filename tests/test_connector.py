@@ -52,6 +52,40 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_market_checks_saved_views_before_promising_a_complete_refresh(self):
+        with tempfile.TemporaryDirectory() as root, patch("petit_mcp.server.private_dir", return_value=Path(root)):
+            path = Path(root)
+
+            def save_view(kind, day):
+                (path / (kind + ".json")).write_text(json.dumps({
+                    "kind": kind, "source": "Starmigo", "facts": {}, "visit": str(day),
+                    "observed_at": f"2026-03-0{day}T10:00:00Z"}))
+
+            save_view("seed_list", 1)
+
+            async def visit(directory, channel, source):
+                save_view("shop", day)
+                save_view("crop_list", day)
+                if day == 3:
+                    save_view("seed_list", day)
+                return {"source": source, "status": "refreshed"}
+
+            with patch("petit_mcp.connect.refresh_once", side_effect=visit):
+                day = 2
+                partial = await refresh_player_data("market")
+                self.assertEqual(partial["status"], "partial")
+                self.assertEqual(partial["updated"], ["shop", "crop_list"])
+                self.assertEqual(partial["missing_boards"], ["seed_list"])
+                self.assertFalse(partial["market_views"]["seed_list"]["same_visit_as_shop"])
+                day = 3
+                complete = await refresh_player_data("market")
+                self.assertEqual(complete["status"], "refreshed")
+                self.assertEqual(complete["missing_boards"], [])
+                self.assertEqual(complete["read_with"], "get_market_observation")
+                unchanged = await refresh_player_data("market")
+                self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+                self.assertEqual(unchanged["updated"], [])
+
     async def test_only_a_new_upstream_failure_explains_a_refresh(self):
         from petit_mcp.transfer import ingest_packet
         with tempfile.TemporaryDirectory() as root:
