@@ -6,6 +6,7 @@
 !README.md
 !products/
 !products/ios/Sources/PlanetCore/gift-hints.json
+!products/ios/Sources/PlanetCore/launch-rewards.json
 !products/mcp/
 !products/mcp/petit_mcp/
 !products/mcp/petit_mcp/*.py
