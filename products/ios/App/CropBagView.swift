@@ -23,7 +23,7 @@ struct CropBagView: View {
                             Text("Count a crop below to check how much of it you’d need to sell.")
                         } else {
                             NavigationLink("Compare surplus for seeds") {
-                                BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: shop,
+                                BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: $shop,
                                             sample: sample, reserveGoalIDs: $reserveGoalIDs, target: String(seedGap))
                             }
                         }
@@ -88,7 +88,7 @@ struct CropBagView: View {
                 }
                 if seedGap == nil && !plan.cropBag.isEmpty {
                     NavigationLink("Compare bag at home shop") {
-                        BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: shop,
+                        BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: $shop,
                                     sample: sample, reserveGoalIDs: $reserveGoalIDs)
                     }
                 }
@@ -575,7 +575,7 @@ struct BagSaleView: View {
     @Binding var savedPlan: PlayGoals
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
-    let shop: HomeShopReading?
+    @Binding var shop: HomeShopReading?
     let sample: Bool
     var estimates: [UUID: Int] = [:]
     var availableMinutes: Int?
@@ -591,6 +591,7 @@ struct BagSaleView: View {
     @State private var quantity = ""
     @State private var saving = false
     @State private var failed = false
+    @State private var readingShop = false
 
     var body: some View {
         let plan = savedPlan.forVisit(estimates: estimates)
@@ -645,6 +646,13 @@ struct BagSaleView: View {
             }
             HarvestTarget(target: $target, editing: $editing)
             Section(sample ? "Sample sale at the reading time" : "Sale estimate") {
+                if !sample {
+                    Button("Read current Starmigo prices") {
+                        editing = false
+                        readingShop = true
+                    }
+                    .accessibilityHint("Updates prices for this estimate after you save the shop display.")
+                }
                 let keep = reserves.filter { !$0.value.isEmpty }.mapValues { Int($0) ?? -1 }
                 let dates = [Date.now] + (shop?.priceChanges() ?? [])
                 TimelineView(.explicit(dates.sorted())) { context in
@@ -662,6 +670,11 @@ struct BagSaleView: View {
             }
         }
         .navigationTitle("Bag surplus")
+        .sheet(isPresented: $readingShop) {
+            StarmigoShopSheet { display in
+                shop = try await HomeShopJournal.device.save(display)
+            }
+        }
         .alert("Update crop count", isPresented: Binding(get: { recount != nil }, set: {
             if !$0 { recount = nil }
         }), presenting: recount) { crop in

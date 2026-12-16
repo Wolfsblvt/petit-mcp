@@ -24,6 +24,8 @@ Expand **Stay home** to preview skipping the trip. In the 50 Dough example, the 
 
 In **Compare my harvest** or **Compare bag at home shop**, turn on **Stay home this time** to recalculate using only current home bids. This works even if you saved the shop without the board. If just one buyer is unavailable, tap **Skip** beside their code. You can skip another buyer or tap **Compare all buyers** to bring them back. Your target, counts and reserves stay in place. Leaving the comparison clears the travel choices. The local tools `get_home_crop_bids` (with `harvest`) and `plan_bag_sale` accept `home_only` or `skip_buyer_codes` for a single comparison.
 
+In your planet’s **Bag surplus** estimate, tap **Read current Starmigo prices** to open the official shop. Include the crop board if you want to compare buyers. Include the seed board if you want to keep current seed listings on the device. Review the display and tap **Save this display** to recalculate with the new reading. Your target, quantities to keep and travel choices are still there when the shop closes.
+
 Choose **Ask about this harvest** to carry the quantities, grade IDs, travel choices and optional target into on-device chat. Edit the question before tapping **Send**. To get an answer without sending anything, tap **Ask the journal** and **Compare original harvest**. This checks the original quantities against the saved shop, even if you changed the draft. The sample uses a practice plan. Your own shop uses **My play plan**. The comparison works even when Apple Intelligence is unavailable.
 
 ## Price the surplus in your bag
