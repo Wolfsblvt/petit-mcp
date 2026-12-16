@@ -52,6 +52,18 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    def test_connection_status_separates_sdk_chronicle_from_complete_planet_card(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
+                "PETIT_STATE_DIR": root, "PETIT_HOYOLAB_SESSION": "configured-fixture"}):
+            options = get_connection_status()["refresh_options"]
+            self.assertEqual(options["battle_chronicle"], [{"tool": "get_planet_snapshot"}])
+            self.assertIn("action", options["planet_card"][0])
+            (Path(root) / "browser").mkdir()
+            options = get_connection_status()["refresh_options"]
+            self.assertEqual(options["planet_card"], [
+                {"tool": "refresh_player_data", "arguments": {"source": "planet_card"}}])
+            self.assertIn({"tool": "get_web_check_in"}, options["web_check_in"])
+
     async def test_local_card_refresh_names_the_updated_role_and_requires_a_new_read(self):
         with tempfile.TemporaryDirectory() as root, patch("petit_mcp.server.private_dir", return_value=Path(root)):
             book = Journal(Path(root) / "companion.sqlite3")

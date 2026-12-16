@@ -72,7 +72,6 @@ def connection_status(directory: Path) -> dict:
     sdk = bool(os.environ.get("PETIT_HOYOLAB_SESSION"))
     refresh = {"planet_card": [], "market": [], "web_check_in": []}
     if sdk:
-        refresh["planet_card"].append({"tool": "get_planet_snapshot"})
         refresh["web_check_in"].append({"tool": "get_web_check_in"})
     for source, options in refresh.items():
         if browser or (directory / REFRESH_SOCKET).is_socket():
@@ -80,6 +79,8 @@ def connection_status(directory: Path) -> dict:
         if not options:
             options.append({"action": "Collect this reading on the player's collector. If the journal is on "
                                       "another host, transfer it with petit-data export-readings and ingest-readings."})
+    if sdk:
+        refresh["battle_chronicle"] = [{"tool": "get_planet_snapshot"}]
     upstream = book.refresh_status(imported=True)
     local = book.refresh_status()
     for attempts in (local, upstream):

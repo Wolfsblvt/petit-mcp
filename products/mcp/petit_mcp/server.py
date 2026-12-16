@@ -135,7 +135,8 @@ async def list_planets() -> dict:
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_connection_status() -> dict:
-    """Report reading dates and refresh options. Check collector_refresh and local_refresh for failures before advising a retry."""
+    """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
+    for SDK profile and Omnidex reads. Check collector_refresh and local_refresh for failures before advising a retry."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
     return connection_status(private_dir())
@@ -143,7 +144,9 @@ def get_connection_status() -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
 async def get_planet_snapshot(uid: str | None = None, server: str | None = None) -> dict:
-    """Read live planet and aggregate Omnidex data. Save a successful observation for comparison."""
+    """Read the Battle Chronicle profile and aggregate Omnidex data when the SDK is configured.
+    Saves the observation for comparison. Without the SDK, returns a saved reading.
+    For a fresh complete Planet Card, use refresh_player_data with planet_card."""
     client = account.connected_client()
     if not client:
         return get_saved_planet(uid, server)
