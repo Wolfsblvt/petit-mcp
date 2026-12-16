@@ -6,9 +6,15 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public let name: String?
     public let quantity: Int
     public let observedAt: Date
-    public enum Origin: String, Codable, Sendable { case screenshot }
+    public enum Origin: String, Codable, Sendable { case screenshot, automaticScreenshot }
     public internal(set) var origin: Origin? = nil
-    public var sourceLabel: String { origin == .screenshot ? "confirmed screenshot" : "player count" }
+    public var sourceLabel: String {
+        switch origin {
+        case .screenshot: "confirmed screenshot"
+        case .automaticScreenshot: "automatically read from screenshot"
+        case nil: "player count"
+        }
+    }
     public var id: String { itemID }
     public var label: String { name ?? itemID }
 }

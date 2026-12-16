@@ -21,6 +21,66 @@ public struct ScreenshotCount: Equatable, Sendable {
 /// Temporary suggestions for a player-selected screenshot. Only the player identifies the item.
 public struct ScreenshotText: Sendable {
     private let lines: [String]
+    private let confident: [String]
+    init(lines: [String], confident: [String] = []) {
+        self.lines = lines
+        self.confident = confident
+    }
+
+    /// Require both the bag heading and the complete named stack in high-confidence observations.
+    /// A price, a bare number or a name beside a different row's quantity is never joined by proximity.
+    func automaticStacks() -> [(String, Int)] {
+        guard suggestedSubject == .inventory, ScreenshotText(lines: confident).suggestedSubject == .inventory else { return [] }
+        let trusted = Set(confident)
+        var readings = [String: Set<Int>]()
+        var eligible = Set<String>()
+        for line in lines {
+            guard let count = ScreenshotCount.candidate(line), let name = Self.name(line) else { continue }
+            let key = name.lowercased()
+            readings[key, default: []].insert(count.quantity)
+            if trusted.contains(line) { eligible.insert(key) }
+        }
+        return eligible.sorted().compactMap { key in
+            guard let values = readings[key], values.count == 1, let value = values.first else { return nil }
+            return (key, value)
+        }
+    }
+
+    /// Use the original local capture time only when the image supplies its UTC offset.
+    public static func captureTime(_ data: Data) -> Date? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+              let exif = info[kCGImagePropertyExifDictionary as String] as? [String: Any],
+              let local = exif["DateTimeOriginal"] as? String, let zone = exif["OffsetTimeOriginal"] as? String else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ssXXXXX"
+        return formatter.date(from: local + zone)
+    }
+
+    public enum Subject: String, CaseIterable, Sendable {
+        case memory = "Moment"
+        case inventory = "Inventory"
+        case blueprint = "Blueprint"
+        case settings = "Settings"
+        case other = "Reference"
+    }
+
+    /// Suggest a destination, never ownership or unlock status. Incidental HUD numbers are common in photos.
+    public var suggestedSubject: Subject? {
+        let headings = Set(lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        if !headings.isDisjoint(with: ["blueprint", "blueprints", "bauplan", "baupläne"]) { return .blueprint }
+        if !headings.isDisjoint(with: ["settings", "einstellungen"]) { return .settings }
+        if !headings.isDisjoint(with: ["inventory", "bag", "backpack", "inventar", "rucksack"]) { return .inventory }
+        return nil
+    }
+
+    /// A player can keep individual lines without copying the entire screen into assistant context.
+    public var snippets: [String] {
+        var seen = Set<String>()
+        return lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
     public var counts: [ScreenshotCount] { lines.compactMap(ScreenshotCount.candidate) }
 
     /// Search one picture at a time so terms on unrelated screenshots cannot combine into a hit.
@@ -57,7 +117,10 @@ public struct ScreenshotText: Sendable {
             request.recognitionLevel = level
             request.usesLanguageCorrection = false
             try VNImageRequestHandler(data: data, orientation: orientation, options: [:]).perform([request])
-            return Self(lines: (request.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+            let results = (request.results ?? []).compactMap { $0.topCandidates(1).first }
+            return Self(lines: results.map(\.string), confident: results.filter {
+                level == .accurate && $0.confidence >= 0.95
+            }.map(\.string))
         }
         do { return try recognize(.accurate) }
         catch {

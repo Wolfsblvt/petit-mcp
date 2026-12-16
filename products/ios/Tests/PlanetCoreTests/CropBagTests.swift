@@ -4,6 +4,44 @@ import XCTest
 import PlanetTools
 
 final class CropBagTests: XCTestCase {
+    func testAutoReadOnlyAppliesUniqueNewerStacksAndUndoRespectsLaterEdits() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let time = Date(timeIntervalSince1970: 3600)
+        let grades = ["Wheat", "Pear", "Pear", "Apple", "Bean", "Plum"].enumerated().map {
+            CropGrade(id: "crop.\($0.offset)", itemID: String($0.offset), name: $0.element)
+        }
+        let lines = ["Inventory", "Wheat × 12", "Pear x 9", "Apple x 3", "Bean × 2", "Plum × 8"]
+        let text = ScreenshotText(lines: lines + ["Bean × 5"], confident: Array(lines.dropLast()))
+        XCTAssertTrue(ScreenshotText(lines: lines).automaticStacks().isEmpty)
+        let original = try await journal.recordCrop(itemID: "3", name: "Apple", quantity: 7, in: scope, now: time)
+        let result = try await journal.applyScreenshot(text, grades: grades, takenAt: time, in: scope)
+        let update = try XCTUnwrap(result)
+        XCTAssertEqual(update.applied.map(\.quantity), [12])
+        XCTAssertEqual(update.applied.first?.origin, .automaticScreenshot)
+        let duplicate = try await journal.applyScreenshot(text, grades: grades, takenAt: time, in: scope)
+        XCTAssertNil(duplicate)
+        try await journal.undoScreenshot(update)
+        let restored = try await journal.read(scope)
+        XCTAssertEqual(restored.cropBag, original.cropBag)
+        let again = try await journal.applyScreenshot(text, grades: grades, takenAt: time, in: scope)
+        try await journal.recordCrop(itemID: "0", name: "Wheat", quantity: 2, in: scope)
+        do {
+            try await journal.undoScreenshot(XCTUnwrap(again))
+            XCTFail("Undo replaced a later correction")
+        } catch PlayGoalJournal.InputError.changedPlan {}
+    }
+
+    func testScreenshotHeadingsSuggestContextWithoutTreatingHUDAsInventory() {
+        let photo = ScreenshotText(lines: ["18:54", "A bag by the river", "× 12"])
+        XCTAssertNil(photo.suggestedSubject)
+        let bag = ScreenshotText(lines: [" INVENTAR ", "Beere × 12", "Beere × 12", "  "])
+        XCTAssertEqual(bag.suggestedSubject, .inventory)
+        XCTAssertEqual(bag.snippets, ["INVENTAR", "Beere × 12"])
+        XCTAssertEqual(ScreenshotText(lines: ["Bag", "Blueprint", "Locked"]).suggestedSubject, .blueprint)
+        XCTAssertEqual(ScreenshotText(lines: ["Einstellungen"]).suggestedSubject, .settings)
+    }
+
     func testReviewedCropStacksCommitTogetherAcrossGradesAndRelaunch() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

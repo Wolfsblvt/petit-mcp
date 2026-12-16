@@ -754,6 +754,77 @@ public actor PlayGoalJournal {
         try persist(all)
     }
 
+    public struct ScreenshotUpdate: Sendable {
+        fileprivate let scope: PlayGoalScope
+        fileprivate let before: [BagCrop]
+        fileprivate let ingredients: Set<String>
+        public let applied: [BagCrop]
+    }
+
+    /// Resolve a whole image against the same catalogue and plan. Repeated images replace counts, never add them.
+    public func applyScreenshot(_ text: ScreenshotText, grades: [CropGrade], takenAt: Date,
+                                in scope: PlayGoalScope, now: Date = .now) throws -> ScreenshotUpdate? {
+        guard scope.role != nil, takenAt <= now, !grades.isEmpty else { return nil }
+        let plan = try read(scope)
+        var matches: [String: Set<String>] = [:]
+        var names: [String: String] = [:]
+        for grade in grades {
+            matches[grade.name.lowercased(), default: []].insert(grade.itemID)
+            names[grade.itemID] = grade.name
+        }
+        var ingredients = Set<String>()
+        for goal in plan.openPackingGoals {
+            for item in goal.packingItems where item.id != PlayGoals.doughID {
+                if item.id.hasPrefix("crop.") || item.id.hasPrefix("forage.") { continue }
+                guard goal.marketIDs?[item.id] == nil else { continue }
+                ingredients.insert(item.id)
+                matches[item.name.lowercased(), default: []].insert(item.id)
+                names[item.id] = item.name
+            }
+        }
+        var applied: [BagCrop] = []
+        var before: [BagCrop] = []
+        for (key, units) in text.automaticStacks() {
+            guard let ids = matches[key], ids.count == 1, let id = ids.first,
+                  !applied.contains(where: { $0.itemID == id }) else { continue }
+            let ingredient = ingredients.contains(id)
+            let other = ingredient ? plan.cropBag : plan.ingredientBag
+            guard !other.contains(where: { $0.itemID == id }) else { continue }
+            let bag = ingredient ? plan.ingredientBag : plan.cropBag
+            if let previous = bag.first(where: { $0.itemID == id }) {
+                guard previous.observedAt < takenAt else { continue }
+                before.append(previous)
+            }
+            applied.append(BagCrop(itemID: id, name: names[id], quantity: units,
+                                   observedAt: takenAt, origin: .automaticScreenshot))
+        }
+        guard !applied.isEmpty else { return nil }
+        let update = ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
+        try replaceScreenshotRows(update, undo: false)
+        return update
+    }
+
+    public func undoScreenshot(_ change: ScreenshotUpdate) throws {
+        try replaceScreenshotRows(change, undo: true)
+    }
+
+    private func replaceScreenshotRows(_ change: ScreenshotUpdate, undo: Bool) throws {
+        let ids = Set(change.applied.map(\.itemID))
+        _ = try update(change.scope) { plan in
+            if undo {
+                let current = (plan.cropBag + plan.ingredientBag).filter { ids.contains($0.itemID) }
+                guard current.count == ids.count, current.allSatisfy({ change.applied.contains($0) })
+                else { throw InputError.changedPlan }
+            }
+            let rows = undo ? change.before : change.applied
+            let crops = plan.cropBag.filter { !ids.contains($0.itemID) }
+                + rows.filter { !change.ingredients.contains($0.itemID) }
+            plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+            plan.reportedIngredients = plan.ingredientBag.filter { !ids.contains($0.itemID) }
+                + rows.filter { change.ingredients.contains($0.itemID) }
+        }
+    }
+
     private func update(_ scope: PlayGoalScope, change: (inout PlayGoals) throws -> Void) throws -> PlayGoals {
         var all = try load()
         let index = all.firstIndex { $0.scope == scope }
