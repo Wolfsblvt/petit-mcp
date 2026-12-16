@@ -3,6 +3,25 @@ import XCTest
 @testable import PlanetCore
 
 final class TravelingRecipeTests: XCTestCase {
+    func testKeptRecipeCanBeOpenedFromAPrivateRestoredPage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try TravelingRecipe(title: "Night Orchard Bowl", ingredients: ["1 pear", "1 melon"], note: "")
+        let reply = try original.replacing(1, with: "1 apple", title: "Apple evening", note: "The crisp one.")
+        let book = MemoryBook(directory: directory.appendingPathComponent("original"))
+        let page = try await book.save(id: UUID(), in: .personal, title: "Traveling recipe",
+                                       playerText: reply.readableCard, allowsRecall: false, travelingRecipe: reply)
+        let archive = try await book.backup(page, in: .personal)
+        let restored = MemoryBook(directory: directory.appendingPathComponent("restored"))
+        let preview = try await restored.preview(archive, in: .personal)
+        try await restored.restore(preview, in: .personal)
+        let pages = try await restored.pages(in: .personal)
+        let visible = try await restored.recall("Apple evening", in: .personal)
+        XCTAssertEqual(pages.first?.travelingRecipe, reply)
+        XCTAssertEqual(pages.first?.allowsRecall, false)
+        XCTAssertTrue(visible.isEmpty)
+    }
+
     func testTwoFriendsCanSendDifferentVariationsAndChooseWhatHistoryTravels() throws {
         let original = try TravelingRecipe(title: "Night Orchard Bowl",
                                            ingredients: ["1 pear", "1 melon", "1 cup rice"], note: "Keep it tart.")

@@ -224,6 +224,20 @@ final class JournalNavigationTests: XCTestCase {
         let history = app.switches["Include earlier versions"].firstMatch
         changeSwitch(history, to: "1")
         XCTAssertTrue(card.label.contains("Pick the tart pear."))
+
+        openJournalSheetRow("Keep in this journal", in: app)
+        let kept = app.staticTexts["Saved as a private journal page."]
+        guard kept.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        app.buttons["Done"].tap()
+        goBack(in: app)
+        goBack(in: app)
+        let journal = app.buttons["Open my journal"]
+        for _ in 0..<4 where !journal.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Open page", in: app)
+        openJournalSheetRow("Open traveling recipe", in: app)
+        let recovered = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Picked an apple this time.")).firstMatch
+        XCTAssertTrue(recovered.waitForExistence(timeout: 8), app.debugDescription)
     }
 
     func testQuietJournalStaysQuietAfterRelaunch() throws {

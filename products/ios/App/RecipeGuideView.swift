@@ -20,7 +20,7 @@ struct RecipeGuideView: View {
     var body: some View {
         List {
             if choose == nil {
-                NavigationLink("Pass the Bowl") { TravelingRecipeView() }
+                NavigationLink("Pass the Bowl") { TravelingRecipeView(scope: sample ? nil : scope) }
             }
             if sample, let choose {
                 Section("Sample recipes") {
@@ -153,7 +153,7 @@ private struct RecipeDetailView: View {
                     .disabled(full == nil && message == nil)
             } else {
                 if !recipe.isMaterialCraft {
-                    NavigationLink("Make a traveling recipe") { TravelingRecipeView(seedTitle: recipe.title) }
+                    NavigationLink("Make a traveling recipe") { TravelingRecipeView(scope: sample ? nil : scope, seedTitle: recipe.title) }
                 }
                 Section(planName) {
                     Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
@@ -191,8 +191,10 @@ private struct RecipeDetailView: View {
     }
 }
 
-private struct TravelingRecipeView: View {
+struct TravelingRecipeView: View {
+    let scope: PlayGoalScope?
     var seedTitle = ""
+    var startingRecipe: TravelingRecipe?
     @State private var received: TravelingRecipe?
     @State private var title = ""
     @State private var note = ""
@@ -208,6 +210,7 @@ private struct TravelingRecipeView: View {
             if let received {
                 Section("The bowl that reached you") {
                     Text(received.readableCard).textSelection(.enabled)
+                    Button("Review this version") { preview = received }
                 }
                 Section("Change one ingredient") {
                     Picker("Ingredient", selection: $swapIndex) {
@@ -243,9 +246,13 @@ private struct TravelingRecipeView: View {
                 Button("Review", action: review).accessibilityLabel("Review traveling recipe")
             }
         }
-        .onAppear { if title.isEmpty && received == nil { title = seedTitle } }
+        .onAppear {
+            guard received == nil else { return }
+            if let startingRecipe { load(startingRecipe) }
+            else if title.isEmpty { title = seedTitle }
+        }
         .sheet(item: $preview) { card in
-            TravelingRecipeShare(card: card)
+            TravelingRecipeShare(scope: scope, card: card)
         }
     }
 
@@ -255,13 +262,17 @@ private struct TravelingRecipeView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let card = try TravelingRecipe(file: Data(contentsOf: url))
-            received = card
-            title = card.current.title
-            note = ""
-            replacement = ""
-            swapIndex = 0
-            problem = nil
+            load(card)
         } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Planet Journal." }
+    }
+
+    private func load(_ card: TravelingRecipe) {
+        received = card
+        title = card.current.title
+        note = ""
+        replacement = ""
+        swapIndex = 0
+        problem = nil
     }
 
     private func review() {
@@ -281,6 +292,7 @@ private struct TravelingRecipeView: View {
 }
 
 private struct TravelingRecipeShare: View {
+    let scope: PlayGoalScope?
     let card: TravelingRecipe
     @Environment(\.dismiss) private var dismiss
     @State private var earlier = false
@@ -288,6 +300,9 @@ private struct TravelingRecipeShare: View {
     @State private var document: JournalExportDocument?
     @State private var feedback: String?
     @State private var picture: JournalShareImage?
+    @State private var pageID = UUID()
+    @State private var savingPage = false
+    @State private var kept = false
 
     var body: some View {
         let selection = card.shared(includeEarlierVersions: earlier)
@@ -299,6 +314,15 @@ private struct TravelingRecipeShare: View {
                 Section("Preview") {
                     Text(selection.readableCard).textSelection(.enabled)
                         .accessibilityIdentifier("traveling-recipe-preview")
+                }
+                if let scope {
+                    Section {
+                        Button("Keep in this journal") { keep(selection, in: scope) }
+                            .disabled(savingPage || kept)
+                        if kept { Text("Saved as a private journal page.").font(.footnote) }
+                    } footer: {
+                        Text("Keeps the versions shown above so you can open this card again from the page.")
+                    }
                 }
                 Section {
                     ShareLink(item: selection.readableCard) { Label("Share as text", systemImage: "square.and.arrow.up") }
@@ -340,6 +364,18 @@ private struct TravelingRecipeShare: View {
                 case .failure: feedback = "Couldn’t save this card. Try another location."
                 }
             }
+        }
+    }
+
+    private func keep(_ selection: TravelingRecipe, in scope: PlayGoalScope) {
+        savingPage = true
+        Task {
+            defer { savingPage = false }
+            do {
+                _ = try await MemoryBook.device.save(id: pageID, in: scope, title: "Traveling recipe",
+                    playerText: selection.readableCard, allowsRecall: false, travelingRecipe: selection)
+                kept = true
+            } catch { feedback = "Couldn’t keep this recipe. Try saving again." }
         }
     }
 

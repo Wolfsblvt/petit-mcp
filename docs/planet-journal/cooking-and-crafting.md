@@ -84,4 +84,6 @@ Open **Pass the Bowl** in a recipe guide, or **Make a traveling recipe** from a 
 
 Open **Picture of the latest version** to preview a shareable image of the current bowl. Use text or the card file when you want to send earlier versions too.
 
+Use **Review this version** to keep an incoming card before making a change. **Keep in this journal** saves the preview as a private page in your personal journal or the planet where you opened the recipe guide. Use **Open traveling recipe** on that page to make another variation later.
+
 [Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

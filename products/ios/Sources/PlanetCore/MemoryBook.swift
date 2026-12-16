@@ -21,6 +21,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var place: String?
     fileprivate var formerPlaceNames: [String]?
     fileprivate var referencePicture: String?
+    public fileprivate(set) var travelingRecipe: TravelingRecipe?
     public var date: Date { happenedAt ?? recordedAt }
 
     /// Keep a reference attached to the original, even when earlier pictures are removed.
@@ -175,7 +176,7 @@ public actor MemoryBook {
     @discardableResult
     public func save(id: UUID, in scope: PlayGoalScope, title: String = "", playerText: String = "",
                      agentNote: String = "", agentName: String = "Sprout", pictures: [Data] = [], happenedAt: Date? = nil,
-                     allowsRecall: Bool = true, place: String? = nil) throws -> MemoryPage {
+                     allowsRecall: Bool = true, place: String? = nil, travelingRecipe: TravelingRecipe? = nil) throws -> MemoryPage {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
@@ -188,7 +189,8 @@ public actor MemoryBook {
                               title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
                               pictures: identifiers,
                               correction: existing?.correction, allowsRecall: allowsRecall, place: currentPlace ?? existing?.place,
-                              formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture)
+                              formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture,
+                              travelingRecipe: travelingRecipe ?? existing?.travelingRecipe)
         if let existing {
             guard existing == page else { throw Problem.changed }
             return existing

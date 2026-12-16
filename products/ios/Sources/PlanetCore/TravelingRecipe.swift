@@ -1,7 +1,7 @@
 import Foundation
 
 /// A player's recipe variation. The card contains only the text chosen for the exchange.
-public struct TravelingRecipe: Equatable, Identifiable, Sendable {
+public struct TravelingRecipe: Codable, Equatable, Identifiable, Sendable {
     public struct Version: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         public let title: String
@@ -47,11 +47,19 @@ public struct TravelingRecipe: Equatable, Identifiable, Sendable {
     }
 
     public func file() throws -> Data {
-        try JSONEncoder().encode(Envelope(format: Self.format, versions: versions))
+        try JSONEncoder().encode(self)
     }
 
     public init(file: Data) throws {
-        let envelope = try JSONDecoder().decode(Envelope.self, from: file)
+        self = try JSONDecoder().decode(Self.self, from: file)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try Envelope(format: Self.format, versions: versions).encode(to: encoder)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let envelope = try Envelope(from: decoder)
         guard envelope.format == Self.format, !envelope.versions.isEmpty,
               Set(envelope.versions.map(\.id)).count == envelope.versions.count else { throw Problem.invalidCard }
         for entry in envelope.versions {

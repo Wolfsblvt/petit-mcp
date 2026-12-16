@@ -964,6 +964,10 @@ struct ReviewMemoryPage: View {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)
             }
+            if let recipe = page.travelingRecipe {
+                NavigationLink("Open traveling recipe") { TravelingRecipeView(scope: scope, startingRecipe: recipe) }
+                    .disabled(hasChanges)
+            }
             if canStartGoal { goalSection }
             Section("The moment") {
                 TextField("Place (optional)", text: $place)
