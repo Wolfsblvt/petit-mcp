@@ -1,8 +1,12 @@
 name: Test native companion
-run-name: ${{ github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
+run-name: ${{ inputs.swift_only && 'Test native Swift tools' || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
 on:
   workflow_dispatch:
     inputs:
+      swift_only:
+        description: Run the Swift package tests on macOS and skip iPhone and iPad simulators
+        type: boolean
+        default: false
       include_ipad:
         description: Exercise the journal on iPad after the focused iPhone run
         type: boolean
@@ -32,13 +36,13 @@ jobs:
       - name: Test the Planet Card reader with synthetic provider data
         run: node --test Tests/Browser/planet-card.test.mjs
       - name: Test native game operations on macOS
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.swift_only
         id: core
         shell: bash
         run: |
           set -o pipefail
           swift test 2>&1 | tee "$RUNNER_TEMP/planet-swift.log"
-      - name: Keep Swift failures available while the simulator runs
+      - name: Upload the Swift log on failure
         if: ${{ failure() && steps.core.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
         with:
@@ -46,7 +50,7 @@ jobs:
           path: ${{ runner.temp }}/planet-swift.log
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.swift_only }}
         run: |
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           # Use a numbered portrait iPhone for the full phone journey, independent of device listing order.

@@ -485,6 +485,8 @@ From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflo
 
 For a quick check after a journal change, manually run **Test native companion** on the revision to test. The manual run saves and undoes a screenshot page, revisits a batch with a damaged picture, finds a screenshot by its visible text and exercises three iPhone relaunches covering Write along, an unfinished draft and a saved page. It skips the Swift package suite and other UI tests. Normal source pushes and pull requests keep the broader suite.
 
+Select **Run the Swift package tests on macOS and skip iPhone and iPad simulators** when you need the native data and tool tests without a device journey. This runs the Planet Card reader and the Swift package suite. It supplies no simulator evidence.
+
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The device and simulator jobs both use Xcode 27. The device job checks the compiler and the packaged SDK so picture prompts don’t disappear from a successful build. The workflow summary gives the SDK and the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 
 The [Planet Journal guide](planet-journal/README.md) covers the player experience on iPhone and iPad.
