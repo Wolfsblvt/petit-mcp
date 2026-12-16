@@ -92,7 +92,7 @@ private struct DroppedScreenshot: Transferable {
 }
 
 /// Process the selected originals one at a time. Opening Photos never grants access to the rest of the library.
-private struct ScreenshotInbox: View {
+struct ScreenshotInbox: View {
     let scope: PlayGoalScope
     let name: String
     let place: String?
@@ -120,6 +120,13 @@ private struct ScreenshotInbox: View {
         self.name = name
         self.place = place
         _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
+    }
+
+    init(scope: PlayGoalScope, name: String, picture: Data) {
+        self.scope = scope
+        self.name = name
+        place = nil
+        _sources = State(initialValue: [.pasted(picture)])
     }
 
     private var total: Int { sources.count }

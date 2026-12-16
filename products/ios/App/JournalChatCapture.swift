@@ -92,6 +92,7 @@ struct JournalChatCapture: View {
     @State private var entryID = UUID()
     @State private var receipt: MemoryPage?
     @State private var reviewing = false
+    @State private var reviewingScreenshot = false
     @State private var message: String?
     @State private var noteTask: Task<Void, Never>?
 
@@ -117,6 +118,9 @@ struct JournalChatCapture: View {
                     }
                 }
                 #endif
+                if photo != nil, selected == loaded, !MemoryBook.declinesMemory(words) {
+                    Button("Review as a game screenshot") { reviewingScreenshot = true }
+                }
             }
             if let message { Text(message).font(.footnote) }
             if let receipt {
@@ -152,6 +156,12 @@ struct JournalChatCapture: View {
         }
         .sheet(isPresented: $reviewing, onDismiss: { receipt = nil; message = nil }) {
             if let receipt { NavigationStack { ReviewMemoryPage(scope: scope, page: receipt) } }
+        }
+        .sheet(isPresented: $reviewingScreenshot) {
+            if let photo {
+                let name = scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal"
+                ScreenshotInbox(scope: scope, name: name, picture: photo)
+            }
         }
         .onDisappear { noteTask?.cancel() }
     }
