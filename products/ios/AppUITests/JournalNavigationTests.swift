@@ -2669,9 +2669,13 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("My play plan", in: app)
         for (name, _) in goals {
             let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-            XCTAssertTrue(goal.waitForExistence(timeout: 10))
+            guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            XCTAssertTrue(goal.label.contains("Priority 3/5"), goal.label)
             goal.tap()
-            app.buttons["Delete goal"].tap()
+            let title = app.textFields["Goal title"]
+            guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            XCTAssertEqual(title.value as? String, name)
+            openJournalSheetRow("Delete goal", in: app)
             app.buttons["Delete"].tap()
             XCTAssertTrue(goal.waitForNonExistence(timeout: 10))
         }
