@@ -1376,7 +1376,7 @@ private struct JournalPostcard: View {
     @Environment(\.dismiss) private var dismiss
     @State private var caption = ""
     @State private var views: [CGImage] = []
-    @State private var preview: PostcardImage?
+    @State private var preview: JournalShareImage?
     @State private var renderedCaption = ""
     @State private var failed = false
 
@@ -1465,14 +1465,14 @@ private struct JournalPostcard: View {
             return
         }
         renderedCaption = caption
-        preview = PostcardImage(png: png)
+        preview = JournalShareImage(png: png)
     }
 }
 
-private struct PostcardImage: Transferable {
+struct JournalShareImage: Transferable {
     let png: Data
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { postcard in postcard.png }
+        DataRepresentation(exportedContentType: .png) { image in image.png }
     }
 }

@@ -1,5 +1,6 @@
 import PlanetCore
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct RecipeGuideView: View {
@@ -219,10 +220,12 @@ private struct TravelingRecipeView: View {
                         .accessibilityIdentifier("traveling-recipe-replacement")
                 }
             } else {
-                Section("What went in your bowl?") {
+                Section {
                     TextField("Ingredients, one per line", text: $ingredientLines, axis: .vertical)
                         .lineLimit(4...9)
                         .accessibilityIdentifier("traveling-recipe-ingredients")
+                } header: {
+                    Text("What went in your bowl?")
                 } footer: {
                     Text("Write the ingredients and quantities you used in the game.")
                 }
@@ -282,6 +285,7 @@ private struct TravelingRecipeShare: View {
     @State private var exporting = false
     @State private var document: JournalExportDocument?
     @State private var feedback: String?
+    @State private var picture: JournalShareImage?
 
     var body: some View {
         let selection = card.shared(includeEarlierVersions: earlier)
@@ -296,6 +300,15 @@ private struct TravelingRecipeShare: View {
                 }
                 Section {
                     ShareLink(item: selection.readableCard) { Label("Share as text", systemImage: "square.and.arrow.up") }
+                    if let picture, let image = UIImage(data: picture.png) {
+                        DisclosureGroup("Picture of the latest version") {
+                            Image(uiImage: image).resizable().scaledToFit()
+                                .accessibilityLabel("Recipe card for \(card.current.title)")
+                            ShareLink(item: picture, preview: SharePreview(card.current.title, image: Image(uiImage: image))) {
+                                Label("Share recipe picture", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                    }
                     Button("Save card to Files") {
                         do {
                             document = try JournalExportDocument(data: selection.file())
@@ -310,6 +323,11 @@ private struct TravelingRecipeShare: View {
             .navigationTitle("Share this recipe")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
+            .task {
+                let renderer = ImageRenderer(content: paper)
+                renderer.scale = 2
+                if let png = renderer.uiImage?.pngData() { picture = JournalShareImage(png: png) }
+            }
             .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                           defaultFilename: "Traveling recipe") { result in
                 switch result {
@@ -318,6 +336,33 @@ private struct TravelingRecipeShare: View {
                 }
             }
         }
+    }
+
+    private var paper: some View {
+        let version = card.current
+        let ink = Color(red: 0.18, green: 0.25, blue: 0.18)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "fork.knife").font(.system(size: 17, weight: .semibold))
+                Text("Pass the Bowl").font(.system(size: 17, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(ink)
+            Text(version.title).font(.system(size: 35, weight: .semibold, design: .serif))
+            Divider().overlay(ink.opacity(0.25))
+            ForEach(Array(version.ingredients.enumerated()), id: \.offset) { _, ingredient in
+                Text("•  " + ingredient).font(.system(size: 22))
+            }
+            if let note = version.note {
+                Text(note).font(.system(size: 19, design: .serif)).italic()
+            }
+            Divider().overlay(ink.opacity(0.25))
+            Text("Change one ingredient and pass it on.").font(.system(size: 17, weight: .semibold))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(ink)
+        .padding(32)
+        .frame(width: 520, alignment: .leading)
+        .background(Color(red: 0.98, green: 0.96, blue: 0.91))
     }
 }
 

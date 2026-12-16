@@ -82,4 +82,6 @@ Open **Pass the Bowl** in a recipe guide, or **Make a traveling recipe** from a 
 
 **Share as text** opens the share sheet with a copy a friend can read without the app. **Save card to Files** makes a file a friend can open in **Pass the Bowl**. They choose one ingredient to change, give their version a name and share it again. Earlier versions appear in the preview and travel only when included. The card contains the chosen titles, ingredients and notes. You confirm what you cooked in the game and can check your counted bag separately in the recipe guide.
 
+Open **Picture of the latest version** to preview a shareable image of the current bowl. Use text or the card file when you want to send earlier versions too.
+
 [Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)
