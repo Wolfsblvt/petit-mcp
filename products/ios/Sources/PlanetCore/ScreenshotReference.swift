@@ -25,7 +25,10 @@ extension ScreenshotText {
 
     /// The same tracked objective can appear over a photo. Keep the scene as the primary subject.
     private static func overlayNote(_ rows: [ReferenceLine]) -> String? {
-        let shortcuts = Set(rows.filter { $0.box.midY > 0.84 && $0.box.midX > 0.5 }.map(\.key))
+        let shortcuts = Set(rows.filter { $0.box.midY > 0.84 && $0.box.midX > 0.5 }.flatMap {
+            $0.key.replacingOccurrences(of: "planetmakerbackpack", with: "planetmaker backpack")
+                .split { !$0.isLetter }
+        })
         guard shortcuts.contains("backpack"),
               !shortcuts.isDisjoint(with: ["planetmaker", "starcove", "loomix", "starsea"]) else { return nil }
         let panel = rows.filter {

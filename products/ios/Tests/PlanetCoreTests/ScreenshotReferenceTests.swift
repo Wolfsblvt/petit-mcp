@@ -49,4 +49,15 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertEqual(photo.referenceNote, "Setup checklist · Pocket park\nBench x2\nTrees × 3\nSize up to 3 × 3\nNot set up at capture")
         XCTAssertTrue(photo.automaticStacks().isEmpty)
     }
+
+    func testReadsTrackedObjectiveWhenTheTopShortcutsShareAnOCRLine() {
+        for shortcuts in ["Planetmaker Backpack", "PlanetmakerBackpack", "Loomix Footprints Backpack"] {
+            let photo = reading([
+                (shortcuts, 0.8, 0.9),
+                ("The orchard", 0.04, 0.76), ("Go to the farm", 0.04, 0.72)
+            ])
+            XCTAssertNil(photo.suggestedSubject)
+            XCTAssertEqual(photo.referenceNote, "Tracked quest · The orchard\nGo to the farm")
+        }
+    }
 }
