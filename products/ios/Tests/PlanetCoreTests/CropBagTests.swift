@@ -4,6 +4,46 @@ import XCTest
 import PlanetTools
 
 final class CropBagTests: XCTestCase {
+    func testRememberedIconsAreLocalAndOnlyUniqueNewerCountsCanReplaceThem() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let other = PlayGoalScope(journalID: UUID(), role: try XCTUnwrap(scope.role))
+        let time = Date(timeIntervalSince1970: 3600)
+        func icon(_ color: UInt8, _ count: Int? = 7, confident: Bool = true) -> BackpackSlot {
+            BackpackSlot(sample: Data(repeating: color, count: 240), quantity: count, confident: confident)
+        }
+        let journal = PlayGoalJournal(file: file)
+        let first = try await journal.identifySlot(icon(100, nil), name: "Blue bottle", grade: nil,
+            quantity: 3, replacing: nil, in: scope, takenAt: time)
+        XCTAssertTrue(first.cropBag.isEmpty)
+        XCTAssertTrue(first.backpackReport.contains("Blue bottle × 3"))
+        let grade = CropGrade(id: "crop.1", itemID: "1", name: "Pear")
+        let both = try await journal.identifySlot(icon(200), name: "", grade: grade, quantity: 5,
+                                                  replacing: nil, in: scope, takenAt: time)
+        let reopened = PlayGoalJournal(file: file)
+        let later = time.addingTimeInterval(60)
+        for batch in [[icon(100), icon(101)], [icon(104)], [icon(100, nil)], [icon(100, confident: false)]] {
+            let result = try await reopened.applySlots(batch, takenAt: later, in: scope)
+            XCTAssertNil(result)
+        }
+        let unrelated = try await reopened.applySlots([icon(100)], takenAt: later, in: other)
+        XCTAssertNil(unrelated)
+        let result = try await reopened.applySlots([icon(101), icon(200, 8)], takenAt: later, in: scope)
+        let update = try XCTUnwrap(result)
+        let current = try await reopened.read(scope)
+        XCTAssertEqual(current.namedStacks.first?.quantity, 7)
+        XCTAssertEqual(current.cropBag.first?.quantity, 8)
+        let stale = try await reopened.applySlots([icon(100, 4)], takenAt: time, in: scope)
+        XCTAssertNil(stale)
+        try await reopened.undoScreenshot(update)
+        let restored = try await reopened.read(scope)
+        XCTAssertEqual(restored.cropBag, both.cropBag)
+        XCTAssertEqual(restored.namedStacks, first.namedStacks)
+        let removed = try await reopened.forgetNamedStack(try XCTUnwrap(first.namedStacks.first), in: scope)
+        XCTAssertTrue(removed.namedStacks.isEmpty)
+    }
+
     func testBackpackFollowsRightEdgeWithoutCountingWalletOrPartialRow() {
         for width in [2560, 3440] {
             let edge = width - 810

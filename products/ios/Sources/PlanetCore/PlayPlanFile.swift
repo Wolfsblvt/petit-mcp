@@ -89,7 +89,8 @@ private extension PlayGoals {
               watches.allSatisfy({ !$0.itemID.isEmpty && !$0.name.isEmpty && $0.minimum > 0 }) else { return false }
         for bag in [cropBag, ingredientBag] {
             guard Set(bag.map(\.itemID)).count == bag.count,
-                  bag.allSatisfy({ !$0.itemID.isEmpty && $0.quantity >= 0 }) else { return false }
+                  bag.allSatisfy({ !$0.itemID.isEmpty && $0.quantity >= 0 &&
+                      ($0.iconSample == nil || $0.iconSample?.count == 240) }) else { return false }
         }
         return goals.allSatisfy { goal in
             guard !goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

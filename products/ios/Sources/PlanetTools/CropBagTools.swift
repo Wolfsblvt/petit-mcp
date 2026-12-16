@@ -35,8 +35,8 @@ enum CropBagTools {
         return SaleTravel(homeOnly: home, skipped: skipped)
     }
 
-    static let list = Tool(name: "get_crop_bag", title: "What crops have I counted?",
-        description: "Read this planet’s reported crop quantities, exact market grade IDs and count dates. Ask for a new count when a recipe or gift may have used a stack.",
+    static let list = Tool(name: "get_crop_bag", title: "What’s in my backpack?",
+        description: "Read this planet’s reported crop quantities, exact market grade IDs, personal backpack labels and count dates. Personal labels do not establish crafting or sale eligibility. Ask for a new count when a recipe or gift may have used a stack.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
@@ -71,7 +71,7 @@ enum CropBagTools {
         switch operation {
         case list.name:
             guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
-            return try await journal.read(scope).bagReport
+            return try await journal.read(scope).backpackReport
         case sale.name:
             var keep: [String: Int] = [:]
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",

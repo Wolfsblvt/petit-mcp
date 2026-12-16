@@ -170,6 +170,8 @@ private struct ScreenshotCard: View {
     @State private var saved: MemoryPage?
     @State private var applied: PlayGoalJournal.ScreenshotUpdate?
     @State private var bag: [BagCrop] = []
+    @State private var named: [BagCrop] = []
+    @State private var recognized: [BackpackSlot] = []
     @State private var slots: [CGRect] = []
     @State private var shop: HomeShopReading?
     @State private var started = false
@@ -183,7 +185,8 @@ private struct ScreenshotCard: View {
                 if let data, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
                     if !slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
-                        BackpackStrip(source: source, slots: slots)
+                        BackpackStrip(source: source, slots: slots, scope: scope, known: bag + named,
+                                      time: $time, changed: refreshBag)
                     }
                     if let applied {
                         ForEach(applied.applied) { row in
@@ -194,7 +197,7 @@ private struct ScreenshotCard: View {
                     if let status { Text(status).foregroundStyle(.secondary) }
                     if let saved {
                         Text("Saved to \(name)").font(.headline)
-                        if let note = saved.agentNote { Text("Sprout · " + note) }
+                        if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
                         Button("Undo page") { forget(saved) }
                     } else if !busy {
                         editor(data)
@@ -225,7 +228,7 @@ private struct ScreenshotCard: View {
         if subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
         DatePicker("When", selection: $time, in: ...Date.now)
-        if needsTime, let text {
+        if needsTime, subject == .inventory, let text {
             Button("Use this time for matching stacks") {
                 busy = true
                 Task {
@@ -240,7 +243,7 @@ private struct ScreenshotCard: View {
             NavigationLink("Review crop counts") {
                 ScreenshotReview(sample: false, target: .crops(bag, shop) { changes, captured in
                     let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
-                    bag = plan.cropBag
+                    refreshBag(plan)
                     reviewed = true
                 }, original: data, originalTime: time)
             }
@@ -283,7 +286,7 @@ private struct ScreenshotCard: View {
                 status = "Check the date suggested by the album filename."
             }
             if scope.role != nil {
-                bag = try await PlayGoalJournal.device.read(scope).cropBag
+                refreshBag(try await PlayGoalJournal.device.read(scope))
                 shop = try? await HomeShopReading.forJournal(sample: false)
             }
             let reading = try await ScreenshotText.read(bytes)
@@ -300,8 +303,17 @@ private struct ScreenshotCard: View {
             }
             guard subject == .inventory, scope.role != nil else { return }
             if !slots.isEmpty {
-                status = "Check the icons and their corner counts. Unnamed stacks haven’t changed your bag."
-                return
+                status = "Tap an icon to teach this planet its name and count."
+                let known = (bag + named).filter { $0.iconSample != nil }
+                guard !known.isEmpty, let image = UIImage(data: bytes), image.imageOrientation == .up,
+                      let source = image.cgImage else { return }
+                for rect in slots {
+                    try Task.checkCancellation()
+                    if let icon = source.bagIcon(rect), let match = try await BackpackSlot.read(icon, known: known) {
+                        recognized.append(match)
+                    }
+                }
+                guard !recognized.isEmpty else { return }
             }
             guard let capture, capture <= Date.now else {
                 needsTime = true
@@ -315,12 +327,22 @@ private struct ScreenshotCard: View {
         }
     }
 
+    private func refreshBag(_ plan: PlayGoals) {
+        bag = plan.cropBag
+        named = plan.namedStacks
+    }
+
     private func applyCounts(_ reading: ScreenshotText, at capture: Date) async throws {
-        let grades = try await CatalogueReader.shared.cropGrades()
-        try Task.checkCancellation()
-        applied = try await PlayGoalJournal.device.applyScreenshot(reading, grades: grades, takenAt: capture, in: scope)
+        if slots.isEmpty {
+            let grades = try await CatalogueReader.shared.cropGrades()
+            try Task.checkCancellation()
+            applied = try await PlayGoalJournal.device.applyScreenshot(reading, grades: grades, takenAt: capture, in: scope)
+        } else {
+            try Task.checkCancellation()
+            applied = try await PlayGoalJournal.device.applySlots(recognized, takenAt: capture, in: scope)
+        }
         needsTime = false
-        bag = try await PlayGoalJournal.device.read(scope).cropBag
+        refreshBag(try await PlayGoalJournal.device.read(scope))
         status = applied == nil ? "No newer, unambiguous counts found. Check the picture above."
                                 : "Only the items listed above changed. Check any remaining stacks."
     }
@@ -382,35 +404,116 @@ private struct ScreenshotCard: View {
                 try await PlayGoalJournal.device.undoScreenshot(change)
                 applied = nil
                 status = "Automatic counts undone."
-                bag = try await PlayGoalJournal.device.read(scope).cropBag
+                refreshBag(try await PlayGoalJournal.device.read(scope))
             } catch { problem = "Check the bag. A later edit may have changed these counts." }
         }
     }
 }
 
-/// Keep tiny corner counts visible without making the player zoom and pan an ultrawide desktop screenshot.
+private extension CGImage {
+    func bagIcon(_ rect: CGRect) -> CGImage? {
+        cropping(to: rect.applying(.init(scaleX: CGFloat(width), y: CGFloat(height))))
+    }
+}
+
 private struct BackpackStrip: View {
     let source: CGImage
     let slots: [CGRect]
+    let scope: PlayGoalScope
+    let known: [BagCrop]
+    @Binding var time: Date
+    let changed: (PlayGoals) -> Void
     @State private var selected: Int?
 
     var body: some View {
-        let frame = CGRect(x: 0, y: 0, width: source.width, height: source.height)
         VStack(alignment: .leading) {
-            Text("\(slots.count) visible slots · Tap to enlarge").font(.caption)
+            Text("\(slots.count) visible slots · Tap for details").font(.caption)
             ScrollView(.horizontal, showsIndicators: true) {
                 LazyHStack {
                     ForEach(slots.indices, id: \.self) { index in
-                        let rect = slots[index].applying(.init(scaleX: frame.width, y: frame.height))
-                        if let icon = source.cropping(to: rect) {
+                        if let icon = source.bagIcon(slots[index]) {
                             Button { selected = selected == index ? nil : index } label: {
                                 Image(decorative: icon, scale: 1).resizable().scaledToFit()
-                                    .frame(width: selected == index ? 160 : 74)
+                                    .frame(width: 74)
+                                    .opacity(selected == nil || selected == index ? 1 : 0.6)
                             }.accessibilityLabel("Bag slot \(index + 1)")
                         }
                     }
                 }
             }
+            if let selected, let icon = source.bagIcon(slots[selected]) {
+                Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 150)
+                if scope.role != nil {
+                    SlotEditor(icon: icon, scope: scope, known: known, time: $time) { plan in
+                        changed(plan)
+                        self.selected = nil
+                    }.id(selected)
+                }
+            }
+        }
+    }
+}
+
+private struct SlotEditor: View {
+    let icon: CGImage
+    let scope: PlayGoalScope
+    let known: [BagCrop]
+    @Binding var time: Date
+    let changed: (PlayGoals) -> Void
+    @State private var slot: BackpackSlot?
+    @State private var previous: BagCrop?
+    @State private var grade: CropGrade?
+    @State private var name = ""
+    @State private var count = ""
+    @State private var problem: String?
+    @State private var saving = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let slot {
+                if let previous, !previous.isPersonalItem {
+                    Text(previous.label).bold()
+                } else if let grade {
+                    Button("Change \(grade.name)") { self.grade = nil }
+                } else {
+                    TextField("My name for this item", text: $name)
+                    if previous == nil {
+                        NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
+                    }
+                }
+                TextField("Count in this picture", text: $count).keyboardType(.numberPad)
+                DatePicker("Taken", selection: $time, in: ...Date.now)
+                Text("Check the count. Future pictures can update this item on this planet when the icon and number are clear.")
+                    .font(.footnote)
+                Button("Save count and remember icon") { save(slot) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(saving || (Int(count) ?? 0) <= 0 ||
+                              (grade == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            } else if problem == nil { ProgressView() }
+            if let problem { Text(problem).foregroundStyle(.red) }
+        }
+        .textFieldStyle(.roundedBorder)
+        .task {
+            guard slot == nil else { return }
+            do {
+                guard let read = try await BackpackSlot.read(icon) else { throw MemoryBook.Problem.unreadableImage }
+                previous = read.match(in: known)
+                name = previous?.label ?? ""
+                count = read.quantity.map { String($0) } ?? ""
+                slot = read
+            } catch { problem = "Couldn’t read this icon. Try a larger picture." }
+        }
+    }
+
+    private func save(_ slot: BackpackSlot) {
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let plan = try await PlayGoalJournal.device.identifySlot(slot, name: name, grade: grade,
+                    quantity: Int(count) ?? 0, replacing: previous, in: scope, takenAt: time)
+                changed(plan)
+            } catch { problem = "Check the date and count. The bag may already have a newer reading." }
         }
     }
 }

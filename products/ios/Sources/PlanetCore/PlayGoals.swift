@@ -559,7 +559,7 @@ public actor PlayGoalJournal {
             throw InputError.supersededCount
         }
         return BagCrop(itemID: itemID, name: name, quantity: quantity, observedAt: screenshotTakenAt ?? now,
-                       origin: screenshotTakenAt == nil ? nil : .screenshot)
+                       origin: screenshotTakenAt == nil ? nil : .screenshot, iconSample: previous?.iconSample)
     }
 
     /// Save a player's count for an exact market grade in this planet's journal.
@@ -754,6 +754,37 @@ public actor PlayGoalJournal {
         try persist(all)
     }
 
+    /// Name an icon without inventing a catalogue identity. A selected grade goes directly into the crop bag.
+    public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, quantity: Int,
+                             replacing old: BagCrop?, in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
+        let label = (old?.isPersonalItem == false ? old?.label ?? name : grade?.name ?? name)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !label.isEmpty, quantity > 0 else { throw InputError.invalidBagCount }
+        return try update(scope) { plan in
+            let known = plan.cropBag + plan.namedStacks
+            guard slot.match(in: known) == old else { throw InputError.changedPlan }
+            let id = grade?.itemID ?? old?.itemID ?? ("personal." + UUID().uuidString)
+            let previous = known.first { $0.itemID == id }
+            if let old, old.itemID != id { throw InputError.changedPlan }
+            var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
+                                       now: .now, screenshotTakenAt: takenAt)
+            stack.iconSample = slot.sample
+            if grade != nil || old?.isPersonalItem == false {
+                plan.reportedCrops = (plan.cropBag.filter { $0.itemID != id } + [stack])
+                    .sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+            } else {
+                plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != id } + [stack]
+            }
+        }
+    }
+
+    public func forgetNamedStack(_ stack: BagCrop, in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { plan in
+            guard stack.isPersonalItem, plan.namedStacks.contains(stack) else { throw InputError.changedPlan }
+            plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != stack.itemID }
+        }
+    }
+
     public struct ScreenshotUpdate: Sendable {
         fileprivate let scope: PlayGoalScope
         fileprivate let before: [BagCrop]
@@ -796,10 +827,38 @@ public actor PlayGoalJournal {
                 before.append(previous)
             }
             applied.append(BagCrop(itemID: id, name: names[id], quantity: units,
-                                   observedAt: takenAt, origin: .automaticScreenshot))
+                                   observedAt: takenAt, origin: .automaticScreenshot,
+                                   iconSample: bag.first { $0.itemID == id }?.iconSample))
         }
         guard !applied.isEmpty else { return nil }
         let update = ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
+        try replaceScreenshotRows(update, undo: false)
+        return update
+    }
+
+    /// Only very close icon repeats with an independently readable number may change a learned stack.
+    public func applySlots(_ slots: [BackpackSlot], takenAt: Date, in scope: PlayGoalScope) throws -> ScreenshotUpdate? {
+        guard scope.role != nil, takenAt <= Date.now else { return nil }
+        let plan = try read(scope)
+        let known = plan.cropBag + plan.namedStacks
+        var matches: [String: [BackpackSlot]] = [:]
+        for slot in slots {
+            if let row = slot.match(in: known) { matches[row.itemID, default: []].append(slot) }
+        }
+        var before: [BagCrop] = []
+        var applied: [BagCrop] = []
+        for row in known {
+            let other = row.isPersonalItem ? plan.cropBag : plan.ingredientBag
+            guard !other.contains(where: { $0.itemID == row.itemID }) else { continue }
+            guard row.observedAt < takenAt, let found = matches[row.itemID], found.count == 1,
+                  let slot = found.first, slot.difference(row) <= 2, slot.confident, let units = slot.quantity else { continue }
+            before.append(row)
+            applied.append(BagCrop(itemID: row.itemID, name: row.name, quantity: units, observedAt: takenAt,
+                                   origin: .automaticScreenshot, iconSample: row.iconSample))
+        }
+        guard !applied.isEmpty else { return nil }
+        let update = ScreenshotUpdate(scope: scope, before: before,
+                                      ingredients: Set(plan.namedStacks.map(\.itemID)), applied: applied)
         try replaceScreenshotRows(update, undo: false)
         return update
     }

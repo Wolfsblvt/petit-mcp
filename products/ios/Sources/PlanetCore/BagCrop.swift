@@ -8,6 +8,9 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public let observedAt: Date
     public enum Origin: String, Codable, Sendable { case screenshot, automaticScreenshot }
     public internal(set) var origin: Origin? = nil
+    /// Only a player-labelled backpack slot has a local visual reference. The source picture stays separate.
+    public internal(set) var iconSample: Data? = nil
+    public var isPersonalItem: Bool { itemID.hasPrefix("personal.") }
     public var sourceLabel: String {
         switch origin {
         case .screenshot: "confirmed screenshot"
@@ -20,6 +23,15 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
 }
 
 extension PlayGoals {
+    public var namedStacks: [BagCrop] { ingredientBag.filter(\.isPersonalItem) }
+
+    public var backpackReport: String {
+        guard !namedStacks.isEmpty else { return bagReport }
+        return ([bagReport, "Other backpack items · personal labels only, no confirmed catalogue match"] +
+                namedStacks.map { "\($0.label) × \($0.quantity) · \($0.observedAt.ISO8601Format()) · \($0.sourceLabel)" })
+            .joined(separator: "\n")
+    }
+
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
     public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil) -> Bool {
         guard stack.quantity > 0 else { return false }

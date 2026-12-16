@@ -93,7 +93,7 @@ Use icons and permitted images beside real entities, including accessible labels
 
 Layouts should adapt to normal iPhones, larger/folding displays and iPad. A wider screen can show a collection or market alongside the current plan/conversation. Do not make a particular phone model the public app’s only meaningful experience.
 
-Screenshot and share-sheet import can fill gaps the sources do not expose. Prefer local OCR and available on-device vision. Show the extracted items/counts and let the player correct them before they become durable facts. Store those records as player-confirmed observations, not official account reads. Optional cloud image analysis follows the same explicit provider/data choice as chat.
+Screenshot and share-sheet import can fill gaps the sources do not expose. Local OCR and on-device vision can apply confident, newer counts with visible changes and undo. Ask for review when item, quantity or capture time is uncertain. Distinguish automatic readings from player-confirmed counts and official observations. Optional cloud image analysis follows the same explicit provider/data choice as chat.
 
 Widgets and App Intents can expose selected cached facts, saved plans and useful actions. They use the same core and truthful freshness rules; they do not imply an always-running agent.
 

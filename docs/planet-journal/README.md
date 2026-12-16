@@ -6,7 +6,9 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
-For a desktop backpack, tap a slot in the strip below the screenshot to enlarge its icon and corner count. The strip shows complete rows it can recognize. Icons alone still need identification. Numbers in a setup checklist describe requirements and a placement preview leaves the finished layout open.
+For a desktop backpack, tap a visible slot below the screenshot to enlarge its icon and corner count. In a planet journal, choose a crop grade for sales or give the item a personal name. Check the picture date and quantity, then save. A personal name alone never qualifies an item for a recipe or sale.
+
+The planet’s play plan and its exports keep a small colour sample with the count. A newer screenshot can update a learned item automatically when the icon matches uniquely and the number is clear. A missing number stays unknown. Check the listed changes and use **Undo automatic counts** before moving on. Swipe a personally named stack in the crop bag to forget its count and icon. Setup checklists describe requirements and a placement preview leaves the finished layout open.
 
 On a build signed with the Share extension, select pictures in Photos or the screenshot preview and choose **Share → Planet Journal**. After the copy finishes, open the journal home screen and tap the shared batch to choose its destination. Swipe the batch to remove the inbox copies when finished. Filed pages, saved counts and the Photos originals stay separate.
 

@@ -69,6 +69,23 @@ struct CropBagView: View {
                 } header: { Text("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
                 }
+                if !plan.namedStacks.isEmpty {
+                    Section("Items you named") {
+                        ForEach(plan.namedStacks) { stack in
+                            VStack(alignment: .leading) {
+                                LabeledContent(stack.label, value: "\(stack.quantity)")
+                                Text("\(stack.sourceLabel) · \(stack.observedAt.formatted())").font(.caption)
+                            }.swipeActions {
+                                Button("Forget", role: .destructive) {
+                                    Task {
+                                        do { self.plan = try await journal.forgetNamedStack(stack, in: scope) }
+                                        catch { self.error = "Couldn’t remove this count. Reopen the bag to check it." }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if seedGap == nil && !plan.cropBag.isEmpty {
                     NavigationLink("Compare bag at home shop") {
                         BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: shop,
