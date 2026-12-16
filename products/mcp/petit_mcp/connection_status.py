@@ -48,8 +48,10 @@ def connection_status(directory: Path) -> dict:
     for role in roles:
         snapshot = book.latest(role["uid"], role["server"])
         if snapshot:
+            complete = book.latest(role["uid"], role["server"], complete_planet_card=True)
             cards.append({**role, "source": snapshot["source"], "sections": sorted(snapshot["facts"]),
-                          "snapshot_status": snapshot.get("status", "observed")})
+                          "snapshot_status": snapshot.get("status", "observed"),
+                          "complete_planet_card_at": complete["observed_at"] if complete else None})
     market = {}
     shop_visit = None
     for kind in ("shop", "crop_list", "seed_list"):
@@ -96,8 +98,8 @@ def connection_status(directory: Path) -> dict:
 def reading_times(status: dict, source: str) -> dict[str, str]:
     """Track each role or market view independently across a collection."""
     if source == "planet_card":
-        return {f"{card['server']}/{card['uid']}": card["last_seen"] for card in status["planet_cards"]
-                if card["snapshot_status"] != "partial" and {"profile", "omnidex"}.issubset(card["sections"])}
+        return {f"{card['server']}/{card['uid']}": card["complete_planet_card_at"] for card in status["planet_cards"]
+                if card["complete_planet_card_at"]}
     if source == "market":
         return {key: view["observed_at"] for key, view in status["market_views"].items() if view.get("observed_at")}
     at = status["web_check_in_observed_at"]
@@ -123,7 +125,7 @@ def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
                     "action": "Use only matching lists and check the shop and board deadlines before recommending a sale."}
     elif advanced:
         if source == "planet_card":
-            calls = [{"tool": "get_saved_planet", "arguments": {"server": server, "uid": uid}}
+            calls = [{"tool": "get_saved_planet", "arguments": {"server": server, "uid": uid, "complete_planet_card": True}}
                      for server, uid in (key.split("/", 1) for key in advanced)]
         else:
             calls = [{"tool": "get_web_check_in", "arguments": {}}]

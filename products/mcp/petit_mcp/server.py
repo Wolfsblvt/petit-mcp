@@ -154,8 +154,8 @@ async def get_planet_snapshot(uid: str | None = None, server: str | None = None)
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
-    """Read the latest locally observed planet without contacting the provider or changing history."""
+def get_saved_planet(uid: str | None = None, server: str | None = None, complete_planet_card: bool = False) -> dict:
+    """Read the latest locally observed planet. Set complete_planet_card to read the latest complete HoYoLAB Planet Card."""
     book = journal()
     roles = book.saved_roles()
     if not roles:
@@ -164,9 +164,13 @@ def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
     matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
     if len(matches) != 1:
         return {"status": "choose_role" if matches else "role_unavailable", "roles": roles}
-    saved = book.latest(matches[0]["uid"], matches[0]["server"])
+    role = matches[0]
+    saved = book.latest(role["uid"], role["server"], complete_planet_card=complete_planet_card)
+    if saved is None:
+        return {"status": "no_complete_planet_card", "role": {"uid": role["uid"], "server": role["server"]},
+                **refresh_warnings(book, planet_card=None), "action": "Refresh planet_card to obtain a complete reading."}
     card_at = (saved.get("observed_at") if saved.get("source") == "HoYoLAB Planet Card"
-               else book.last_planet_card_at(matches[0]["uid"], matches[0]["server"]))
+               else book.last_planet_card_at(role["uid"], role["server"]))
     return {**saved, "retrieval": "saved_observation", **refresh_warnings(book, planet_card=card_at)}
 
 

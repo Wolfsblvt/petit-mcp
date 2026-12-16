@@ -11,7 +11,7 @@ import sys
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp.connect import collect, main, refresh_once, refresh_sources
-from petit_mcp.server import get_connection_status, get_shop_stock_changes, refresh_player_data
+from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
 from petit_mcp.journal import Journal
@@ -61,17 +61,28 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             for role in (garden, hill):
                 book.remember({"role": role, "source": "HoYoLAB Planet Card", "facts": facts,
                                "observed_at": "2026-03-01T10:00:00Z"})
+            newest = "2026-03-04T10:00:00Z"
+            book.remember({"role": garden, "source": "HoYoLAB Battle Chronicle", "facts": facts,
+                           "observed_at": newest})
 
             async def visit(directory, channel, source):
-                book.remember({"role": garden, "source": "HoYoLAB Planet Card", "facts": facts,
-                               "observed_at": "2026-03-02T10:00:00Z"})
+                book.remember({"role": garden, "source": recorded_source, "facts": facts,
+                               "observed_at": "2026-03-02T10:00:00Z" if recorded_source == "HoYoLAB Planet Card"
+                               else "2026-03-05T10:00:00Z"})
                 return {"source": source, "status": "refreshed"}
 
             with patch("petit_mcp.connect.refresh_once", side_effect=visit):
+                recorded_source = "HoYoLAB Battle Chronicle"
+                unrelated = await refresh_player_data("planet_card")
+                self.assertEqual(unrelated["status"], "refresh_unconfirmed")
+                recorded_source = "HoYoLAB Planet Card"
                 ready = await refresh_player_data("planet_card")
                 self.assertEqual(ready["status"], "refreshed")
                 self.assertEqual(ready["updated"], ["test/42"])
-                self.assertEqual(ready["readings_to_open"], [{"tool": "get_saved_planet", "arguments": garden}])
+                args = {**garden, "complete_planet_card": True}
+                self.assertEqual(ready["readings_to_open"], [{"tool": "get_saved_planet", "arguments": args}])
+                self.assertEqual(get_saved_planet(**args)["observed_at"], ready["observed_at"]["test/42"])
+                self.assertEqual(get_saved_planet(**garden)["source"], "HoYoLAB Battle Chronicle")
                 unchanged = await refresh_player_data("planet_card")
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
@@ -133,7 +144,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 web = await request_collection(path, "web_check_in", wait_seconds=0)
                 packet["collector_refresh"] = {}
                 packet["observations"] = [{
-                    "role": {"uid": "42", "server": "test"}, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
+                    "role": {"uid": "42", "server": "test"}, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-03T10:00:00Z",
                     "facts": {"profile": {"level": 1}, "omnidex": {"score": 10}}}]
                 ready = await request_collection(path, "planet_card", wait_seconds=0)
             self.assertIn("HoYoLAB", web["action"])
@@ -145,7 +156,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
             self.assertEqual(ready["readings_to_open"], [
-                {"tool": "get_saved_planet", "arguments": {"server": "test", "uid": "42"}}])
+                {"tool": "get_saved_planet", "arguments": {"server": "test", "uid": "42", "complete_planet_card": True}}])
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
     async def test_coalesced_request_only_succeeds_after_import(self):
@@ -161,13 +172,13 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request, b"planet_card\n")
             self.assertFalse(first.done())
             Journal(path / "companion.sqlite3").remember({"role": {"uid": "42", "server": "test"},
-                "observed_at": "2026-03-01T10:00:00Z", "source": "card", "facts": {"profile": {"level": 1}, "omnidex": {"score": 10}}})
+                "observed_at": "2026-03-01T10:00:00Z", "source": "HoYoLAB Planet Card", "facts": {"profile": {"level": 1}, "omnidex": {"score": 10}}})
             a, b = await asyncio.wait_for(asyncio.gather(first, second), timeout=4)
             self.assertEqual(a, b)
             self.assertEqual(a["status"], "refreshed")
             self.assertEqual(a["updated"], ["test/42"])
             self.assertEqual(a["readings_to_open"], [
-                {"tool": "get_saved_planet", "arguments": {"server": "test", "uid": "42"}}])
+                {"tool": "get_saved_planet", "arguments": {"server": "test", "uid": "42", "complete_planet_card": True}}])
             with self.assertRaises(BlockingIOError):
                 receiver.recv(80)
             unchanged = await request_collection(path, "planet_card", wait_seconds=0)

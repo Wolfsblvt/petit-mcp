@@ -570,9 +570,17 @@ class Journal:
             row = db.execute("SELECT payload FROM market_imports WHERE kind=?", (kind,)).fetchone()
         return json.loads(row["payload"]) if row else None
 
-    def latest(self, uid: str, server: str, *, profile_or_omnidex: bool = False):
-        condition = """ AND (json_type(payload, '$.facts.profile')='object'
-                         OR json_type(payload, '$.facts.omnidex')='object')""" if profile_or_omnidex else ""
+    def latest(self, uid: str, server: str, *, profile_or_omnidex: bool = False,
+               complete_planet_card: bool = False):
+        condition = ""
+        if complete_planet_card:
+            condition = """ AND json_extract(payload, '$.source')='HoYoLAB Planet Card'
+                AND coalesce(json_extract(payload, '$.status'), 'observed')!='partial'
+                AND json_type(payload, '$.facts.profile')='object'
+                AND json_type(payload, '$.facts.omnidex')='object'"""
+        elif profile_or_omnidex:
+            condition = """ AND (json_type(payload, '$.facts.profile')='object'
+                          OR json_type(payload, '$.facts.omnidex')='object')"""
         with self.open() as db:
             row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=?" + condition +
                              " ORDER BY utc_instant(at) DESC LIMIT 1",
