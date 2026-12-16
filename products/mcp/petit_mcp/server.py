@@ -185,14 +185,18 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     With partial market results, skip missing_boards. If sign-in is required, reconnect before repeating the attempt.
     Never claim a reward. Reuse fresh readings for follow-up questions."""
     directory = private_dir()
-    if (directory / REFRESH_SOCKET).is_socket():
-        key = directory, source
-        task = _pending_collections.get(key)
-        if task is None:
-            task = asyncio.create_task(request_collection(directory, source))
-            _pending_collections[key] = task
-            task.add_done_callback(lambda _: _pending_collections.pop(key, None))
-        return await asyncio.shield(task)
+    key = directory, source
+    task = _pending_collections.get(key)
+    if task is None:
+        collect = request_collection if (directory / REFRESH_SOCKET).is_socket() else _refresh_in_browser
+        task = asyncio.create_task(collect(directory, source))
+        _pending_collections[key] = task
+        task.add_done_callback(lambda _: _pending_collections.pop(key, None))
+    return await asyncio.shield(task)
+
+
+async def _refresh_in_browser(directory: Path, source: str) -> dict:
+    """Use the local browser once and verify what the caller can read afterwards."""
     if _browser_lock.locked():
         return {"status": "refresh_in_progress", "source": source}
     from .connect import refresh_once

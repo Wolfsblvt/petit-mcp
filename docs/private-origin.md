@@ -229,7 +229,7 @@ Use **Refresh Planet Card** on the play card after a story milestone or a Neighb
 
 The refresh can return `readings_to_open` with the tool and arguments for each newly verified reading. A Planet Card receipt opens the latest complete Planet Card for the updated role, even if a different source has a newer saved reading. When a board is missing or belongs to an earlier market visit, the list leaves it out. Check each reading’s validity before using prices or visit codes.
 
-On an installation with a [separate collector](DEVELOPMENT.md#refresh-on-demand), concurrent requests for the same source share a pass. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. Collection may still be running.
+Concurrent requests for the same source share a pass with either the local browser or a [separate collector](DEVELOPMENT.md#refresh-on-demand). The pass can finish if one chat disconnects. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. Collection may still be running.
 
 ## State and recovery
 

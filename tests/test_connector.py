@@ -52,6 +52,32 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_callers_share_the_same_refresh_when_first_chat_disconnects(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PETIT_STATE_DIR": root}):
+            entered = asyncio.Event()
+            release = asyncio.Event()
+
+            async def visit(directory, channel, source):
+                entered.set()
+                await release.wait()
+                return {"status": "sign_in_required", "source": source, "action": "Use the connector."}
+
+            with patch("petit_mcp.connect.refresh_once", side_effect=visit) as refresh:
+                first = asyncio.create_task(refresh_player_data("market"))
+                await asyncio.wait_for(entered.wait(), timeout=3)
+                try:
+                    first.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await first
+                    other_source = await asyncio.wait_for(refresh_player_data("planet_card"), timeout=3)
+                    self.assertEqual(other_source["status"], "refresh_in_progress")
+                    second = asyncio.create_task(refresh_player_data("market"))
+                finally:
+                    release.set()
+                result = await asyncio.wait_for(second, timeout=3)
+                self.assertEqual(result["status"], "sign_in_required")
+                self.assertEqual(refresh.await_count, 1)
+
     def test_connection_status_separates_sdk_chronicle_from_complete_planet_card(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
                 "PETIT_STATE_DIR": root, "PETIT_HOYOLAB_SESSION": "configured-fixture"}):
