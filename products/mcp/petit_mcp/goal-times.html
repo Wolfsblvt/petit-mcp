@@ -97,6 +97,7 @@
     }
 
     function showGoalStory(block, entries) {
+      block.replaceChildren();
       if (!Array.isArray(entries)) return;
       const story = element("ol", "");
       for (const entry of [...entries].reverse()) {
@@ -107,6 +108,56 @@
         story.append(row);
       }
       if (story.childElementCount) block.append(element("strong", "Story so far"), story);
+    }
+
+    function goalStoryEditor(goal, story) {
+      const panel = element("details", "", "idea-editor");
+      const form = element("form", "");
+      const field = element("fieldset", "", "goal-choice");
+      const label = element("label", "Story entry");
+      const draft = element("textarea", "");
+      Object.assign(draft, {required: true, rows: 2, maxLength: 1500});
+      label.append(draft);
+      const controls = element("div", "", "options");
+      const attempt = element("button", "Save attempt");
+      const guess = element("button", "Save guess");
+      controls.append(attempt, guess);
+      const status = element("p", "", "source");
+      status.setAttribute("role", "status");
+      field.append(label, controls, status);
+      form.append(field);
+      panel.append(element("summary", "Add to the story"), form);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const text = draft.value.trim();
+        if (!text) {
+          status.textContent = "Write an attempt or a guess first.";
+          draft.focus();
+          return;
+        }
+        const kind = event.submitter === guess ? "guess" : "attempt";
+        status.textContent = "Saving…";
+        callCardTool("edit_goal", {id: goal.id, changes: {story_entry: {kind, text}}}, result => {
+          if (result?.id !== goal.id || result.status !== "updated") {
+            status.textContent = "Couldn’t confirm the save. Check the story before trying again.";
+            return;
+          }
+          draft.value = "";
+          status.textContent = "Saved. Reading the story…";
+          callCardTool("list_goals", {goal_id: goal.id}, journal => {
+            const [current] = Array.isArray(journal?.goals) ? journal.goals : [];
+            if (journal?.source !== "player journal" || current?.id !== goal.id ||
+                !Array.isArray(current.story_entries) ||
+                !current.story_entries.some(entry => entry?.kind === kind && entry.text === text)) {
+              status.textContent = "Saved. Show goals again to read the latest story.";
+              return;
+            }
+            showGoalStory(story, current.story_entries);
+            status.textContent = kind === "guess" ? "Guess saved." : "Attempt saved.";
+          });
+        });
+      };
+      return panel;
     }
 
     function showBookmarkOffer(area, plan, apply) {
@@ -533,7 +584,9 @@
             item.append(element("strong", goal.title), element("p", state + " · " + time, "source"));
             if (goal.note) item.append(element("p", goal.note));
             showGoalBookmark(item, goal);
-            showGoalStory(item, goal.story_entries);
+            const story = element("div", "");
+            showGoalStory(story, goal.story_entries);
+            item.append(story);
             if (goal.crafts) item.append(element("p", Object.entries(goal.crafts)
               .map(([slug, count]) => count + " × " + slug).join(", ")));
             if (!goal.done && !goal.paused) {
@@ -562,7 +615,7 @@
                 controls.append(pause);
                 item.append(controls);
               }
-              item.append(ideaEditor(refresh, goal));
+              item.append(goalStoryEditor(goal, story), ideaEditor(refresh, goal));
             }
             item.append(goalQuestion(goal));
             list.append(item);

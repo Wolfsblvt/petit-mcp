@@ -946,6 +946,33 @@ async def browser_specimen():
                     await find_saved("bridge 00:00")
                     await search.get_by_text("Look near the bridge", exact=True).wait_for()
                     await search.get_by_text("Inland river · Small shadow · 00:00").wait_for()
+                    await search.get_by_text("Add to the story", exact=True).click()
+                    entry = search.get_by_label("Story entry")
+                    guess = "Maybe it only comes out after rain."
+                    await entry.fill(guess)
+                    for rejected in (True, False):
+                        await search.get_by_role("button", name="Save guess").click()
+                        await page.wait_for_function("requests.length === 1")
+                        add = await page.evaluate("requests.shift()")
+                        assert add["params"] == {"name": "edit_goal", "arguments": {"id": clue_id, "changes": {
+                            "story_entry": {"kind": "guess", "text": guess}}}}
+                        if rejected:
+                            await deliver(id=add["id"], result={"structuredContent": {"id": "other", "status": "updated"}})
+                            await search.get_by_text("Couldn’t confirm the save.", exact=False).wait_for()
+                            assert await entry.input_value() == guess
+                        else:
+                            written = await client.call_tool(**add["params"])
+                            assert not written.isError
+                            await deliver(id=add["id"], result={"structuredContent": written.structuredContent})
+                            await page.wait_for_function("requests.length === 1")
+                            readback = await page.evaluate("requests.shift()")
+                            assert readback["params"] == {"name": "list_goals", "arguments": {"goal_id": clue_id}}
+                            updated = await client.call_tool(**readback["params"])
+                            await deliver(id=readback["id"], result={"structuredContent": updated.structuredContent})
+                            await search.get_by_text("Guess saved.", exact=True).wait_for()
+                            await search.get_by_text(guess, exact=True).wait_for()
+                            assert await entry.input_value() == ""
+                            assert await search.get_by_label("Words from a saved goal").input_value() == "bridge 00:00"
                     await search.get_by_text("Edit note", exact=True).click()
                     assert await search.get_by_label("My note").is_editable()
                     assert not await search.locator("textarea[name=bookmark]").count()
