@@ -249,6 +249,26 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testAssistantFindsOnlyPicturesFromTheRequestedDay() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let start = try XCTUnwrap(PlanetReading.instant("2026-03-28T23:00:00Z"))
+        let end = try XCTUnwrap(PlanetReading.instant("2026-03-29T22:00:00Z"))
+        let first = try await book.save(id: UUID(), in: .personal, pictures: [png], happenedAt: start)
+        _ = try await book.save(id: UUID(), in: .personal, pictures: [png], happenedAt: end)
+        _ = try await book.save(id: UUID(), in: .personal, pictures: [png], happenedAt: start, allowsRecall: false)
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "No photo", happenedAt: start)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let window = #"{"pictures_only":true,"since":"2026-03-29T00:00:00+01:00","before":"2026-03-30T00:00:00+02:00"}"#
+        let response = try await tools.reply("search_journal_pages", argumentsJSON: window)
+        XCTAssertEqual(response.pageIDs, [first.id])
+        await session.close()
+    }
+
+    @MainActor
     func testFreshAssistantReadsCurrentCorrectionAndLosesAccessImmediately() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
