@@ -25,6 +25,14 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(html.contains("data:image/png;base64," + png.base64EncodedString()))
         let complete = try await book.album(in: .personal, name: "My journal", matching: pages, includePrivate: true)
         XCTAssertTrue(String(decoding: complete, as: UTF8.self).contains("my private note"))
+        let outside = Date(timeIntervalSince1970: 0)..<Date(timeIntervalSince1970: 86_400)
+        XCTAssertTrue(MemoryBook.albumPages(from: pages, includePrivate: true, within: outside).isEmpty)
+        let endingAtCapture = page.date.addingTimeInterval(-1)..<page.date
+        XCTAssertTrue(MemoryBook.albumPages(from: pages, includePrivate: false, within: endingAtCapture).isEmpty)
+        let includingCapture = page.date..<page.date.addingTimeInterval(1)
+        let dated = try await book.album(in: .personal, name: "First visit", matching: pages,
+                                         includePrivate: false, within: includingCapture)
+        XCTAssertTrue(String(decoding: dated, as: UTF8.self).contains("Blue dock"))
     }
 
     func testNamedPlaceRecallsOnlyVisiblePagesInItsJournal() async throws {

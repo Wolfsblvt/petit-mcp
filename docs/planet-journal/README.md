@@ -6,7 +6,7 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Add a game screenshot
 
-Open **Back up or restore pages → Offline album** to export an HTML file for reading or printing. It opens without Planet Journal and includes dated pages, place names, both voices and pictures. PNG, JPEG and GIF originals are embedded. The album shows a preview and offers an original download for other image types. Turn on **Include pages kept just for me** if those belong in the file. Use the separate JSON backup to restore pages to Planet Journal.
+Open **Back up or restore pages → Offline album** to export an HTML file for reading or printing. Use **Choose dates** to make an album for a season or a year. The last day is included and the page count updates before export. The file opens without Planet Journal and includes dated pages, place names, both voices and pictures. PNG, JPEG and GIF originals are embedded. The album shows a preview and offers an original download for other image types. Turn on **Include pages kept just for me** if those belong in the file. Use the separate JSON backup to restore pages to Planet Journal.
 
 Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. On a narrow display, swipe or tap First view and Second view. Wider layouts show both views together. Pages kept just for you stay out of Sprout’s search.
 

@@ -351,16 +351,26 @@ private struct PictureGallery: View {
 private struct MemoryTransferView: View {
     let scope: PlayGoalScope
     let name: String
+    @Environment(\.calendar) private var calendar
     @State private var reviewed: [MemoryPage]?
     @State private var preview: MemoryBook.RestorePreview?
     @State private var document: JournalExportDocument?
     @State private var album = false
     @State private var albumTitle = ""
     @State private var includePrivateInAlbum = false
+    @State private var selectAlbumDates = false
+    @State private var albumStart = Date.now
+    @State private var albumEnd = Date.now
     @State private var exporting = false
     @State private var importing = false
     @State private var busy = false
     @State private var message: String?
+
+    private var albumDates: Range<Date>? {
+        guard selectAlbumDates, let end = calendar.dateInterval(of: .day, for: albumEnd)?.end else { return nil }
+        let start = calendar.startOfDay(for: albumStart)
+        return start..<max(start, end)
+    }
 
     var body: some View {
         List {
@@ -376,11 +386,18 @@ private struct MemoryTransferView: View {
             if let reviewed, !reviewed.isEmpty {
                 Section("Offline album") {
                     TextField("Album title (optional)", text: $albumTitle)
+                    Toggle("Choose dates", isOn: $selectAlbumDates)
+                    if selectAlbumDates {
+                        DatePicker("From", selection: $albumStart, in: ...albumEnd, displayedComponents: .date)
+                        DatePicker("Through", selection: $albumEnd, in: albumStart..., displayedComponents: .date)
+                    }
                     if reviewed.contains(where: { !$0.allowsRecall }) {
                         Toggle("Include pages kept just for me", isOn: $includePrivateInAlbum)
                     }
+                    let pages = MemoryBook.albumPages(from: reviewed, includePrivate: includePrivateInAlbum, within: albumDates)
+                    Text("\(pages.count) pages in this album").foregroundStyle(.secondary)
                     Button("Export offline album") { export(reviewed, asAlbum: true) }
-                        .disabled(!includePrivateInAlbum && !reviewed.contains(where: \.allowsRecall))
+                        .disabled(pages.isEmpty)
                     Text("Open or print the HTML file in a browser. Original pictures can include location metadata.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -437,7 +454,14 @@ private struct MemoryTransferView: View {
     }
 
     private func load() async {
-        do { reviewed = try await MemoryBook.device.pages(in: scope) }
+        do {
+            let current = try await MemoryBook.device.pages(in: scope)
+            if reviewed == nil, let first = current.last, let last = current.first {
+                albumStart = calendar.startOfDay(for: first.date)
+                albumEnd = calendar.startOfDay(for: last.date)
+            }
+            reviewed = current
+        }
         catch { reviewed = nil; message = "Couldn’t read this book. Close it and try again." }
     }
 
@@ -451,7 +475,7 @@ private struct MemoryTransferView: View {
                 if asAlbum {
                     let title = albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                     data = try await MemoryBook.device.album(in: scope, name: title.isEmpty ? "Planet Journal" : title, matching: pages,
-                                                             includePrivate: includePrivateInAlbum)
+                                                             includePrivate: includePrivateInAlbum, within: albumDates)
                 } else {
                     data = try await MemoryBook.device.backup(in: scope, matching: pages)
                 }

@@ -503,11 +503,16 @@ extension MemoryBook {
 
     /// Export a browser-readable album without any account fields beyond the reviewed page content.
     public func album(in scope: PlayGoalScope, name: String, matching reviewed: [MemoryPage],
-                      includePrivate: Bool) throws -> Data {
+                      includePrivate: Bool, within dates: Range<Date>? = nil) throws -> Data {
         guard try pages(in: scope) == reviewed else { throw Problem.changed }
-        let included = reviewed.filter { includePrivate || $0.allowsRecall }
+        let included = Self.albumPages(from: reviewed, includePrivate: includePrivate, within: dates)
         guard !included.isEmpty else { throw Problem.empty }
         return try JournalAlbum.render(name: name, pages: included) { try original($0, in: scope) }
+    }
+
+    /// The date and privacy selection used by both preview and export.
+    public static func albumPages(from pages: [MemoryPage], includePrivate: Bool, within dates: Range<Date>?) -> [MemoryPage] {
+        pages.filter { (includePrivate || $0.allowsRecall) && (dates?.contains($0.date) ?? true) }
     }
 
     public func preview(from url: URL, in scope: PlayGoalScope) throws -> RestorePreview {
