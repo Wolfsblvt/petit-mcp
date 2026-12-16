@@ -18,6 +18,12 @@ final class CropBagTests: XCTestCase {
             quantity: 3, replacing: nil, in: scope, takenAt: time)
         XCTAssertTrue(first.cropBag.isEmpty)
         XCTAssertTrue(first.backpackReport.contains("Blue bottle × 3"))
+        var stripe = icon(100).sample
+        stripe[42] = 201
+        let variant = BackpackSlot(sample: stripe, quantity: 2, confident: true)
+        XCTAssertNil(variant.match(in: first.namedStacks))
+        XCTAssertNil(icon(104).match(in: first.namedStacks))
+        XCTAssertNil(icon(100).match(in: first.namedStacks + first.namedStacks))
         let grade = CropGrade(id: "crop.1", itemID: "1", name: "Pear")
         let both = try await journal.identifySlot(icon(200), name: "", grade: grade, quantity: 5,
                                                   replacing: nil, in: scope, takenAt: time)

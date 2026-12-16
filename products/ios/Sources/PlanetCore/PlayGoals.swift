@@ -851,7 +851,7 @@ public actor PlayGoalJournal {
             let other = row.isPersonalItem ? plan.cropBag : plan.ingredientBag
             guard !other.contains(where: { $0.itemID == row.itemID }) else { continue }
             guard row.observedAt < takenAt, let found = matches[row.itemID], found.count == 1,
-                  let slot = found.first, slot.difference(row) <= 2, slot.confident, let units = slot.quantity else { continue }
+                  let slot = found.first, slot.confident, let units = slot.quantity else { continue }
             before.append(row)
             applied.append(BagCrop(itemID: row.itemID, name: row.name, quantity: units, observedAt: takenAt,
                                    origin: .automaticScreenshot, iconSample: row.iconSample))

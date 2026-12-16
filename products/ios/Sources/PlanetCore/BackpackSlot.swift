@@ -48,15 +48,20 @@ public struct BackpackSlot: Sendable {
         return Self(sample: sample, quantity: units, confident: number.confidence >= 0.95)
     }
 
-    func difference(_ row: BagCrop) -> Double {
-        guard let other = row.iconSample, other.count == sample.count, !sample.isEmpty else { return .infinity }
+    private func resembles(_ row: BagCrop) -> Bool {
+        guard let other = row.iconSample, other.count == sample.count, !sample.isEmpty else { return false }
         var total = 0
-        for (lhs, rhs) in zip(sample, other) { total += abs(Int(lhs) - Int(rhs)) }
-        return Double(total) / Double(sample.count)
+        for (lhs, rhs) in zip(sample, other) {
+            let delta = abs(Int(lhs) - Int(rhs))
+            // Thin stripes can be the only difference between items on a shared background.
+            guard delta <= 32 else { return false }
+            total += delta
+        }
+        return total <= 2 * sample.count
     }
 
     public func match(in bag: [BagCrop]) -> BagCrop? {
-        let near = bag.filter { difference($0) <= 8 }
+        let near = bag.filter { resembles($0) }
         return near.count == 1 ? near.first : nil
     }
 }
