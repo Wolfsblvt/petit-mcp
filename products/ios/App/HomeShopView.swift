@@ -537,14 +537,22 @@ private struct PriceWatchesView: View {
     }
 }
 
+/// Each sale input owns its keyboard focus, even when the form spans two columns.
+enum HarvestField: Hashable {
+    case crop(String)
+    case extraCrop(UUID)
+    case extraQuantity(UUID)
+    case target
+}
+
 /// Both sale screens use the same target and a blank field means the full available harvest.
 struct HarvestTarget: View {
     @Binding var target: String
-    let editing: FocusState<Bool>.Binding
+    let editing: FocusState<HarvestField?>.Binding
 
     var body: some View {
         Section {
-            TextField("Dough to raise (optional)", text: $target).keyboardType(.numberPad).focused(editing)
+            TextField("Dough to raise (optional)", text: $target).keyboardType(.numberPad).focused(editing, equals: .target)
         } footer: {
             Text("Leave blank to compare every available stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
         }
@@ -562,7 +570,7 @@ private struct HarvestView: View {
     @State private var travel = SaleTravel()
     @State private var target = ""
     private var validTarget: Bool { target.isEmpty || (Int(target) ?? 0) > 0 }
-    @FocusState private var editing: Bool
+    @FocusState private var editing: HarvestField?
 
     private struct ExtraCrop: Identifiable {
         let id = UUID()
@@ -595,7 +603,7 @@ private struct HarvestView: View {
         }
         .navigationTitle("Compare my harvest")
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = nil } }
         }
     }
 
@@ -611,13 +619,15 @@ private struct HarvestView: View {
                     Spacer()
                     TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
                         .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        .accessibilityLabel("Units of \(bid.label)").focused($editing)
+                        .accessibilityLabel("Units of \(bid.label)").focused($editing, equals: .crop(key))
                 }
             }
             ForEach($others) { $other in
                 VStack(alignment: .leading) {
-                    TextField("Crop name or item ID", text: $other.crop).focused($editing)
-                    TextField("Units to sell", text: $other.amount).keyboardType(.numberPad).focused($editing)
+                    TextField("Crop name or item ID", text: $other.crop)
+                        .focused($editing, equals: .extraCrop(other.id))
+                    TextField("Units to sell", text: $other.amount).keyboardType(.numberPad)
+                        .focused($editing, equals: .extraQuantity(other.id))
                 }
             }.onDelete { others.remove(atOffsets: $0) }
             Button("Add another crop") { others.append(ExtraCrop()) }

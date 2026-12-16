@@ -586,7 +586,7 @@ struct BagSaleView: View {
     @Binding var reserveGoalIDs: Set<UUID>
     @State var target = ""
     @State private var travel = SaleTravel()
-    @FocusState private var editing: Bool
+    @FocusState private var editing: HarvestField?
     @State private var recount: BagCrop?
     @State private var quantity = ""
     @State private var saving = false
@@ -628,7 +628,7 @@ struct BagSaleView: View {
                                 Text("Counted before a recipe or gift was finished.").font(.footnote)
                             }
                             Button("Recount") {
-                                editing = false
+                                editing = nil
                                 quantity = ""
                                 recount = crop
                             }
@@ -637,7 +637,8 @@ struct BagSaleView: View {
                             .disabled(saving)
                         }
                         TextField("0", text: Binding(get: { reserves[crop.itemID] ?? "" }, set: { reserves[crop.itemID] = $0 }))
-                            .multilineTextAlignment(.trailing).keyboardType(.numberPad).focused($editing)
+                            .multilineTextAlignment(.trailing).keyboardType(.numberPad)
+                            .focused($editing, equals: .crop(crop.itemID))
                             .accessibilityLabel("Keep \(crop.label)")
                     }
                 }
@@ -648,7 +649,7 @@ struct BagSaleView: View {
             Section(sample ? "Sample sale at the reading time" : "Sale estimate") {
                 if !sample {
                     Button("Read current Starmigo prices") {
-                        editing = false
+                        editing = nil
                         readingShop = true
                     }
                     .accessibilityHint("Updates prices for this estimate after you save the shop display.")
@@ -697,6 +698,6 @@ struct BagSaleView: View {
         .alert("Couldn’t save the count", isPresented: $failed) {
             Button("OK") {}
         } message: { Text("Check the bag and try again. This estimate still uses the previous count.") }
-        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } } }
+        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = nil } } }
     }
 }
