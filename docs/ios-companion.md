@@ -20,7 +20,7 @@ The full destination includes the existing MCP’s useful operation families and
 
 ## Remembering a planet
 
-The [journal experience](VISION.md#a-planet-worth-remembering) is a product destination. The current progress history and play plans do not yet provide this experience.
+Planet Journal has dated offline pages with both voices, screenshot import, draft recovery, visible-text picture search and printable keepsakes. A player can link memories to places and choose a landmark for the journal widget. Personal and planet journals have separate histories. The [player guide](planet-journal/README.md#keep-a-page) covers the current workflows. The requirements below carry the rest of the [journal vision](VISION.md#a-planet-worth-remembering).
 
 The player can start a page offline before choosing an account. Show which personal or planet journal receives it. Support text, pictures or both, including a share from Photos and a save from a chat message. Let the player date a memory approximately, record why it mattered and link it to a place, project, visit or discovery. Keep capture time, event time and the time of writing distinct. A draft survives interruption. A successful save opens the actual page and offers Edit and Undo. Retrying a dropped save must not duplicate it.
 
@@ -75,7 +75,7 @@ Success means obtaining the real fields needed by the product: verified role ide
 
 Credentials remain in device-protected storage. Never put source cookies, refresh tokens or API keys into tool arguments, model context, exported diagnostics or the public repository. Ordinary source login happens with the source, without asking users to paste credentials into chat.
 
-Phone authentication and renewal remain implementation questions, not established working behavior. They are owned integration work within this destination. A compulsory desktop helper or hosted collector would fail the native product’s acceptance condition.
+The app implements separate Planet Card and Starmigo web sessions. Simulator journeys with synthetic provider data cover opening the Card, recording a newer reading while using the app, and reviewing a Starmigo display before using its prices in chat. Real sign-in, session renewal and live field coverage still need verification on a signed physical build. The native acceptance condition is a phone-only account flow.
 
 ## A useful native interface
 
