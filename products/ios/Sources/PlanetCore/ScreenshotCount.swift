@@ -51,7 +51,7 @@ public struct ScreenshotText: Sendable {
         }
     }
 
-    /// Use the original local capture time only when the image supplies its UTC offset.
+    /// Use the original local capture time only when it has a UTC offset and is not in the future.
     public static func captureTime(_ data: Data) -> Date? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
@@ -60,7 +60,8 @@ public struct ScreenshotText: Sendable {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy:MM:dd HH:mm:ssXXXXX"
-        return formatter.date(from: local + zone)
+        guard let captured = formatter.date(from: local + zone), captured <= .now else { return nil }
+        return captured
     }
 
     public enum Subject: String, CaseIterable, Sendable {

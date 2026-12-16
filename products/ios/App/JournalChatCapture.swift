@@ -216,7 +216,7 @@ struct JournalChatCapture: View {
         noteTask = Task { @MainActor in
             do {
                 let page = try await MemoryBook.device.save(id: id, in: scope, playerText: text,
-                                                             pictures: picture.map { [$0] } ?? [])
+                    pictures: picture.map { [$0] } ?? [], happenedAt: picture.flatMap(ScreenshotText.captureTime))
                 receipt = page
                 entryID = UUID()
                 words = ""

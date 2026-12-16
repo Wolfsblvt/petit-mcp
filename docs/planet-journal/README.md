@@ -57,7 +57,7 @@ With **Write along** on and a supported iOS 27 on-device model, Sprout can keep 
 
 Tap **Review journal page** after saving a screenshot to add your words beside Sprout’s, change **When** or make the page private. If a shared PC album photo has a date in its filename and Sprout saved it without a capture date, you can choose **Use album date**. Check it before **Save changes**. Moving the page leaves bag observations at their original times. Later, open the page in the journal to adjust the date or add a correction.
 
-A screenshot without a verified capture time shows when you saved it. Use **Keep a capture date with this page** or accept the suggested album date to record when you took it. This choice survives draft recovery.
+A screenshot without a verified capture time shows when you saved it. A picture saved from chat uses its capture time if the file includes its original time zone. In the importer, use **Keep a capture date with this page** or accept the suggested album date to record when you took it. This choice survives draft recovery.
 
 ### Make a plan from a reference screenshot
 

@@ -519,7 +519,7 @@ private final class ScreenshotItem: ObservableObject {
             preview = try MemoryBook.preview(bytes, pixels: 220)
             if keepOriginal { singlePicture = bytes }
             let capture = ScreenshotText.captureTime(bytes)
-            if let capture, capture <= Date.now {
+            if let capture {
                 time = capture
                 hasEventTime = true
             }
@@ -543,7 +543,7 @@ private final class ScreenshotItem: ObservableObject {
             if slots.isEmpty && reading.suggestedSubject == nil && reading.counts.isEmpty {
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *) {
-                    await keepScene(bytes, captured: capture.flatMap { $0 <= Date.now ? $0 : nil })
+                    await keepScene(bytes, captured: capture)
                 }
                 #endif
             }
@@ -563,7 +563,7 @@ private final class ScreenshotItem: ObservableObject {
                 }
                 guard recognized.contains(where: { $0.automaticQuantity != nil }) else { return }
             }
-            guard let capture, capture <= Date.now else {
+            guard let capture else {
                 needsTime = true
                 status = "Check when you took this picture before saving counts. The image has no reliable capture time."
                 return

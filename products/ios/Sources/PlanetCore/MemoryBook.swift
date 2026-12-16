@@ -204,7 +204,8 @@ public actor MemoryBook {
         guard revisions[scope, default: 0] == revision, Self.permitsAutomaticPage(playerText),
               !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               try writesAlong(in: scope) else { return nil }
-        return try save(id: id, in: scope, playerText: playerText, agentNote: observation, pictures: [picture])
+        return try save(id: id, in: scope, playerText: playerText, agentNote: observation, pictures: [picture],
+                        happenedAt: ScreenshotText.captureTime(picture))
     }
 
     /// A shared screenshot may already be on a private page. Never make another searchable copy automatically.

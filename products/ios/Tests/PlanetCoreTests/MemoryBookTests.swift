@@ -621,6 +621,35 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testWriteAlongUsesOnlyATrustworthyPhotoCaptureDate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let image = try MemoryBook.preview(png, pixels: 64)
+        func photo(_ date: String, zone: String?) throws -> Data {
+            let bytes = NSMutableData()
+            let writer = try XCTUnwrap(CGImageDestinationCreateWithData(bytes as CFMutableData,
+                UTType.jpeg.identifier as CFString, 1, nil))
+            var exif = [kCGImagePropertyExifDateTimeOriginal as String: date]
+            exif[kCGImagePropertyExifOffsetTimeOriginal as String] = zone
+            CGImageDestinationAddImage(writer, image, [kCGImagePropertyExifDictionary as String: exif] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(writer))
+            return bytes as Data
+        }
+
+        let book = MemoryBook(directory: directory)
+        let revision = await book.revision(in: .personal)
+        let capture = try photo("2025:12:15 19:42:00", zone: "+02:00")
+        let saved = try await book.writeAlong(id: UUID(), in: .personal, revision: revision,
+                                             playerText: "The old bridge", picture: capture, observation: "A lamp by the bridge.")
+        let page = try XCTUnwrap(saved)
+        XCTAssertEqual(page.happenedAt?.ISO8601Format(), "2025-12-15T17:42:00Z")
+        XCTAssertGreaterThan(page.recordedAt, page.date)
+        XCTAssertNil(ScreenshotText.captureTime(try photo("2025:12:15 19:42:00", zone: nil)))
+        XCTAssertNil(ScreenshotText.captureTime(try photo("2099:12:15 19:42:00", zone: "+02:00")))
+    }
+
+    @MainActor
     func testWriteAlongDefaultsOnAndRespectsCurrentBookAndLateRefusal() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
