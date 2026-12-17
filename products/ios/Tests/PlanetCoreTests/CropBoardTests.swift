@@ -571,6 +571,13 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(revised.text.contains("Meadow"), revised.text)
         XCTAssertTrue(revised.text.contains("Target 40 Dough · 1 unit"), revised.text)
         XCTAssertTrue(original.text.contains("Target 40 Dough · 2 units"), original.text)
+
+        // A later display with no matching crop board cannot reuse the previous buyer in this chat.
+        _ = try await shop.importReading(packet(boardVisit: "earlier board"))
+        let homeOnly = try await tools.recheck(check)
+        XCTAssertTrue(homeOnly.text.contains("Target 40 Dough · 3 units"), homeOnly.text)
+        XCTAssertFalse(homeOnly.text.contains("Meadow"), homeOnly.text)
+
         let coverage = try await tools.reply("get_reading_coverage", argumentsJSON: "{}")
         XCTAssertFalse(coverage.text.contains("Starmigo"), coverage.text)
         await session.close()
