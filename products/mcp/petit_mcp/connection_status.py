@@ -60,6 +60,7 @@ def connection_status(directory: Path) -> dict:
             complete = book.latest(role["uid"], role["server"], complete_planet_card=True)
             cards.append({**role, "source": snapshot["source"], "sections": sorted(snapshot["facts"]),
                           "snapshot_status": snapshot.get("status", "observed"),
+                          "snapshot_observed_at": snapshot["observed_at"],
                           "complete_planet_card_at": complete["observed_at"] if complete else None})
     market = {}
     shop_visit = None
