@@ -483,8 +483,20 @@ public struct SavedClueMatch: Identifiable, Sendable {
 
 /// All windows in the app use one writer. A sample or test can supply an in-memory journal.
 public actor PlayGoalJournal {
-    public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
-        .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
+    public static let device: PlayGoalJournal = {
+        #if targetEnvironment(simulator)
+        // A simulator journey needs a real file that survives relaunch without sharing other tests' goals.
+        if let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_PLAY_PLAN"],
+           let journey = UUID(uuidString: value) {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("PlanetJournalUITests", isDirectory: true)
+                .appendingPathComponent(journey.uuidString, isDirectory: true)
+            return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
+        }
+        #endif
+        let directory = URL.applicationSupportDirectory.appendingPathComponent("PlanetJournal", isDirectory: true)
+        return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
+    }()
     public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?

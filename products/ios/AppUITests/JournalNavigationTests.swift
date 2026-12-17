@@ -2618,8 +2618,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(finish.exists)
     }
 
-    func testTryFirstGoalWithoutChangingSavedPriorities() throws {
+    private func isolatedPlayPlanApp() -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        return app
+    }
+
+    func testTryFirstGoalWithoutChangingSavedPriorities() throws {
+        let app = isolatedPlayPlanApp()
         app.launch()
         app.buttons["What should I do first?"].tap()
         let budget = app.textFields["Minutes for this visit"]
@@ -2683,8 +2689,9 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
+        continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = isolatedPlayPlanApp()
         app.launch()
         app.buttons["What should I do first?"].tap()
         let budget = app.textFields["Minutes for this visit"]
@@ -2705,7 +2712,7 @@ final class JournalNavigationTests: XCTestCase {
         note.typeText("Start by the pond")
         app.buttons["Save"].tap()
         let estimate = app.buttons["Estimate · Water my seedlings"]
-        XCTAssertTrue(estimate.waitForExistence(timeout: 10))
+        XCTAssertTrue(estimate.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Try a different time"].tap()
         let dialog = app.alerts["Time for this visit"]
         guard dialog.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -2750,7 +2757,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["This visit only · 8 min"].waitForExistence(timeout: 5))
         app.buttons["This visit only · 8 min"].tap()
         dialog.buttons["Use saved time"].tap()
-        XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+        XCTAssertTrue(estimate.waitForExistence(timeout: 5), app.debugDescription)
         estimate.tap()
         app.textFields["Estimated minutes (optional)"].tap()
         app.textFields["Estimated minutes (optional)"].typeText("10")
