@@ -265,6 +265,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])
             self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            self.assertEqual(unchanged["previous_attempt_at"], failed["finished_at"])
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
             self.assertEqual(ready["readings_to_open"], [

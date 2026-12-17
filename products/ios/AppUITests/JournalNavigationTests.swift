@@ -330,7 +330,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.buttons["Add screenshots"].firstMatch.tap()
-        app.buttons["Use sample screenshot"].tap()
+        let sample = app.buttons["Use sample screenshot"]
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sample.tap()
         let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.staticTexts["screenshot-draft-saved"].exists)
@@ -348,13 +350,15 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        let resume = app.buttons["Resume"].firstMatch
+        guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         app.buttons["Add screenshots"].firstMatch.tap()
-        app.buttons["Use sample screenshot"].tap()
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sample.tap()
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(input.value as? String, words)
         XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
         app.buttons["Done"].firstMatch.tap()
-        let resume = app.buttons["Resume"].firstMatch
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         resume.tap()
         let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
@@ -441,21 +445,27 @@ final class JournalNavigationTests: XCTestCase {
 
         goBack(in: app)
         openJournalRow("My play plan", in: app)
-        let search = app.searchFields["Goal, ingredient, note or bookmark"]
-        guard search.waitForExistence(timeout: 8), search.isHittable else { return XCTFail(app.debugDescription) }
-        search.tap()
-        search.typeText(words + "\n")
-        let plan = app.collectionViews.firstMatch
-        let goal = plan.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
-        for _ in 0..<4 where !goal.isHittable { plan.swipeUp() }
-        guard goal.isHittable else { return XCTFail("Could not reach the moved page's goal. " + app.debugDescription) }
-        goal.tap()
+        openSavedJournalGoal(words, in: app)
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(title.value as? String, words)
         openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Save changes"].exists)
+    }
+
+    private func openSavedJournalGoal(_ words: String, in app: XCUIApplication) {
+        let plan = app.collectionViews.firstMatch
+        guard plan.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let search = app.searchFields["Goal, ingredient, note or bookmark"]
+        for _ in 0..<4 where !search.isHittable { plan.swipeDown() }
+        guard search.isHittable else { return XCTFail("Could not reach Play plan search. " + app.debugDescription) }
+        search.tap()
+        search.typeText(words + "\n")
+        let goal = plan.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        for _ in 0..<4 where !goal.isHittable { plan.swipeUp() }
+        guard goal.isHittable else { return XCTFail("Could not reach the saved page's goal. " + app.debugDescription) }
+        goal.tap()
     }
 
     func testPassTheBowlViaFilesAndPreviewTheSelectedHistory() {
@@ -718,17 +728,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
         openJournalRow("My play plan", in: app)
-        // Other journeys leave goals in this device plan. Find this page's goal by its unique title.
-        let search = app.searchFields["Goal, ingredient, note or bookmark"]
-        guard search.waitForExistence(timeout: 8), search.isHittable else { return XCTFail(app.debugDescription) }
-        search.tap()
-        search.typeText(words + "\n")
-        let savedGoal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        guard savedGoal.waitForExistence(timeout: 10), savedGoal.isHittable else { return XCTFail(app.debugDescription) }
-        savedGoal.tap()
-        let original = app.buttons["Open original journal page"]
-        guard original.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        original.tap()
+        openSavedJournalGoal(words, in: app)
+        openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Save changes"].exists)
         let place = "Blue dock " + String(UUID().uuidString.prefix(6))

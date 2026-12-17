@@ -215,8 +215,9 @@ OpenAI documents custom MCP connection setup as web-only. The mobile app has a p
 
 | What the chat returns | What to check |
 | --- | --- |
-| The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting. |
+| The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting the assistant. |
 | `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
+| A collector result says `sign_in_required` | The assistant reached the MCP. Follow the affected source’s sign-in instructions on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Collector browser setup](DEVELOPMENT.md#starmigo-market) |
 | Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
 | Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
 
@@ -250,7 +251,7 @@ On a play card that supports tool calls, **Refresh market** appears beside the r
 
 Use **Refresh Planet Card** on the play card after a story milestone or a Neighbor change. The card keeps your current planet and visit choices. If the collector updates another planet, the card says so and keeps the selected planet’s reading dated.
 
-If the collector is still working, tap **Check for new readings**. You can check again if the saved dates have yet to advance. Once a newer reading arrives, the card recalculates the same plan with it. These checks do not start another collection.
+If the collector is still working, tap **Check for new readings**. The card shows a newer failure if the collector reports one, including sign-in instructions when available. Once a newer reading arrives, the card recalculates the same plan with it. These checks do not start another collection.
 
 The refresh can return `readings_to_open` with the tool and arguments for each newly verified reading. A Planet Card receipt opens the latest complete Planet Card for the updated role, even if a different source has a newer saved reading. When a board is missing or belongs to an earlier market visit, the list leaves it out. Check each reading’s validity before using prices or visit codes.
 
