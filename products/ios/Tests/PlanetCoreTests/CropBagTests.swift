@@ -173,7 +173,7 @@ final class CropBagTests: XCTestCase {
         let bytes = try Data(contentsOf: url)
         let reading = try await ScreenshotText.read(bytes)
         XCTAssertEqual(reading.suggestedSubject, .inventory)
-        XCTAssertTrue(reading.hasAutomaticCounts, "Recognized lines: \(reading.lines)")
+        XCTAssertTrue(reading.hasAutomaticCounts, "Recognized snippets: \(reading.snippets)")
         XCTAssertNil(ScreenshotText.captureTime(bytes))
         let confirmedDate = try XCTUnwrap(SharedScreenshots.albumDate(url.lastPathComponent))
 
