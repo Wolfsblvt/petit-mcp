@@ -173,17 +173,7 @@ struct JournalOutingView: View {
                 }
                 if let page = context.pages.first(where: { $0.id == outing.pageID }) {
                     NavigationLink("Open the journal page") {
-                        ReviewMemoryPage(scope: context.scope, page: page, changed: { updated in
-                            guard updated?.allowsRecall != true else { return }
-                            // The editor can finish while this view is offscreen.
-                            if startedOuting?.pageID == page.id {
-                                startedOuting = nil
-                                journalChanged = true
-                            }
-                            revealed = false
-                            pendingAction = nil
-                            reload()
-                        })
+                        ReviewMemoryPage(scope: context.scope, page: page)
                     }
                 }
                 NavigationLink("Make a traveling invitation") {

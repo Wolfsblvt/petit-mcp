@@ -46,8 +46,8 @@ final class JournalNavigationTests: XCTestCase {
                                                           ["Keep just for me", "Just for you"])).firstMatch
         for _ in 0..<5 where !keepPrivate.isHittable { app.swipeUp() }
         XCTAssertTrue(keepPrivate.isHittable, app.debugDescription)
-        keepPrivate.tap()
-        XCTAssertEqual(keepPrivate.value as? String, "1", app.debugDescription)
+        XCTAssertEqual(keepPrivate.value as? String, "0", app.debugDescription)
+        changeSwitch(keepPrivate, to: "1")
         app.buttons["Save changes"].tap()
         XCTAssertTrue(app.buttons["Start this outing"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(started.exists)
