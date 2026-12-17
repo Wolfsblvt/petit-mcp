@@ -217,7 +217,7 @@ OpenAI documents custom MCP connection setup as web-only. The mobile app has a p
 | --- | --- |
 | The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting the assistant. |
 | `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
-| A collector result says `sign_in_required` | The assistant reached the MCP. Follow the affected source’s sign-in instructions on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Collector browser setup](DEVELOPMENT.md#starmigo-market) |
+| A collector result says `sign_in_required` | The assistant reached the MCP. Reconnect the affected source on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Reconnect the collector](DEVELOPMENT.md#sign-in-or-reconnect-the-collector) |
 | Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
 | Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
 
