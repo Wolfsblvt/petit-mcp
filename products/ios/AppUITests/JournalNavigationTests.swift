@@ -605,6 +605,7 @@ final class JournalNavigationTests: XCTestCase {
         pictures.tap()
         let search = app.searchFields.firstMatch
         if !search.isHittable { app.swipeDown() }
+        if !search.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }
         guard search.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("Wheat\n")
@@ -612,6 +613,9 @@ final class JournalNavigationTests: XCTestCase {
         guard scan.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         if !scan.isHittable { app.swipeUp() }
         scan.tap()
+        guard app.navigationBars["Inside pictures"].waitForExistence(timeout: 8) else {
+            return XCTFail("Picture search did not open. " + app.debugDescription)
+        }
         let match = app.buttons["journal-picture-match"].firstMatch
         guard match.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         match.tap()

@@ -1,5 +1,5 @@
 name: Test native companion
-run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || inputs.phone_test && format('iPhone · {0}', inputs.phone_test) || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.draft && format('Swift and Planet Card · {0}', github.event.pull_request.title) || github.event.pull_request.title || 'Test native companion' }}
+run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || inputs.duo && format('iPhone Duo · {0}', inputs.phone_test || 'journal recovery') || inputs.phone_test && format('iPhone · {0}', inputs.phone_test) || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.draft && format('Swift and Planet Card · {0}', github.event.pull_request.title) || github.event.pull_request.title || 'Test native companion' }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +13,10 @@ on:
         default: false
       ipad_only:
         description: Build and run the focused iPad journeys without starting an iPhone simulator
+        type: boolean
+        default: false
+      duo:
+        description: Run the iPhone journeys on an iPhone Duo simulator
         type: boolean
         default: false
       phone_test:
@@ -62,18 +66,36 @@ jobs:
         if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only && !github.event.pull_request.draft }}
         env:
           PHONE_TEST: ${{ inputs.phone_test }}
+          USE_DUO: ${{ inputs.duo }}
         run: |
+          set -o pipefail
           if [[ -n "$PHONE_TEST" && ! "$PHONE_TEST" =~ ^test[A-Za-z0-9_]+(,test[A-Za-z0-9_]+)*$ ]]; then
             echo "Enter JournalNavigationTests method names separated by commas without spaces"
             exit 1
           fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
-          # Use a numbered portrait iPhone for the full phone journey, independent of device listing order.
-          phone=$(xcrun simctl list devices available --json | jq -er '
-            [.devices | to_entries[] | select(.key | contains(".iOS-"))
-             | (.key | capture("[.]iOS-(?<version>[0-9]+(?:-[0-9]+)*)").version | split("-") | map(tonumber)) as $version
-             | select($version[0] >= 26) | .value[] | select(.name | test("^iPhone [0-9]+ Pro$"))
-             | {version: $version, name, udid}] | max_by(.version, .name).udid // empty')
+          if [[ "$USE_DUO" == "true" ]]; then
+            if ! duo_type=$(xcrun simctl list devicetypes --json | jq -er '
+              .devicetypes[] | select(.name == "iPhone Duo") | .identifier'); then
+              echo "::error::This Xcode installation does not provide the iPhone Duo simulator device type."
+              exit 1
+            fi
+            if ! runtime=$(xcrun simctl list runtimes --json | jq -er --arg type "$duo_type" '
+              [.runtimes[] | select(.isAvailable and any(.supportedDeviceTypes[]?; .identifier == $type))]
+              | max_by(.version | split(".") | map(tonumber)).identifier // empty'); then
+              echo "::error::This runner has no installed runtime for the iPhone Duo simulator."
+              exit 1
+            fi
+            echo "Creating a fresh iPhone Duo with $runtime"
+            phone=$(xcrun simctl create "Petit Planet Duo $GITHUB_RUN_ID" "$duo_type" "$runtime")
+          else
+            # Use a numbered portrait iPhone for the full phone journey, independent of device listing order.
+            phone=$(xcrun simctl list devices available --json | jq -er '
+              [.devices | to_entries[] | select(.key | contains(".iOS-"))
+               | (.key | capture("[.]iOS-(?<version>[0-9]+(?:-[0-9]+)*)").version | split("-") | map(tonumber)) as $version
+               | select($version[0] >= 26) | .value[] | select(.name | test("^iPhone [0-9]+ Pro$"))
+               | {version: $version, name, udid}] | max_by(.version, .name).udid // empty')
+          fi
           echo "JOURNAL_SIMULATOR=$phone" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$phone" -b
           selection=()
@@ -94,7 +116,6 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi
-          set -o pipefail
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             "${selection[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \

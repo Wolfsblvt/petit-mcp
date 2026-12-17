@@ -58,10 +58,10 @@ final class NeighborGuideTests: XCTestCase {
         let hints = try XCTUnwrap(visit.hints)
         XCTAssertEqual(NeighborGuide.giftHints(for: " Heyu ")?.report, hints.report)
         XCTAssertNil(NeighborGuide.giftHints(for: "Orchard Friend"))
-        XCTAssertTrue(hints.report.contains("white"))
-        XCTAssertTrue(visit.report.contains("Food advice varies"))
+        XCTAssertTrue(hints.report.contains("desserts"))
+        XCTAssertTrue(visit.report.contains("different additional categories"))
         XCTAssertTrue(visit.report.contains("https://petitplanetwiki.net/neighbors/heyu/"))
-        XCTAssertFalse(hints.report.contains("May dislike"))
+        XCTAssertTrue(hints.report.contains("dishes containing seafood"))
         XCTAssertTrue(visit.gifts.isEmpty)
         visit.syntheticExample = true
         XCTAssertNil(visit.hints)

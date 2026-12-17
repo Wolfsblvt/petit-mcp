@@ -217,7 +217,7 @@ OpenAI documents custom MCP connection setup as web-only. The mobile app has a p
 | --- | --- |
 | The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting the assistant. |
 | `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
-| A collector result says `sign_in_required` | The assistant reached the MCP. Follow the affected source’s sign-in instructions on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Collector browser setup](DEVELOPMENT.md#starmigo-market) |
+| A collector result says `sign_in_required` | The assistant reached the MCP. Reconnect the affected source on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Reconnect the collector](DEVELOPMENT.md#sign-in-or-reconnect-the-collector) |
 | Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
 | Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
 
@@ -239,7 +239,7 @@ Check the returned grade, the six units available to sell, the buyer and the obs
 
 If the buyer board is out of sync but the home bids are still current, a plan using recorded surplus can estimate how many crops to sell at home to cover a seed order. The estimate keeps your reserved crops and uses the home bid deadline. Refresh the market to compare buyers.
 
-If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for the recorded surplus. Choose it to plan from the home bids without using the earlier board’s codes. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
+If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for a typed harvest or recorded surplus. Choose it to price the same crops at home. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
 
 If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.
 
