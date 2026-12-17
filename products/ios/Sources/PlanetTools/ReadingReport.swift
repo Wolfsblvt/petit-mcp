@@ -116,7 +116,7 @@ struct ReadingReport {
     /// Keep each section with its own observation. A resident count is not a roster.
     static func coverage(_ selected: [PlanetReading]) -> [Self] {
         guard !selected.isEmpty else {
-            return [Self(text: "No saved readings for this planet. Save a Planet Card or import a readings file.")]
+            return [Self(text: "No saved account readings for this planet. Save a Planet Card or import a readings file.")]
         }
         var sections: [Int: [String]] = [:]
         var missing: [String] = []

@@ -114,7 +114,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let empty = try await LocalPlanetSession.open(for: role, readings: [other])
         let absent = try await empty.reply("get_reading_coverage")
         XCTAssertTrue(absent.observations.isEmpty)
-        XCTAssertTrue(absent.text.contains("No saved readings"))
+        XCTAssertTrue(absent.text.contains("No saved account readings"), absent.text)
         await empty.close()
     }
 
