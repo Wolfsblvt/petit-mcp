@@ -514,7 +514,7 @@ final class PublicGuideTests: XCTestCase {
         _ = try await tools.perform("set_saved_task_done", argumentsJSON: check)
         let retry = try await tools.perform("add_saved_task", argumentsJSON: first)
         XCTAssertTrue(retry.contains("1 of 1 checked off"))
-        let second = #"{"board":"footprints","title":"Wheel","set":3}"#
+        let second = #"{"board":"footprints","title":"Wheel","set":3,"screenshot":{"captured_at":"2026-12-12T18:20:00+01:00"}}"#
         let added = try await tools.perform("add_saved_task", argumentsJSON: second)
         XCTAssertTrue(added.contains("Checked off · Footprints · Wheel · Set 1"))
         XCTAssertTrue(added.contains("Footprints · Wheel · Set 3"))
@@ -522,6 +522,7 @@ final class PublicGuideTests: XCTestCase {
         let both = try XCTUnwrap(saved.checklist)
         XCTAssertEqual(both.savedAt, list.savedAt)
         XCTAssertEqual(both.open.first?.tasks.first?.sets, [3])
+        XCTAssertTrue(both.open.first?.tasks.first?.note.contains("Screenshot captured 2026-12-12T17:20:00Z.") == true)
         XCTAssertNil(Snowfall.Footprints(both.open))
         let remaining = try XCTUnwrap(both.removing(entry.id))
         XCTAssertTrue(remaining.completed.isEmpty)
@@ -533,6 +534,11 @@ final class PublicGuideTests: XCTestCase {
         } catch { }
         let reread = try await journal.read(.personal)
         XCTAssertEqual(reread.checklist?.completed.count, 0)
+        let undated = #"{"board":"mingle","title":"Garden","screenshot":{}}"#
+        _ = try await tools.perform("add_saved_task", argumentsJSON: undated)
+        let recalled = try await tools.perform("list_saved_tasks", argumentsJSON: "{}")
+        XCTAssertTrue(recalled.contains("Screenshot capture time unknown."))
+        XCTAssertTrue(recalled.contains("Screenshot captured 2026-12-12T17:20:00Z."))
         await session.close()
     }
 

@@ -217,7 +217,8 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Preserve the age and checkmarks of an existing list. A player title supplies no guide rewards.
-        public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?, at date: Date = .now) throws {
+        public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?,
+                    evidence: String? = nil, at date: Date = .now) throws {
             let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, (setNumber ?? 1) > 0 else { throw ReportError.invalid }
             savedAt = previous?.savedAt ?? date
@@ -229,7 +230,7 @@ public struct DailyGuide: Decodable, Sendable {
                 throw ReportError.duplicate
             }
             entries.append(Entry(id: availableID, board: board, title: name, action: "Check “\(name)” in game.",
-                                 note: "Entered by you. Check the objective and rewards in game.", prizes: "",
+                                 note: (evidence ?? "Entered by you.") + " Check the objective and rewards in game.", prizes: "",
                                  archiboos: nil, sets: sets, reportID: UUID()))
         }
 

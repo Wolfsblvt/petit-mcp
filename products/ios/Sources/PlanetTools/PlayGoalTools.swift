@@ -10,8 +10,11 @@ enum PlayGoalTools {
                             annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let addTask = Tool(name: "add_saved_task", title: "Add a task by name",
-                              description: "When asked, add one open task to this plan’s saved checklist using the player’s board, title and optional set. Works offline. Never infer rewards or completion.",
-                              inputSchema: DailyLookup.taskSchema,
+                              description: "When asked, add one confirmed open task to this plan’s saved checklist. For a screenshot, include its capture time if known and confirm the task is still open before saving. Works offline. Never infer rewards or completion.",
+                              inputSchema: DailyLookup.taskSchema(additional: ["screenshot": [
+                                "type": "object", "additionalProperties": false,
+                                "description": "The screenshot supplied by the player. Use an empty object if its capture time is unknown.",
+                                "properties": ["captured_at": ["type": "string", "format": "date-time"]]]]),
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let setTask = Tool(name: "set_saved_task_done", title: "Check or reopen a saved task",
@@ -45,10 +48,13 @@ enum PlayGoalTools {
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
-        let (board, title, number) = try DailyLookup.parseTask(.object(arguments))
+        var fields = arguments
+        let screenshot = fields.removeValue(forKey: "screenshot")
+        let (board, title, number) = try DailyLookup.parseTask(.object(fields))
         let plan = try await journal.read(scope)
         do {
-            let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist)
+            let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist,
+                                                evidence: taskEvidence(screenshot))
             try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
             return "Added to this plan. Nothing changed in game.\n" + next.report
         } catch DailyGuide.Checklist.ReportError.duplicate {
@@ -56,6 +62,18 @@ enum PlayGoalTools {
         } catch PlayGoalJournal.InputError.changedChecklist {
             throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks again before updating it.")
         }
+    }
+
+    private static func taskEvidence(_ screenshot: Value?) throws -> String? {
+        guard let screenshot else { return nil }
+        guard case .object(let fields) = screenshot, fields.keys.allSatisfy({ $0 == "captured_at" }) else {
+            throw MCPError.invalidParams("Supply the screenshot capture time or an empty screenshot object.")
+        }
+        guard let capture = fields["captured_at"] else { return "Screenshot capture time unknown." }
+        guard case .string(let timestamp) = capture, let date = PlanetReading.instant(timestamp) else {
+            throw MCPError.invalidParams("Use an ISO date and time with a time zone for captured_at.")
+        }
+        return "Screenshot captured \(date.ISO8601Format())."
     }
 
     static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {

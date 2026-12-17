@@ -51,11 +51,14 @@ enum DailyLookup {
         return lines.joined(separator: "\n")
     }
 
-    static let taskSchema: Value = ["type": "object", "additionalProperties": false,
-        "required": ["board", "title"], "properties": [
+    static func taskSchema(additional: [String: Value] = [:]) -> Value {
+        let fields: [String: Value] = [
             "board": boardSchema,
-            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]
-    static let openTasks: Value = ["type": "array", "items": taskSchema]
+            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]
+        return ["type": "object", "additionalProperties": false, "required": ["board", "title"],
+                "properties": .object(fields.merging(additional) { _, extra in extra })]
+    }
+    static let openTasks: Value = ["type": "array", "items": taskSchema()]
 
     static func parseTask(_ task: Value) throws -> (DailyGuide.Board, String, Int?) {
         guard case .object(let fields) = task, fields.keys.allSatisfy({ ["board", "title", "set"].contains($0) }),
@@ -105,7 +108,7 @@ enum DailyLookup {
     static let save = Tool(name: "save_daily_tasks", title: "Add guide tasks to this checklist",
         description: "When asked to save confirmed open tasks from the daily guide, give each board, exact English title or objective and set if known. Adds missing counters with listed rewards. Keeps earlier tasks and checkmarks. If any match is unclear, nothing is saved. Never changes the game.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["open"],
-                      "properties": ["open": ["type": "array", "minItems": 1, "items": taskSchema]]],
+                      "properties": ["open": ["type": "array", "minItems": 1, "items": taskSchema()]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static func saveTasks(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
