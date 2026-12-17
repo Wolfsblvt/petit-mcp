@@ -735,7 +735,11 @@
           offer.append(code ? visitCode(code, "Visit code · ") : element("p", "Check the board for a visit code."));
           appendWatchAlternatives(offer, watch);
         }
-        if (!watch.board_compared) offer.append(element("p", "No paired buyer board.", "source"));
+        if (watch.board_filtered_to_item_id) {
+          offer.append(element("p", "The saved board filter leaves away bids unchecked for this grade.", "source"));
+        } else if (!watch.board_compared) {
+          offer.append(element("p", "No paired buyer board.", "source"));
+        }
         appendMoveFacts(offer, {observed_at: watch.observed_at, expires_unix: watch.period_ends_unix});
       } else {
         offer.append(element("p", reasons[watch.status] ?? "Check this price in game.", "source"));

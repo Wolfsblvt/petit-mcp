@@ -3168,6 +3168,21 @@ async def browser_specimen():
                     saved = await client.call_tool("watch_crop_price", {"crop": "Wheat", "minimum_unit_bid": 20})
                     assert not saved.isError
                     check = frame.get_by_role("button", name="Check my price watches")
+                    paired_board = board_path.read_text()
+                    board_path.write_text(json.dumps({**common, "kind": "crop_list", "facts": {
+                        "filter_item_id": "2", "entries": []}}))
+                    await check.click()
+                    await page.wait_for_function("requests.length === 1")
+                    filtered_check = await page.evaluate("requests[0]")
+                    filtered = await client.call_tool(**filtered_check["params"])
+                    assert not filtered.isError
+                    assert filtered.structuredContent["watches"][0]["status"] == "needs_board_read"
+                    await deliver(id=filtered_check["id"], result={"structuredContent": filtered.structuredContent})
+                    await frame.get_by_text("Home below target · 13 Dough each at home", exact=True).wait_for()
+                    await frame.get_by_text("The saved board filter leaves away bids unchecked for this grade.", exact=True).wait_for()
+                    assert not await frame.get_by_text("No paired buyer board.", exact=True).count()
+                    board_path.write_text(paired_board)
+                    await page.evaluate("requests.length = 0")
                     await check.click()
                     await page.wait_for_function("requests.length === 1")
                     watches = await page.evaluate("requests[0]")
