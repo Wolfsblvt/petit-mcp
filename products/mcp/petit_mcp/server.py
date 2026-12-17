@@ -186,7 +186,8 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.
-    With partial market results, skip missing_boards. If sign-in is required, reconnect before repeating the attempt.
+    With partial market results, skip missing_boards. If the refresh is unconfirmed, check get_connection_status
+    for new timestamps before requesting another refresh. If sign-in is required, reconnect first.
     Never claim a reward. Reuse fresh readings for follow-up questions."""
     directory = private_dir()
     key = directory, source
