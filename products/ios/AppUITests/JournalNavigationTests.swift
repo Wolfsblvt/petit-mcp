@@ -589,6 +589,7 @@ final class JournalNavigationTests: XCTestCase {
         pictures.tap()
         let search = app.searchFields.firstMatch
         if !search.isHittable { app.swipeDown() }
+        if !search.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }
         guard search.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("Wheat\n")
