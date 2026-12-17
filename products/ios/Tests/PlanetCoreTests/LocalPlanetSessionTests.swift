@@ -88,8 +88,15 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let other = PlanetReading(role: .init(uid: role.uid, server: "other"), source: "Different server",
                                   observedAt: .distantFuture, counters: ["profile.level": 22])
-        let session = try await LocalPlanetSession.open(for: role, readings: cards + [other])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shop = HomeShopJournal(file: folder.appendingPathComponent("shop.json"))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let session = try await LocalPlanetSession.open(in: scope, readings: cards + [other], goals: PlayGoalJournal(), shopJournal: shop)
         let catalogue = try await session.catalogue()
+        let observed = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down) - 60)
+        let deadline = observed.addingTimeInterval(3600)
+        _ = try await shop.save(HomeShopReading(observedAt: observed, endsAt: deadline, bids: []))
         let reply = try await catalogue.reply("get_reading_coverage", argumentsJSON: "{}")
         XCTAssertEqual(reply.observations.map(\.latest), [cards[1], cards[0]])
         XCTAssertTrue(reply.observations.allSatisfy { $0.earlier == nil })
@@ -99,6 +106,9 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(reply.text.contains("No saved data for Account activity"))
         XCTAssertFalse(reply.text.contains("Different server"))
         XCTAssertFalse(reply.text.contains("Orchard Friend"))
+        XCTAssertTrue(reply.text.contains("Starmigo · No planet ID"), reply.text)
+        XCTAssertTrue(reply.text.contains("Home crop bids · " + observed.ISO8601Format()), reply.text)
+        XCTAssertEqual(reply.priceCheck?.date, deadline)
         await session.close()
 
         let empty = try await LocalPlanetSession.open(for: role, readings: [other])
