@@ -1079,13 +1079,15 @@ private struct JournalKeepsakeView: View {
             defer { busy = false }
             do {
                 let heading = name.isEmpty ? "Dear Little Planet" : name
-                let data = try await MemoryBook.device.album(in: scope, name: heading,
-                    matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                 if previewing {
+                    let data = try await MemoryBook.device.album(in: scope, name: heading,
+                        matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                     let edition = KeepsakeEdition(title: heading, html: data, scope: scope, reviewed: reviewed)
                     presentation = KeepsakePresentation(content: .preview(edition))
                 } else {
-                    let file = try KeepsakeExportFile(html: data)
+                    let file = try KeepsakeExportFile()
+                    try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
+                        matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                     presentation = KeepsakePresentation(content: .export(file))
                 }
             } catch {
@@ -1110,16 +1112,10 @@ private struct KeepsakePresentation: Identifiable {
 private final class KeepsakeExportFile {
     let url: URL
 
-    init(html: Data) throws {
+    init() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         url = directory.appendingPathComponent("Dear Little Planet keepsake.html")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        do {
-            try html.write(to: url, options: [.atomic, .completeFileProtection])
-        } catch {
-            try? FileManager.default.removeItem(at: directory)
-            throw error
-        }
     }
 
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

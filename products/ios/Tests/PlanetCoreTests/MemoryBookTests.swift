@@ -276,7 +276,11 @@ final class MemoryBookTests: XCTestCase {
         _ = try await book.save(id: UUID(), in: .personal, playerText: "my private note", allowsRecall: false)
         let pages = try await book.pages(in: .personal)
         let album = try await book.album(in: .personal, name: "Winter & Spring", matching: pages, includePrivate: false)
-        let html = String(decoding: album, as: UTF8.self)
+        let destination = directory.appendingPathComponent("Keepsake.html")
+        try await book.writeAlbum(to: destination, in: .personal, name: "Winter & Spring", matching: pages, includePrivate: false)
+        let savedAlbum = try Data(contentsOf: destination)
+        XCTAssertEqual(savedAlbum, album)
+        let html = String(decoding: savedAlbum, as: UTF8.self)
         XCTAssertTrue(html.contains("Winter &amp; Spring"))
         XCTAssertTrue(html.contains("Blue dock"))
         XCTAssertTrue(html.contains("paper &amp; lantern"))
@@ -358,11 +362,13 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertFalse(html.contains("My private plan"))
 
         for invalid in [[privatePage.id], [first.id, first.id], [UUID()]] {
+            let destination = directory.appendingPathComponent("Refused.html")
             do {
-                _ = try await book.album(in: .personal, name: "First season", matching: reviewed,
-                                         includePrivate: false, order: invalid)
+                try await book.writeAlbum(to: destination, in: .personal, name: "First season", matching: reviewed,
+                                          includePrivate: false, order: invalid)
                 XCTFail("Unreviewed and duplicate pages must be refused")
             } catch MemoryBook.Problem.changed {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         }
     }
 
