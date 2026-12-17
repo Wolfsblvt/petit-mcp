@@ -20,13 +20,16 @@ jobs:
           xcrun swiftc --version
           # A successful older build silently omits on-device picture questions and Write along.
           printf '%s\n' '#if !compiler(>=6.4)' '#error("Use the journal picture-capable toolchain")' '#endif' | xcrun swiftc -typecheck -
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           xcodebuild build -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -configuration Release -destination 'generic/platform=iOS' \
+            "PETIT_BUILD_SOURCE_REVISION=$GITHUB_SHA" \
             -derivedDataPath "$RUNNER_TEMP/planet-device" CODE_SIGNING_ALLOWED=NO \
             "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER"
           app="$RUNNER_TEMP/planet-device/Build/Products/Release-iphoneos/PlanetJournal.app"
           test -x "$app/PlanetJournal"
           test -s "$app/progress.json"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :PetitBuildSourceRevision' "$app/Info.plist")" = "$GITHUB_SHA"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           cmp ../../LICENSE "$app/LICENSE"
           diff -r App/OpenSourceNotices "$app/OpenSourceNotices"
