@@ -209,4 +209,21 @@ final class StarmigoShopTests: XCTestCase {
         XCTAssertFalse(bids.contains("Sample Garden"), bids)
         XCTAssertTrue(coverage.contains("Crop board was unavailable during this read."), coverage)
     }
+
+    @MainActor func testDatedSectionsKeepTheirOwnObservationTimesWithinOneVisit() async throws {
+        let home = "{retcode:0,data:{crops:[],seeds:[],goods:[]}}"
+        let board = "{retcode:0,data:{entries:[]}}"
+        let web = try await browser(reply: home, boardReply: board, seedReply: board)
+        _ = try await web.callAsyncJavaScript("""
+            let millis = 1800000000000;
+            Date.now = () => { const time = millis; millis += 1500; return time; };
+            return true;
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+
+        let display = try await StarmigoShop.read(from: web, includingBoard: true, includingSeeds: true)
+        XCTAssertEqual(display.observedAt, Date(timeIntervalSince1970: 1800000000))
+        XCTAssertEqual(display.board?.observedAt, Date(timeIntervalSince1970: 1800000001.5))
+        XCTAssertEqual(display.seedBoard?.observedAt, Date(timeIntervalSince1970: 1800000003))
+        XCTAssertEqual(display.shopShelves.map(\.observedAt), [display.observedAt, display.observedAt])
+    }
 }

@@ -43,7 +43,7 @@ public enum StarmigoShop {
                 id: itemID(row?.item_id), name: typeof row?.name === "string" ? row.name : null
             })) : null;
             const display = {
-                bids, deadline: deadline(envelope.data.crop_countdown?.refresh_end_time),
+                observedAt: Date.now(), bids, deadline: deadline(envelope.data.crop_countdown?.refresh_end_time),
                 seedEnd: deadline(envelope.data.seed_countdown?.refresh_end_time),
                 goodsEnd: deadline(envelope.data.goods_countdown?.refresh_end_time),
                 seeds: shelf(envelope.data.seeds), goods: shelf(envelope.data.goods)
@@ -67,7 +67,8 @@ public enum StarmigoShop {
                         }
                     }
                     display[seed ? "seedBoard" : "board"] = {
-                        rowsSeen: listing.data.entries.length, offers, deadline: deadline(listing.data.cur_refresh_end_time)
+                        observedAt: Date.now(), rowsSeen: listing.data.entries.length, offers,
+                        deadline: deadline(listing.data.cur_refresh_end_time)
                     };
                 } catch { /* Let Swift identify missing requested boards without losing the home display. */ }
             }
@@ -85,7 +86,13 @@ public enum StarmigoShop {
         case "unavailable": throw Failure.unavailable
         default:
             struct Display: Decodable {
-                struct Board<Row: Decodable>: Decodable { let rowsSeen: Int; let offers: [Row]; let deadline: Int? }
+                struct Board<Row: Decodable>: Decodable {
+                    let observedAt: Date
+                    let rowsSeen: Int
+                    let offers: [Row]
+                    let deadline: Int?
+                }
+                let observedAt: Date
                 let bids: [HomeShopReading.Bid]
                 let seeds: [ShopShelf.Item]?
                 let goods: [ShopShelf.Item]?
@@ -94,22 +101,23 @@ public enum StarmigoShop {
                 let board: Board<CropBoard.Offer>?
                 let seedBoard: Board<SeedBoard.Listing>?
             }
-            let display = try JSONDecoder().decode(Display.self, from: Data(value.utf8))
-            let now = Date()
-            var reading = HomeShopReading(observedAt: now, endsAt: display.deadline.map { Date(timeIntervalSince1970: Double($0)) },
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .millisecondsSince1970
+            let display = try decoder.decode(Display.self, from: Data(value.utf8))
+            var reading = HomeShopReading(observedAt: display.observedAt, endsAt: display.deadline.map { Date(timeIntervalSince1970: Double($0)) },
                                           bids: display.bids, board: display.board.map { board in
-                CropBoard(observedAt: now, rowsSeen: board.rowsSeen, offers: board.offers,
+                CropBoard(observedAt: board.observedAt, rowsSeen: board.rowsSeen, offers: board.offers,
                           endsAt: board.deadline.map { Date(timeIntervalSince1970: Double($0)) })
             })
             if let seeds = display.seedBoard {
-                reading.seedBoard = SeedBoard(observedAt: now, rowsSeen: seeds.rowsSeen, offers: seeds.offers,
+                reading.seedBoard = SeedBoard(observedAt: seeds.observedAt, rowsSeen: seeds.rowsSeen, offers: seeds.offers,
                                               endsAt: seeds.deadline.map { Date(timeIntervalSince1970: Double($0)) })
             }
             var unavailable: [HomeShopReading.BoardKind] = []
             if includingBoard, reading.board == nil { unavailable.append(.crops) }
             if includingSeeds, reading.seedBoard == nil { unavailable.append(.seeds) }
             reading.unavailableBoards = unavailable.isEmpty ? nil : unavailable
-            reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods,
+            reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: display.observedAt, seeds: display.seeds, goods: display.goods,
                 seedEnd: display.seedEnd.map { Date(timeIntervalSince1970: Double($0)) },
                 goodsEnd: display.goodsEnd.map { Date(timeIntervalSince1970: Double($0)) }))
             return reading
