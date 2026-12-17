@@ -87,7 +87,7 @@ Orbit is the opening on a normal iPhone. From that first view, the player can re
 
 Give iPad a composition of its own. Adapt that wider composition for the open Duo, with a usable phone composition in narrow windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Verify a continuous visit through a size change and back. The exact visual layouts in the [iPad and Duo proposal](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7760482130) are still under design.
 
-Current simulator builds exercise pieces of this behavior. The iPad harvest comparison places the quantities and result side by side. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [Branded simulator evidence](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481)
+The iPad simulator exercised a harvest comparison with quantities and results side by side. On the Duo simulator in its starting pose, a journal search found an original screenshot from words visible in it and opened that picture. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [iPad simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481) · [Duo simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50081101584)
 
 ### Play tools
 
