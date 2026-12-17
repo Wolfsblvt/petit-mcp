@@ -68,7 +68,7 @@ def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTra
     observed = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id]
     matching = [r for r in observed if travel.allows(r)]
     raw_filter = str(board.get("facts", {}).get("filter_item_id") or "") if joint else ""
-    filtered_to = raw_filter.lstrip("0") if raw_filter.isascii() and raw_filter.isdecimal() else ""
+    filtered_to = raw_filter if raw_filter.isascii() and raw_filter.isdecimal() and raw_filter.strip("0") else ""
     # Trust matching rows that were actually observed even if the request filter disagrees.
     restricted = {"board_filtered_to_item_id": filtered_to} if filtered_to and filtered_to != item_id and not observed else {}
     bids = sorted((r for r in matching if unit_bid(r) is not None),

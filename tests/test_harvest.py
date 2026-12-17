@@ -68,6 +68,12 @@ class HarvestSales(unittest.TestCase):
         self.assertEqual((checked["status"], checked["unit_bid"]), ("target_met", 8))
         self.assertNotIn("board_filtered_to_item_id", checked)
 
+        self.board["facts"]["filter_item_id"] = "042"
+        self.shop["facts"]["crops"].append({"id": "042", "name": "Premium Wheat", "unit_price": 12})
+        exact_grade = watch_result({"crop": "042", "minimum_unit_bid": 20}, self.shop, self.board)
+        self.assertEqual(exact_grade["status"], "below_target")
+        self.assertTrue(exact_grade["board_compared"])
+
     def test_home_and_skipped_buyers_apply_to_sales_and_watches_without_changing_the_board(self):
         stacks = [HarvestStack(crop="Wheat", quantity=6)]
         watch = {"crop": "Wheat", "minimum_unit_bid": 6}
