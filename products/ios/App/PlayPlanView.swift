@@ -348,7 +348,7 @@ private struct PlayPlanFiles: View {
                                 defer { busy = false }
                                 do {
                                     let files = try await journal.saveTransfer(in: scope, readings: readings, to: .documentsDirectory)
-                                    message = "Saved in Files → Planet Journal\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)"
+                                    message = "Saved in Files → Planet Journal\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)\n\nBefore deleting the app, copy both files to a private location outside the app’s folder."
                                 } catch let error as PlayPlanFileError {
                                     message = error.localizedDescription
                                 } catch {
@@ -363,7 +363,7 @@ private struct PlayPlanFiles: View {
                             } catch { message = "Couldn’t export the saved planet readings." }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
-                        Text("Both files contain your planet ID. Readings can include planet and galaxy names, resident names and favor levels, progress, registration and login times, and online status when checked. Keep both private. On the new device, import readings first, then open the planet and restore its plan.")
+                        Text("Both files contain your planet ID. Readings can include planet and galaxy names, resident names and favor levels, progress, registration and login times, and online status when checked. Keep both private. Use Back up or restore pages in the journal to move its pages and pictures too. On the new device, import readings first, then open the planet and restore its plan.")
                     }
                 }
             }
