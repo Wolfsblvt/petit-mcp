@@ -164,7 +164,11 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
         if answer["status"] != "refresh_unconfirmed":
             return answer
         attempt = status["collector_refresh"].get(source)
-        if attempt and attempt != previous and attempt["status"] != "refreshed":
+        if attempt and attempt != previous:
+            if attempt["status"] == "refreshed":
+                return {**answer, "finished_at": attempt["finished_at"],
+                        "action": "The collector finished. No complete new reading was confirmed here. "
+                                  "Use the saved readings with their dates."}
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:

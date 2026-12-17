@@ -172,6 +172,8 @@
       const tasks = byId("footprints");
       tasks.replaceChildren();
       const outlook = plan.footprints_outlook;
+      const sourceLabel = checklistSource(outlook?.checklist_observation);
+      if (sourceLabel) tasks.append(element("p", sourceLabel, "source"));
       const editable = plan.pass_period === "active" && hostCapabilities.serverTools && toolArguments !== null;
       const listed = [...(outlook?.open_tasks_with_listed_rewards ?? []), ...(outlook?.completed_footprints ?? [])];
       presentTaskSearch(listed, editable, checklist => updateEstimate(checklist), true);
@@ -194,7 +196,9 @@
           list.append(item);
         }
         if (list.childElementCount) details.append(list);
-        if (outlook.unresolved_tasks.length) details.append(element("p", "Unmatched tasks are excluded. Check your board in game."));
+        if (outlook.unresolved_tasks.length) {
+          details.append(element("p", "The estimate uses tasks with a known open counter and a listed reward. Check your board in game."));
+        }
         tasks.append(details);
       } else if (outlook) tasks.append(element("p", "Couldn’t check your open Footprints."));
       byId("status").hidden = true;

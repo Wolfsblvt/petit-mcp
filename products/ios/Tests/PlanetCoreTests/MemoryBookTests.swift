@@ -413,18 +413,23 @@ final class MemoryBookTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let book = MemoryBook(directory: directory)
-        let page = try await book.save(id: UUID(), in: .personal, title: "Quest screenshot",
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot",
             playerText: "Tracked quest · River trip\nVisit the dock\nAt capture · 2 days",
             agentNote: "You finished this already")
         let draft = page.goalDraft()
         XCTAssertEqual(draft.title, "Tracked quest · River trip")
-        XCTAssertTrue(try XCTUnwrap(draft.note).hasSuffix("\nVisit the dock\nAt capture · 2 days"))
+        XCTAssertEqual(draft.note, "Screenshot capture time unknown\nVisit the dock\nAt capture · 2 days")
         XCTAssertTrue(draft.isOpen)
         XCTAssertNil(draft.bookmark)
         XCTAssertEqual(draft.journalPageID, page.id)
         let corrected = try await book.revise(page, in: .personal, correction: "Try the bridge", allowsRecall: true)
         XCTAssertEqual(corrected.goalDraft().title, "Try the bridge")
-        XCTAssertNil(corrected.goalDraft().note)
+        XCTAssertEqual(corrected.goalDraft().note, "Screenshot capture time unknown")
+        let capture = Date(timeIntervalSince1970: 1_795_000_000)
+        let dated = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot",
+            playerText: "Collect wood", happenedAt: capture)
+        XCTAssertEqual(dated.goalDraft().note,
+                       "Screenshot captured \(capture.formatted(date: .abbreviated, time: .shortened))\nCollect wood")
         let hidden = try await book.revise(corrected, in: .personal, correction: "Private", allowsRecall: false)
         XCTAssertEqual(hidden.goalDraft().title, "")
         XCTAssertNil(hidden.goalDraft().note)
@@ -987,6 +992,43 @@ final class MemoryBookTests: XCTestCase {
         let window = #"{"pictures_only":true,"since":"2026-03-29T00:00:00+01:00","before":"2026-03-30T00:00:00+02:00"}"#
         let response = try await tools.reply("search_journal_pages", argumentsJSON: window)
         XCTAssertEqual(response.pageIDs, [first.id])
+        await session.close()
+    }
+
+    @MainActor
+    func testLegendRecallUsesCurrentLinksAndPagePermissions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let goals = PlayGoalJournal()
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "The bridge at dusk")
+        let later = try await book.save(id: UUID(), in: .personal, playerText: "The bridge after rain")
+        try await book.revise(later, in: .personal, correction: "The ripple was a leaf", allowsRecall: true)
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "The bridge on an unrelated walk")
+        var goal = try await goals.change(.save, title: "The bridge legend", in: .personal)
+        goal.journalPageID = first.id
+        goal.addSupportingJournalPage(later.id)
+        try await goals.save(goal, in: .personal)
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals, memories: book)
+        let tools = try await session.catalogue()
+        let request = #"{"goal_id":"\#(goal.id)","query":"bridge"}"#
+        let reply = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(Set(reply.pageIDs), [first.id, later.id])
+        XCTAssertTrue(reply.text.contains("The ripple was a leaf"))
+        XCTAssertFalse(reply.text.contains("unrelated walk"))
+
+        try await book.revise(first, in: .personal, correction: "", allowsRecall: false)
+        let visible = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(visible.pageIDs, [later.id])
+        XCTAssertFalse(visible.text.contains("dusk"))
+
+        goal.removeSupportingJournalPage(later.id)
+        try await goals.save(goal, in: .personal)
+        let changed = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertTrue(changed.pageIDs.isEmpty)
+        XCTAssertFalse(changed.text.contains("ripple"))
+        XCTAssertFalse(changed.text.contains("dusk"))
         await session.close()
     }
 

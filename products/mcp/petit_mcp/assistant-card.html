@@ -110,6 +110,15 @@
       if (style) node.className = style;
       return node;
     }
+    function checklistSource(observation) {
+      const screenshot = observation?.source === "screenshot";
+      const capturedAt = observation?.observed_at;
+      if (!screenshot && !capturedAt) return null;
+      const date = capturedAt && new Date(capturedAt).toLocaleString(undefined,
+        {dateStyle: "medium", timeStyle: "short"});
+      return (screenshot ? "Screenshot" : "Player report") + " · " + (date || "Capture date unknown") +
+        ". Check the current counters in game.";
+    }
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
     function visitCode(code, prefix = "Visit code: ", suffix = "") {
       const row = element("div", "", "options visit-code");

@@ -386,7 +386,7 @@ struct OpenJournalPicture: FoundationModels.Tool {
 @available(iOS 27, *)
 struct RecallForPicture: FoundationModels.Tool {
     let name = "search_journal_pages"
-    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
+    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. For a legend, find the saved goal with list_play_goals and use goalID to read its linked pages. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
     let catalogue: LocalPlanetSession.Catalogue
     let evidence: JournalEvidence
 
@@ -394,6 +394,7 @@ struct RecallForPicture: FoundationModels.Tool {
         @Guide(description: "Words the player may have written about this view.") var query: String?
         @Guide(description: "An exact named place, when known.") var place: String?
         @Guide(description: "The exact UUID of a previously returned journal page.") var entryID: String?
+        @Guide(description: "The exact UUID from list_play_goals to search this goal’s linked pages.") var goalID: String?
         @Guide(description: "Words visible inside a saved screenshot, when relevant.") var pictureText: String?
         @Guide(description: "Inclusive starting calendar date and time in ISO 8601 with a time zone.") var since: String?
         @Guide(description: "Exclusive ending calendar date and time in ISO 8601 with a time zone.") var before: String?
@@ -406,6 +407,7 @@ struct RecallForPicture: FoundationModels.Tool {
         filters["query"] = arguments.query
         filters["place"] = arguments.place
         filters["entry_id"] = arguments.entryID
+        filters["goal_id"] = arguments.goalID
         filters["picture_text"] = arguments.pictureText
         filters["since"] = arguments.since
         filters["before"] = arguments.before

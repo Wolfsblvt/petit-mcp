@@ -57,7 +57,11 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         var goal = PlayGoal(title: heading)
         goal.journalPageID = id
         let detail = useWords ? lines.dropFirst().joined(separator: "\n") : words
-        if !detail.isEmpty {
+        if reference || title.hasSuffix(" · Screenshot") {
+            let capture = happenedAt.map { "Screenshot captured " + $0.formatted(date: .abbreviated, time: .shortened) }
+                ?? "Screenshot capture time unknown"
+            goal.setNote([capture, detail].filter { !$0.isEmpty }.joined(separator: "\n"))
+        } else if !detail.isEmpty {
             goal.setNote("Journal · " + date.formatted(date: .abbreviated, time: .omitted) + "\n" + detail)
         }
         return goal

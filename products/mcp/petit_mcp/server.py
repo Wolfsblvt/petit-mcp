@@ -192,8 +192,9 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.
-    With partial market results, skip missing_boards. If the refresh is unconfirmed, check get_connection_status
-    for new timestamps before requesting another refresh. If sign-in is required, reconnect first.
+    With partial market results, skip missing_boards. For an unconfirmed refresh, finished_at marks a completed
+    collector visit without a verified new reading. If previous_attempt_at is present, check get_connection_status
+    for new timestamps before retrying. If sign-in is required, reconnect first.
     Never claim a reward. Reuse fresh readings for follow-up questions."""
     directory = private_dir()
     key = directory, source
@@ -1114,6 +1115,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                lowest_favor_first: bool = False) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
+    For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+    Set done only when the checkmark or open state is clear. Verify current counters before acting.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
     Use refresh_player_data for market if the player needs to trade now and the period is expired or unverified.

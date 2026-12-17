@@ -577,7 +577,7 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
-                 description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check remaining gifts against one bag. Today follows the device calendar. Visit marks do not confirm gifts.",
+                 description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check saved gifts against one bag and see dated community gift clues for unplanned stops. Today follows the device calendar. Visit marks do not confirm gifts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["lowest_favor_first": ["type": "boolean"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -695,7 +695,8 @@ public struct LocalPlanetSession: Sendable {
         await server.withMethodHandler(CallTool.self) { request in
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
             if request.name == "search_journal_pages", let memories {
-                let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope, memories: memories)
+                let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
+                                                                    memories: memories, goals: goals)
                 let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
                 return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
             }
@@ -1189,8 +1190,12 @@ public struct LocalPlanetSession: Sendable {
                     lines += round.stops.map { stop in
                         let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"
                         let label = round.card.roster?.label(for: stop.name) ?? stop.name
-                        return "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
-                            + (stop.giftNote.map { "\n" + $0 } ?? "")
+                        let heading = "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
+                        if let note = stop.giftNote { return heading + "\n" + note }
+                        if let hints = stop.giftClues {
+                            return heading + "\n" + hints.report
+                        }
+                        return heading
                     }
                     let gifts = round.remainingGiftIDs
                     if !gifts.isEmpty {

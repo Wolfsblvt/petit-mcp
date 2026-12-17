@@ -10,8 +10,8 @@ enum PlayGoalTools {
                             annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let addTask = Tool(name: "add_saved_task", title: "Add a task by name",
-                              description: "When asked, add one open task to this plan’s saved checklist using the player’s board, title and optional set. Works offline. Never infer rewards or completion.",
-                              inputSchema: DailyLookup.taskSchema,
+                              description: "When asked, add one confirmed open task to this plan’s saved checklist. For a screenshot, include its capture time if known and confirm the task is still open before saving. Works offline. Never infer rewards or completion.",
+                              inputSchema: DailyLookup.taskSchema(additional: ["screenshot": DailyLookup.screenshotSchema]),
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let setTask = Tool(name: "set_saved_task_done", title: "Check or reopen a saved task",
@@ -45,10 +45,13 @@ enum PlayGoalTools {
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
-        let (board, title, number) = try DailyLookup.parseTask(.object(arguments))
+        var fields = arguments
+        let screenshot = fields.removeValue(forKey: "screenshot")
+        let (board, title, number) = try DailyLookup.parseTask(.object(fields))
         let plan = try await journal.read(scope)
         do {
-            let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist)
+            let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist,
+                                                evidence: DailyLookup.screenshotEvidence(screenshot))
             try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
             return "Added to this plan. Nothing changed in game.\n" + next.report
         } catch DailyGuide.Checklist.ReportError.duplicate {

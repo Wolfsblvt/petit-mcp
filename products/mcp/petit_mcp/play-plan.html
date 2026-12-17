@@ -177,6 +177,14 @@
     document.getElementById("clear-round").addEventListener("click", () => {
       choose("all Neighbors", {visits_since: null});
     });
+    function categoryClues(hints) {
+      if (!hints) return "";
+      const lines = ["Community guides checked " + hints.checked + "."];
+      if (hints.likes?.length) lines.push("May like " + hints.likes.join(", ") + ".");
+      if (hints.avoids?.length) lines.push("May dislike " + hints.avoids.join(", ") + ".");
+      if (hints.caution) lines.push(hints.caution);
+      return lines.join(" ");
+    }
     function giftHint(stop) {
       const gift = stop.gift;
       if (gift) {
@@ -186,11 +194,14 @@
       }
       const check = stop.check_bag_for?.[0];
       const alternative = check ? "Check your bag for " + (check.name || check.id) + "." : "";
+      const clues = categoryClues(stop.category_hints);
       if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
-        return "Other stops need the counted favorites." + (alternative ? " " + alternative : "");
+        return ["Other stops need the counted favorites.", alternative, clues].filter(Boolean).join(" ");
       }
-      if (stop.gift_status === "recorded_favorites_empty") return "The last counts for these favorites were zero.";
-      return alternative || "Check preferences in game.";
+      if (stop.gift_status === "recorded_favorites_empty") {
+        return ["The last counts for these favorites were zero.", clues].filter(Boolean).join(" ");
+      }
+      return [alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
     function packRoundButton(role, since, packed) {
@@ -222,7 +233,13 @@
           } else if (data.suggestions.length !== names.length || data.suggestions.some((stop, i) => stop.name !== names[i])) {
             feedback.textContent = "The open stops changed. Update the round to check gifts.";
           } else if (data.gift_status !== "planned") {
-            feedback.textContent = "The gift guide is unavailable. Try again later.";
+            const hasHints = data.suggestions.some(stop => stop.category_hints);
+            feedback.textContent = hasHints ? "Item preferences are unavailable. Check individual gifts in game."
+              : "The gift guide is unavailable. Try again later.";
+            data.suggestions.forEach((stop, i) => {
+              const clues = categoryClues(stop.category_hints);
+              if (clues) list.children[i].append(element("p", clues, "gift-hint source"));
+            });
           } else {
             data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
             feedback.textContent = "Check your counts and today’s gift eligibility in game.";
@@ -1043,6 +1060,10 @@
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
+      const observation = plan.checklist_observation;
+      const screenshot = observation?.source === "screenshot";
+      const sourceLabel = checklistSource(observation);
+      if (sourceLabel) details.append(element("p", sourceLabel, "source"));
       const report = toolArguments?.checklist;
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {
@@ -1070,6 +1091,10 @@
         return element("li", [names[task.board] || task.board, title, setLabel(task), task.note,
           rewards(task.listed_rewards)].filter(Boolean).join(" · "));
       }
+      function confirmCounter(row, task) {
+        action(row, task, "Confirm open", {done: false});
+        action(row, task, "Mark done", {done: true});
+      }
       if (plan.status !== "ok") {
         details.open = true;
         const skipped = plan.status === "guide_skipped";
@@ -1091,13 +1116,15 @@
         const tasks = plan.player_report?.tasks ?? [];
         const list = element("ul");
         tasks.forEach((task, index) => {
-          const label = task.done ? "Done" : "Open";
+          const unknown = screenshot && task.done == null;
+          const label = unknown ? "Status unknown" : task.done ? "Done" : "Open";
           const row = entry(task, label + " · " + task.title);
           const original = report?.tasks?.[index];
           if (original?.title === task.title && (original.set_number ?? null) === (task.set_number ?? null)
-              && Boolean(original.done) === task.done) {
+              && (unknown ? original.done == null : Boolean(original.done) === task.done)) {
             const counter = {...task, report_indices: [index]};
-            action(row, counter, task.done ? "Reopen" : "Mark done", {done: !task.done});
+            if (unknown) confirmCounter(row, counter);
+            else action(row, counter, task.done ? "Reopen" : "Mark done", {done: !task.done});
             action(row, counter, "Remove");
           }
           list.append(row);
@@ -1122,6 +1149,13 @@
         if (task.done && task.status !== "choose_set") continue;
         const check = element("div");
         check.append(element("h2", "Check " + task.title));
+        if (task.status === "completion_unknown") {
+          check.append(element("p", "Status unknown on " + (names[task.board] || task.board) + "."));
+          confirmCounter(check, task);
+          action(check, task, "Remove");
+          details.append(check);
+          continue;
+        }
         if (task.status === "choose_set") {
           check.append(element("p", (task.done ? "Reported complete. " : "") +
             "This might be a counter you already listed. Choose its set before counting rewards."));
@@ -1677,9 +1711,11 @@
                 const attempt = status?.collector_refresh?.[source];
                 const finished = Date.parse(attempt?.finished_at);
                 const previous = result.previous_attempt_at;
-                if (attempt && attempt.status !== "refreshed" && Number.isFinite(finished) &&
+                if (attempt && Number.isFinite(finished) &&
                     (previous === null || finished > Date.parse(previous))) {
-                  notice.textContent = attempt.action || "The collector could not complete this read. Saved readings are still available.";
+                  notice.textContent = attempt.status === "refreshed"
+                    ? "The collector finished. No newer reading is available here yet."
+                    : attempt.action || "The collector could not complete this read. Saved readings are still available.";
                   return;
                 }
                 notice.textContent = status

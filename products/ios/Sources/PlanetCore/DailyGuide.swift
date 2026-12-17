@@ -47,7 +47,9 @@ public struct DailyGuide: Decodable, Sendable {
     public struct Entry: Identifiable, Codable, Equatable, Sendable {
         public fileprivate(set) var id: Int
         public let board: Board
-        public let title, action, note, prizes: String
+        public let title, action: String
+        public fileprivate(set) var note: String
+        public let prizes: String
         public let archiboos: Int?
         // Earlier saved lists can contain one counter covering several listed sets.
         public let sets: [Int]
@@ -199,10 +201,10 @@ public struct DailyGuide: Decodable, Sendable {
         public private(set) var entries: [Entry]
         public private(set) var completed: Set<Int> = []
 
-        public init(guide: DailyGuide, openIDs: [Int], at date: Date = .now) {
+        public init(guide: DailyGuide, openIDs: [Int], evidence: String? = nil, at date: Date = .now) {
             savedAt = date
             referenceDate = guide.referenceDate
-            entries = guide.selection(openIDs)
+            entries = Self.reportedEntries(guide, openIDs, evidence: evidence)
         }
 
         public enum ReportError: LocalizedError {
@@ -217,7 +219,8 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Preserve the age and checkmarks of an existing list. A player title supplies no guide rewards.
-        public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?, at date: Date = .now) throws {
+        public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?,
+                    evidence: String? = nil, at date: Date = .now) throws {
             let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, (setNumber ?? 1) > 0 else { throw ReportError.invalid }
             savedAt = previous?.savedAt ?? date
@@ -229,7 +232,7 @@ public struct DailyGuide: Decodable, Sendable {
                 throw ReportError.duplicate
             }
             entries.append(Entry(id: availableID, board: board, title: name, action: "Check “\(name)” in game.",
-                                 note: "Entered by you. Check the objective and rewards in game.", prizes: "",
+                                 note: (evidence ?? "Entered by you.") + " Check the objective and rewards in game.", prizes: "",
                                  archiboos: nil, sets: sets, reportID: UUID()))
         }
 
@@ -241,9 +244,9 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Preserve earlier reports, including checked counters and their original guide facts.
-        public func addingMissing(from guide: DailyGuide, openIDs: [Int]) -> Self {
+        public func addingMissing(from guide: DailyGuide, openIDs: [Int], evidence: String? = nil) -> Self {
             var next = self
-            for var item in guide.selection(openIDs) {
+            for var item in Self.reportedEntries(guide, openIDs, evidence: evidence) {
                 guard !next.entries.contains(where: { $0.overlaps(item.board, title: item.title, sets: item.sets) }) else {
                     continue
                 }
@@ -253,6 +256,16 @@ public struct DailyGuide: Decodable, Sendable {
                 next.entries.append(item)
             }
             return next
+        }
+
+        private static func reportedEntries(_ guide: DailyGuide, _ openIDs: [Int], evidence: String?) -> [Entry] {
+            let selected = guide.selection(openIDs)
+            guard let evidence else { return selected }
+            return selected.map { item in
+                var reported = item
+                reported.note = [evidence, item.note].filter { !$0.isEmpty }.joined(separator: " ")
+                return reported
+            }
         }
 
         /// Removing the last counter clears this plan’s checklist.
