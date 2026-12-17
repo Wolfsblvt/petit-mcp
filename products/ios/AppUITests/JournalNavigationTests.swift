@@ -426,6 +426,10 @@ final class JournalNavigationTests: XCTestCase {
 
         goBack(in: app)
         openJournalRow("My play plan", in: app)
+        let search = app.searchFields["Goal, ingredient, note or bookmark"]
+        guard search.waitForExistence(timeout: 8), search.isHittable else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText(words + "\n")
         let plan = app.collectionViews.firstMatch
         let goal = plan.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
         for _ in 0..<4 where !goal.isHittable { plan.swipeUp() }
