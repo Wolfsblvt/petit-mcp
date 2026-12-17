@@ -121,8 +121,11 @@ struct FirstMoveView: View {
                         }
                     }
                 }
-                TextField("Minutes for this visit", text: $visitMinutes)
-                    .keyboardType(.numberPad).focused($editingMinutes)
+                LabeledContent("Minutes for this visit") {
+                    TextField("Minutes for this visit", text: $visitMinutes, prompt: Text("Optional"))
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.numberPad).focused($editingMinutes)
+                }
             } footer: {
                 Text(sample ? "Practice on the sample planet. Leaving the planet discards these changes."
                             : "Leave the time empty to use this plan’s saved budget.")
