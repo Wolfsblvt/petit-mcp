@@ -168,7 +168,8 @@ final class JournalNavigationTests: XCTestCase {
         guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("Daily task board")
-        openJournalSheetRow("Open page", in: app)
+        XCTAssertTrue(app.staticTexts["Daily task board · Screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Open page", in: app, above: app.keyboards.firstMatch)
         XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Review open tasks", in: app)
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 15), app.debugDescription)

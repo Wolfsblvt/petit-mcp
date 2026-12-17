@@ -253,6 +253,7 @@ struct DatedPages: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .searchable(text: $query, prompt: "Search page words and places")
         .toolbar { ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } } }
         .alert("Rename this place", isPresented: $renamingPlace) {
