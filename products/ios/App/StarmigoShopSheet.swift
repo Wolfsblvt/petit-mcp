@@ -7,6 +7,7 @@ import WebKit
     let view = WKWebView()
     @Published var host = StarmigoShop.page.host ?? ""
     @Published var notice: String?
+    private(set) var navigationFailure: StarmigoShop.Failure?
     private let interactive: Bool
 
     init(interactive: Bool = true) {
@@ -20,6 +21,7 @@ import WebKit
 
     func openShop() {
         notice = nil
+        navigationFailure = nil
         #if targetEnvironment(simulator)
         // The buyer-review fixture never needs a live shop or its asynchronous layout changes.
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
@@ -39,7 +41,7 @@ import WebKit
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if !interactive, action.targetFrame?.isMainFrame != false, !StarmigoShop.isShopPage(action.request.url) {
-            notice = "Open Starmigo to reconnect."
+            navigationFailure = .wrongPage
             decisionHandler(.cancel)
             return
         }
@@ -63,7 +65,17 @@ import WebKit
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { notice = "Couldn’t open Starmigo. Check the connection and reopen the shop." }
+        recordLoadFailure(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        recordLoadFailure(error)
+    }
+
+    private func recordLoadFailure(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        navigationFailure = .unavailable
+        notice = "Couldn’t open Starmigo. Check the connection and reopen the shop."
     }
 }
 
@@ -118,6 +130,8 @@ import WebKit
             }
         } catch StarmigoShop.Failure.signIn {
             if !Task.isCancelled { message = "Automatic check needs sign-in. Open Starmigo to reconnect." }
+        } catch StarmigoShop.Failure.wrongPage {
+            if !Task.isCancelled { message = "The shop couldn’t open directly. Open Starmigo to check your session." }
         } catch {
             if !Task.isCancelled { message = "Couldn’t read current prices. The saved display is still available." }
         }
@@ -128,9 +142,10 @@ import WebKit
         let browser = ShopBrowser(interactive: false)
         defer { browser.view.stopLoading() }
         let timeout = ContinuousClock.now.advanced(by: .seconds(15))
-        while !StarmigoShop.isShopPage(browser.view.url) || browser.view.isLoading {
+        while true {
             try Task.checkCancellation()
-            if browser.notice != nil { throw StarmigoShop.Failure.signIn }
+            if let failure = browser.navigationFailure { throw failure }
+            if StarmigoShop.isShopPage(browser.view.url), !browser.view.isLoading { break }
             guard ContinuousClock.now < timeout else { throw StarmigoShop.Failure.unavailable }
             try await Task.sleep(for: .milliseconds(250))
         }
