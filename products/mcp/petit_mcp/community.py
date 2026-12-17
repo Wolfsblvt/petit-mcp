@@ -1455,7 +1455,8 @@ def application(settings: CommunitySettings, keys=None):
         """Value this planet's surplus at a shared shop. Supply recipe slugs and craft counts to set aside ingredients.
         Use home_only or skip_buyer_codes for this sale only.
         Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed.
-        keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds."""
+        keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
+        If the buyer comparison needs a refresh, use home_estimate for the current home bids only."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
@@ -1864,7 +1865,8 @@ def application(settings: CommunitySettings, keys=None):
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
         if target_dough is not None:
-            prioritize_target(suggestions, sale or (bag_sale or {}).get("sale"))
+            bag = bag_sale or {}
+            prioritize_target(suggestions, sale or bag.get("home_estimate") or bag.get("sale"))
         include_gift_check(suggestions, bag_sale, shopping)
         reward_info = {}
         if prioritize_reward:

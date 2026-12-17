@@ -2154,7 +2154,7 @@
           skippedList.append(row);
         }
       }
-      showMoves(plan, rows, sale, skipped);
+      showMoves(plan, rows, plan.recorded_harvest?.home_estimate ?? sale, skipped);
       byId("first").append(...refreshMessages(plan));
       showMarketRefreshBesideReadings(plan, sale);
       showPlanetCardRefresh(plan);

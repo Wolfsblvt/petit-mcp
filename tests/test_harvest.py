@@ -209,6 +209,49 @@ class HarvestSales(unittest.TestCase):
 
 
 class RecordedHarvest(unittest.IsolatedAsyncioTestCase):
+    async def test_partial_refresh_prices_reserved_surplus_at_home_without_an_older_buyer(self):
+        role = {"uid": "42", "server": "garden"}
+        counted = datetime.fromisoformat("2026-03-01T10:00:00Z")
+        shop = {"status": "ok", "visit": "new", "observed_at": "2026-03-01T10:15:00Z", "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800,
+                          "crops": [{"id": 1, "name": "Wheat", "unit_price": 7}]}}
+        board = {"visit": "old", "observed_at": "2026-03-01T09:00:00Z", "facts": {"entries": [
+            {"id": 1, "name": "Wheat", "unit_price": 99, "stale_period": False, "visit_code": "OldBuyer"}]}}
+        rows = [{"item": [{"ref": "crop.1", "name": {"eng": "Wheat"}}], "grade": {"eng": "Regular"}}]
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": shop if kind == "shop" else board), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": {"sections": [{"rows": rows}]}}):
+            server.record_bag_counts(**role, counts={"crop.1": 5}, observed_at=counted)
+            sale = await server.plan_recorded_harvest_sale(**role, keep={"crop.1": 2}, target_dough=10)
+            self.assertEqual(sale["sale"]["status"], "needs_joint_refresh")
+            home = sale["home_estimate"]
+            self.assertEqual(home["home"]["total_proceeds"], 21)
+            self.assertEqual(home["home_observed_at"], shop["observed_at"])
+            self.assertEqual(home["period_ends_unix"], 4102444800)
+            self.assertIsNone(home["board_observed_at"])
+            self.assertEqual(home["complete_trips"], [])
+            self.assertEqual(home["target_sale"]["proceeds_dough"], 14)
+            self.assertNotIn("OldBuyer", str(sale))
+
+            plan = await server.what_should_i_do_next(**role, keep_in_bag={"crop.1": 2}, target_dough=10)
+            move = plan["recommendations"][0]
+            self.assertIn("14 Dough", move["reason"])
+            self.assertIn("Only home bids", move["reason"])
+            self.assertEqual(move["expires_unix"], 4102444800)
+            self.assertIsNone(move["visit_code"])
+            self.assertNotIn("OldBuyer", str(plan))
+
+            direct = await server.plan_recorded_harvest_sale(**role, home_only=True)
+            self.assertNotIn("home_estimate", direct)
+            self.assertEqual(direct["sale"]["home"]["total_proceeds"], 35)
+
+            board["visit"] = shop["visit"]
+            board["facts"]["board_refresh_end_unix"] = 1
+            expired = await server.plan_recorded_harvest_sale(**role, keep={"crop.1": 2})
+            self.assertEqual(expired["sale"]["status"], "needs_fresh_prices")
+            self.assertEqual(expired["home_estimate"]["home"]["total_proceeds"], 21)
+            self.assertNotIn("OldBuyer", str(expired))
+
     async def test_gift_after_count_prompts_recount_until_corrected_or_counted_again(self):
         role = {"uid": "42", "server": "garden"}
         counted = datetime.fromisoformat("2026-03-01T10:00:00Z")
