@@ -778,11 +778,16 @@ final class JournalNavigationTests: XCTestCase {
         }
         let browse = app.buttons["Browse other locations…"]
         if browse.exists { browse.tap() }
-        // Files may show the saved card without its extension.
+        // Select the document tile rather than its caption. Files can reopen an unrelated folder.
         let baseName = (filename as NSString).deletingPathExtension
-        let file = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ OR label == %@", filename, baseName
+        let file = app.cells.matching(NSPredicate(
+            format: "identifier IN %@ OR label IN %@",
+            [filename, baseName, "\(filename), json", "\(baseName), json"], [filename, baseName]
         )).firstMatch
+        if !file.waitForExistence(timeout: 4) {
+            let recents = app.tabBars.buttons["Recents"].firstMatch
+            if recents.isHittable { recents.tap() }
+        }
         guard file.waitForExistence(timeout: 12) else {
             return XCTFail("Could not find \(filename) in Files. " + app.debugDescription)
         }
