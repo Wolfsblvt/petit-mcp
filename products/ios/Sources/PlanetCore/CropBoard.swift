@@ -14,10 +14,17 @@ public struct CropBoard: Codable, Equatable, Sendable {
     public let rowsSeen: Int
     public let offers: [Offer]
     public internal(set) var endsAt: Date?
+    public internal(set) var filterItemID: String? = nil
 
     public var coverage: String {
         "Displayed crop board · \(rowsSeen) listings · " + observedAt.ISO8601Format()
             + (endsAt.map { " · Board ends " + $0.ISO8601Format() } ?? "")
+            + (filterItemID.map { " · Requested item filter \($0)" } ?? "")
+    }
+
+    func leavesAwayBidsUnchecked(for itemID: String) -> Bool {
+        guard let filterItemID, filterItemID != itemID else { return false }
+        return !offers.contains { $0.itemID == itemID }
     }
 
     /// A target match and a travel suggestion must agree on conflicting prices and tied buyers.
@@ -63,6 +70,9 @@ extension HomeShopReading {
             return MarketAdvice("Refresh the shop and board before choosing where to sell.")
         }
         guard let itemID = bid.itemID, !itemID.isEmpty else { return MarketAdvice("Crop ID unknown. Cannot match a buyer.") }
+        if board.leavesAwayBidsUnchecked(for: itemID) {
+            return MarketAdvice("The saved board filter leaves away bids unchecked for this grade.")
+        }
         let (ranked, conflicts) = board.rankedOffers(itemID: itemID)
         let caution = conflicts == 0 ? "" : " Buyers with conflicting or incomplete bids: \(conflicts)."
         guard let best = ranked.first else { return MarketAdvice("No confirmed visit bid for this crop on the displayed board." + caution) }

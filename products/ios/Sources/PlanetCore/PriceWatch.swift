@@ -19,9 +19,10 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         }
         let homeRows = reading.bids.filter { $0.itemID == itemID }
         let home = homeRows.allSatisfy { $0.unitPrice == homeRows.first?.unitPrice } ? homeRows.first?.unitPrice : nil
-        let buyers = reading.board.flatMap {
-            $0.observedAt <= now && now < ($0.endsAt ?? end) ? $0.rankedOffers(itemID: itemID).ranked : nil
-        } ?? []
+        let board = reading.board.flatMap { $0.observedAt <= now && now < ($0.endsAt ?? end) ? $0 : nil }
+        let buyers = board?.rankedOffers(itemID: itemID).ranked ?? []
+        let outsideFilter = board?.leavesAwayBidsUnchecked(for: itemID) == true
+        let coverage = outsideFilter ? "\nThe saved board filter leaves away bids unchecked for this grade." : ""
         let price: Int
         let code: String?
         if let board = buyers.first, board.unitPrice > (home ?? -1) {
@@ -31,12 +32,13 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
             price = home
             code = nil
         } else {
-            return Result(reached: false, advice: MarketAdvice("No confirmed bid for this grade in the saved display."))
+            return Result(reached: false, advice: MarketAdvice("No confirmed bid for this grade in the saved display." + coverage))
         }
         let reached = price >= minimum
-        let status = reached ? "Target met" : "Below target"
+        let below = outsideFilter ? "Home below target" : "Below target"
+        let status = reached ? "Target met" : below
         let buyer = code.map { "buyer " + $0 } ?? "home"
-        var text = "\(status) · \(price) Dough per unit · \(buyer)"
+        var text = "\(status) · \(price) Dough per unit · \(buyer)" + coverage
         guard reached, let code else { return Result(reached: reached, advice: MarketAdvice(text)) }
         let backup = buyers.dropFirst().first { $0.unitPrice >= minimum && $0.unitPrice > (home ?? -1) }
         if let backup { text += "\nBackup buyer \(backup.code) · \(backup.unitPrice) Dough per unit" }

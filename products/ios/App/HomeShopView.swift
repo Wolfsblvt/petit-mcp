@@ -152,6 +152,7 @@ private struct ShopShelvesView: View {
             }
             Section("Seed board") {
                 if let board = reading.seedBoard {
+                    if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                     TextField("Seed name or item ID", text: $query)
                     SeedListings(board: board, query: query)
                 } else {
@@ -242,6 +243,7 @@ struct HomeShopView: View {
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
                     if let board = reading.board {
                         LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
+                        if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                         LabeledContent("Board observed", value: board.observedAt.formatted())
                         if let end = board.endsAt { LabeledContent("Board ends", value: end.formatted()) }
                         DisclosureGroup("Listed buyer codes") {
