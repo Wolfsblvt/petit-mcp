@@ -113,6 +113,7 @@ struct ScreenshotInbox: View {
     @State private var choosingBatchTime = false
     @State private var batchTime = Date()
     @State private var timedPictures = Set<Int>()
+    @State private var useAlbumDates = false
     @State private var savingBatchTime = false
     @State private var batchTimeProblem: String?
     @State private var batchTimeReceipt: String?
@@ -243,10 +244,11 @@ struct ScreenshotInbox: View {
                 if !processing && items.count > 1 {
                     Toggle("Hide saved pages", isOn: $reviewOnly)
                 }
-                if !processing && items.indices.filter({ items[$0].needsTime }).count > 1 {
-                    Button("Use one capture time") {
+                if !processing && items.filter(\.needsTime).count > 1 {
+                    Button("Review capture times") {
                         timedPictures = []
                         batchTime = .now
+                        useAlbumDates = items.filter { $0.needsTime && $0.albumHint != nil }.count > 1
                         batchTimeProblem = nil
                         choosingBatchTime = true
                     }
@@ -270,15 +272,26 @@ struct ScreenshotInbox: View {
         NavigationStack {
             Form {
                 Section {
-                    DatePicker("Capture time", selection: $batchTime, in: ...Date.now)
+                    if useAlbumDates || items.filter({ $0.needsTime && $0.albumHint != nil }).count > 1 {
+                        Toggle("Use individual album dates", isOn: $useAlbumDates)
+                            .onChange(of: useAlbumDates) { _, _ in timedPictures = [] }
+                    }
+                    if !useAlbumDates { DatePicker("Capture time", selection: $batchTime, in: ...Date.now) }
                 } footer: {
-                    Text("Choose pictures taken at the same time. Items seen in multiple pictures need individual review.")
+                    Text(useAlbumDates
+                        ? "Dates come from filenames. Select only dates you recognize. Pictures without an album date stay for review."
+                        : "Choose pictures taken at the same time. Items seen in multiple pictures need individual review.")
                 }
-                ForEach(items.indices.filter { items[$0].needsTime }, id: \.self) { index in
+                ForEach(items.indices.filter { items[$0].needsTime && (!useAlbumDates || items[$0].albumHint != nil) }, id: \.self) { index in
                     Toggle(isOn: Binding(get: { timedPictures.contains(index) }, set: { keep in
                         if keep { timedPictures.insert(index) } else { timedPictures.remove(index) }
                     })) {
-                        ScreenshotRow(item: items[index], number: index + 1)
+                        VStack(alignment: .leading) {
+                            ScreenshotRow(item: items[index], number: index + 1)
+                            if useAlbumDates, let hint = items[index].albumHint {
+                                Text(hint.formatted()).font(.footnote)
+                            }
+                        }
                     }
                 }
                 if let batchTimeProblem { Text(batchTimeProblem) }
@@ -290,7 +303,7 @@ struct ScreenshotInbox: View {
                     Button("Cancel") { choosingBatchTime = false }.disabled(savingBatchTime)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(savingBatchTime ? "Applying…" : "Apply time", action: applyBatchTime)
+                    Button(savingBatchTime ? "Applying…" : "Apply selected dates", action: applyBatchTime)
                         .disabled(savingBatchTime || timedPictures.isEmpty)
                 }
             }
@@ -299,33 +312,26 @@ struct ScreenshotInbox: View {
     }
 
     private func applyBatchTime() {
-        let selected = timedPictures.sorted().compactMap { index in
-            items[index].inventoryReading.map { (item: items[index], reading: $0) }
+        var selected: [Int: Date] = [:]
+        for index in timedPictures where items[index].needsTime {
+            selected[index] = useAlbumDates ? items[index].albumHint : batchTime
         }
         guard !selected.isEmpty else { return }
-        let time = batchTime
         savingBatchTime = true
         batchTimeProblem = nil
         Task {
             defer { savingBatchTime = false }
-            do {
-                let needsGrades = selected.contains { if case .text = $0.reading { true } else { false } }
-                let grades = needsGrades ? try await CatalogueReader.shared.cropGrades() : []
-                let result = try await PlayGoalJournal.device.applyScreenshotBatch(selected.map(\.reading),
-                                                                                     grades: grades, takenAt: time, in: scope)
-                if let plan = try? await PlayGoalJournal.device.read(scope) {
-                    for item in items { item.refreshBag(plan) }
-                }
-                for (selection, picture) in zip(selected, result) {
-                    selection.item.inventoryTime = time
-                    selection.item.finishCounts(picture.update)
-                    selection.item.repeatedStacks = picture.repeatedStacks
-                }
-                let count = result.compactMap(\.update).reduce(0) { $0 + $1.applied.count }
-                batchTimeReceipt = "Updated \(count) counts."
+            let result = await applyCapturedCounts(confirmedTimes: selected)
+            guard !Task.isCancelled else { return }
+            if let plan = try? await PlayGoalJournal.device.read(scope) {
+                for item in items { item.refreshBag(plan) }
+            }
+            batchTimeReceipt = "Updated \(result.updated) counts."
+            timedPictures = result.failed
+            if result.failed.isEmpty {
                 choosingBatchTime = false
-            } catch {
-                batchTimeProblem = "Couldn’t update the bag. Try again or review the pictures individually."
+            } else {
+                batchTimeProblem = "Updated \(result.updated) counts. Couldn’t update the bag from \(result.failed.count) selected pictures. Try those again or review them individually."
             }
         }
     }
@@ -342,21 +348,24 @@ struct ScreenshotInbox: View {
             items.append(item)
         }
         if items.count == selection.count && !Task.isCancelled {
-            await applyCapturedCounts()
+            _ = await applyCapturedCounts()
         }
         if total == 1 && !items.isEmpty { selected = 0 }
     }
 
-    @MainActor private func applyCapturedCounts() async {
-        var groups: [Date: [(item: ScreenshotItem, reading: PlayGoalJournal.ScreenshotInventory)]] = [:]
-        for item in items {
-            guard let capture = item.automaticCapture, let reading = item.automaticReading else { continue }
-            groups[capture, default: []].append((item, reading))
+    @MainActor private func applyCapturedCounts(confirmedTimes: [Int: Date]? = nil) async -> (updated: Int, failed: Set<Int>) {
+        var groups: [Date: [(index: Int, reading: PlayGoalJournal.ScreenshotInventory)]] = [:]
+        for (index, item) in items.enumerated() {
+            let capture = confirmedTimes == nil ? item.automaticCapture : confirmedTimes?[index]
+            guard let capture, let reading = item.automaticReading else { continue }
+            groups[capture, default: []].append((index, reading))
         }
         var loadedGrades: [CropGrade]?
+        var updated = 0
+        var failed = Set<Int>()
         // A newer reading wins regardless of picker order. Equal times share the same conflict check.
         for time in groups.keys.sorted(by: >) {
-            guard let group = groups[time], !Task.isCancelled else { return }
+            guard let group = groups[time], !Task.isCancelled else { break }
             do {
                 let needsGrades = group.contains { if case .text = $0.reading { true } else { false } }
                 if needsGrades && loadedGrades == nil {
@@ -366,18 +375,22 @@ struct ScreenshotInbox: View {
                 let result = try await PlayGoalJournal.device.applyScreenshotBatch(group.map(\.reading),
                     grades: needsGrades ? (loadedGrades ?? []) : [], takenAt: time, in: scope)
                 for (selection, picture) in zip(group, result) {
-                    selection.item.inventoryTime = time
-                    selection.item.finishCounts(picture.update)
-                    selection.item.repeatedStacks = picture.repeatedStacks
+                    let item = items[selection.index]
+                    item.inventoryTime = time
+                    item.finishCounts(picture.update)
+                    item.repeatedStacks = picture.repeatedStacks
+                    if confirmedTimes != nil { item.problem = nil }
+                    updated += picture.update?.applied.count ?? 0
                 }
-            } catch is CancellationError {
-                return
             } catch {
+                if Task.isCancelled { break }
                 for selection in group {
-                    selection.item.problem = "Couldn’t update the bag from this picture. Review its counts manually."
+                    failed.insert(selection.index)
+                    items[selection.index].problem = "Couldn’t update the bag from this picture. Review its counts manually."
                 }
             }
         }
+        return (updated, failed)
     }
 }
 
@@ -810,6 +823,9 @@ private struct ScreenshotCard: View {
         if scope.role != nil, item.subject == .inventory, let data {
             if item.needsTime, let text = item.text {
                 DatePicker("Time for bag counts", selection: bagCountTime, in: ...Date.now)
+                if let hint = item.albumHint {
+                    Text("Suggested by the album filename · " + hint.formatted()).font(.footnote)
+                }
                 Button("Use this time for matching stacks") {
                     busy = true
                     Task {
