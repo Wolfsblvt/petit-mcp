@@ -1223,7 +1223,8 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
-        """Pick a gift from the dated counts recorded in this workspace for the selected planet."""
+        """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
+        this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown."""
         player = player_subject()
         return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
                                                 await journal.gift_times(player, uid, server))
