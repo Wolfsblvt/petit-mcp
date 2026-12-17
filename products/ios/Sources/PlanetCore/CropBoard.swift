@@ -14,10 +14,12 @@ public struct CropBoard: Codable, Equatable, Sendable {
     public let rowsSeen: Int
     public let offers: [Offer]
     public internal(set) var endsAt: Date?
+    public internal(set) var filterItemID: String? = nil
 
     public var coverage: String {
         "Displayed crop board · \(rowsSeen) listings · " + observedAt.ISO8601Format()
             + (endsAt.map { " · Board ends " + $0.ISO8601Format() } ?? "")
+            + (filterItemID.map { " · Requested item filter \($0)" } ?? "")
     }
 
     /// A target match and a travel suggestion must agree on conflicting prices and tied buyers.
