@@ -1,6 +1,6 @@
 """Use the tasks a player identifies on their boards to choose an activity for this session."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, ValidationError
@@ -25,6 +25,7 @@ class VisibleTask(BaseModel):
     title: Name
     set_number: Annotated[int, Field(ge=1)] | None = None
     done: StrictBool = False
+    confirmed_at: AwareDatetime | None = Field(default=None, description="When the player rechecked this counter in game.")
 
 
 class Checklist(BaseModel):
@@ -58,14 +59,14 @@ class Checklist(BaseModel):
             return " Screenshot date unknown. Check the current counters in game."
         return ""
 
-    def needs_current_board(self) -> bool:
-        """Use the capture's calendar date as a prompt to check, without assuming the game's reset time."""
+    def needs_current_board(self, task: VisibleTask, now: datetime) -> bool:
+        """Use the counter's evidence date as a prompt to check, without assuming a game reset time."""
         if self.source != "screenshot":
             return False
-        if self.observed_at is None:
+        seen = task.confirmed_at or self.observed_at
+        if seen is None:
             return True
-        now = datetime.now(self.observed_at.tzinfo)
-        return self.observed_at > now or self.observed_at.date() != now.date()
+        return seen > now or seen.date() != now.astimezone(seen.tzinfo).date()
 
 
 def _entries(table: dict, board: Board, language: str, set_number: int | None = None, exact: str | None = None):
@@ -182,26 +183,33 @@ async def search(query: str | None, language: str, board: Board | None = None, *
                         "Check seasonal rewards in game."}
 
 
-async def plan(report: Checklist, language):
+async def plan(report: Checklist, language, *, now: datetime | None = None):
     """Resolve the reported board entries and group open tasks by their underlying activity."""
     observation = report.observation()
+    at = now if now is not None else datetime.now(UTC)
+    recheck = {i for i, task in enumerate(report.tasks) if report.needs_current_board(task, at)}
+    evidence = {"checklist_observation": observation, **({"recheck_indices": sorted(recheck)} if recheck else {})}
     if report.skip_guide:
         return {"status": "guide_skipped", "player_report": report.player_report(),
-                "checklist_observation": observation}
+                **evidence}
     reference, table = await _load(language)
     if reference["status"] != "ok":
         return {**reference, "player_report": report.player_report(),
-                "checklist_observation": observation}
+                **evidence}
     resolved = {}
     unresolved = []
     for index, task in enumerate(report.tasks):
         if report.completion(task) is None:
-            unresolved.append({**task.model_dump(), "done": None, "report_indices": [index],
+            unresolved.append({**task.model_dump(mode="json", exclude_none=True), "done": None, "report_indices": [index],
                                "status": "completion_unknown", "choices": []})
             continue
         options = matches(task, table, language)
+        if index in recheck:
+            unresolved.append({**task.model_dump(mode="json", exclude_none=True), "report_indices": [index],
+                               "status": "needs_confirmation", "choices": [entry for _, entry in options]})
+            continue
         if len(options) != 1:
-            unresolved.append({**task.model_dump(), "report_indices": [index],
+            unresolved.append({**task.model_dump(mode="json", exclude_none=True), "report_indices": [index],
                                "status": "choose_objective" if options else "no_match",
                                "choices": [entry for _, entry in options]})
             continue
@@ -218,7 +226,7 @@ async def plan(report: Checklist, language):
         # A name alone is not evidence of an extra counter alongside a numbered report.
         if len(sets) > 1 and any((board, title, objective, (n,)) in resolved for n in sets):
             task = report.tasks[entry["report_indices"][0]]
-            unresolved.append({**task.model_dump(), "done": entry["done"], "report_indices": entry["report_indices"],
+            unresolved.append({**task.model_dump(mode="json", exclude_none=True), "done": entry["done"], "report_indices": entry["report_indices"],
                                "status": "choose_set", "choices": [{**entry, "listed_sets": [n]} for n in sets]})
         elif entry["done"]:
             completed.append(entry)
@@ -226,7 +234,7 @@ async def plan(report: Checklist, language):
             group = groups.setdefault(objective or (board, title), {"action": entry["action"], "tasks": []})
             group["tasks"].append(entry)
     activities = sorted(groups.values(), key=lambda group: -len(group["tasks"]))
-    result = {**reference, "activities": activities, "reported_done": completed, "checklist_observation": observation,
+    result = {**reference, "activities": activities, "reported_done": completed, **evidence,
               "unresolved": unresolved, "coverage": "Current session only. Tasks and completion come from the player. "
                   "Footprints rewards shown for Season of Snowfall depend on the active season. Task durations are unknown."}
     if report.bazaar_first_completed is not None:
@@ -240,18 +248,18 @@ async def include(suggestions, report: Checklist, language):
     result = await plan(report, language)
     source = "screenshot checklist" if report.source == "screenshot" else "player checklist"
     evidence = report.evidence_note()
-    if report.needs_current_board():
-        if any(report.completion(task) is False for task in report.tasks):
-            suggestions.append({"action": "Check which screenshot tasks are still open.",
-                                "reason": "Confirm today’s task board before choosing an activity." + evidence,
-                                "source": source})
-        return result
+    recheck = set(result.get("recheck_indices", ()))
+    if recheck and any(report.completion(report.tasks[i]) is not None for i in recheck):
+        suggestions.append({"action": "Check which screenshot tasks are still open.",
+                            "reason": "Confirm today’s task board before choosing an activity." + evidence,
+                            "source": source})
     if result["status"] != "ok":
-        pending = next((task for task in report.tasks if report.completion(task) is False), None)
+        pending = next((task for i, task in enumerate(report.tasks) if i not in recheck and report.completion(task) is False), None)
         if pending:
             board = BOARD_NAMES[pending.board]
             where = f"{board} · Set {pending.set_number}" if pending.set_number else board
-            reported = "This task was open in your screenshot." if report.source == "screenshot" else "You marked this task open."
+            reported = ("This task was open in your screenshot." if report.source == "screenshot" and not pending.confirmed_at
+                        else "You marked this task open.")
             reason = reported + (" Check the objective in game." if report.skip_guide else
                                  " The guide is unavailable, so check the objective in game.")
             suggestions.append({"action": f"Check “{pending.title}” on {where}.",
@@ -263,9 +271,12 @@ async def include(suggestions, report: Checklist, language):
         first = activities[0]
         reason = ("Several open tasks you reported list this activity. Check each counter after doing it."
                   if len(first["tasks"]) > 1 else "This is the first open task you reported with a confirmed objective.")
+        if any(report.tasks[i].confirmed_at for task in first["tasks"] for i in task["report_indices"]):
+            reason += " Includes counters you rechecked in game."
         suggestions.insert(0, {"action": first["action"], "reason": reason + evidence, "source": source + " and Miracle Parade",
                                "daily_tasks": first["tasks"]})
-    elif pending := next((r for r in result.get("unresolved", []) if r["done"] is False), None):
+    elif pending := next((r for r in result.get("unresolved", [])
+                          if r["done"] is False and r["status"] != "needs_confirmation"), None):
         if pending["status"] == "choose_set":
             suggestions.insert(0, {"action": f"Check the set number for {pending['title']}.",
                                    "reason": "This may be the same counter as a numbered task on your checklist." + evidence,

@@ -160,11 +160,34 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
                         tasks=[task("footprints", "Wheel", set_number=3, done=False)])
                     suggestions = []
                     daily = await daily_tasks.include(suggestions, checklist, "eng")
-                    self.assertEqual(daily["activities"][0]["action"], "Play the wheel")
+                    self.assertEqual(daily["activities"], [])
+                    pending, = daily["unresolved"]
+                    self.assertEqual(pending["status"], "needs_confirmation")
+                    self.assertEqual(pending["choices"][0]["action"], "Play the wheel")
                     self.assertEqual(daily["checklist_observation"], checklist.observation())
                     recommendation, = suggestions
                     self.assertEqual(recommendation["action"], "Check which screenshot tasks are still open.")
                     self.assertIn(captured or "Screenshot date unknown", recommendation["reason"])
+
+    async def test_confirming_one_counter_keeps_other_screenshot_rows_dated(self):
+        checklist = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T23:55:00+01:00", tasks=[
+            task("footprints", "Wheel", set_number=3, done=False, confirmed_at="2026-12-13T00:02:00+01:00"),
+            task("bazaar-first-tasks", "A Bazaar ride", done=False),
+        ])
+        with (
+            patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": TABLE}),
+            patch.object(daily_tasks, "datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = datetime.fromisoformat("2026-12-13T00:05:00+01:00")
+            suggestions = []
+            daily = await daily_tasks.include(suggestions, checklist, "eng")
+            self.assertEqual(daily["checklist_observation"], checklist.observation())
+            self.assertEqual(daily["recheck_indices"], [1])
+            first, later = suggestions
+            self.assertEqual(first["action"], "Play the wheel")
+            self.assertEqual([counter["title"] for counter in first["daily_tasks"]], ["Wheel"])
+            self.assertIn("rechecked in game", first["reason"])
+            self.assertEqual(later["action"], "Check which screenshot tasks are still open.")
 
     async def test_uncertain_tasks_require_a_visible_variant_and_unknowns_stay_unknown(self):
         selections = [task("footprints-starter", "Sell Creatures"), task("mingle", "private handwritten title")]

@@ -1062,6 +1062,7 @@
       details.append(element("summary", "Your task boards"));
       const observation = plan.checklist_observation;
       const screenshot = observation?.source === "screenshot";
+      const recheck = new Set(plan.recheck_indices ?? []);
       const sourceLabel = checklistSource(observation);
       if (sourceLabel) details.append(element("p", sourceLabel, "source"));
       const report = toolArguments?.checklist;
@@ -1078,8 +1079,11 @@
         button.setAttribute("aria-label", [label, names[task.board] || task.board, task.title, setLabel(task)]
           .filter(Boolean).join(" · "));
         button.addEventListener("click", () => {
-          const tasks = changes
-            ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...changes} : original)
+          const update = screenshot && typeof changes?.done === "boolean"
+            ? {...changes, confirmed_at: confirmationTime()}
+            : changes;
+          const tasks = update
+            ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...update} : original)
             : report.tasks.filter((_, i) => !indices.includes(i));
           choose("your updated boards", {checklist: {...report, tasks}});
         });
@@ -1094,6 +1098,15 @@
       function confirmCounter(row, task) {
         action(row, task, "Confirm open", {done: false});
         action(row, task, "Mark done", {done: true});
+      }
+      function confirmationTime() {
+        const now = new Date();
+        const offset = -now.getTimezoneOffset();
+        const minutes = Math.abs(offset);
+        const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+        const remainder = String(minutes % 60).padStart(2, "0");
+        const local = new Date(now.getTime() + offset * 60000).toISOString().slice(0, 19);
+        return local + (offset < 0 ? "-" : "+") + hours + ":" + remainder;
       }
       if (plan.status !== "ok") {
         details.open = true;
@@ -1117,13 +1130,13 @@
         const list = element("ul");
         tasks.forEach((task, index) => {
           const unknown = screenshot && task.done == null;
-          const label = unknown ? "Status unknown" : task.done ? "Done" : "Open";
+          const label = unknown ? "Status unknown" : recheck.has(index) ? "Check current status" : task.done ? "Done" : "Open";
           const row = entry(task, label + " · " + task.title);
           const original = report?.tasks?.[index];
           if (original?.title === task.title && (original.set_number ?? null) === (task.set_number ?? null)
               && (unknown ? original.done == null : Boolean(original.done) === task.done)) {
             const counter = {...task, report_indices: [index]};
-            if (unknown) confirmCounter(row, counter);
+            if (unknown || recheck.has(index)) confirmCounter(row, counter);
             else action(row, counter, task.done ? "Reopen" : "Mark done", {done: !task.done});
             action(row, counter, "Remove");
           }
@@ -1146,9 +1159,21 @@
         details.append(element("h2", activity.action), list);
       }
       for (const task of plan.unresolved) {
-        if (task.done && task.status !== "choose_set") continue;
+        if (task.done && !["choose_set", "needs_confirmation"].includes(task.status)) continue;
         const check = element("div");
         check.append(element("h2", "Check " + task.title));
+        if (task.status === "needs_confirmation") {
+          check.append(element("p", "Check this counter in game before using it for this visit."));
+          if (task.choices.length) {
+            const list = element("ul");
+            for (const choice of task.choices) list.append(entry(choice, choice.action));
+            check.append(list);
+          }
+          confirmCounter(check, task);
+          action(check, task, "Remove");
+          details.append(check);
+          continue;
+        }
         if (task.status === "completion_unknown") {
           check.append(element("p", "Status unknown on " + (names[task.board] || task.board) + "."));
           confirmCounter(check, task);
