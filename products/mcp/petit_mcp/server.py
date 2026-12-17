@@ -891,6 +891,7 @@ def _home_stock_matches(book: Journal, shop: dict, section: shop_stock.Shelf, te
 def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
                     limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Find a seed or good by display name, part of its name or exact Starmigo item ID.
+    If the seed board has an item filter, missing matches outside that filter are unchecked.
     If the latest shop read lacks a shelf, previous_matches are dated sightings. Refresh before relying on them."""
     term = query.strip().casefold()
     if not term:

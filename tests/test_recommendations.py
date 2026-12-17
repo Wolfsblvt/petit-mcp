@@ -633,6 +633,25 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
         self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
 
+    def test_find_stock_keeps_seed_filter_scope_on_current_and_expired_results(self):
+        matching = {"id": "014", "name": "Pepper Seeds", "visit_code": "fixture-current", "stale_period": False}
+        board = {"source": "Starmigo", "observed_at": "2026-01-01T10:00:00+00:00", "kind": "seed_list",
+                 "facts": {"filter_item_id": "014", "entries": [matching]}}
+        path = self.root / "seed_list.json"
+        save(path, board)
+        filtered = find_shop_stock("14")["seed_board"]
+        self.assertEqual(filtered["board_filtered_to_item_id"], "014")
+        self.assertEqual(filtered["matches"], [])
+        self.assertIn("filter cleared", filtered["action"])
+        self.assertEqual(find_shop_stock("pepper")["seed_board"]["matches"], [matching])
+
+        board["facts"]["board_refresh_end_unix"] = 1
+        save(path, board)
+        expired = find_shop_stock("014")["seed_board"]
+        self.assertEqual(expired["status"], "period_expired")
+        self.assertEqual(expired["board_filtered_to_item_id"], "014")
+        self.assertEqual(expired["previous_matches"], [{"id": "014", "name": "Pepper Seeds"}])
+
     def test_find_stock_keeps_previous_matches_when_a_partial_shop_omits_the_shelf(self):
         from petit_mcp import shop_stock
 
