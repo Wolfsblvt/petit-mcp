@@ -605,7 +605,30 @@ final class JournalNavigationTests: XCTestCase {
             guard secondView.isHittable else { return XCTFail(app.debugDescription) }
             secondView.tap()
         }
-        XCTAssertTrue(app.images["Picture 1 of 1 · The earlier garden"].waitForExistence(timeout: 8), app.debugDescription)
+        let earlierPicture = app.images["Picture 1 of 1 · The earlier garden"]
+        XCTAssertTrue(earlierPicture.waitForExistence(timeout: 8), app.debugDescription)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let device = XCUIDevice.shared
+            let window = app.windows.firstMatch
+            defer { device.orientation = .portrait }
+            device.orientation = .landscapeLeft
+            let wider = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.frame.width > window.frame.height
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [wider], timeout: 12), .completed, app.debugDescription)
+            XCTAssertTrue(earlierPicture.waitForExistence(timeout: 8), app.debugDescription)
+            if !secondView.exists {
+                let firstPicture = app.images["Picture 1 of 1 · An afternoon harvest"]
+                XCTAssertTrue(firstPicture.waitForExistence(timeout: 8), app.debugDescription)
+                XCTAssertLessThan(firstPicture.frame.midX, earlierPicture.frame.midX)
+            }
+            device.orientation = .portrait
+            let narrower = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.frame.height > window.frame.width
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [narrower], timeout: 12), .completed, app.debugDescription)
+            XCTAssertTrue(earlierPicture.waitForExistence(timeout: 8), app.debugDescription)
+        }
         openJournalSheetRow("Overlay pictures", in: app)
         let opacity = app.sliders["Second picture opacity"]
         XCTAssertTrue(opacity.waitForExistence(timeout: 8), app.debugDescription)
