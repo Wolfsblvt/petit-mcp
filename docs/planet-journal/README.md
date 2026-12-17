@@ -227,6 +227,8 @@ To find a collection note across planets, enter a name, category or phrase like 
 
 For a local legend, open its saved goal and choose **Story so far → Add an attempt or guess**. Record an evening when nothing appeared or what you thought you saw, then save the goal. The entries are dated, searchable and kept when you finish the goal or reconsider the identification. You can also ask Sprout to record your attempt or guess on that goal.
 
+Choose **Link a journal page** in the same section to keep a later photo or note with the story. Search this journal, choose a page and save the goal. To remove an association, use **Remove page link** and save. This keeps the original page in the journal. If you move to another device, restore the journal pages as well as the play plan to reopen the links.
+
 In **Shortcuts**, choose **Planet Journal → Find Saved Goals**. Leave **Words to find** empty to pick up a recent bookmark, or enter a clue like `Wheat`. You can edit the search when the journal opens. If you’re in the middle of an edit, finish it and return to the journal home screen to see the results. Only the latest shortcut or reminder waits there.
 
 Ready to pick it up? Tap **Try first in a new visit** under an open result. You can also start a visit from the latest bookmark, a single open match in your play plan or a journal answer that links to an open goal. The visit starts from the saved plan. A previous visit’s skips and temporary times stay with that visit.

@@ -116,6 +116,24 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
     /// The original page in the same journal, if it is still available.
     public var journalPageID: UUID?
+    private var supportingJournalPages: [UUID]?
+    public var supportingJournalPageIDs: [UUID] { supportingJournalPages ?? [] }
+
+    /// Keep a later journal page with the story without copying its content.
+    public mutating func addSupportingJournalPage(_ id: UUID) {
+        guard id != journalPageID, !supportingJournalPageIDs.contains(id) else { return }
+        supportingJournalPages = supportingJournalPageIDs + [id]
+    }
+
+    public mutating func removeSupportingJournalPage(_ id: UUID) {
+        let remaining = supportingJournalPageIDs.filter { $0 != id }
+        supportingJournalPages = remaining.isEmpty ? nil : remaining
+    }
+
+    var validJournalPageLinks: Bool {
+        Set(supportingJournalPageIDs).count == supportingJournalPageIDs.count
+            && !supportingJournalPageIDs.contains { $0 == journalPageID }
+    }
 
     public var packingItems: [RecipeIngredient] {
         if let giftVisit { return [giftVisit.item] }
@@ -808,7 +826,7 @@ public actor PlayGoalJournal {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
-              edited.validSightings, edited.validStoryEntries,
+              edited.validSightings, edited.validStoryEntries, edited.validJournalPageLinks,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             let index = plan.goals.firstIndex(where: { $0.id == edited.id })
