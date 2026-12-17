@@ -47,17 +47,7 @@ final class ShareViewController: UIViewController {
                 do {
                     for (index, provider) in pictures.enumerated() {
                         message.text = "Keeping picture \(index + 1) of \(pictures.count)…"
-                        let filename = provider.suggestedName
-                        let copied = await withCheckedContinuation { (reply: CheckedContinuation<Bool, Never>) in
-                            provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, error in
-                                do {
-                                    guard let url else { throw error ?? CocoaError(.fileReadUnknown) }
-                                    try inbox.copy(url, to: staging, index: index, suggestedName: filename)
-                                    reply.resume(returning: true)
-                                } catch { reply.resume(returning: false) }
-                            }
-                        }
-                        if copied { accepted += 1 }
+                        if await inbox.copy(provider, to: staging, index: index) { accepted += 1 }
                     }
                     guard accepted > 0 else { throw CocoaError(.fileReadCorruptFile) }
                     try inbox.finish(staging)

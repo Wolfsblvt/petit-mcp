@@ -168,6 +168,33 @@ final class CropBagTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
+    @MainActor
+    func testShareProviderCopiesAnAvailableImageRepresentationWithoutReencoding() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = SharedScreenshots(directory: folder)
+        let staging = try inbox.begin()
+        let provider = NSItemProvider()
+        provider.suggestedName = "1700000000000.png"
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.heic.identifier, fileOptions: [], visibility: .all) { reply in
+            reply(nil, false, CocoaError(.fileReadNoSuchFile))
+            return nil
+        }
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, fileOptions: [], visibility: .all) { reply in
+            reply(url, false, nil)
+            return nil
+        }
+        let copied = await inbox.copy(provider, to: staging, index: 0)
+        XCTAssertTrue(copied)
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        try inbox.finish(staging)
+        let batch = try XCTUnwrap(inbox.pending().first)
+        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["0.1700000000000"])
+        let picture = try XCTUnwrap(batch.pictures.first)
+        XCTAssertEqual(try Data(contentsOf: picture), try Data(contentsOf: url))
+    }
+
     func testAutoReadOnlyAppliesUniqueNewerStacksAndUndoRespectsLaterEdits() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
         let journal = PlayGoalJournal()
