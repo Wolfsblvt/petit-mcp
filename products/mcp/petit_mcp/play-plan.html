@@ -1621,10 +1621,20 @@
       const button = element("button", label, "goal-choice");
       const notice = element("p", "", "source");
       notice.setAttribute("role", "status");
+      const check = element("button", "Check for new readings", "goal-choice");
+      check.type = "button";
+      check.hidden = true;
+      check.onclick = () => choose("this visit", {});
       button.type = "button";
       button.onclick = () => {
+        check.hidden = true;
         notice.textContent = loading;
         callCardTool("refresh_player_data", {source}, result => {
+          if (result?.source === source && result.status === "refresh_unconfirmed") {
+            notice.textContent = "The collector may still be working. Check for new readings before refreshing again.";
+            check.hidden = false;
+            return;
+          }
           const text = result?.source === source ? describeResult(result) : null;
           if (text) {
             choose("this visit", {}, null, {text});
@@ -1634,7 +1644,7 @@
             ? result.action : "Couldn’t confirm the refresh. Check with your assistant before trying again.";
         });
       };
-      controls.append(button, notice);
+      controls.append(button, notice, check);
       return controls;
     }
 

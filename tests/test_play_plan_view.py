@@ -4389,9 +4389,25 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "partial", "updated": ["shop"]}})
+                        "source": "market", "status": "refresh_unconfirmed"}})
+                    await frame.get_by_text("The collector may still be working.", exact=False).wait_for()
+                    await frame.get_by_role("button", name="Check for new readings").click()
                     await page.wait_for_function("requests.length === 3")
                     replan = await page.evaluate("requests[2]")
+                    assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
+                    await deliver(id=replan["id"], result={"structuredContent": plan})
+                    await frame.get_by_role("button", name="Check for new readings").wait_for(state="hidden")
+                    await page.wait_for_function("requests[3]?.method === 'ui/update-model-context'")
+                    assert await page.evaluate("requests.filter(r => r.method === 'tools/call').length") == 3
+
+                    await page.evaluate("requests.length = 0")
+                    await refresh.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "market", "status": "partial", "updated": ["shop"]}})
+                    await page.wait_for_function("requests.length === 2")
+                    replan = await page.evaluate("requests[1]")
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
                     await deliver(id=replan["id"], result={"structuredContent": plan})
                     await frame.get_by_text("Shop refreshed. Some boards are still missing.", exact=True).wait_for()
