@@ -2352,7 +2352,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Market", in: app)
         let market = app.navigationBars["Home crop bids"]
-        let add = market.buttons["Add screenshots"]
+        XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
+        let add = app.buttons["Add screenshots"]
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
         let sample = app.buttons["Use sample screenshot"]
