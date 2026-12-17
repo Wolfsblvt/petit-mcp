@@ -123,6 +123,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("My play plan", in: app)
         openJournalRow("Chat about this plan", in: app)
+        let chat = app.navigationBars["Planet chat"]
+        guard chat.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let add = app.buttons["Add screenshots"].firstMatch
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
@@ -131,6 +133,7 @@ final class JournalNavigationTests: XCTestCase {
         sample.tap()
         XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
         closeScreenshotImport(in: app)
+        XCTAssertTrue(chat.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
