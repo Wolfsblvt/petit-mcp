@@ -210,7 +210,9 @@ struct HomeShopView: View {
                 let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     NavigationLink("Compare my harvest") {
-                        HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice)
+                        HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice) {
+                            self.reading = $0
+                        }
                     }
                     NavigationLink("Price watches") {
                         PriceWatchesView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
@@ -665,15 +667,18 @@ struct HarvestTarget: View {
 }
 
 private struct HarvestView: View {
-    let reading: HomeShopReading
+    @State var reading: HomeShopReading
     let sample: Bool
     let goals: PlayGoalJournal
+    let updated: (HomeShopReading) -> Void
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
     @State private var travel = SaleTravel()
     @State private var target = ""
+    @State private var readingShop = false
+    @State private var retainedCrops: [HomeShopReading.Bid] = []
     private var validTarget: Bool { target.isEmpty || (Int(target) ?? 0) > 0 }
     @FocusState private var editing: HarvestField?
 
@@ -685,7 +690,7 @@ private struct HarvestView: View {
 
     private var choices: [HomeShopReading.Bid] {
         var seen = Set<String>()
-        return (reading.bids + reading.boardOnlyCrops).filter { bid in
+        return (reading.bids + reading.boardOnlyCrops + retainedCrops).filter { bid in
             guard let key = bid.itemID ?? bid.name, !key.isEmpty else { return false }
             return seen.insert(key).inserted
         }
@@ -707,6 +712,14 @@ private struct HarvestView: View {
             }
         }
         .navigationTitle("Compare my harvest")
+        .sheet(isPresented: $readingShop) {
+            StarmigoShopSheet(previous: reading) { display in
+                let saved = try await HomeShopJournal.appDisplay.save(display)
+                retainedCrops = choices.filter { !(amounts[$0.itemID ?? $0.label] ?? "").isEmpty }
+                reading = saved
+                updated(saved)
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = nil } }
         }
@@ -746,6 +759,13 @@ private struct HarvestView: View {
 
     private var comparison: some View {
         Section("Where to sell") {
+            if !sample {
+                Button("Read current Starmigo prices") {
+                    editing = nil
+                    readingShop = true
+                }
+                LabeledContent("Observed", value: reading.observedAt.formatted())
+            }
             let entries = choices.compactMap { bid -> HarvestStack? in
                 let key = bid.itemID ?? bid.label
                 guard let text = amounts[key], !text.isEmpty else { return nil }
