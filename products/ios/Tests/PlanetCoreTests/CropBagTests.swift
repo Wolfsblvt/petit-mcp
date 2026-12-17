@@ -168,19 +168,22 @@ final class CropBagTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
-    func testAlbumScreenshotContainsAnEligibleStackAndNeedsAnExplicitCaptureDate() async throws {
+    func testAlbumScreenshotUsesTheConfirmedDateForAConfidentStack() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "1797336000000", withExtension: "png", subdirectory: "Fixtures"))
         let bytes = try Data(contentsOf: url)
         let reading = try await ScreenshotText.read(bytes)
         XCTAssertEqual(reading.suggestedSubject, .inventory)
-        XCTAssertTrue(reading.hasAutomaticCounts, "Recognized snippets: \(reading.snippets)")
+        XCTAssertEqual(reading.counts.map(\.quantity), [12], "Recognized snippets: \(reading.snippets)")
         XCTAssertNil(ScreenshotText.captureTime(bytes))
         let confirmedDate = try XCTUnwrap(SharedScreenshots.albumDate(url.lastPathComponent))
 
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
         let grade = CropGrade(id: "crop.wheat", itemID: "41", name: "Wheat")
         let journal = PlayGoalJournal()
-        let result = try await journal.applyScreenshot(reading, grades: [grade], takenAt: confirmedDate, in: scope)
+        // Vision can transcribe the right text with different confidence across system versions.
+        let recognized = reading.snippets
+        let confidentReading = ScreenshotText(lines: recognized, confident: recognized)
+        let result = try await journal.applyScreenshot(confidentReading, grades: [grade], takenAt: confirmedDate, in: scope)
         let update = try XCTUnwrap(result)
         XCTAssertEqual(update.applied.map(\.quantity), [12])
         XCTAssertEqual(update.applied.first?.observedAt, Date(timeIntervalSince1970: 1797336000))
