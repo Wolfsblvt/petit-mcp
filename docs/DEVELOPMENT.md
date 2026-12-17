@@ -483,7 +483,17 @@ The iOS target bundles [its required-reason API manifest](../products/ios/App/Pr
 
 **About Planet Journal** shows the app version, source, project license and bundled notices. When updating the iOS Swift package pins, check the `MCP` target’s dependency list and copy the exact runtime license and notice files to [OpenSourceNotices](../products/ios/App/OpenSourceNotices). The current app uses Swift MCP SDK, EventSource, Swift Log and Swift System. The SDK’s pinned license describes its MIT and Apache transition. SwiftNIO is used by the SDK’s conformance server, and DocC is used by the documentation toolchain.
 
-For device sharing, provision both the app and its embedded JournalShare extension (the app bundle ID plus `.share`). Assign both targets the same App Group in `products/ios/Share/Journal.entitlements`. Use your own registered IDs and update the matching container in SharedScreenshots.swift when building under another team. An unsigned build does not verify group access. On a device, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives.
+For a signed development or Ad Hoc build, provision the app and both embedded extensions. All three profiles must match their bundle IDs and cover the intended devices. [Apple’s Ad Hoc provisioning guide](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile)
+
+| Target | Bundle identifier | App Group |
+| --- | --- | --- |
+| PlanetJournal | `com.wolfsblvt.petitplanet.journal` | Same group as JournalShare |
+| JournalShare | `com.wolfsblvt.petitplanet.journal.share` | Same group as PlanetJournal |
+| JournalPlanetWidget | `com.wolfsblvt.petitplanet.journal.widget` | None for the current widget |
+
+The app and Share extension use [the same entitlement file](../products/ios/Share/Journal.entitlements). When signing under another team, use your own registered IDs and update the container in [SharedScreenshots.swift](../products/ios/Sources/PlanetCore/SharedScreenshots.swift) to match the group. The widget shows an illustrated globe and opens the app through a deep link.
+
+On the signed build, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives. Add the journal widget, select a landmark in the app, then tap the widget and check that it opens the selected place. The unsigned IPA verifies the presence and bundle identity of each extension. Installation, App Group access and widget behavior require a device.
 
 On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **PlanetJournal** scheme and run it on an iPhone simulator.
 
