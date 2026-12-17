@@ -225,7 +225,7 @@ If you know the recipe, ask “I want to make four Gingerbread Cookies. Which in
 
 Ask “Refresh market prices now, then compare selling 16 Wheat here and away.” The private MCP tool **Refresh now** (`refresh_player_data`) accepts one source. Use `market` for current bids, `planet_card` after progress or a resident change, and `web_check_in` to check the web reward status. A check never claims the reward. Use saved readings for follow-up questions.
 
-On a play card that supports tool calls, **Refresh market** also appears beside the reading status when bids are missing, expired or unverified. It keeps your visit choices and reports if the collector needs you to sign in again.
+On a play card that supports tool calls, **Refresh market** appears beside the reading status when bids are missing, expired or unverified. If the home crop prices expire while the card is open, the same control appears as soon as the card checks the deadline. The refresh keeps your visit choices and reports if the collector needs you to sign in again.
 
 Use **Refresh Planet Card** on the play card after a story milestone or a Neighbor change. The card keeps your current planet and visit choices. If the collector updates another planet, the card says so and keeps the selected planet’s reading dated.
 
