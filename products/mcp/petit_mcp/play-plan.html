@@ -1556,7 +1556,8 @@
         area.append(button);
       }
       if (hostCapabilities.serverTools && toolArguments !== null) {
-        if (!plan.home_only && sale && ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status)) {
+        const homeEstimate = plan.recorded_harvest?.home_estimate?.status === "compared";
+        if (!plan.home_only && sale && (homeEstimate || ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status))) {
           option("Stay home this time", {home_only: true});
           const trip = sale.target_sale ?? sale.complete_trips?.[0] ?? sale.partial_trips?.[0];
           if (trip?.visit_code) option("Skip " + trip.visit_code, {skip_buyer_codes: [...skipped, trip.visit_code]});

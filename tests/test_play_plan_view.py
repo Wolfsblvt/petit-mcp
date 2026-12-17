@@ -2160,6 +2160,24 @@ async def browser_specimen():
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     removed = await client.call_tool("forget_neighbor_visit", report)
                     assert not removed.isError
+                    # An expired buyer board may still leave current home bids for the seed order.
+                    await page.evaluate("window.requests=[]")
+                    expired_board = {**board, "facts": {**board["facts"], "board_refresh_end_unix": 1}}
+                    with patch("petit_mcp.server.get_market_observation",
+                               side_effect=lambda kind="shop": expired_board if kind == "crop_list" else markets[kind]):
+                        home_fallback = await seed_visit(from_bag)
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": from_bag})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": home_fallback})
+                        await frame.get_by_text("Only home bids are included.", exact=False).first.wait_for()
+                        travel = frame.locator("#sale-travel")
+                        assert not await travel.get_by_role("button", name="Skip Garden").count()
+                        await travel.get_by_role("button", name="Stay home this time").click(timeout=5000)
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        home_args = {**from_bag, "home_only": True}
+                        assert request["params"]["arguments"] == home_args
+                        await deliver(id=request["id"], result={"structuredContent": await seed_visit(home_args)})
+                        await travel.get_by_text("Home bids only this visit", exact=True).wait_for()
                     stacks = [{"crop": "Wheat", "quantity": 2}, {"crop": "Corn", "quantity": 6}]
                     # A separate sale target can use a different buyer than the full harvest.
                     direct = {**planets[0], "harvest": stacks}
