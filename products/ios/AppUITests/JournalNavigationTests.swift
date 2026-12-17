@@ -439,6 +439,62 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
+    func testLinkAndKeepALaterPageFromASavedGoal() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let suffix = String(UUID().uuidString.prefix(6))
+        let legend = "The bridge fish " + suffix
+        let report = "The river was quiet at dusk " + suffix
+
+        func writePage(_ words: String) {
+            openJournalSheetRow("Write a page", in: app)
+            let input = app.descendants(matching: .any)["memory-words"].firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 8), app.debugDescription)
+            input.tap()
+            input.typeText(words)
+            openJournalSheetRow("Save page", in: app)
+        }
+
+        writePage(legend)
+        openJournalSheetRow("Plan from this page", in: app)
+        openJournalSheetRow("Save", in: app)
+        XCTAssertTrue(app.staticTexts["page-goal-saved"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Done"].firstMatch.tap()
+        writePage(report)
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Done"].firstMatch.tap()
+
+        goBack(in: app)
+        openJournalRow("My play plan", in: app)
+        openSavedJournalGoal(legend, in: app)
+        openJournalSheetRow("Link a journal page", in: app)
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", report)).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 8), app.debugDescription)
+        page.tap()
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 8), app.debugDescription)
+        openJournalSheetRow("Save", in: app)
+
+        let goal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", legend)).firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 8), app.debugDescription)
+        goal.tap()
+        for _ in 0..<4 where !page.isHittable { app.swipeUp() }
+        XCTAssertTrue(page.isHittable, app.debugDescription)
+        page.tap()
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[report].exists)
+        app.buttons["Done"].firstMatch.tap()
+        openJournalSheetRow("Remove page link", in: app)
+        XCTAssertTrue(page.waitForNonExistence(timeout: 8), app.debugDescription)
+        openJournalSheetRow("Save", in: app)
+
+        goBack(in: app)
+        openJournalRow("Open my journal", in: app)
+        XCTAssertTrue(app.staticTexts[report].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     private func openSavedJournalGoal(_ words: String, in app: XCUIApplication) {
         let plan = app.collectionViews.firstMatch
         guard plan.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
