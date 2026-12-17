@@ -42,6 +42,7 @@ struct PlanetJournalView: View {
         let planets = savedCards.map { FirstMoveView.Planet(origin: .planetCard, role: $0) }
             + roles.map { FirstMoveView.Planet(origin: .files, role: $0) }
         let initial = planets.count == 1 ? planets.first : planets.first { $0 == recentPlanet }
+        let marketScreenshots = ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
         NavigationStack {
             List {
                 if !loading && !batches.isEmpty {
@@ -111,7 +112,8 @@ struct PlanetJournalView: View {
                     .accessibilityLabel("Explore a sample planet")
                     .accessibilityHint("Try it offline without signing in.")
                 }
-                NavigationLink("Market") { HomeShopView() }.disabled(clearingSignIn)
+                NavigationLink("Market") { HomeShopView(screenshots: marketScreenshots) }
+                    .disabled(clearingSignIn)
                 NavigationLink("Find goals and clues") {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
                 }
@@ -191,7 +193,7 @@ struct PlanetJournalView: View {
                 case .findGoals(let query):
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
                 case .shop(let end):
-                    HomeShopView(reminderEnd: end)
+                    HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
                 case nil:

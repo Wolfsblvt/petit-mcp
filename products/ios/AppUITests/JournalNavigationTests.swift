@@ -2164,6 +2164,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(budget.value as? String, "13")
     }
 
+    func testReviewScreenshotFromMarketWithoutOpeningStarmigo() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot", "-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launch()
+        openJournalRow("Market", in: app)
+        let market = app.navigationBars["Home crop bids"]
+        let add = market.buttons["Add screenshots"]
+        guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        add.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.staticTexts["Personal journal"].exists)
+        sample.tap()
+        XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
+        closeScreenshotImport(in: app)
+        XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testRefreshMarketFromFirstMoveWithoutLosingVisitTime() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
