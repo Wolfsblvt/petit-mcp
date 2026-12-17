@@ -1045,13 +1045,8 @@
       details.append(element("summary", "Your task boards"));
       const observation = plan.checklist_observation;
       const screenshot = observation?.source === "screenshot";
-      if (screenshot || observation?.observed_at) {
-        const date = observation.observed_at && new Date(observation.observed_at).toLocaleString(undefined,
-          {dateStyle: "medium", timeStyle: "short"});
-        const source = screenshot ? "Screenshot" : "Player report";
-        details.append(element("p", source + " · " + (date || "Capture date unknown") +
-          ". Check the current counters in game.", "source"));
-      }
+      const sourceLabel = checklistSource(observation);
+      if (sourceLabel) details.append(element("p", sourceLabel, "source"));
       const report = toolArguments?.checklist;
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {

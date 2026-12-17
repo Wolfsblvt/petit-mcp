@@ -2822,13 +2822,17 @@ async def browser_specimen():
                             {"task": {"eng": "Garden"}, "goal": {"eng": "Water trees"},
                              "reward": [{"name": {"eng": "Snowspring Archiboo"}, "qty": 2}]}]}]}}
                     report = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Garden"}])
+                    dated_report = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T18:20:00+01:00", tasks=[
+                        {"board": "footprints", "title": "Garden", "done": False},
+                        {"board": "footprints", "title": "Pond"}])
                     keepsake = {"neighbor": "Gale", "completed_stage": 0, "remaining_for_next_stage": 5,
-                                "available_archiboos": 2, "has_travel_pass": False, "checklist": report.model_dump()}
+                                "available_archiboos": 2, "has_travel_pass": False,
+                                "checklist": dated_report.model_dump(mode="json", exclude_unset=True)}
                     await deliver(method="ui/notifications/tool-input", params={"arguments": keepsake})
                     with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
                             "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
                         clock.now.return_value = snowfall.START
-                        plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", report)
+                        plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", dated_report)
                         partial = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng")
                         uncertain = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng", report)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
@@ -2842,6 +2846,10 @@ async def browser_specimen():
                     assert "1 more to earn" in estimate and "Extra copy" not in estimate
                     await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
                     await frame.get_by_text("Garden · 2").wait_for()
+                    evidence = frame.locator("#footprints").get_by_text("Screenshot ·", exact=False)
+                    assert "2026" in await evidence.inner_text()
+                    assert "Check the current counters" in await evidence.inner_text()
+                    await frame.get_by_text("The estimate uses tasks with a known open counter", exact=False).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_text("Update your estimate").click()
                     stage_number = frame.get_by_label("Last completed stage")
