@@ -4,7 +4,7 @@
 
 Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad, currently named Planet Journal in builds. Dear Little Planet is the selected public name; the actual labels and paths below follow the existing build. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
-[Planet Journal support](support.md) · [Privacy and data](privacy.md)
+[Dear Little Planet support](support.md) · [Privacy and data](privacy.md)
 
 ## Start here
 
