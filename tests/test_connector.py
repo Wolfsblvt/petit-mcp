@@ -189,6 +189,12 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(ready["readings_to_open"], [{"tool": "get_saved_planet", "arguments": args}])
                 self.assertEqual(get_saved_planet(**args)["observed_at"], ready["observed_at"]["test/42"])
                 self.assertEqual(get_saved_planet(**garden)["source"], "HoYoLAB Battle Chronicle")
+                cards = {card["uid"]: card for card in get_connection_status()["planet_cards"]}
+                self.assertEqual(cards["42"]["source"], "HoYoLAB Battle Chronicle")
+                self.assertEqual(cards["42"]["snapshot_observed_at"], get_saved_planet(**garden)["observed_at"])
+                self.assertEqual(cards["42"]["complete_planet_card_at"], ready["observed_at"]["test/42"])
+                self.assertNotEqual(cards["42"]["snapshot_observed_at"], cards["42"]["complete_planet_card_at"])
+                self.assertEqual(cards["43"]["snapshot_observed_at"], cards["43"]["complete_planet_card_at"])
                 unchanged = await refresh_player_data("planet_card")
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])

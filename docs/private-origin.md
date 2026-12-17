@@ -233,6 +233,8 @@ The refresh can return `readings_to_open` with the tool and arguments for each n
 
 Concurrent requests for the same source share a pass with either the local browser or a [separate collector](DEVELOPMENT.md#refresh-on-demand). The pass can finish if one chat disconnects. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. Collection may still be running.
 
+In `get_connection_status`, each planet's `snapshot_observed_at` dates the newest saved snapshot and the source and sections shown beside it. `complete_planet_card_at` dates the last complete Planet Card. A newer Battle Chronicle reading can update the snapshot without updating the complete Card.
+
 ## State and recovery
 
 The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.
