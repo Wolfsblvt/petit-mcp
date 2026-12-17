@@ -94,13 +94,15 @@ struct DailyGuideView: View {
     var body: some View {
         ScrollViewReader { proxy in
             boards.toolbar {
-                if !openIDs.isEmpty {
-                    Button("Selected (\(openIDs.count))") {
-                        proxy.scrollTo("selection", anchor: .top)
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if !openIDs.isEmpty {
+                        Button("Selected (\(openIDs.count))") {
+                            proxy.scrollTo("selection", anchor: .top)
+                        }
                     }
-                } else {
                     TaskByNameButton(journal: journal, scope: scope, checklist: checklist,
                                      evidence: screenshot?.evidence) { checklist = $0 }
+                        .disabled(saving)
                 }
             }
         }
