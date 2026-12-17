@@ -739,8 +739,7 @@ final class JournalNavigationTests: XCTestCase {
         field.tap()
         field.typeText(place)
         app.buttons["Save changes"].tap()
-        XCTAssertTrue(original.waitForExistence(timeout: 8), app.debugDescription)
-        original.tap()
+        openJournalSheetRow("Open original journal page", in: app)
         let history = app.buttons["Pages from " + place]
         for _ in 0..<4 where !history.isHittable { app.swipeUp() }
         guard history.isHittable else { return XCTFail(app.debugDescription) }
