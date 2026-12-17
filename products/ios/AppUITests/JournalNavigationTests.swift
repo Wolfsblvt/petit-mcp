@@ -463,7 +463,7 @@ final class JournalNavigationTests: XCTestCase {
         let open = app.buttons["Open a traveling recipe from Files"]
         for _ in 0..<4 where !open.isHittable { app.collectionViews.firstMatch.swipeDown() }
         openJournalRow("Open a traveling recipe from Files", in: app)
-        openExportedCard(filename, in: app)
+        openExportedCard(filename, expecting: "traveling-recipe-replacement", in: app)
         enter("1 apple", in: "traveling-recipe-replacement")
         enter("Picked an apple this time.", in: "traveling-recipe-note")
         openJournalSheetRow("Review traveling recipe", in: app)
@@ -516,7 +516,7 @@ final class JournalNavigationTests: XCTestCase {
         let open = app.buttons["Open an invitation from Files"]
         for _ in 0..<4 where !open.isHittable { app.swipeDown() }
         openJournalRow("Open an invitation from Files", in: app)
-        openExportedCard(filename, in: app)
+        openExportedCard(filename, expecting: "invitation-reply", in: app)
         enter("I picked the river bench.", in: "invitation-reply")
         openJournalSheetRow("Review invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
@@ -767,10 +767,13 @@ final class JournalNavigationTests: XCTestCase {
         return String(receipt.label.dropFirst("Saved ".count))
     }
 
-    private func openExportedCard(_ filename: String, in app: XCUIApplication) {
+    private func openExportedCard(_ filename: String, expecting field: String, in app: XCUIApplication) {
+        let importedField = app.descendants(matching: .any)[field].firstMatch
+        XCTAssertFalse(importedField.exists, app.debugDescription)
         let local = app.buttons[filename].firstMatch
         if local.waitForExistence(timeout: 3) {
             local.tap()
+            XCTAssertTrue(importedField.waitForExistence(timeout: 12), app.debugDescription)
             return
         }
         let browse = app.buttons["Browse other locations…"]
@@ -783,7 +786,15 @@ final class JournalNavigationTests: XCTestCase {
         guard file.waitForExistence(timeout: 12) else {
             return XCTFail("Could not find \(filename) in Files. " + app.debugDescription)
         }
+        XCTAssertTrue(file.isHittable, "Files listed \(filename) but it could not be selected. " + app.debugDescription)
+        let pickerBeforeSelection = app.debugDescription
         file.tap()
+        guard importedField.waitForExistence(timeout: 12) else {
+            let attachment = XCTAttachment(string: pickerBeforeSelection)
+            attachment.name = "Files before selecting \(filename)"
+            add(attachment)
+            return XCTFail("Selecting \(filename) in Files did not open the imported card. " + app.debugDescription)
+        }
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
