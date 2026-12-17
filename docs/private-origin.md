@@ -209,6 +209,8 @@ If the connection works but a recently added tool is missing, check how the work
 
 OpenAI documents custom MCP connection setup as web-only. The mobile app has a plugin directory, and capabilities vary by plugin, account and device. After connecting on web, open Plugins on the phone using the same account and workspace. If the companion is offered there, invoke it in a fresh chat and ask it to read the saved goal or planet. Seeing a plugin tile or an earlier chat answer does not establish a fresh tool call. Direct use of this private companion from ChatGPT mobile remains unverified. [Custom MCP connections](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Plugins on mobile](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
 
+ChatGPT Sites can also publish an MCP server as a plugin, with separate permissions for the site, plugin and connected service. This repository does not ship a Sites deployment. A test of that route would first need a successful call from ChatGPT mobile against synthetic readings, then a separate verification of access to the private collector and journal. [Hosting a plugin with ChatGPT Sites](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)
+
 ### Verify the connection and the readings
 
 > Call `get_connection_status`. Tell me when my complete Planet Card, the Starmigo shop, and each board were last read. Flag any missing or expired readings.
