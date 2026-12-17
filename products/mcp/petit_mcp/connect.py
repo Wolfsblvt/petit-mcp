@@ -34,7 +34,9 @@ class CollectorBrowserError(RuntimeError):
 
 CARD_LOGIN_ACTION = ("HoYoLAB showed Log In on the Planet Card. On the collector, use its reconnect launcher "
                      "or run petit-connect --planet-card --state-dir PATH with its existing private state directory. "
-                     "Sign in and choose your role. Keep using dated readings until then.")
+                     "On Linux, add --sign-in-browser /usr/bin/google-chrome (or the installed Chrome path). "
+                     "Sign in and choose your role, then close the window and refresh planet_card. "
+                     "Keep using dated readings until then.")
 MARKET_LOGIN_ACTION = ("Starmigo showed its guest login screen. On the collector, open its existing market profile "
                        "with petit-connect --state-dir PATH. On Linux, add --sign-in-browser /usr/bin/google-chrome "
                        "(or the installed Chrome path) to sign in through regular Chrome. Close the window, then "
