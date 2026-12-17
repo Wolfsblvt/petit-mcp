@@ -597,6 +597,9 @@ final class JournalNavigationTests: XCTestCase {
         guard scan.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         if !scan.isHittable { app.swipeUp() }
         scan.tap()
+        guard app.navigationBars["Inside pictures"].waitForExistence(timeout: 8) else {
+            return XCTFail("Picture search did not open. " + app.debugDescription)
+        }
         let match = app.buttons["journal-picture-match"].firstMatch
         guard match.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         match.tap()

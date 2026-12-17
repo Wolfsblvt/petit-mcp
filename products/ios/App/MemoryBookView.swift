@@ -165,6 +165,9 @@ struct DatedPages: View {
                     Text("Pictures").tag(true)
                 }.pickerStyle(.segmented)
             }
+            if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Search inside pictures") { scanning = true }
+            }
             if months.count > 1 {
                 Picker("Month", selection: $month) {
                     Text("All months").tag(Date?.none)
@@ -226,9 +229,6 @@ struct DatedPages: View {
             }
             NavigationLink("Paired postcards") {
                 TravelingPostcardView(scope: scope)
-            }
-            if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Button("Search inside pictures") { scanning = true }
             }
             if failure {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
