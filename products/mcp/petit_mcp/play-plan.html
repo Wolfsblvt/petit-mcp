@@ -1582,7 +1582,17 @@
       const period = plan.home_crop_period;
       const open = period?.period_expired === false &&
         Number.isSafeInteger(period.period_ends_unix) && period.period_ends_unix > Date.now() / 1000;
-      if (!open || plan.refresh_warnings?.market) byId("first").append(marketRefreshButton());
+      const controls = marketRefreshButton();
+      if (open && !plan.refresh_warnings?.market) {
+        // Use the existing bid clock, including when a hidden card becomes visible again.
+        controls.id = "market-reading-refresh";
+        controls.dataset.bidEnd = period.period_ends_unix;
+        controls.hidden = true;
+        const note = element("p", "Home crop bids have expired. Saved " + seenAt(period.observed_at) + ".", "source");
+        note.setAttribute("role", "status");
+        controls.prepend(note);
+      }
+      byId("first").append(controls);
     }
 
     function marketRefreshButton() {
@@ -1687,6 +1697,10 @@
     }
 
     function expireBid(bid) {
+      if (bid.id === "market-reading-refresh") {
+        bid.hidden = false;
+        return;
+      }
       // An over-limit seed order can carry a timed comparison inside an untimed recommendation.
       bid.remove();
     }
