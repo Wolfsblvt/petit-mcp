@@ -10,7 +10,7 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 - **Try it without signing in.** Tap **Explore a sample planet → Try a 15-minute visit**, then **Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
 - **Use your own planet.** Tap **Open HoYoLAB Planet Card**, sign in on the game page and open your planet. Tap **Review this card → Save to this device**. Back home, tap **Today** and check the planet, region and **Observed** date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
-- **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a picture and pick its journal. Try a moment you want to keep or a setup you want to remember. For a bag count, select the saved planet and check the capture time before accepting a suggested update. [Screenshot import and review](#add-a-game-screenshot)
+- **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
@@ -36,7 +36,9 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 ## Add a game screenshot
 
-You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
+You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. If you open **Add screenshots** inside a journal, that journal is already selected. Check the name at the top of the importer before you continue.
+
+Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
 - From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. Open Dear Planet, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
 - In Dear Little Planet, tap **Add screenshots** from the home screen, Saved data, **Market**, **Today**, or an open planet, journal, plan, collection, crop bag, packing list or Ask Sprout. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.

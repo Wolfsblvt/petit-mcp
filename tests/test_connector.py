@@ -376,6 +376,26 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                     {"observed_at": "2026-03-01T10:00:00Z", "sections": ["profile"]}])
                 self.assertNotIn("fixture-private", receipt)
 
+    def test_status_command_reports_the_remote_source_that_needs_reconnect(self):
+        from petit_mcp.transfer import ingest_packet
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            book.finish_refresh("planet_card", "refreshed")
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"market": {"status": "sign_in_required",
+                                                      "finished_at": "2026-03-02T10:00:00Z"}}}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch.object(sys, "argv", ["petit-connect", "--status", "--state-dir", root]), \
+                    patch("builtins.print") as output:
+                main()
+            receipt = json.loads(output.call_args.args[0])
+            market = receipt["collector_refresh"]["market"]
+            self.assertEqual(market["status"], "sign_in_required")
+            self.assertIn("--sign-in-browser", market["action"])
+            self.assertEqual(receipt["local_refresh"]["planet_card"]["status"], "refreshed")
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)

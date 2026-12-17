@@ -68,6 +68,18 @@ public struct NeighborGuide: Sendable {
         }()
     }
 
+    /// Read bundled guidance for an exact English name or slug without contacting the catalogue.
+    public static func giftHints(for name: String) -> Hints? {
+        let slug = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let notes = Notes.bundled, let row = notes.neighbors[slug] else { return nil }
+        var lines: [String] = []
+        if !row.likes.isEmpty { lines.append("May like · " + row.likes.joined(separator: ", ")) }
+        if !row.avoids.isEmpty { lines.append("May dislike · " + row.avoids.joined(separator: ", ")) }
+        if let caution = row.caution { lines.append(caution) }
+        lines.append("Community guides compared \(row.checked ?? notes.checked). These clues don’t confirm individual gifts.")
+        return Hints(lines: lines, guide: notes.guide, wiki: notes.wiki.appendingPathComponent(slug, isDirectory: true))
+    }
+
     public struct Visit: Sendable {
         public let neighbor: Neighbor
         public let birthday: String?
@@ -76,13 +88,7 @@ public struct NeighborGuide: Sendable {
         let marketIDs: [String: String]?
         var syntheticExample = false
         public var hints: Hints? {
-            guard !syntheticExample, let notes = Notes.bundled, let row = notes.neighbors[neighbor.slug] else { return nil }
-            var lines: [String] = []
-            if !row.likes.isEmpty { lines.append("May like · " + row.likes.joined(separator: ", ")) }
-            if !row.avoids.isEmpty { lines.append("May dislike · " + row.avoids.joined(separator: ", ")) }
-            if let caution = row.caution { lines.append(caution) }
-            lines.append("Community guides compared \(row.checked ?? notes.checked). These clues don’t confirm individual gifts.")
-            return Hints(lines: lines, guide: notes.guide, wiki: notes.wiki.appendingPathComponent(neighbor.slug, isDirectory: true))
+            syntheticExample ? nil : NeighborGuide.giftHints(for: neighbor.slug)
         }
         public var source: URL? {
             syntheticExample ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug)

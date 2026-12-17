@@ -35,8 +35,9 @@ class CollectorBrowserError(RuntimeError):
 CARD_LOGIN_ACTION = ("HoYoLAB showed Log In on the Planet Card. On the collector, use its reconnect launcher "
                      "or run petit-connect --planet-card --state-dir PATH with its existing private state directory. "
                      "Sign in and choose your role. Keep using dated readings until then.")
-MARKET_LOGIN_ACTION = ("Starmigo showed its guest login screen. On the collector, use its reconnect launcher "
-                       "or run petit-connect --state-dir PATH with its existing private state directory. Sign in, then "
+MARKET_LOGIN_ACTION = ("Starmigo showed its guest login screen. On the collector, open its existing market profile "
+                       "with petit-connect --state-dir PATH. On Linux, add --sign-in-browser /usr/bin/google-chrome "
+                       "(or the installed Chrome path) to sign in through regular Chrome. Close the window, then "
                        "refresh the shop and both boards before relying on current listings.")
 
 
@@ -407,7 +408,8 @@ def main():
             cards = [{"observed_at": card["last_seen"], "sections": card["sections"]} for card in result["planet_cards"]]
             print(json.dumps({"status": result["status"], "planet_cards": cards, "market_views": result["market_views"],
                               "web_check_in_observed_at": result["web_check_in_observed_at"],
-                              "local_refresh": result["local_refresh"]}, indent=2))
+                              "local_refresh": result["local_refresh"],
+                              "collector_refresh": result["collector_refresh"]}, indent=2))
             return
         if args.refresh or args.web_check_in or destination is not None:
             sources = ["web_check_in"] if args.web_check_in else ["planet_card" if page == CARD_PAGE else "market" for page in pages]

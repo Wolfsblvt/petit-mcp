@@ -1957,8 +1957,15 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Neighbor gift guide", in: app)
-        XCTAssertTrue(app.textFields["Neighbor name"].waitForExistence(timeout: 5))
+        let name = app.textFields["Neighbor name"]
+        guard name.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let clue = app.staticTexts["May like · white"]
+        XCTAssertFalse(clue.exists)
         XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
+        name.tap()
+        name.typeText("Heyu")
+        XCTAssertTrue(clue.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
     }
 
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
