@@ -33,7 +33,7 @@ struct ScreenshotButton: View {
             Button { presenting = true } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
                     ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
-                                    shared: shared, place: place)
+                                    shared: shared, place: place) { presenting = false }
                 }
         } else {
             Menu {
@@ -44,9 +44,9 @@ struct ScreenshotButton: View {
             } label: { label }
             .sheet(isPresented: $presenting, onDismiss: changed) {
                 if let target, let journal = target.origin == .planetCard ? cards : files {
-                    PlanetInbox(planet: target, journal: journal, shared: shared)
+                    PlanetInbox(planet: target, journal: journal, shared: shared) { presenting = false }
                 } else {
-                    ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared)
+                    ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
                 }
             }
         }
@@ -66,12 +66,13 @@ private struct PlanetInbox: View {
     let planet: FirstMoveView.Planet
     let journal: DeviceJournal
     let shared: SharedScreenshots.Batch?
+    let close: () -> Void
     @State private var scope: PlayGoalScope?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared) }
+            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared, close: close) }
             else if failed { Text("Couldn’t open this planet. Close and try again.") }
             else { ProgressView() }
         }
@@ -96,7 +97,8 @@ struct ScreenshotInbox: View {
     let scope: PlayGoalScope
     let name: String
     let place: String?
-    @Environment(\.dismiss) private var dismiss
+    // Close only the import sheet, even when it opens over a pushed navigation destination.
+    let close: () -> Void
     @State private var photos: [PhotosPickerItem] = []
     @State private var sources: [ScreenshotSource]
     @State private var choosingFiles = false
@@ -115,17 +117,20 @@ struct ScreenshotInbox: View {
     @State private var batchTimeProblem: String?
     @State private var batchTimeReceipt: String?
 
-    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil) {
+    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil,
+         close: @escaping () -> Void) {
         self.scope = scope
         self.name = name
         self.place = place
+        self.close = close
         _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
     }
 
-    init(scope: PlayGoalScope, name: String, picture: Data) {
+    init(scope: PlayGoalScope, name: String, picture: Data, close: @escaping () -> Void) {
         self.scope = scope
         self.name = name
         place = nil
+        self.close = close
         _sources = State(initialValue: [.pasted(picture)])
     }
 
@@ -176,7 +181,7 @@ struct ScreenshotInbox: View {
                 } else if let selected {
                     ScreenshotCard(item: items[selected], name: name, busy: $reviewing, writing: $writing,
                                    done: total == 1 ? "Done" : "Back to batch") {
-                        if total == 1 { dismiss() } else { self.selected = nil }
+                        if total == 1 { close() } else { self.selected = nil }
                     }.id(selected)
                 } else {
                     batch
@@ -185,7 +190,7 @@ struct ScreenshotInbox: View {
             .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
+                Button("Close", action: close)
                     .accessibilityIdentifier("close-screenshot-import")
                     .disabled(reviewing || processing || writing)
             } }

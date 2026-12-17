@@ -182,7 +182,7 @@ struct JournalChatCapture: View {
         .sheet(isPresented: $reviewingScreenshot) {
             if let photo {
                 let name = scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal"
-                ScreenshotInbox(scope: scope, name: name, picture: photo)
+                ScreenshotInbox(scope: scope, name: name, picture: photo) { reviewingScreenshot = false }
             }
         }
         .onDisappear { noteTask?.cancel() }
