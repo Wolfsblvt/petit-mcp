@@ -55,13 +55,16 @@ class HarvestSales(unittest.TestCase):
         self.assertEqual(watch_result(watch, self.shop, self.board, skipped)["visit_code"], "Hill")
         self.assertEqual(watch_result(watch, self.shop, self.board)["visit_code"], "Garden")
         home = SaleTravel(home_only=True)
-        self.assertNotEqual(watch_result(watch, self.shop, self.board, home)["status"], "target_met")
+        at_home = watch_result(watch, self.shop, self.board, home)
+        self.assertEqual((at_home["status"], at_home["unit_bid"]), ("below_target", 5))
+        self.assertFalse(at_home["board_compared"])
         alone = harvest_sale(self.shop, {}, stacks, 1, target_dough=16, travel=home)
         self.assertEqual(alone["target_sale"]["units"], 4)
         self.assertIsNone(alone["board_observed_at"])
         self.assertEqual(alone["complete_trips"], [])
         self.offer("Garden", 3, 10, name="Wheat")
         self.assertEqual(harvest_sale(self.shop, self.board, stacks, 1, travel=skipped)["status"], "choose_crop_id")
+        self.assertEqual(harvest_sale(self.shop, self.board, stacks, 1, travel=home)["home"]["total_proceeds"], 30)
         self.shop["crop_period_expired"] = True
         self.assertEqual(harvest_sale(self.shop, {}, stacks, 1, travel=home)["status"], "needs_fresh_prices")
 

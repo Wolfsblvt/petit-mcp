@@ -38,7 +38,7 @@ class SaleTravel:
 def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTravel()) -> dict:
     """Resolve the requested item before comparing home and same-visit board quotes."""
     home = shop.get("facts", {}).get("crops") or []
-    joint = (bool(shop.get("visit")) and shop["visit"] == board.get("visit")
+    joint = (not travel.home_only and bool(shop.get("visit")) and shop["visit"] == board.get("visit")
              and not period(board, "entries").get("period_expired"))
     listings = board.get("facts", {}).get("entries", []) if joint else []
     active = [r for r in listings if r.get("stale_period") is False]
@@ -83,7 +83,7 @@ def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTra
         status = "needs_bid_confirmation"
     return {"status": status, "crop": name or item_id, "item_id": item_id, "home_unit_bid": home_price,
             "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(matching),
-            "conflicting_visit_bids": conflicts, "board_compared": joint and not travel.home_only,
+            "conflicting_visit_bids": conflicts, "board_compared": joint,
             "conflicting_home_bids": sorted(known_home) if len(home_prices) > 1 else []}
 
 
@@ -132,7 +132,7 @@ def watch_result(watch: dict, shop: dict, board: dict, travel: SaleTravel = Sale
     if any(bid >= watch["minimum_unit_bid"] for bid in home_conflicts) or any(
             max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):
         return {**result, "status": "needs_bid_confirmation"}
-    return {**result, "status": "below_target" if joint else "needs_board_read"}
+    return {**result, "status": "below_target" if joint or travel.home_only else "needs_board_read"}
 
 
 def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minutes: int | None) -> None:
