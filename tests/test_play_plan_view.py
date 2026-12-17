@@ -2186,6 +2186,25 @@ async def browser_specimen():
                     wheat_board = {**board, "facts": {**board["facts"], "filter_item_id": "1",
                                    "entries": [row for row in board["facts"]["entries"] if row["id"] == 1]}}
                     priced_stacks = [HarvestStack(**s) for s in stacks]
+                    await page.evaluate("requests.length = 0")
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
+                            patch("petit_mcp.server.get_market_observation",
+                                  side_effect=lambda kind="shop": expired_board if kind == "crop_list" else markets[kind]):
+                        expired_sale = await what_should_i_do_next(**planets[0], harvest=priced_stacks)
+                        assert expired_sale["harvest_comparison"]["status"] == "needs_fresh_prices"
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": direct})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": expired_sale})
+                        travel = frame.locator("#sale-travel")
+                        await travel.get_by_role("button", name="Stay home this time").click(timeout=5000)
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == {**direct, "home_only": True}
+                        home_sale = await what_should_i_do_next(**planets[0], harvest=priced_stacks, home_only=True)
+                        await deliver(id=request["id"], result={"structuredContent": home_sale})
+                        await travel.get_by_text("Home bids only this visit", exact=True).wait_for()
+                        assert home_sale["harvest_comparison"]["home"]["total_proceeds"] == 28
+                        assert not home_sale["harvest_comparison"]["complete_trips"]
+                        await page.wait_for_function("requests.length === 2")
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
                             patch("petit_mcp.server.get_market_observation",
                                   side_effect=lambda kind="shop": wheat_board if kind == "crop_list" else markets[kind]):

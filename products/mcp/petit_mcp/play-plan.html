@@ -1562,7 +1562,11 @@
       }
       if (hostCapabilities.serverTools && toolArguments !== null) {
         const homeEstimate = plan.recorded_harvest?.home_estimate?.status === "compared";
-        if (!plan.home_only && sale && (homeEstimate || ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status))) {
+        const homePeriod = plan.home_crop_period;
+        const canUseHomeAfterBoardExpiry = sale?.board_display?.period_expired === true &&
+          homePeriod?.period_expired === false && homePeriod.period_ends_unix * 1000 > Date.now();
+        if (!plan.home_only && sale && (homeEstimate || canUseHomeAfterBoardExpiry ||
+            ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status))) {
           option("Stay home this time", {home_only: true});
           const trip = sale.target_sale ?? sale.complete_trips?.[0] ?? sale.partial_trips?.[0];
           if (trip?.visit_code) option("Skip " + trip.visit_code, {skip_buyer_codes: [...skipped, trip.visit_code]});
