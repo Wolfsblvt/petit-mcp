@@ -3088,6 +3088,45 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.switches["Include this journal"].waitForExistence(timeout: 10))
     }
 
+    func testHomeOpensTheSavedSproutProviderWithoutStartingAChat() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        func selectProvider(_ name: String) {
+            app.buttons["Connection"].firstMatch.tap()
+            let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sprout chat provider")).firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 8), app.debugDescription)
+            picker.tap()
+            app.buttons[name].firstMatch.tap()
+        }
+
+        func openHomeChat() -> Bool {
+            openJournalRow("Ask Sprout", in: app)
+            let personal = app.buttons["My journal"]
+            if personal.exists { personal.tap(); return true }
+            return false
+        }
+
+        selectProvider("Claude")
+        app.terminate()
+        app.launch()
+        let openedJournalPicker = openHomeChat()
+        let include = app.switches["Include this journal"]
+        XCTAssertTrue(include.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.segmentedControls.buttons["Claude"].isSelected)
+        XCTAssertEqual(include.value as? String, "0")
+        XCTAssertFalse(app.buttons["Send to Claude"].exists)
+        app.buttons["Done"].firstMatch.tap()
+        goBack(in: app)
+        if openedJournalPicker { goBack(in: app) }
+        selectProvider("On device")
+        _ = openHomeChat()
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(include.exists)
+    }
+
     func testAPIChatStartsWithOnlyGuidesOnEachProvider() {
         // A slow simulator reached the final journal switch check at 180 seconds.
         executionTimeAllowance = 300

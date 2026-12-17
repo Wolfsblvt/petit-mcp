@@ -3,7 +3,7 @@ import PlanetTools
 import Security
 import SwiftUI
 
-private enum APIProvider: String, CaseIterable {
+enum APIProvider: String, CaseIterable {
     case openAI = "OpenAI"
     case claude = "Claude"
 
@@ -57,7 +57,16 @@ struct APIChatSetup: View {
     let goals: PlayGoalJournal
     let sample: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var provider = APIProvider.openAI
+    @State private var provider: APIProvider
+
+    init(scope: PlayGoalScope, cards: [PlanetReading], goals: PlayGoalJournal, sample: Bool,
+         startingWith provider: APIProvider = .openAI) {
+        self.scope = scope
+        self.cards = cards
+        self.goals = goals
+        self.sample = sample
+        _provider = State(initialValue: provider)
+    }
 
     var body: some View {
         NavigationStack {
