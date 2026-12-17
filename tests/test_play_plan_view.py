@@ -4405,12 +4405,13 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     request = await page.evaluate("requests[0]")
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "partial", "updated": ["shop"]}})
+                        "source": "market", "status": "partial", "updated": ["shop", "crop_list"],
+                        "missing_boards": ["seed_list"]}})
                     await page.wait_for_function("requests.length === 2")
                     replan = await page.evaluate("requests[1]")
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
                     await deliver(id=replan["id"], result={"structuredContent": plan})
-                    await frame.get_by_text("Shop refreshed. Some boards are still missing.", exact=True).wait_for()
+                    await frame.get_by_text("Shop refreshed. No new seed board was confirmed.", exact=True).wait_for()
 
                     await page.evaluate("requests.length = 0")
                     card_args = {**sale_args, **role}

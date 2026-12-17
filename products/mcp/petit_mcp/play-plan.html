@@ -1598,7 +1598,15 @@
 
     function marketRefreshButton() {
       return readingRefreshButton("market", "Refresh market", "Reading Starmigo…", result => {
-        if (result.status === "partial") return "Shop refreshed. Some boards are still missing.";
+        if (result.status === "partial") {
+          const missing = Array.isArray(result.missing_boards) ? result.missing_boards : [];
+          const crops = missing.includes("crop_list");
+          const seeds = missing.includes("seed_list");
+          if (crops && seeds) return "Shop refreshed. Neither board was confirmed for this visit.";
+          if (crops) return "Shop refreshed. No new crop buyer board was confirmed.";
+          if (seeds) return "Shop refreshed. No new seed board was confirmed.";
+          return "Shop refreshed. Some boards are still unconfirmed.";
+        }
         return result.status === "refreshed" ? "Market refreshed." : null;
       });
     }
