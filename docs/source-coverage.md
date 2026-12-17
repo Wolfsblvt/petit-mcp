@@ -12,7 +12,7 @@ Seed shopping flags names the saved item filter leaves unchecked. Home-shelf sig
 
 When a private plan combines your bag or Dough with market readings, check `market_scope`. Switching planets selects that planet’s journal. The shop and boards still come from the collector’s Starmigo session. Confirm the shop in game before using a sale or shopping estimate, even when both readings are recent.
 
-If the recorded harvest has a current home reading but the buyer board is out of sync or expired, the MCP can show `home_estimate` beside the unavailable trip comparison. The iPhone and iPad bag surplus plan can also show the home estimate automatically. Both use the same dated counts and reservations, exclude buyer codes and calculate a Dough target with the home bids available to that estimate.
+When the buyer board expires before the home bids, choose **Stay home this time** on the private play card to price the harvest you entered or your recorded surplus. Refresh the market before comparing buyers again. For a sale from recorded surplus, the MCP can return `home_estimate` when the board is expired or out of sync, and the iPhone and iPad bag planner can show that estimate automatically. Those estimates use the dated bag counts and reservations and can work toward a Dough target using current home bids. [Verify the play card from your client](private-origin.md#verify-from-the-players-client)
 
 | Question | Current evidence | Limit |
 | --- | --- | --- |
