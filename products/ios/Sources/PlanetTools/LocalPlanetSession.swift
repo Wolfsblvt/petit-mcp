@@ -577,7 +577,7 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
-                 description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check remaining gifts against one bag. Today follows the device calendar. Visit marks do not confirm gifts.",
+                 description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check saved gifts against one bag and see dated community gift clues for unplanned stops. Today follows the device calendar. Visit marks do not confirm gifts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["lowest_favor_first": ["type": "boolean"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -1190,8 +1190,12 @@ public struct LocalPlanetSession: Sendable {
                     lines += round.stops.map { stop in
                         let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"
                         let label = round.card.roster?.label(for: stop.name) ?? stop.name
-                        return "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
-                            + (stop.giftNote.map { "\n" + $0 } ?? "")
+                        let heading = "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
+                        if let note = stop.giftNote { return heading + "\n" + note }
+                        if !stop.visitedToday, let hints = NeighborGuide.giftHints(for: stop.name) {
+                            return heading + "\n" + hints.report
+                        }
+                        return heading
                     }
                     let gifts = round.remainingGiftIDs
                     if !gifts.isEmpty {
