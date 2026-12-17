@@ -219,6 +219,8 @@ When you want the assistant to remember a stack, give its full in-game name and 
 
 Check the returned grade, the six units available to sell, the buyer and the observation time. An unpriced stack should remain visible. A sale estimate leaves the saved count intact. After selling, tell the assistant how many are left. In your next connected chat, ask “What counts do you have for this planet, and when did I report them?”
 
+If the buyer board is out of sync but the home bids are still current, a plan using recorded surplus can estimate how many crops to sell at home to cover a seed order. The estimate keeps your reserved crops and uses the home bid deadline. Refresh the market to compare buyers.
+
 If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.
 
 ## Refresh during play

@@ -283,5 +283,7 @@ def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
                         reason="Check how many you can buy before selling crops to pay for seeds.")
         else:
             action, reason = seed_move(shopping)
+            if shopping.get("to_cover_gap") and sale and sale.get("buyer_comparison_status"):
+                reason += " " + sale["coverage"]
             move.update(action=action, reason=reason)
     suggestions.insert(0, move)

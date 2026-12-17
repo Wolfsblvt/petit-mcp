@@ -1240,11 +1240,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
+    bag = bag_sale or {}
+    planned_sale = sale or bag.get("home_estimate") or bag.get("sale")
     if shopping is not None:
-        seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
+        seed_shopping.include(suggestions, shopping, planned_sale)
     if target_dough is not None:
-        bag = bag_sale or {}
-        prioritize_target(suggestions, sale or bag.get("home_estimate") or bag.get("sale"))
+        prioritize_target(suggestions, planned_sale)
     include_gift_check(suggestions, bag_sale, shopping)
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     outing_plan = None
