@@ -28,6 +28,8 @@ In **Compare my harvest** or **Compare bag at home shop**, turn on **Stay home t
 
 In your planet’s **Bag surplus** estimate, tap **Read current Starmigo prices** to open the official shop. Include the crop board if you want to compare buyers. Include the seed board if you want to keep current seed listings on the device. Review the display and tap **Save this display** to recalculate with the new reading. Your target, quantities to keep and travel choices are still there when the shop closes.
 
+If the home bid period is still open and the crop board can’t be compared, **Bag surplus** and Sprout’s bag-sale answer show what the priced surplus can earn at home. They use your existing reserves and Dough target. Refresh the shop with its crop board to see buyer prices again.
+
 Choose **Ask about this harvest** to carry the quantities, grade IDs, travel choices and optional target into on-device chat. Edit the question before tapping **Send**. To get an answer without sending anything, tap **Ask the journal** and **Compare original harvest**. This checks the original quantities against the saved shop, even if you changed the draft. The sample uses a practice plan. Your own shop uses **My play plan**. The comparison works even when Apple Intelligence is unavailable.
 
 ## Price the surplus in your bag

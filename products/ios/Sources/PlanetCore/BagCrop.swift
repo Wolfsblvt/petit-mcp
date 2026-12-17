@@ -168,15 +168,24 @@ extension PlayGoals {
             }
             if !reasons.isEmpty { lines.append("  " + reasons.joined(separator: " · ")) }
         }
-        let advice: MarketAdvice
-        if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
-        else if let shop { advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough, travel: travel) }
-        else { advice = MarketAdvice("Open a dated shop in Home crop bids to price your surplus. Include the board to compare buyers.") }
         var summary: [String] = []
         if !recheck.isEmpty {
             summary.append("Recheck before selling: " + recheck.joined(separator: ", ")
                            + ". You may have used some for a recipe or gift. This estimate assumes the counts still match.")
         }
+        let advice: MarketAdvice
+        if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
+        else if var shop {
+            var quoteTravel = travel
+            let boardIsCurrent = shop.board.map { $0.observedAt <= now && now < (shop.comparisonEnd ?? now) } ?? false
+            if !travel.homeOnly, !boardIsCurrent, shop.observedAt <= now, let end = shop.endsAt, now < end {
+                shop.board = nil
+                quoteTravel.homeOnly = true
+                summary.append("Only home bids are included. Refresh the shop and crop board together to compare buyers.")
+            }
+            advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough, travel: quoteTravel)
+        }
+        else { advice = MarketAdvice("Open a dated shop in Home crop bids to price your surplus. Include the board to compare buyers.") }
         let text = (summary + [advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
         return MarketAdvice(report: text, including: advice)
     }
