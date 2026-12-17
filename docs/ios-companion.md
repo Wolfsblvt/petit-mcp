@@ -59,6 +59,8 @@ Suggested source placement is a Swift core package plus an iOS application under
 
 The existing Python code is a working specification and an integration reference. Preserve its distinctions, results and failure behavior while implementing native equivalents. Important families include connection/capability reporting, account snapshots, change summaries, Greenmarket listings and sale comparisons, goals and notes, recipes and ingredient allocation, Arbor rewards, Memos, daily tasks, seasonal plans and Neighbor visits.
 
+The native `add_saved_task` tool accepts a screenshot capture time for an individual task the player confirms as open. `save_daily_tasks` can save several confirmed counters from one screenshot when their titles and sets match the guide. The [screenshot importer and saved journal page](planet-journal/README.md#review-a-batch) also open the native checklist review. The app matches visible text locally. New counters keep the capture time or show that it is unknown. Earlier checkmarks and evidence stay with their own counters. The Python planner accepts provenance for a submitted checklist.
+
 Reuse synthetic fixtures and expected domain results where their licenses permit it. Maintain a concrete capability comparison during migration so a missing Swift operation cannot silently become a product decision. Where the source provides only category totals, neither runtime may infer which individual items the player owns.
 
 A native port is additional engineering work. It is selected because the requested product must work independently on the phone. The original advantage of genshin.py remains relevant to the Python distribution; it no longer determines the native execution boundary.
@@ -87,7 +89,7 @@ Orbit is the opening on a normal iPhone. From that first view, the player can re
 
 Give iPad a composition of its own. Adapt that wider composition for the open Duo, with a usable phone composition in narrow windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Verify a continuous visit through a size change and back. The exact visual layouts in the [iPad and Duo proposal](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7760482130) are still under design.
 
-Current simulator builds exercise pieces of this behavior. The iPad harvest comparison places the quantities and result side by side. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [Branded simulator evidence](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481)
+The iPad simulator exercised a harvest comparison with quantities and results side by side. On the Duo simulator in its starting pose, a journal search found an original screenshot from words visible in it and opened that picture. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [iPad simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481) · [Duo simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50081101584)
 
 ### Play tools
 

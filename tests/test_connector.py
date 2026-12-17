@@ -1,6 +1,7 @@
 """Exercise browser capture, private storage and disappearance of source fields."""
 
 import asyncio
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -238,7 +239,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
 
-    async def test_only_a_new_upstream_failure_explains_a_refresh(self):
+    async def test_current_upstream_attempt_explains_an_unconfirmed_refresh(self):
         from petit_mcp.transfer import ingest_packet
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
@@ -250,6 +251,9 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
                 failed = await request_collection(path, "planet_card", wait_seconds=0)
                 unchanged = await request_collection(path, "planet_card", wait_seconds=0)
+                packet["collector_refresh"] = {"planet_card": {
+                    "status": "refreshed", "finished_at": "2026-03-02T10:01:00Z"}}
+                finished = await request_collection(path, "planet_card", wait_seconds=0)
                 packet["collector_refresh"] = {"market": attempt}
                 market = await request_collection(path, "market", wait_seconds=0)
                 packet["collector_refresh"] = {"web_check_in": attempt}
@@ -265,6 +269,12 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])
             self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            self.assertEqual(unchanged["previous_attempt_at"], failed["finished_at"])
+            self.assertEqual(finished["status"], "refresh_unconfirmed")
+            self.assertEqual(datetime.fromisoformat(finished["finished_at"]),
+                             datetime.fromisoformat("2026-03-02T10:01:00Z"))
+            self.assertEqual(finished["updated"], [])
+            self.assertNotIn("previous_attempt_at", finished)
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
             self.assertEqual(ready["readings_to_open"], [

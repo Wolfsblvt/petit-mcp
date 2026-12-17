@@ -195,19 +195,29 @@ With Microsoft Edge installed, use `uv sync --locked --extra browser`, then `uv 
 
 The private market path has now also been exercised with a signed-in global account. The displayed crop prices matched the local MCP observation. The board returned crop listings and an empty seed list. Other accounts, languages and regions still need qualification. Use `find_crop_buyers` with a crop and quantity after a joint shop and board refresh. The tool reports the number of listings examined and preserves a visit code when a listing shares one.
 
-Use `petit-connect --all --state-dir PATH` to connect Starmigo and Planet Card in sequence. For web check-in, use `petit-connect --web-check-in --state-dir PATH` after signing in. Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
+Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
 
-If the sign-in provider rejects the automated window, finish the active collector run and close that window. Open the official sign-in page in a regular instance of the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. This lets you sign in directly in the browser and leaves the session in the profile that the collector reads. The market and HoYoLAB can require separate sign-ins. Wait until the specific page shows your data, close the collector’s browser window and run a refresh. Check each observation time separately with `petit-connect --status --state-dir PATH`. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
+#### Sign in or reconnect the collector
 
-On Linux with Google Chrome, `petit-connect --state-dir PATH --sign-in-browser /usr/bin/google-chrome` opens just Starmigo in that profile. Supply the actual absolute Chrome path if your installation uses a different one. Add `--planet-card` or `--web-check-in` to open that page, or `--all` to open all three. Close Chrome when the page shows your data. Run the normal refresh and check the new timestamps to verify the sign-in.
+On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
 
-For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A completed visit with no newer visible shop reading is `refresh_unconfirmed`. Check the dates with `get_connection_status` before retrying.
+```bash
+petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome
+```
+
+Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When each affected page shows your data, close the collector’s Chrome window.
+
+The interactive collector command `petit-connect --all --state-dir PATH` opens Starmigo and Planet Card in sequence and saves what it reads. If the sign-in provider rejects that window and you cannot use the Linux Chrome command, close the active collector window and open the affected official page in the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
+
+After regular browser sign-in, run `petit-connect --refresh --all --state-dir PATH` for Starmigo and Planet Card, and `petit-connect --refresh --web-check-in --state-dir PATH` for web check-in. The scheduled collector can do both, including transfer when the MCP runs separately. Use `petit-connect --status --state-dir PATH` to check the observation time for each affected source. On a separate MCP, confirm the new dates with `get_connection_status` after transfer.
+
+For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A visit with no confirmed newer shop reading is `refresh_unconfirmed`. For a separate collector, `finished_at` identifies a newly observed completion. `previous_attempt_at` means the request timed out without a newer receipt. Check the dates with `get_connection_status` before retrying.
 
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
 
 When the Greenmarket Board opens, crop and seed listings can arrive in either order. The collector waits for the board button, saves each list as it arrives and waits up to ten seconds for both. A successful shop refresh can still have an older or missing board. Check each list’s date and `same_visit_as_shop` in `petit-connect --status` before comparing buyers. A matching visit can still have expired prices.
 
-To keep both readings fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It checks each source immediately, waits 30 minutes after both attempts finish, and repeats until you press Ctrl+C. Omit the interval for a single pass. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
+To keep Starmigo and Planet Card fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It reads Starmigo and Planet Card, waits 30 minutes after the pass finishes, and repeats until you press Ctrl+C. Omit the interval for a single pass. To collect web check-in too, use [the scheduled collector below](#keep-a-private-server-current), which runs the web check-in read separately. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
 
 Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. Empty history means no attempt was recorded here.
 
@@ -215,7 +225,7 @@ An interactive reconnect updates each source’s status as soon as its page clos
 
 The private first-move plan includes `reading_times` for saved sections behind suggestions, even when no failure was reported. Omnidex and Neighbor dates can differ when a later card omitted a section. The shop, crop board and seed board also have separate dates. For a time-sensitive choice, refresh the relevant source and check the new section dates. A completed refresh can still leave an older section in use.
 
-The full private `export-readings --stdout` to `ingest-readings --stdin` pipe carries source, status and timestamps for those attempts. Upgrade both ends to see failures on the receiver. File exports and single-role exports omit this history. A headless refresh can report `sign_in_required` when the English Planet Card or Starmigo guest screen shows “Log In” without returning any sections. Reopen the dedicated collector for the affected page. If both sessions need sign-in, use `petit-connect --all --state-dir PATH` and finish the shop first, then the Planet Card. Existing readings remain available.
+The full private `export-readings --stdout` to `ingest-readings --stdin` pipe carries source, status and timestamps for those attempts. Upgrade both ends to see failures on the receiver. File exports and single-role exports omit this history. If a scheduled attempt reports `sign_in_required`, [reconnect the affected source](#sign-in-or-reconnect-the-collector). Existing readings remain available.
 
 ### Crop price notifications
 
@@ -318,7 +328,7 @@ The export stream contains private player readings, including any displayed visi
 
 ### Keep a private server current
 
-Connecting an assistant does not start collection. Run the collector on a computer that stays on. Use its dedicated browser to sign in with `petit-connect --all --state-dir /private/collector` once. Wait for the shop and Planet Card windows to close. If your server uses a separate directory, schedule the **whole** cycle below with the same user and installed environment. A repeating local refresh alone leaves the remote journal unchanged.
+Run the collector on a computer that stays on. [Sign in on the collector](#sign-in-or-reconnect-the-collector) with `/private/collector` as your private state directory, then close the sign-in window. If your server uses a separate directory, schedule the **whole** cycle below with the same user and installed environment. A repeating local refresh alone leaves the remote journal unchanged.
 
 ```bash
 set -euo pipefail
@@ -332,7 +342,7 @@ exit "$result"
 
 For example, use a systemd user timer to start this Bash script at login and 15 minutes after each run finishes. Use absolute paths in the service. When both accounts are on one machine, use the authorized local receiver command in place of SSH. Keep the installation private to one player. The separate web check-in request reads the reward status without claiming anything. Each successful source travels even if another fails.
 
-Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. New local dates alone indicate a delivery problem. For an expired login, pause the timer, let the current run finish, reconnect in the same dedicated browser and resume the timer.
+Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. If the collector’s date has advanced and the MCP still shows the old date, check the export and import step. For an expired login, pause the timer, let the current run finish, [reconnect](#sign-in-or-reconnect-the-collector) and resume the timer after closing the sign-in window.
 
 ### Refresh on demand
 
@@ -506,6 +516,8 @@ Select **Run the Swift package tests on macOS and skip iPhone and iPad simulator
 Select **Build and run the focused iPad journeys without starting an iPhone simulator** to exercise harvest comparison, screenshot search, and journal recovery on a fresh iPad simulator independently.
 
 Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result.
+
+Select **Run the iPhone journeys on an iPhone Duo simulator** for a fresh Duo device on a compatible installed runtime. Use the same `phone_test` option for focused checks. For a fold or unfold test, use the Duo controls in Xcode’s Device Hub and keep a picture comparison, journal draft or Sprout conversation open while moving between displays. The automated run exercises the chosen device in its starting pose. [Apple’s iPhone Duo simulator guide](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)
 
 A main-branch push queues a full native run while the current run finishes. GitHub keeps the newest pending revision. Simulator results still apply to the revision tested. [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 

@@ -40,8 +40,8 @@ You can bring the pictures you took with friends and screenshots of your backpac
 
 Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
-- From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. Open Planet Journal and tap the shared batch to choose its destination.
-- In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
+- From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. On the app’s opening screen, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
+- In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **Home crop bids**, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
 
@@ -61,11 +61,13 @@ Then ask on-device Sprout, “What did the garden setup need? Compare it with th
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
 
-Automatic count updates wait until the whole batch has been read. When several pictures have the same capture time, a stack seen in more than one of those pictures stays for individual review. The rows name the repeated stacks beside each matching picture. For pictures taken together that need a timestamp, choose **Use one capture time** and select the matching pictures. The same check applies. Open a picture to undo the counts it updated.
+Automatic count updates wait until the whole batch has been read. When several pictures have the same capture time, a stack seen in more than one of those pictures stays for individual review. The rows name the repeated stacks beside each matching picture. For pictures that need a timestamp, choose **Review capture times**. Supply one time for pictures taken together, or choose **Use individual album dates**, check the suggested dates and select the pictures they match. Filenames suggest dates and only update counts after you confirm them. Open a picture to undo the counts it updated.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. For uncertain counts, use **Time for bag counts** and **Review crop counts**. You can still review the bag after saving the picture as a journal page. The app leaves unseen stacks alone.
 
 For an English quest log or vignette setup screen, look for a suggested objective or materials list below the picture. A quest objective can span several lines. Tap **Add to my note**, check it against the picture and edit any misread or missing details before **Save reference**. This records what you saw at the time. It leaves tasks and inventory unchanged.
+
+On a development build with task-board review, choose **Keep as → Daily task board → Save reference**, then tap **Review open tasks**. Select the counters you can confirm are open. If the guide misses a title, tap **Add by name**. Open **Saved checklist** to check what was added. Previous checkmarks stay in place. You can also reopen the review from the saved page while it still has the original picture and allows recall.
 
 A gameplay photo can stay a **Moment** even with the quest tracker on screen. When the journal recognizes the English game shortcuts and the objective at the upper left, you can add that text to your note or simply keep the view. If Sprout already filed the picture, tap **Review journal page** to add the objective beside Sprout’s words.
 
@@ -163,13 +165,15 @@ To move just one entry, open it and choose **Export this page to Files**. You ca
 
 On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
 
+Before deleting the app, copy the backup out of its **On My iPhone** or **On My iPad** folder to a private location you can still reach, such as your computer or a private folder in iCloud Drive. To move a planet with its goals and readings, export those separately as well. [Move a planet or play plan](saved-data.md#move-a-planet-or-play-plan) · [How iOS handles app deletion](https://support.apple.com/en-us/108429)
+
 ### Read or print an offline album
 
 Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included. Tap **Edit** beside the page list to reorder pages or leave some out. You can put a page back from **Left out**. Use **Include pages kept just for me** if those belong in the file.
 
 The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 
-Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves an HTML copy you can open or print in a browser. The album carries dated pages, place names, the selected voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats show a preview with a link to the original. To restore a book into Planet Journal, use its JSON backup.
+Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves one HTML file you can open or print in a browser, even offline. The file carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. Check the selection before sharing the file. To restore editable pages into Planet Journal, use the [JSON journal backup](#take-your-pages-to-another-device).
 
 ## Try a first visit offline
 
@@ -224,6 +228,8 @@ Forgot which planet you were working on? Tap **Find goals and clues** on the jou
 To find a collection note across planets, enter a name, category or phrase like “old bridge”. The newest matching note on each planet appears under **Collection notes**. Tap it to open that planet’s [matching notes](omnidex.md#keep-a-wanted-list). An empty search shows goals only.
 
 For a local legend, open its saved goal and choose **Story so far → Add an attempt or guess**. Record an evening when nothing appeared or what you thought you saw, then save the goal. The entries are dated, searchable and kept when you finish the goal or reconsider the identification. You can also ask Sprout to record your attempt or guess on that goal.
+
+Choose **Link a journal page** in the same section to keep a later photo or note with the story. Search this journal, choose a page and save the goal. To remove an association, use **Remove page link** and save. This keeps the original page in the journal. If you move to another device, restore the journal pages as well as the play plan to reopen the links.
 
 In **Shortcuts**, choose **Planet Journal → Find Saved Goals**. Leave **Words to find** empty to pick up a recent bookmark, or enter a clue like `Wheat`. You can edit the search when the journal opens. If you’re in the middle of an edit, finish it and return to the journal home screen to see the results. Only the latest shortcut or reminder waits there.
 

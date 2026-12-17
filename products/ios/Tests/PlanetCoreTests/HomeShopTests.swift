@@ -97,6 +97,31 @@ final class HomeShopTests: XCTestCase {
         XCTAssertNil(empty)
     }
 
+    func testReadingsExportShowsTheRequestedFilterWithoutDiscardingTheBoard() throws {
+        var current = shop(2, crops: [])
+        current["visit"] = "market visit"
+        func board(_ kind: String, filter: Any) -> [String: Any] {
+            ["kind": kind, "source": "Starmigo", "visit": "market visit", "observed_at": "2026-12-02T12:01:00Z",
+             "facts": ["entries": [[String: Any]](), "filter_item_id": filter]]
+        }
+        func display(crops: Any, seeds: Any) throws -> HomeShopReading {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "format": "petit-readings-v4", "markets": [
+                    "shop": current, "crop_list": board("crop_list", filter: crops),
+                    "seed_list": board("seed_list", filter: seeds)
+                ]
+            ])
+            return try HomeShopJournal.latestDisplay(in: data)
+        }
+        let filtered = try display(crops: "41", seeds: 82)
+        XCTAssertTrue(try XCTUnwrap(filtered.board).coverage.contains("Requested item filter 41"))
+        XCTAssertTrue(try XCTUnwrap(filtered.seedBoard).report(query: "", at: .now).contains("Requested item filter 82"))
+
+        let other = try display(crops: "0", seeds: ["unexpected"])
+        XCTAssertNil(try XCTUnwrap(other.board).filterItemID)
+        XCTAssertNil(try XCTUnwrap(other.seedBoard).filterItemID)
+    }
+
     func testShopStockSearchFindsTheDatedGoodsShelfOmittedByTheLatestShop() async throws {
         let current = shop(2, crops: [])
         let shelfAt = "2026-12-01T10:00:00Z"

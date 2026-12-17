@@ -209,14 +209,17 @@ If the connection works but a recently added tool is missing, check how the work
 
 OpenAI documents custom MCP connection setup as web-only. The mobile app has a plugin directory, and capabilities vary by plugin, account and device. After connecting on web, open Plugins on the phone using the same account and workspace. If the companion is offered there, invoke it in a fresh chat and ask it to read the saved goal or planet. Seeing a plugin tile or an earlier chat answer does not establish a fresh tool call. Direct use of this private companion from ChatGPT mobile remains unverified. [Custom MCP connections](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Plugins on mobile](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
 
+ChatGPT Sites can also publish an MCP server as a plugin, with separate permissions for the site, plugin and connected service. This repository does not ship a Sites deployment. A test of that route would first need a successful call from ChatGPT mobile against synthetic readings, then a separate verification of access to the private collector and journal. [Hosting a plugin with ChatGPT Sites](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)
+
 ### Verify the connection and the readings
 
 > Call `get_connection_status`. Tell me when my complete Planet Card, the Starmigo shop, and each board were last read. Flag any missing or expired readings.
 
 | What the chat returns | What to check |
 | --- | --- |
-| The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting. |
+| The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting the assistant. |
 | `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
+| A collector result says `sign_in_required` | The assistant reached the MCP. Reconnect the affected source on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Reconnect the collector](DEVELOPMENT.md#sign-in-or-reconnect-the-collector) |
 | Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
 | Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
 
@@ -238,7 +241,7 @@ Check the returned grade, the six units available to sell, the buyer and the obs
 
 If the buyer board is out of sync but the home bids are still current, a plan using recorded surplus can estimate how many crops to sell at home to cover a seed order. The estimate keeps your reserved crops and uses the home bid deadline. Refresh the market to compare buyers.
 
-If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for the recorded surplus. Choose it to plan from the home bids without using the earlier board’s codes. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
+If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for a typed harvest or recorded surplus. Choose it to price the same crops at home. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
 
 If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.
 
@@ -250,7 +253,7 @@ On a play card that supports tool calls, **Refresh market** appears beside the r
 
 Use **Refresh Planet Card** on the play card after a story milestone or a Neighbor change. The card keeps your current planet and visit choices. If the collector updates another planet, the card says so and keeps the selected planet’s reading dated.
 
-If the collector is still working, tap **Check for new readings**. You can check again if the saved dates have yet to advance. Once a newer reading arrives, the card recalculates the same plan with it. These checks do not start another collection.
+If the collector is still working, tap **Check for new readings**. When a separate collector asks you to sign in again, the same button lets you check whether a new reading arrived after reconnecting. The card reports the most recent attempt and recalculates your plan when a newer reading arrives. These checks only read saved results and leave the collector timer alone.
 
 The refresh can return `readings_to_open` with the tool and arguments for each newly verified reading. A Planet Card receipt opens the latest complete Planet Card for the updated role, even if a different source has a newer saved reading. When a board is missing or belongs to an earlier market visit, the list leaves it out. Check each reading’s validity before using prices or visit codes.
 

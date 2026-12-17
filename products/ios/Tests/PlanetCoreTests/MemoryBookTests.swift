@@ -276,7 +276,11 @@ final class MemoryBookTests: XCTestCase {
         _ = try await book.save(id: UUID(), in: .personal, playerText: "my private note", allowsRecall: false)
         let pages = try await book.pages(in: .personal)
         let album = try await book.album(in: .personal, name: "Winter & Spring", matching: pages, includePrivate: false)
-        let html = String(decoding: album, as: UTF8.self)
+        let destination = directory.appendingPathComponent("Keepsake.html")
+        try await book.writeAlbum(to: destination, in: .personal, name: "Winter & Spring", matching: pages, includePrivate: false)
+        let savedAlbum = try Data(contentsOf: destination)
+        XCTAssertEqual(savedAlbum, album)
+        let html = String(decoding: savedAlbum, as: UTF8.self)
         XCTAssertTrue(html.contains("Winter &amp; Spring"))
         XCTAssertTrue(html.contains("Blue dock"))
         XCTAssertTrue(html.contains("paper &amp; lantern"))
@@ -358,11 +362,13 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertFalse(html.contains("My private plan"))
 
         for invalid in [[privatePage.id], [first.id, first.id], [UUID()]] {
+            let destination = directory.appendingPathComponent("Refused.html")
             do {
-                _ = try await book.album(in: .personal, name: "First season", matching: reviewed,
-                                         includePrivate: false, order: invalid)
+                try await book.writeAlbum(to: destination, in: .personal, name: "First season", matching: reviewed,
+                                          includePrivate: false, order: invalid)
                 XCTFail("Unreviewed and duplicate pages must be refused")
             } catch MemoryBook.Problem.changed {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         }
     }
 
@@ -407,18 +413,23 @@ final class MemoryBookTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let book = MemoryBook(directory: directory)
-        let page = try await book.save(id: UUID(), in: .personal, title: "Quest screenshot",
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot",
             playerText: "Tracked quest · River trip\nVisit the dock\nAt capture · 2 days",
             agentNote: "You finished this already")
         let draft = page.goalDraft()
         XCTAssertEqual(draft.title, "Tracked quest · River trip")
-        XCTAssertTrue(try XCTUnwrap(draft.note).hasSuffix("\nVisit the dock\nAt capture · 2 days"))
+        XCTAssertEqual(draft.note, "Screenshot capture time unknown\nVisit the dock\nAt capture · 2 days")
         XCTAssertTrue(draft.isOpen)
         XCTAssertNil(draft.bookmark)
         XCTAssertEqual(draft.journalPageID, page.id)
         let corrected = try await book.revise(page, in: .personal, correction: "Try the bridge", allowsRecall: true)
         XCTAssertEqual(corrected.goalDraft().title, "Try the bridge")
-        XCTAssertNil(corrected.goalDraft().note)
+        XCTAssertEqual(corrected.goalDraft().note, "Screenshot capture time unknown")
+        let capture = Date(timeIntervalSince1970: 1_795_000_000)
+        let dated = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot",
+            playerText: "Collect wood", happenedAt: capture)
+        XCTAssertEqual(dated.goalDraft().note,
+                       "Screenshot captured \(capture.formatted(date: .abbreviated, time: .shortened))\nCollect wood")
         let hidden = try await book.revise(corrected, in: .personal, correction: "Private", allowsRecall: false)
         XCTAssertEqual(hidden.goalDraft().title, "")
         XCTAssertNil(hidden.goalDraft().note)
@@ -512,13 +523,19 @@ final class MemoryBookTests: XCTestCase {
             let revision = await book.revision(in: .personal)
             return try await book.keepScene(png, in: .personal, revision: revision, observation: "A bench", captured: when)
         }
+        let privateRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNil(privateRevision)
         let privateCopy = try await file()
         XCTAssertNil(privateCopy)
         try await book.forget(hidden, in: .personal)
         try await book.setWriteAlong(false, in: .personal)
+        let quietRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNil(quietRevision)
         let quiet = try await file()
         XCTAssertNil(quiet)
         try await book.setWriteAlong(true, in: .personal)
+        let readyRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNotNil(readyRevision)
         let page = try await file()
         XCTAssertEqual(page?.date, when)
         XCTAssertEqual(page?.agentNote, "A bench")
@@ -541,6 +558,8 @@ final class MemoryBookTests: XCTestCase {
                                       firstWords: "Overwrite the original")
             XCTFail("Replaced the player's words")
         } catch MemoryBook.Problem.changed {}
+        let repeatedRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNil(repeatedRevision)
         let repeated = try await file()
         XCTAssertNil(repeated)
     }
@@ -882,6 +901,9 @@ final class MemoryBookTests: XCTestCase {
         let entry = try await book.save(id: UUID(), in: .personal, title: "Harvest", pictures: [blank, bag],
                                        happenedAt: Date(timeIntervalSince1970: 0))
         _ = try await book.save(id: UUID(), in: .personal, title: "Hidden", pictures: [bag], allowsRecall: false)
+        for _ in 0..<4 {
+            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry", pictures: [blank])
+        }
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
         let tools = try await session.catalogue()
         let search = #"{"picture_text":"Wheat"}"#
@@ -890,9 +912,15 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(hit.text.contains("number(s) 2 on this page"))
         XCTAssertFalse(hit.text.contains("Hidden"))
         XCTAssertFalse(hit.text.contains("Wheat"))
-        for _ in 0..<4 {
-            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry")
+        for _ in 0..<8 {
+            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry", pictures: [blank])
         }
+        let exhaustedBatch = try await tools.reply("search_journal_pages", argumentsJSON: search)
+        XCTAssertTrue(exhaustedBatch.pageIDs.isEmpty)
+        XCTAssertTrue(exhaustedBatch.text.contains("More at offset 12."))
+        XCTAssertFalse(exhaustedBatch.text.contains("No matching pages here."))
+        let nextBatch = try await tools.reply("search_journal_pages", argumentsJSON: #"{"picture_text":"Wheat","offset":12}"#)
+        XCTAssertEqual(nextBatch.pageIDs, [entry.id])
         let recent = try await tools.reply("search_journal_pages", argumentsJSON: "{}")
         XCTAssertFalse(recent.pageIDs.contains(entry.id))
         let exact = #"{"entry_id":"\#(entry.id)"}"#
@@ -951,6 +979,43 @@ final class MemoryBookTests: XCTestCase {
         let window = #"{"pictures_only":true,"since":"2026-03-29T00:00:00+01:00","before":"2026-03-30T00:00:00+02:00"}"#
         let response = try await tools.reply("search_journal_pages", argumentsJSON: window)
         XCTAssertEqual(response.pageIDs, [first.id])
+        await session.close()
+    }
+
+    @MainActor
+    func testLegendRecallUsesCurrentLinksAndPagePermissions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let goals = PlayGoalJournal()
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "The bridge at dusk")
+        let later = try await book.save(id: UUID(), in: .personal, playerText: "The bridge after rain")
+        try await book.revise(later, in: .personal, correction: "The ripple was a leaf", allowsRecall: true)
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "The bridge on an unrelated walk")
+        var goal = try await goals.change(.save, title: "The bridge legend", in: .personal)
+        goal.journalPageID = first.id
+        goal.addSupportingJournalPage(later.id)
+        try await goals.save(goal, in: .personal)
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals, memories: book)
+        let tools = try await session.catalogue()
+        let request = #"{"goal_id":"\#(goal.id)","query":"bridge"}"#
+        let reply = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(Set(reply.pageIDs), [first.id, later.id])
+        XCTAssertTrue(reply.text.contains("The ripple was a leaf"))
+        XCTAssertFalse(reply.text.contains("unrelated walk"))
+
+        try await book.revise(first, in: .personal, correction: "", allowsRecall: false)
+        let visible = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(visible.pageIDs, [later.id])
+        XCTAssertFalse(visible.text.contains("dusk"))
+
+        goal.removeSupportingJournalPage(later.id)
+        try await goals.save(goal, in: .personal)
+        let changed = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertTrue(changed.pageIDs.isEmpty)
+        XCTAssertFalse(changed.text.contains("ripple"))
+        XCTAssertFalse(changed.text.contains("dusk"))
         await session.close()
     }
 

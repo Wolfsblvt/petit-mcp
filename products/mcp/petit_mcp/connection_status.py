@@ -164,10 +164,15 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
         if answer["status"] != "refresh_unconfirmed":
             return answer
         attempt = status["collector_refresh"].get(source)
-        if attempt and attempt != previous and attempt["status"] != "refreshed":
+        if attempt and attempt != previous:
+            if attempt["status"] == "refreshed":
+                return {**answer, "finished_at": attempt["finished_at"],
+                        "action": "The collector finished. No complete new reading was confirmed here. "
+                                  "Use the saved readings with their dates."}
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
-            return {**answer, "action": "The collector may still be working. Use get_connection_status to check for "
-                    "new timestamps before requesting another refresh. Until then, label any saved readings with their dates."}
+            return {**answer, "previous_attempt_at": previous["finished_at"] if previous else None,
+                    "action": "The collector may still be working. Use get_connection_status to check for new "
+                    "readings or a newer collector attempt before retrying. Keep saved readings dated."}
         await asyncio.sleep(1)

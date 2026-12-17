@@ -1,11 +1,81 @@
 import PlanetCore
 import SwiftUI
 
+struct DailyTaskScreenshot {
+    let lines: [String]
+    let capturedAt: Date?
+
+    var evidence: String {
+        capturedAt.map { "Screenshot captured " + $0.ISO8601Format() + "." } ?? "Screenshot capture time unknown."
+    }
+
+    func shows(_ entry: DailyGuide.Entry) -> Bool {
+        lines.contains { line in
+            line.localizedCaseInsensitiveCompare(entry.title) == .orderedSame ||
+                line.localizedCaseInsensitiveCompare(entry.action) == .orderedSame
+        }
+    }
+}
+
+struct DailyTaskReviewButton: View {
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    var recognizedLines: [String]? = nil
+    @State private var reviewing = false
+    @State private var screenshot: DailyTaskScreenshot?
+    @State private var failed = false
+
+    var body: some View {
+        if page.allowsRecall, page.title == ScreenshotText.Subject.taskBoard.journalTitle,
+           page.pictures.count == 1, let key = page.pictures.first {
+            Button("Review open tasks") {
+                screenshot = nil
+                failed = false
+                reviewing = true
+            }
+            .sheet(isPresented: $reviewing) {
+                NavigationStack {
+                    Group {
+                        if let screenshot {
+                            DailyGuideView(journal: .device, scope: scope, sample: false, screenshot: screenshot)
+                        } else if failed {
+                            Text("Couldn’t open this screenshot. Check that the page still has its original and allows recall.")
+                                .padding()
+                        } else {
+                            ProgressView("Reading the saved screenshot…")
+                        }
+                    }
+                    .navigationTitle("Review open tasks")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = false } }
+                    }
+                }
+                .task {
+                    do {
+                        let original = try await MemoryBook.device.picture(key, on: page, in: scope, forAssistant: true)
+                        let lines: [String]
+                        if let recognizedLines { lines = recognizedLines }
+                        else { lines = (try? await ScreenshotText.read(original))?.snippets ?? [] }
+                        try Task.checkCancellation()
+                        screenshot = DailyTaskScreenshot(lines: lines, capturedAt: page.happenedAt)
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        failed = true
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct DailyGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var screenshot: DailyTaskScreenshot? = nil
     @State var sharedOnly = false
+    @State private var showAllTasks = false
     @State private var guide: DailyGuide?
     @State private var query = ""
     @State private var board: DailyGuide.Board?
@@ -29,7 +99,8 @@ struct DailyGuideView: View {
                         proxy.scrollTo("selection", anchor: .top)
                     }
                 } else {
-                    TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { checklist = $0 }
+                    TaskByNameButton(journal: journal, scope: scope, checklist: checklist,
+                                     evidence: screenshot?.evidence) { checklist = $0 }
                 }
             }
         }
@@ -37,6 +108,14 @@ struct DailyGuideView: View {
 
     private var boards: some View {
         List {
+            if let screenshot {
+                Section {
+                    Text(screenshot.evidence).font(.footnote).foregroundStyle(.secondary)
+                    Toggle("Show all guide tasks", isOn: $showAllTasks)
+                } footer: {
+                    Text("Select only tasks you can confirm are still open. Matching text can appear on several boards or sets.")
+                }
+            }
             if openIDs.isEmpty {
                 NavigationLink("In-game launch rewards") { LaunchRewardsView() }
             }
@@ -72,11 +151,16 @@ struct DailyGuideView: View {
                 } footer: {
                     Text("Pick open tasks. Save the checklist to keep it in your plan after leaving this screen. Goals are saved separately.")
                 }
-                let matches = guide.search(query, on: board, sharedOnly: sharedOnly)
+                let found = guide.search(query, on: board, sharedOnly: sharedOnly)
+                let matches = if let screenshot, !showAllTasks { found.filter(screenshot.shows) } else { found }
                 Section {
                     if matches.isEmpty {
-                        Text(sharedOnly ? "No shared objectives found. Try another word or turn off the filter."
-                             : "No matching tasks. Try a shorter title or choose All boards.")
+                        if screenshot != nil && !showAllTasks {
+                            Text("No matching screenshot text. Browse all tasks or add one by name.")
+                        } else {
+                            Text(sharedOnly ? "No shared objectives found. Try another word or turn off the filter."
+                                 : "No matching tasks. Try a shorter title or choose All boards.")
+                        }
                     }
                     ForEach(matches) { item in
                         let selected = openIDs.contains(item.id)
@@ -105,7 +189,7 @@ struct DailyGuideView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening task boards…") }
         }
-        .navigationTitle("Daily tasks")
+        .navigationTitle(screenshot == nil ? "Daily tasks" : "Review open tasks")
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: "Task, objective or set")
         .task(id: attempt) {
@@ -160,11 +244,11 @@ struct DailyGuideView: View {
                     SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
                 }
             }
-            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs)
+            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, evidence: screenshot?.evidence)
             if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
                 if let checklist {
                     Button("Add to saved checklist") {
-                        let next = checklist.addingMissing(from: guide, openIDs: openIDs)
+                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, evidence: screenshot?.evidence)
                         let count = next.entries.count - checklist.entries.count
                         if count > 0 { save(next, added: count) }
                         else {
@@ -176,13 +260,15 @@ struct DailyGuideView: View {
                     Text("Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Button(checklist == nil ? "Save checklist" : "Replace saved checklist") {
-                    if checklist != nil { replacing = true }
-                    else { save(selection) }
-                }
-                .disabled(saving)
-                .confirmationDialog("Replace your saved tasks and checkmarks?", isPresented: $replacing, titleVisibility: .visible) {
-                    Button("Replace checklist", role: .destructive) { save(selection) }
+                if checklist == nil || screenshot == nil {
+                    Button(checklist == nil ? "Save checklist" : "Replace saved checklist") {
+                        if checklist != nil { replacing = true }
+                        else { save(selection) }
+                    }
+                    .disabled(saving)
+                    .confirmationDialog("Replace your saved tasks and checkmarks?", isPresented: $replacing, titleVisibility: .visible) {
+                        Button("Replace checklist", role: .destructive) { save(selection) }
+                    }
                 }
             }
             if let checklist {
@@ -254,13 +340,14 @@ private struct TaskByNameButton: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
+    var evidence: String? = nil
     let updated: (DailyGuide.Checklist) -> Void
     @State private var adding = false
 
     var body: some View {
         Button("Add by name") { adding = true }
             .sheet(isPresented: $adding) {
-                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, updated: updated)
+                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, evidence: evidence, updated: updated)
             }
     }
 }
@@ -269,6 +356,7 @@ private struct TaskByNameForm: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
+    let evidence: String?
     let updated: (DailyGuide.Checklist) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var board = DailyGuide.Board.footprints
@@ -315,7 +403,8 @@ private struct TaskByNameForm: View {
             do {
                 let setNumber = Int(number)
                 if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
-                let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist)
+                let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist,
+                                                    evidence: evidence)
                 try await journal.saveChecklist(next, replacing: checklist, in: scope)
                 updated(next)
                 dismiss()

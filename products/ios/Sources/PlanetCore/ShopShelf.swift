@@ -21,6 +21,7 @@ public struct SeedBoard: Codable, Equatable, Sendable {
     public let rowsSeen: Int
     public let offers: [Listing]
     public let endsAt: Date?
+    public internal(set) var filterItemID: String? = nil
 
     public func inPeriod(at now: Date) -> Bool {
         guard let endsAt else { return false }
@@ -29,6 +30,7 @@ public struct SeedBoard: Codable, Equatable, Sendable {
 
     public func report(query: String, at now: Date) -> String {
         var lines = ["Starmigo seed board · \(observedAt.ISO8601Format()) · \(rowsSeen) rows in one display."]
+        if let filterItemID { lines.append("Requested item filter \(filterItemID).") }
         if let endsAt { lines.append("Board refresh · " + endsAt.ISO8601Format()) }
         let current = inPeriod(at: now)
         if !current { lines.append("Read the seed board again before traveling. No confirmed current period.") }

@@ -1720,6 +1720,8 @@ def application(settings: CommunitySettings, keys=None):
                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                     lowest_favor_first: bool = False) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
+        For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+        Set done only when the checkmark or open state is clear. Verify current counters before acting.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.

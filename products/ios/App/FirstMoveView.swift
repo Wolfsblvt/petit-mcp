@@ -135,6 +135,8 @@ struct FirstMoveView: View {
         .navigationTitle(sample ? "Sample visit" : "First move")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
+                Button("Clear minutes") { visitMinutes = "" }
+                    .disabled(visitMinutes.isEmpty)
                 Spacer()
                 Button("Done") { editingMinutes = false }
             }

@@ -173,12 +173,13 @@ extension HomeShopReading {
         var stacks: [PricedStack] = []
         var used = Set<String>()
         var uncertain = false
+        var outsideFilter: [String] = []
+        let listed = market?.offers ?? []
         for stack in harvest {
             let query = stack.crop.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !query.isEmpty, stack.quantity > 0 else { return MarketAdvice("Enter a crop and a positive whole number of units for each stack.") }
             let named: (String?) -> Bool = { $0?.caseInsensitiveCompare(query) == .orderedSame }
             // Skipping a buyer must not silently resolve an ambiguous crop to another grade.
-            let listed = board?.offers ?? []
             let exact = exactItemIDs || bids.contains { $0.itemID == query } || listed.contains { $0.itemID == query }
             let matches = Set(bids.filter { named($0.name) }.compactMap(\.itemID) + listed.filter { named($0.name) }.map(\.itemID))
             if !exact && matches.count > 1 {
@@ -190,12 +191,13 @@ extension HomeShopReading {
             let home = bids.filter { id == nil ? ($0.itemID == nil && named($0.name)) : $0.itemID == id }
             let offers = listed.filter { $0.itemID == id }
             let price = confirmed(home.map(\.unitPrice))
-            let eligible = offers.filter { !travel.homeOnly && !travel.skipped.contains($0.code) }
+            let eligible = offers.filter { !travel.skipped.contains($0.code) }
             let groups = Dictionary(grouping: eligible, by: \.code)
             let buyers = groups.compactMapValues { confirmed($0.map(\.unitPrice)) }
             uncertain = uncertain || buyers.count < groups.count || (home.count > 1 && price == nil)
             let name = home.compactMap(\.name).first ?? offers.compactMap(\.name).first ?? query
             let label = id.map { "\(name) [\($0)]" } ?? name
+            if let id, market?.leavesAwayBidsUnchecked(for: id) == true { outsideFilter.append(label) }
             stacks.append(PricedStack(label: label, units: stack.quantity, home: price, buyers: buyers))
         }
         guard let home = saleOption(stacks, buyer: nil, target: targetDough) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
@@ -237,9 +239,14 @@ extension HomeShopReading {
             comparison = home.missing == 0 ? "All at home: \(home.subtotal) Dough · gain: \(best.subtotal - home.subtotal) Dough." :
                 "At home: \(home.subtotal) Dough priced · \(home.missing) unpriced \(home.missing == 1 ? "stack" : "stacks")."
         }
+        var warnings: [String] = []
+        if uncertain { warnings.append("Conflicting or incomplete bids were excluded.") }
+        if !outsideFilter.isEmpty {
+            warnings.append("The saved board filter leaves away bids unchecked for " + outsideFilter.joined(separator: ", ") + ".")
+        }
         return MarketAdvice(HarvestBreakdown(headline: headline, buyer: best.buyer, total: total, lines: best.lines,
             comparison: comparison, backupBuyer: backupBuyer, homeAlternative: homeAlternative,
-            warning: uncertain ? "Conflicting or incomplete bids were excluded." : nil,
+            warning: warnings.isEmpty ? nil : warnings.joined(separator: "\n"),
             homeTime: observedAt, endsAt: endsAt, boardTime: market?.observedAt, listings: market?.rowsSeen ?? 0), evidence: evidence)
     }
 

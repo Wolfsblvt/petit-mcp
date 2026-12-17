@@ -4,6 +4,26 @@ import XCTest
 import PlanetTools
 
 final class NeighborRoundTests: XCTestCase {
+    func testUnplannedStopShowsDatedCategoryCluesUntilVisited() async throws {
+        let role = PlanetReading.Role(uid: "42", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: .now, counters: [:],
+                                 roster: .init(names: ["Heyu", "Vale"], unnamedCount: 0))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+
+        let pending = try await session.answer("plan_neighbor_round")
+        XCTAssertTrue(pending.contains("desserts"), pending)
+        XCTAssertTrue(pending.contains("https://petitplanet.tools/neighbors"), pending)
+        XCTAssertFalse(pending.contains("Gift check for remaining stops"), pending)
+
+        _ = try await journal.setVisited(true, name: "Heyu", in: scope)
+        let afterVisit = try await session.answer("plan_neighbor_round")
+        XCTAssertTrue(afterVisit.contains("Heyu · visited today"), afterVisit)
+        XCTAssertFalse(afterVisit.contains("desserts"), afterVisit)
+        await session.close()
+    }
+
     func testExtraVisitUsesRequestedOrderAndDateOfLastRoster() async throws {
         let role = PlanetReading.Role(uid: "42", server: "fixture")
         let card = PlanetReading(role: role, source: "Fixture", observedAt: Date(timeIntervalSince1970: 3600),

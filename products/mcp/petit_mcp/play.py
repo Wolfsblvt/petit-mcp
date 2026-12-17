@@ -247,7 +247,8 @@ def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
     elif daily.get("status") != "ok":
         lines.append("The task guide is unavailable. Your selections are still here. Type 'tasks manual' to skip lookups.")
     for number, task in enumerate(report.tasks, 1):
-        state = "done" if task.done else "open"
+        completion = report.completion(task)
+        state = "unknown" if completion is None else "done" if completion else "open"
         lines.append(f"   {number}. [{state}] {task_label(task)}")
     for activity in daily.get("activities", []):
         numbers = [str(i + 1) for task in activity["tasks"] for i in task["report_indices"]]
@@ -256,6 +257,8 @@ def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
         if task["status"] == "choose_set":
             numbers = ", ".join(str(i + 1) for i in task["report_indices"])
             lines.append(f"   Check the set for {numbers}. Remove a duplicate or use 'tasks add' with the set number.")
+        elif task["status"] == "completion_unknown":
+            lines.append(f"   Check whether {plain(task['title'])} is complete in game.")
         else:
             lines.append(f"   Check the objective for {plain(task['title'])} in game.")
     if report.bazaar_first_completed is not None:
@@ -2106,7 +2109,9 @@ def show_price_watches(*, preview: dict | None = None) -> None:
     if not watches:
         print("No price targets saved.")
     for row in watches:
-        parts = [plain(row["crop"]), f"{title} {row['minimum_unit_bid']} Dough per unit", statuses[row["status"]]]
+        filtered = row.get("board_filtered_to_item_id")
+        status = "Home below target" if filtered and row["status"] == "needs_board_read" else statuses[row["status"]]
+        parts = [plain(row["crop"]), f"{title} {row['minimum_unit_bid']} Dough per unit", status]
         if "unit_bid" in row:
             parts.append(f"{row['location']} {row['unit_bid']}")
         if row["status"] == "target_met" and row.get("visit_code"):
@@ -2116,6 +2121,8 @@ def show_price_watches(*, preview: dict | None = None) -> None:
         if row.get("observed_at"):
             parts.append("observed " + observation_time(row["observed_at"]))
         print(" | ".join(parts))
+        if filtered:
+            print("   The saved board filter leaves away bids unchecked for this grade.")
         for line in watch_alternatives(row):
             print(line)
 

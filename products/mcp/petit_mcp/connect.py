@@ -363,7 +363,8 @@ def main():
     parser.add_argument("--state-dir", type=Path, required=True, help="Private directory for this one player's dedicated browser profile and market observations")
     parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"),
                         default="msedge" if sys.platform == "win32" else "chrome")
-    parser.add_argument("--refresh", action="store_true", help="Refresh your shop without opening a window, using this profile")
+    parser.add_argument("--refresh", action="store_true",
+                        help="Refresh the selected source without opening a window, using this profile")
     parser.add_argument("--interval-minutes", type=int, help="With --refresh or --notify-watches, repeat after this many minutes until stopped")
     parser.add_argument("--notify-watches", action="store_true",
                         help="Send matching market watches to your configured ntfy topic. Alone, check saved prices once.")
@@ -372,8 +373,10 @@ def main():
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--status", action="store_true", help="Show what this collector saved and when, without opening a browser")
     sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
-    sources.add_argument("--all", action="store_true", help="Connect or refresh the shop and Planet Card in sequence. Each page closes after its observation is saved.")
-    sources.add_argument("--web-check-in", action="store_true", help="Read personal web check-in status from the existing dedicated sign-in")
+    sources.add_argument("--all", action="store_true",
+                         help="Read the shop and Planet Card in sequence. With --sign-in-browser, open the shop, Planet Card and web check-in for sign-in.")
+    sources.add_argument("--web-check-in", action="store_true",
+                         help="Select the web check-in page. Reads check-in status unless opening Chrome for sign-in.")
     args = parser.parse_args()
     if args.sign_in_browser is not None:
         if not sys.platform.startswith("linux") or args.channel != "chrome":

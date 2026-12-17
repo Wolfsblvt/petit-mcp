@@ -152,7 +152,7 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
                             "budget": stage_budget(track, row["stage"], completed_stage, remaining_next, available)})
     if checklist is not None and period == "active" and results:
         daily = await daily_tasks.plan(checklist, language)
-        outlook = {"reference_status": daily["status"]}
+        outlook = {"reference_status": daily["status"], "checklist_observation": daily["checklist_observation"]}
         if daily["status"] == "ok":
             tasks = [task for activity in daily["activities"] for task in activity["tasks"] if task.get("snowfall_archiboos")]
             potential = sum(task["snowfall_archiboos"] for task in tasks)

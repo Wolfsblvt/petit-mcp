@@ -30,6 +30,7 @@ struct PlanetJournalView: View {
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
     @State private var batches: [SharedScreenshots.Batch] = []
+    @State private var sharedPicturesUnavailable = false
     @State private var removing: SharedScreenshots.Batch?
 
     private var readyRequest: JournalRequest.Destination? {
@@ -42,19 +43,33 @@ struct PlanetJournalView: View {
         let planets = savedCards.map { FirstMoveView.Planet(origin: .planetCard, role: $0) }
             + roles.map { FirstMoveView.Planet(origin: .files, role: $0) }
         let initial = planets.count == 1 ? planets.first : planets.first { $0 == recentPlanet }
+        let marketScreenshots = ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
         NavigationStack {
             List {
-                if !loading && !batches.isEmpty {
+                if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
                     Section {
-                        ForEach(batches) { batch in
+                        if sharedPicturesUnavailable {
+                            Text("Couldn’t open shared screenshots.")
+                            Button("Try shared screenshots again", action: reloadPictures)
+                        }
+                        ForEach(batches.reversed()) { batch in
                             ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
                                              shared: batch, changed: reloadPictures)
+                                .disabled(sharedPicturesUnavailable)
                                 .swipeActions {
-                                    Button("Remove", role: .destructive) { removing = batch }
+                                    if !sharedPicturesUnavailable {
+                                        Button("Remove", role: .destructive) { removing = batch }
+                                    }
                                 }
                         }
+                    } header: {
+                        Text("Shared screenshots")
                     } footer: {
-                        Text("Choose where to file these pictures. Write along can save scenes and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
+                        if sharedPicturesUnavailable {
+                            Text("You can still use Add screenshots to choose pictures from Photos or Files.")
+                        } else {
+                            Text("Choose where to file these pictures. Write along can save scenes, and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
+                        }
                     }
                 }
                 NavigationLink {
@@ -103,7 +118,8 @@ struct PlanetJournalView: View {
                     .accessibilityLabel("Explore a sample planet")
                     .accessibilityHint("Try it offline without signing in.")
                 }
-                NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
+                NavigationLink("Home crop bids") { HomeShopView(screenshots: marketScreenshots) }
+                    .disabled(clearingSignIn)
                 NavigationLink("Find goals and clues") {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
                 }
@@ -171,7 +187,10 @@ struct PlanetJournalView: View {
                 NavigationLink("About Planet Journal") { JournalAboutView() }
             }
             .navigationTitle("Planet journal")
-            .onAppear { atHome = true }
+            .onAppear {
+                atHome = true
+                reloadPictures()
+            }
             .navigationDestination(isPresented: Binding(get: { destination != nil }, set: {
                 if !$0 { destination = nil }
             })) {
@@ -181,7 +200,7 @@ struct PlanetJournalView: View {
                 case .findGoals(let query):
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
                 case .shop(let end):
-                    HomeShopView(reminderEnd: end)
+                    HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
                 case nil:
@@ -302,8 +321,13 @@ struct PlanetJournalView: View {
     }
 
     private func reloadPictures() {
-        do { batches = try SharedScreenshots.device?.pending() ?? [] }
-        catch { errorMessage = "Couldn’t open shared pictures. Reopen the journal to try again." }
+        do {
+            guard let inbox = SharedScreenshots.device else { throw CocoaError(.fileNoSuchFile) }
+            batches = try inbox.pending()
+            sharedPicturesUnavailable = false
+        } catch {
+            sharedPicturesUnavailable = true
+        }
     }
 
     private struct PlanetLabel: View {
@@ -1108,6 +1132,11 @@ struct NeighborRoundView: View {
                         }
                         if let next = round.next {
                             Text("Next visit: \(next.name)").font(.headline)
+                            if !sample, let hints = next.giftClues {
+                                ForEach(hints.lines, id: \.self) { line in
+                                    Text(line).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
                             NavigationLink("Gift guide for " + next.name) {
                                 NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name)
                             }

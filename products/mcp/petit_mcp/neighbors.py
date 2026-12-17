@@ -55,7 +55,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     practice = sample.sample_active.get() and slug.startswith("sample-")
     result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
     if result["status"] != "ok":
-        if not practice and result["status"] == "source_unavailable" and (hints := category_hints(slug)):
+        if not practice and result["status"] in {"source_unavailable", "rate_limited"} and (hints := category_hints(slug)):
             return {**result, "category_hints": hints,
                     "coverage": "Only dated community category hints are available. Exact gift reactions and bag choices are unconfirmed."}
         return result
@@ -131,7 +131,14 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
     reference, by_name, refs = await neighbor_index(language)
     answer["gift_reference"] = reference
     if reference["status"] != "ok":
-        return {**answer, "gift_status": reference["status"]}
+        answer["gift_status"] = reference["status"]
+        if not sample.sample_active.get() and reference["status"] in {"source_unavailable", "rate_limited"}:
+            # Match complete known names only. A category hint cannot reserve an item.
+            answer["suggestions"] = [
+                {**stop, "category_hints": hints} if (hints := category_hints(stop["name"].strip().casefold())) else stop
+                for stop in answer["suggestions"]
+            ]
+        return answer
     return await pack_stops(answer, by_name, refs, records, language, gift_times)
 
 
@@ -281,6 +288,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["gift"] = stop["gift"]
         elif stop.get("check_bag_for"):
             hint["check_bag_for"] = stop["check_bag_for"][:1]
+        if stop.get("category_hints"):
+            hint["category_hints"] = stop["category_hints"]
         hints.append(hint)
     route["gift_stops"] = hints
     route["packing_list"] = packed.get("packing_list", [])
@@ -342,6 +351,11 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
     packing = allocate_gifts(options, bag, descriptions, visits.GiftReports(gift_times))
+    if not sample.sample_active.get():
+        for stop in stops:
+            slug = stop.get("catalogue_neighbor", {}).get("slug")
+            if isinstance(slug, str) and not stop.get("gift") and (hints := category_hints(slug)):
+                stop["category_hints"] = hints
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
                              "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}

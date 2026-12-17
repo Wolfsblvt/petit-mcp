@@ -4,8 +4,10 @@ import UniformTypeIdentifiers
 
 /// A self-contained, printable view of a journal. The restorable backup has its own format.
 enum JournalAlbum {
-    static func render(name: String, pages: [MemoryPage], voice: MemoryPage.Voice, picture: (String) throws -> Data) throws -> Data {
-        var document = Data("""
+    static func render(name: String, pages: [MemoryPage], voice: MemoryPage.Voice,
+                       picture: (String) throws -> Data, write: (Data) throws -> Void) throws {
+        func append(_ text: String) throws { try write(Data(text.utf8)) }
+        try append("""
         <!doctype html>
         <html lang="en"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,28 +35,27 @@ enum JournalAlbum {
         }
         </style>
         <main><header class="cover"><h1>\(escape(name))</h1>\(coverDates(pages))</header>
-        """.utf8)
+        """)
         for page in pages {
             try Task.checkCancellation()
             let date = page.date.formatted(date: .long, time: .shortened)
-            document.append(contentsOf: "<article><header><time datetime=\"\(page.date.ISO8601Format())\">\(page.happenedAt == nil ? "Saved " : "")\(escape(date))</time>".utf8)
-            if let place = page.place { document.append(contentsOf: "<p>\(escape(place))</p>".utf8) }
-            if !page.title.isEmpty { document.append(contentsOf: "<h2>\(escape(page.title))</h2>".utf8) }
-            if !page.allowsRecall { document.append(contentsOf: "<small>Just for me</small>".utf8) }
-            document.append(contentsOf: "</header>".utf8)
+            try append("<article><header><time datetime=\"\(page.date.ISO8601Format())\">\(page.happenedAt == nil ? "Saved " : "")\(escape(date))</time>")
+            if let place = page.place { try append("<p>\(escape(place))</p>") }
+            if !page.title.isEmpty { try append("<h2>\(escape(page.title))</h2>") }
+            if !page.allowsRecall { try append("<small>Just for me</small>") }
+            try append("</header>")
             for (index, key) in page.pictures.enumerated() {
                 try Task.checkCancellation()
                 let bytes = try picture(key)
-                try appendPicture(bytes, number: index + 1, to: &document)
+                try appendPicture(bytes, number: index + 1, write: write)
             }
-            if voice == .all, let card = page.keptCardText { appendWords(card, by: "Kept card", to: &document) }
-            if voice != .agent { appendWords(page.playerText, by: "Me", to: &document) }
-            if voice != .player { appendWords(page.agentNote, by: page.agentName ?? "Sprout", to: &document) }
-            if voice != .agent { appendWords(page.correction ?? "", by: "My correction", to: &document) }
-            document.append(contentsOf: "</article>".utf8)
+            if voice == .all, let card = page.keptCardText { try appendWords(card, by: "Kept card", append: append) }
+            if voice != .agent { try appendWords(page.playerText, by: "Me", append: append) }
+            if voice != .player { try appendWords(page.agentNote, by: page.agentName ?? "Sprout", append: append) }
+            if voice != .agent { try appendWords(page.correction ?? "", by: "My correction", append: append) }
+            try append("</article>")
         }
-        document.append(contentsOf: "</main></html>".utf8)
-        return document
+        try append("</main></html>")
     }
 
     private static func coverDates(_ pages: [MemoryPage]) -> String {
@@ -65,20 +66,21 @@ enum JournalAlbum {
         return "<p>" + escape(start == end ? start : "\(start) – \(end)") + "</p>"
     }
 
-    private static func appendWords(_ words: String, by author: String, to document: inout Data) {
+    private static func appendWords(_ words: String, by author: String, append: (String) throws -> Void) throws {
         guard !words.isEmpty else { return }
-        document.append(contentsOf: "<p><strong>\(escape(author))</strong><br>\(escape(words))</p>".utf8)
+        try append("<p><strong>\(escape(author))</strong><br>\(escape(words))</p>")
     }
 
-    private static func appendPicture(_ bytes: Data, number: Int, to document: inout Data) throws {
-        document.append(contentsOf: "<figure>".utf8)
+    private static func appendPicture(_ bytes: Data, number: Int, write: (Data) throws -> Void) throws {
+        func append(_ text: String) throws { try write(Data(text.utf8)) }
+        try append("<figure>")
         let type = CGImageSourceCreateWithData(bytes as CFData, nil).flatMap(CGImageSourceGetType)
             .flatMap { UTType($0 as String) }
         let webTypes = [UTType.jpeg, .png, .gif]
         if let type, webTypes.contains(type), let mime = type.preferredMIMEType {
-            document.append(contentsOf: "<img alt=\"Picture \(number)\" src=\"data:\(mime);base64,".utf8)
-            document.append(bytes.base64EncodedData())
-            document.append(contentsOf: "\">".utf8)
+            try append("<img alt=\"Picture \(number)\" src=\"data:\(mime);base64,")
+            try write(bytes.base64EncodedData())
+            try append("\">")
         } else {
             let image = try MemoryBook.preview(bytes, pixels: 1200)
             let preview = NSMutableData()
@@ -86,15 +88,15 @@ enum JournalAlbum {
             else { throw MemoryBook.Problem.unreadableImage }
             CGImageDestinationAddImage(writer, image, nil)
             guard CGImageDestinationFinalize(writer) else { throw MemoryBook.Problem.unreadableImage }
-            document.append(contentsOf: "<img alt=\"Picture \(number)\" src=\"data:image/jpeg;base64,".utf8)
-            document.append((preview as Data).base64EncodedData())
+            try append("<img alt=\"Picture \(number)\" src=\"data:image/jpeg;base64,")
+            try write((preview as Data).base64EncodedData())
             let suffix = type?.preferredFilenameExtension?.filter { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? ""
             let filename = "picture-\(number)" + (suffix.isEmpty ? "" : "." + suffix)
-            document.append(contentsOf: "\"><a download=\"\(filename)\" href=\"data:application/octet-stream;base64,".utf8)
-            document.append(bytes.base64EncodedData())
-            document.append(contentsOf: "\">Save original picture \(number)</a>".utf8)
+            try append("\"><a download=\"\(filename)\" href=\"data:application/octet-stream;base64,")
+            try write(bytes.base64EncodedData())
+            try append("\">Save original picture \(number)</a>")
         }
-        document.append(contentsOf: "</figure>".utf8)
+        try append("</figure>")
     }
 
     private static func escape(_ value: String) -> String {

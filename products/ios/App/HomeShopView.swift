@@ -152,6 +152,7 @@ private struct ShopShelvesView: View {
             }
             Section("Seed board") {
                 if let board = reading.seedBoard {
+                    if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                     TextField("Seed name or item ID", text: $query)
                     SeedListings(board: board, query: query)
                 } else {
@@ -166,6 +167,7 @@ private struct ShopShelvesView: View {
 
 struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
+    private let screenshots: ScreenshotButton
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
@@ -183,8 +185,9 @@ struct HomeShopView: View {
     @State private var reminderEnd: Date?
     @State private var loadingDisplay = true
 
-    init(reminderEnd: Date? = nil) {
+    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton()) {
         _reminderEnd = State(initialValue: reminderEnd)
+        self.screenshots = screenshots
     }
 
     private func receiveReminder() {
@@ -259,6 +262,7 @@ struct HomeShopView: View {
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
                     if let board = reading.board {
                         LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
+                        if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                         LabeledContent("Board observed", value: board.observedAt.formatted())
                         if let end = board.endsAt { LabeledContent("Board ends", value: end.formatted()) }
                         DisclosureGroup("Listed buyer codes") {
@@ -332,6 +336,7 @@ struct HomeShopView: View {
             }
         }
         .navigationTitle("Home crop bids")
+        .toolbar { if sample == nil { screenshots } }
         .onAppear(perform: receiveReminder)
         .onChange(of: requests.pending) { _ in receiveReminder() }
         .sheet(isPresented: $connecting) {

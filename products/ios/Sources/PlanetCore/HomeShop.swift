@@ -219,6 +219,19 @@ private struct BoardPacket: Decodable {
     struct Facts: Decodable {
         let entries: [Entry]?
         let board_refresh_end_unix: Shop.Identifier?
+        let filterItemID: String?
+
+        private enum CodingKeys: String, CodingKey { case entries, board_refresh_end_unix, filter_item_id }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            entries = try values.decodeIfPresent([Entry].self, forKey: .entries)
+            board_refresh_end_unix = try values.decodeIfPresent(Shop.Identifier.self, forKey: .board_refresh_end_unix)
+            let filter = (try? values.decode(Shop.Identifier.self, forKey: .filter_item_id))?.text
+            filterItemID = filter.flatMap { value in
+                value.range(of: #"\A[0-9]*[1-9][0-9]*\z"#, options: .regularExpression) == nil ? nil : value
+            }
+        }
     }
     struct Entry: Decodable {
         let id: Shop.Identifier?
@@ -249,7 +262,7 @@ private struct BoardPacket: Decodable {
             CropBoard.Offer(itemID: id, code: code, unitPrice: price.flatMap { $0 >= 0 ? $0 : nil }, name: name)
         }
         return CropBoard(observedAt: observed, rowsSeen: entries.count, offers: offers,
-                         endsAt: facts.board_refresh_end_unix?.deadline)
+                         endsAt: facts.board_refresh_end_unix?.deadline, filterItemID: facts.filterItemID)
     }
 
     func seedDisplay() -> SeedBoard? {
@@ -259,7 +272,7 @@ private struct BoardPacket: Decodable {
             SeedBoard.Listing(itemID: id, code: code, name: name)
         }
         return SeedBoard(observedAt: observed, rowsSeen: entries.count, offers: offers,
-                         endsAt: facts.board_refresh_end_unix?.deadline)
+                         endsAt: facts.board_refresh_end_unix?.deadline, filterItemID: facts.filterItemID)
     }
 }
 
