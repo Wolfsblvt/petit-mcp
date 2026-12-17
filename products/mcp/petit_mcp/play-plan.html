@@ -1658,7 +1658,9 @@
         check.hidden = true;
         notice.textContent = loading;
         callCardTool("refresh_player_data", {source}, result => {
-          if (result?.source === source && result.status === "refresh_unconfirmed") {
+          // A separate collector's timeout includes its baseline attempt, even if it had never run before.
+          if (result?.source === source && result.status === "refresh_unconfirmed" &&
+              result.previous_attempt_at !== undefined) {
             notice.textContent = "The collector may still be working. Check for new readings before refreshing again.";
             check.onclick = () => {
               notice.textContent = "Checking your saved readings…";

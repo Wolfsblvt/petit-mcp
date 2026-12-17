@@ -4383,6 +4383,15 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": expired_visit})
                     await frame.locator("#first").get_by_role("button", name="Refresh market", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 0
+                    await frame.locator("#first").get_by_role("button", name="Refresh market", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "market", "status": "refresh_unconfirmed", "updated": [],
+                        "action": "No complete new market reading was confirmed."}})
+                    await frame.get_by_text("No complete new market reading was confirmed.", exact=True).wait_for()
+                    assert not await frame.get_by_role("button", name="Check for new readings").is_visible()
+                    await page.evaluate("requests.length = 0")
 
                     sale_args = {"minutes": 15, "harvest": [{"crop": "41", "quantity": 8}],
                                  "target_dough": 40, "home_only": True}
@@ -4482,7 +4491,8 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     request = await page.evaluate("requests[0]")
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "planet_card", "status": "refresh_unconfirmed", "observed_at": {"garden/42": before}}})
+                        "source": "planet_card", "status": "refresh_unconfirmed", "observed_at": {"garden/42": before},
+                        "previous_attempt_at": None}})
                     await check.click()
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
