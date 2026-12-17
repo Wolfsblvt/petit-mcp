@@ -421,9 +421,14 @@ final class JournalNavigationTests: XCTestCase {
 
         goBack(in: app)
         openJournalRow("My play plan", in: app)
-        let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let plan = app.collectionViews.firstMatch
+        let goal = plan.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        for _ in 0..<4 where !goal.isHittable { plan.swipeUp() }
+        guard goal.isHittable else { return XCTFail("Could not reach the moved page's goal. " + app.debugDescription) }
         goal.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(title.value as? String, words)
         openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Save changes"].exists)
@@ -3891,9 +3896,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Omnidex progress"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "4 of unknown")).firstMatch.exists)
         goBack(in: app)
-        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch
-        XCTAssertTrue(entry.waitForExistence(timeout: 5))
-        if !entry.isHittable { app.swipeUp() }
+        let sample = app.navigationBars["Sample planet"]
+        guard sample.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let timeline = app.collectionViews.firstMatch
+        let entry = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch
+        for _ in 0..<4 where !entry.isHittable { timeline.swipeUp() }
+        guard entry.isHittable else { return XCTFail("Could not reach the sample Chronicle reading. " + app.debugDescription) }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Sample planet progress"
         screenshot.lifetime = .keepAlways
@@ -3901,8 +3909,10 @@ final class JournalNavigationTests: XCTestCase {
         entry.tap()
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 5))
         goBack(in: app)
-        let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).element(boundBy: 1)
-        if !earlier.isHittable { app.swipeUp() }
+        guard sample.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let earlier = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).element(boundBy: 1)
+        for _ in 0..<4 where !earlier.isHittable { timeline.swipeUp() }
+        guard earlier.isHittable else { return XCTFail("Could not reach the earlier sample Planet Card. " + app.debugDescription) }
         earlier.tap()
         let compare = app.buttons["Compare with latest reading"]
         let available = NSPredicate { _, _ in compare.exists && compare.isHittable }
