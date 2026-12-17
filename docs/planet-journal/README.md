@@ -170,7 +170,7 @@ Choose **Preview printable book** to look through the book in the app, then tap 
 ## Try a first visit offline
 
 <p align="center">
-  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Planet journal screen offers Explore a sample planet beside Sprout."></a>
+  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Your planet screen shows Today, Ask Sprout, Explore a sample planet, and Market."></a>
   <a href="../images/iphone-sample-planet.png"><img src="../images/iphone-sample-planet.png" width="216" alt="The sample planet suggests Dishes and offers Discover a dish beneath its count of seven out of eight."></a>
 </p>
 <p align="center"><em>First launch and a sample planet in the iPhone simulator.</em></p>
