@@ -24,6 +24,12 @@ Personal readings exports include these names. Keep the file private. The on-dev
 
 When the provider supplies them, **Profile activity** shows the registration date, last login and whether the profile was online at the time of the reading. Review these fields before saving a card or open a date under **Saved readings**. The app shows dates in your device time zone. **What’s in my latest planet reading?** reports times in UTC for the latest reading only. A past status cannot tell you who is online now or how long a session lasted.
 
+### If sign-in stops
+
+The game pages in Dear Little Planet use the app’s own sign-in session. Signing in on another device or in your browser leaves the app’s session separate. If the app says a sign-in link leaves HoYoLAB or HoYoverse, return to the game page and choose a sign-in method it offers for the same account. If you have a readings file, use **Import progress readings** to keep working from that dated copy. A refresh still needs a working sign-in.
+
+Starmigo uses its own game page in the app. Check **Observed** before selling from a saved display, and refresh the shop when its price period closes. [Read crop bids](crops-and-bids.md#compare-prices-and-plan-a-sale)
+
 ## Follow progress over several visits
 
 Open **Ask about this planet → How did my progress change over time?** This works offline. If a counter went from 10 to 13 and back to 10, both changes appear. Each page shows up to five consecutive comparisons in time order, starting with the most recent page. Use **Older comparisons** and **Newer comparisons** to move between pages, or **Open this comparison** to check both readings.

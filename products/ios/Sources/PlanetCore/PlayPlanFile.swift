@@ -100,7 +100,7 @@ private extension PlayGoals {
             guard !goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   goal.bookmark?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
                   goal.identifiedCreature.map({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }) != false,
-                  goal.validSightings, goal.validStoryEntries,
+                  goal.validSightings, goal.validStoryEntries, goal.validJournalPageLinks,
                   !(goal.completed && goal.isPutAway),
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
                   goal.recipe == nil || goal.giftVisit == nil else { return false }
