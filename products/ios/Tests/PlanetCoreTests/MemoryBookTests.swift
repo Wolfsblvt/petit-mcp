@@ -975,6 +975,43 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testLegendRecallUsesCurrentLinksAndPagePermissions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let goals = PlayGoalJournal()
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "The bridge at dusk")
+        let later = try await book.save(id: UUID(), in: .personal, playerText: "The bridge after rain")
+        try await book.revise(later, in: .personal, correction: "The ripple was a leaf", allowsRecall: true)
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "The bridge on an unrelated walk")
+        var goal = try await goals.change(.save, title: "The bridge legend", in: .personal)
+        goal.journalPageID = first.id
+        goal.addSupportingJournalPage(later.id)
+        try await goals.save(goal, in: .personal)
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals, memories: book)
+        let tools = try await session.catalogue()
+        let request = #"{"goal_id":"\#(goal.id)","query":"bridge"}"#
+        let reply = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(Set(reply.pageIDs), [first.id, later.id])
+        XCTAssertTrue(reply.text.contains("The ripple was a leaf"))
+        XCTAssertFalse(reply.text.contains("unrelated walk"))
+
+        try await book.revise(first, in: .personal, correction: "", allowsRecall: false)
+        let visible = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(visible.pageIDs, [later.id])
+        XCTAssertFalse(visible.text.contains("dusk"))
+
+        goal.removeSupportingJournalPage(later.id)
+        try await goals.save(goal, in: .personal)
+        let changed = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertTrue(changed.pageIDs.isEmpty)
+        XCTAssertFalse(changed.text.contains("ripple"))
+        XCTAssertFalse(changed.text.contains("dusk"))
+        await session.close()
+    }
+
+    @MainActor
     func testFreshAssistantReadsCurrentCorrectionAndLosesAccessImmediately() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

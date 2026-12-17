@@ -695,7 +695,8 @@ public struct LocalPlanetSession: Sendable {
         await server.withMethodHandler(CallTool.self) { request in
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
             if request.name == "search_journal_pages", let memories {
-                let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope, memories: memories)
+                let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
+                                                                    memories: memories, goals: goals)
                 let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
                 return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
             }
