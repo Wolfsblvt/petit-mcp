@@ -410,6 +410,21 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("--sign-in-browser", market["action"])
             self.assertEqual(receipt["local_refresh"]["planet_card"]["status"], "refreshed")
+            self.assertNotIn("reconnect_actions", receipt)
+
+            book.finish_refresh("planet_card", "sign_in_required")
+            packet["collector_refresh"]["web_check_in"] = {
+                "status": "sign_in_required", "finished_at": "2026-03-02T10:01:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch.object(sys, "argv", ["petit-connect", "--status", "--state-dir", root]), \
+                    patch("builtins.print") as output:
+                main()
+            receipt = json.loads(output.call_args.args[0])
+            self.assertEqual(len(receipt["reconnect_actions"]), 1)
+            grouped = receipt["reconnect_actions"][0]
+            self.assertEqual(grouped["attempts"], "collector_refresh")
+            self.assertEqual(grouped["sources"], ["market", "web_check_in"])
+            self.assertIn("petit-connect --all", grouped["action"])
 
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:

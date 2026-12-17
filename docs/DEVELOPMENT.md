@@ -205,7 +205,7 @@ On Linux with Google Chrome, finish any active collector run, then open the offi
 petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome
 ```
 
-Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When each affected page shows your data, close the collector’s Chrome window.
+Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When several sources on one collector report sign-in required, `get_connection_status` and `petit-connect --status` include `reconnect_actions` with the combined route and the sources that reported it. When each affected page shows your data, close the collector’s Chrome window.
 
 The interactive collector command `petit-connect --all --state-dir PATH` opens Starmigo and Planet Card in sequence and saves what it reads. If the sign-in provider rejects that window and you cannot use the Linux Chrome command, close the active collector window and open the affected official page in the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
 
