@@ -122,7 +122,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("My play plan", in: app)
-        openJournalRow("Chat about this plan", in: app)
+        let search = app.searchFields["Goal, ingredient, note or bookmark"]
+        // A populated plan can leave this row's tap point under the floating search bar.
+        openJournalRow("Chat about this plan", in: app, above: search)
         let chat = app.navigationBars["Planet chat"]
         guard chat.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let add = app.buttons["Add screenshots"].firstMatch
@@ -789,12 +791,17 @@ final class JournalNavigationTests: XCTestCase {
         file.tap()
     }
 
-    private func openJournalRow(_ name: String, in app: XCUIApplication) {
+    private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
         let list = app.collectionViews.firstMatch
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let row = list.buttons[name]
-        for _ in 0..<4 where !row.isHittable { list.swipeUp() }
-        guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        func canTap() -> Bool {
+            guard row.isHittable else { return false }
+            guard let overlay, overlay.exists else { return true }
+            return row.frame.midY < overlay.frame.minY
+        }
+        for _ in 0..<4 where !canTap() { list.swipeUp() }
+        guard canTap() else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
     }
 
