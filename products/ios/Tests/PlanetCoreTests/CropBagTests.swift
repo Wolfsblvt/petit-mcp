@@ -374,6 +374,35 @@ final class CropBagTests: XCTestCase {
         await session.close()
     }
 
+    func testRecordedSurplusUsesCurrentHomeBidsWhenBuyerBoardCannotBeCompared() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let observed = now.addingTimeInterval(-90)
+        let deadline = now.addingTimeInterval(60)
+        var board = CropBoard(observedAt: observed, rowsSeen: 1, offers: [
+            .init(itemID: "41", code: "OldBuyer", unitPrice: 21, name: "Wheat"),
+        ])
+        board.endsAt = now
+        let plan = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 10, in: scope, now: observed)
+
+        for savedBoard in [board, nil] {
+            let shop = HomeShopReading(observedAt: observed, endsAt: deadline,
+                bids: [.init(itemID: "41", name: "Wheat", unitPrice: 17)], board: savedBoard)
+            let sale = plan.bagSaleAdvice(using: shop, keep: ["41": 4], at: now, targetDough: 40)
+            XCTAssertTrue(sale.text.contains("Only home bids are included"), sale.text)
+            XCTAssertTrue(sale.text.contains("Total: 51 Dough"), sale.text)
+            XCTAssertTrue(sale.text.contains("10 counted · keep 4 · 6 available"), sale.text)
+            XCTAssertTrue(sale.text.contains(deadline.ISO8601Format()), sale.text)
+            XCTAssertNil(sale.visitCode)
+            XCTAssertNil(sale.backupVisitCode)
+            XCTAssertFalse(sale.text.contains("OldBuyer"), sale.text)
+            let expired = plan.bagSaleAdvice(using: shop, keep: ["41": 4], at: deadline, targetDough: 40)
+            XCTAssertTrue(expired.text.contains("Refresh"), expired.text)
+            XCTAssertFalse(expired.text.contains("51 Dough"), expired.text)
+        }
+    }
+
     func testReserveAndShopIdentityBoundaries() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "a"))
