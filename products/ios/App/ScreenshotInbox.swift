@@ -280,7 +280,7 @@ struct ScreenshotInbox: View {
                 Section {
                     if useAlbumDates || items.filter({ $0.needsTime && $0.albumHint != nil }).count > 1 {
                         Toggle("Use individual album dates", isOn: $useAlbumDates)
-                            .onChange(of: useAlbumDates) { _, _ in timedPictures = [] }
+                            .onChange(of: useAlbumDates) { _ in timedPictures = [] }
                     }
                     if !useAlbumDates { DatePicker("Capture time", selection: $batchTime, in: ...Date.now) }
                 } footer: {
