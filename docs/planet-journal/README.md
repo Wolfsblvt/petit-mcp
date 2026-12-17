@@ -67,6 +67,8 @@ On an inventory screen, a clear named stack such as “Wheat × 12” can update
 
 For an English quest log or vignette setup screen, look for a suggested objective or materials list below the picture. A quest objective can span several lines. Tap **Add to my note**, check it against the picture and edit any misread or missing details before **Save reference**. This records what you saw at the time. It leaves tasks and inventory unchanged.
 
+On a development build with task-board review, choose **Keep as → Daily task board → Save reference**, then tap **Review open tasks**. Select the counters you can confirm are open. If the guide misses a title, tap **Add by name**. Open **Saved checklist** to check what was added. Previous checkmarks stay in place. You can also reopen the review from the saved page while it still has the original picture and allows recall.
+
 A gameplay photo can stay a **Moment** even with the quest tracker on screen. When the journal recognizes the English game shortcuts and the objective at the upper left, you can add that text to your note or simply keep the view. If Sprout already filed the picture, tap **Review journal page** to add the objective beside Sprout’s words.
 
 For a desktop backpack, tap a visible slot to enlarge its icon and corner count. In a planet journal, use **Find the item in Miracle Parade** to link it to a public item and use that count for gathering plans. You can also choose a crop grade, pick an item from a saved goal or name it yourself. If there is a possible count, check it against the picture before choosing **Use suggested count**. You can also enter the count yourself. Check the picture date before saving. A personal name alone never qualifies an item for a recipe or sale.
