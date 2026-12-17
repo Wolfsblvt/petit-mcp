@@ -110,13 +110,14 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.isHittable, app.debugDescription)
         XCTAssertEqual(privacy.value as? String, "1")
-        privacy.tap()
-        XCTAssertEqual(privacy.value as? String, "0")
-        privacy.tap()
+        changeSwitch(privacy, to: "0")
+        changeSwitch(privacy, to: "1")
         openJournalSheetRow("save-screenshot", in: app)
         guard app.buttons["Review journal page"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         openJournalSheetRow("Review journal page", in: app)
-        XCTAssertTrue(privacy.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
         XCTAssertEqual(privacy.value as? String, "1")
     }
 
