@@ -554,15 +554,16 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertNil(before.checklist)
 
         let answer = try await tools.perform("save_daily_tasks", argumentsJSON:
-            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"}]}"#)
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"}],"screenshot":{"captured_at":"2026-12-12T18:20:00+01:00"}}"#)
         XCTAssertTrue(answer.contains("New counters added: 1"))
         XCTAssertTrue(answer.contains("Unchecked Footprints list 2 Archiboos."))
         let saved = try await journal.read(planet)
         let board = try XCTUnwrap(saved.checklist)
         let entry = try XCTUnwrap(board.entries.first)
+        XCTAssertTrue(entry.note.contains("Screenshot captured 2026-12-12T17:20:00Z."))
         let checked = board.changing(entry.id, done: true)
         try await journal.saveChecklist(checked, replacing: board, in: planet)
-        let both = #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the pear trees"}]}"#
+        let both = #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the pear trees"}],"screenshot":{}}"#
         let extended = try await tools.perform("save_daily_tasks", argumentsJSON: both)
         XCTAssertTrue(extended.contains("New counters added: 1"))
         XCTAssertTrue(extended.contains("1 of 2 checked off"))
@@ -570,6 +571,10 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(retry.contains("New counters added: 0"))
         XCTAssertTrue(retry.contains("Checked off · Footprints · Garden day · Set 1"))
         XCTAssertFalse(retry.contains("Unchecked Footprints"))
+        let reread = try await journal.read(planet)
+        let after = try XCTUnwrap(reread.checklist)
+        XCTAssertEqual(after.entries.first?.note, entry.note)
+        XCTAssertTrue(after.entries.last?.note.contains("Screenshot capture time unknown.") == true)
         let personal = try await journal.read(.personal)
         XCTAssertNil(personal.checklist)
         await session.close()
