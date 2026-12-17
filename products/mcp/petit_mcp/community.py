@@ -1146,8 +1146,10 @@ def application(settings: CommunitySettings, keys=None):
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                       ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
-        """Compare dishes against dated bag counts. Optionally filter by a forage ingredient ID.
-        A listed alternative can fit a slot even if another stack was used in the estimate."""
+        """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
+        Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
+        Optionally filter by a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+        use plan_crafting_session to check them together against one bag."""
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
