@@ -407,7 +407,9 @@ def main():
             from .connection_status import connection_status
             result = connection_status(directory)
             # A console receipt needs the reading times and sections, without account identifiers.
-            cards = [{"observed_at": card["last_seen"], "sections": card["sections"]} for card in result["planet_cards"]]
+            cards = [{"observed_at": card["snapshot_observed_at"],
+                      "complete_planet_card_at": card["complete_planet_card_at"],
+                      "sections": card["sections"]} for card in result["planet_cards"]]
             print(json.dumps({"status": result["status"], "planet_cards": cards, "market_views": result["market_views"],
                               "web_check_in_observed_at": result["web_check_in_observed_at"],
                               "local_refresh": result["local_refresh"],

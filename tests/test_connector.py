@@ -367,13 +367,17 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 main()
                 self.assertEqual(json.loads(output.call_args.args[0])["status"], "no_saved_observations")
                 self.assertFalse(path.exists())
-                Journal(path / "companion.sqlite3").remember({
-                    "role": {"uid": "fixture-private-uid", "server": "fixture-private-region"}, "source": "card",
+                book = Journal(path / "companion.sqlite3")
+                role = {"uid": "fixture-private-uid", "server": "fixture-private-region"}
+                book.remember({"role": role, "source": "HoYoLAB Planet Card",
+                    "observed_at": "2026-03-01T09:00:00Z", "facts": {"profile": {"level": 6}, "omnidex": {"score": 5}}})
+                book.remember({"role": role, "source": "HoYoLAB Battle Chronicle",
                     "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 7}}})
                 main()
                 receipt = output.call_args.args[0]
                 self.assertEqual(json.loads(receipt)["planet_cards"], [
-                    {"observed_at": "2026-03-01T10:00:00Z", "sections": ["profile"]}])
+                    {"observed_at": "2026-03-01T10:00:00Z", "complete_planet_card_at": "2026-03-01T09:00:00Z",
+                     "sections": ["profile"]}])
                 self.assertNotIn("fixture-private", receipt)
 
     def test_status_command_reports_the_remote_source_that_needs_reconnect(self):
