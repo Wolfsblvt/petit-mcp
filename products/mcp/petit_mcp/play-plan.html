@@ -1696,14 +1696,14 @@
         check.hidden = true;
         notice.textContent = loading;
         callCardTool("refresh_player_data", {source}, result => {
-          // A separate collector's timeout includes its baseline attempt, even if it had never run before.
           const waiting = result?.status === "refresh_unconfirmed" && result.previous_attempt_at !== undefined;
+          const awaitingReading = result?.status === "refresh_unconfirmed" && result.finished_at != null;
           const needsSignIn = result?.status === "sign_in_required" && result.observed_at != null;
-          if (result?.source === source && (waiting || needsSignIn)) {
-            const waitingMessage = needsSignIn
-              ? result.action || "Sign in again on the collector."
+          if (result?.source === source && (waiting || awaitingReading || needsSignIn)) {
+            const recoveryMessage = needsSignIn ? result.action || "Sign in again on the collector."
+              : awaitingReading ? "The collector finished. No newer reading is available here yet."
               : "The collector may still be working. Check for new readings before refreshing again.";
-            notice.textContent = waitingMessage;
+            notice.textContent = recoveryMessage;
             check.onclick = () => {
               notice.textContent = "Checking your saved readings…";
               callCardTool("get_connection_status", {}, status => {
@@ -1714,7 +1714,7 @@
                 }
                 const attempt = status?.collector_refresh?.[source];
                 const finished = Date.parse(attempt?.finished_at);
-                const previous = needsSignIn ? result.finished_at : result.previous_attempt_at;
+                const previous = result.finished_at ?? result.previous_attempt_at;
                 if (attempt && Number.isFinite(finished) &&
                     (previous === null || finished > Date.parse(previous))) {
                   notice.textContent = attempt.status === "refreshed"
@@ -1723,7 +1723,8 @@
                   return;
                 }
                 notice.textContent = !status ? "Couldn’t check your saved readings. Try checking again."
-                  : needsSignIn ? "No newer reading yet. " + waitingMessage
+                  : needsSignIn ? "No newer reading yet. " + recoveryMessage
+                  : awaitingReading ? recoveryMessage
                   : "No newer reading yet. You can check again while the collector finishes.";
               });
             };

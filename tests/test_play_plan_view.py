@@ -4520,6 +4520,25 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     request = await page.evaluate("requests[0]")
                     await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "market", "status": "refresh_unconfirmed", "finished_at": after,
+                        "observed_at": {"shop": before}}})
+                    finished_message = "The collector finished. No newer reading is available here yet."
+                    await frame.get_by_text(finished_message, exact=True).wait_for()
+                    await check.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    assert request["params"] == {"name": "get_connection_status", "arguments": {}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "market_views": {"shop": {"observed_at": before}},
+                        "collector_refresh": {"market": {"status": "refreshed", "finished_at": after}}}})
+                    await frame.get_by_text(finished_message, exact=True).wait_for()
+                    assert await page.evaluate("requests.length") == 2
+
+                    await page.evaluate("requests.length = 0")
+                    await refresh.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    await deliver(id=request["id"], result={"structuredContent": {
                         "source": "market", "status": "partial", "updated": ["shop", "crop_list"],
                         "missing_boards": ["seed_list"]}})
                     await page.wait_for_function("requests.length === 2")
