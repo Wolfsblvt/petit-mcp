@@ -809,7 +809,15 @@ final class JournalNavigationTests: XCTestCase {
         let file = app.descendants(matching: .any).matching(NSPredicate(
             format: "label == %@ OR label == %@", filename, baseName
         )).firstMatch
-        guard file.waitForExistence(timeout: 12) else {
+        if file.waitForExistence(timeout: 5), file.isHittable {
+            file.tap()
+            return
+        }
+        // The picker can reopen in the app folder while the export went to another Files location.
+        let recents = app.buttons["Recents"].firstMatch
+        if recents.isHittable && !recents.isSelected { recents.tap() }
+        let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
+        guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
             return XCTFail("Could not find \(filename) in Files. " + app.debugDescription)
         }
         file.tap()
