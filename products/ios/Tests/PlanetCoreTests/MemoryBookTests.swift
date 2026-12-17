@@ -523,13 +523,19 @@ final class MemoryBookTests: XCTestCase {
             let revision = await book.revision(in: .personal)
             return try await book.keepScene(png, in: .personal, revision: revision, observation: "A bench", captured: when)
         }
+        let privateRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNil(privateRevision)
         let privateCopy = try await file()
         XCTAssertNil(privateCopy)
         try await book.forget(hidden, in: .personal)
         try await book.setWriteAlong(false, in: .personal)
+        let quietRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNil(quietRevision)
         let quiet = try await file()
         XCTAssertNil(quiet)
         try await book.setWriteAlong(true, in: .personal)
+        let readyRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNotNil(readyRevision)
         let page = try await file()
         XCTAssertEqual(page?.date, when)
         XCTAssertEqual(page?.agentNote, "A bench")
@@ -552,6 +558,8 @@ final class MemoryBookTests: XCTestCase {
                                       firstWords: "Overwrite the original")
             XCTFail("Replaced the player's words")
         } catch MemoryBook.Problem.changed {}
+        let repeatedRevision = try await book.sceneFilingRevision(for: png, in: .personal)
+        XCTAssertNil(repeatedRevision)
         let repeated = try await file()
         XCTAssertNil(repeated)
     }
