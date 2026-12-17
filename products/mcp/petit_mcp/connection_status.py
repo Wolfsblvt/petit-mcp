@@ -168,7 +168,8 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
             if attempt["status"] == "refreshed":
                 return {**answer, "finished_at": attempt["finished_at"],
                         "action": "The collector finished. No complete new reading was confirmed here. "
-                                  "Use the saved readings with their dates."}
+                                  "Use get_connection_status to check for newer saved readings before retrying. "
+                                  "Keep any earlier readings dated."}
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:

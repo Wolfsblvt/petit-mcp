@@ -230,12 +230,18 @@ public actor MemoryBook {
                         happenedAt: ScreenshotText.captureTime(picture))
     }
 
-    /// A shared screenshot may already be on a private page. Never make another searchable copy automatically.
+    /// Capture the journal revision only when this original is eligible for automatic scene filing.
+    public func sceneFilingRevision(for picture: Data, in scope: PlayGoalScope) throws -> Int? {
+        guard try writesAlong(in: scope), try !containsOriginal(picture, in: scope) else { return nil }
+        return revisions[scope, default: 0]
+    }
+
+    /// Recheck after image analysis, since Write along or the journal may have changed.
     public func keepScene(_ picture: Data, in scope: PlayGoalScope, revision: Int,
                           observation: String, captured: Date?, place: String? = nil) throws -> MemoryPage? {
-        guard revisions[scope, default: 0] == revision, try writesAlong(in: scope),
+        guard revisions[scope, default: 0] == revision,
               !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              try !containsOriginal(picture, in: scope) else { return nil }
+              try sceneFilingRevision(for: picture, in: scope) == revision else { return nil }
         return try save(id: UUID(), in: scope, agentNote: observation, pictures: [picture], happenedAt: captured, place: place)
     }
 

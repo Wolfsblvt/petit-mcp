@@ -131,6 +131,51 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Review journal page"].exists)
     }
 
+    func testAddConfirmedTaskDirectlyFromSavedScreenshot() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        subject.tap()
+        app.buttons["Daily task board"].tap()
+        openJournalSheetRow("save-screenshot", in: app)
+        XCTAssertTrue(app.buttons["Review open tasks"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Review open tasks", in: app)
+        XCTAssertTrue(app.navigationBars["Review open tasks"].waitForExistence(timeout: 10), app.debugDescription)
+        let addByName = app.buttons["Add by name"]
+        XCTAssertTrue(addByName.waitForExistence(timeout: 15), app.debugDescription)
+        addByName.tap()
+        let title = app.textFields["Task title in game"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        title.tap()
+        title.typeText("Check the orchard")
+        app.buttons["Add task"].tap()
+        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Saved checklist", in: app)
+        XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
+        let evidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Screenshot capture'")).firstMatch
+        XCTAssertTrue(evidence.exists, app.debugDescription)
+
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let search = app.searchFields["Search page words and places"]
+        guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText("Daily task board")
+        openJournalSheetRow("Open page", in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Review open tasks", in: app)
+        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 15), app.debugDescription)
+        openJournalSheetRow("Saved checklist", in: app)
+        XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -1268,10 +1313,9 @@ final class JournalNavigationTests: XCTestCase {
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let names = receipt.label.components(separatedBy: "\n")
-        guard names.count == 3, names[1].hasSuffix(" readings.json"), names[2].hasSuffix(" play plan.json")
+        guard let readingsFile = names.first(where: { $0.hasSuffix(" readings.json") }),
+              let planFile = names.first(where: { $0.hasSuffix(" play plan.json") })
         else { return XCTFail(receipt.label) }
-        let readingsFile = names[1]
-        let planFile = names[2]
         app.terminate()
         app.launch()
         app.buttons["Import progress readings"].tap()

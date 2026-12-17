@@ -274,6 +274,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(datetime.fromisoformat(finished["finished_at"]),
                              datetime.fromisoformat("2026-03-02T10:01:00Z"))
             self.assertEqual(finished["updated"], [])
+            self.assertIn("get_connection_status", finished["action"])
             self.assertNotIn("previous_attempt_at", finished)
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
