@@ -544,13 +544,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+        let exportLocation = app.navigationBars.allElementsBoundByIndex.map(\.identifier)
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
         app.buttons["Done"].firstMatch.tap()
         let open = app.buttons["Open an invitation from Files"]
         for _ in 0..<4 where !open.isHittable { app.swipeDown() }
         openJournalRow("Open an invitation from Files", in: app)
-        openExportedCard(filename, in: app)
+        openExportedCard(filename, in: app, exportLocation: exportLocation)
         enter("I picked the river bench.", in: "invitation-reply")
         openJournalSheetRow("Review invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
@@ -819,7 +820,7 @@ final class JournalNavigationTests: XCTestCase {
         return String(receipt.label.dropFirst("Saved ".count))
     }
 
-    private func openExportedCard(_ filename: String, in app: XCUIApplication) {
+    private func openExportedCard(_ filename: String, in app: XCUIApplication, exportLocation: [String] = []) {
         let local = app.buttons[filename].firstMatch
         if local.waitForExistence(timeout: 3) {
             local.tap()
@@ -836,12 +837,18 @@ final class JournalNavigationTests: XCTestCase {
             file.tap()
             return
         }
-        // The picker can reopen in the app folder while the export went to another Files location.
-        let recents = app.buttons["Recents"].firstMatch
-        if recents.isHittable && !recents.isSelected { recents.tap() }
+        // A newly saved card need not appear in Recents until someone opens it.
+        let locations = app.buttons["Browse"].firstMatch
+        if locations.isHittable && !locations.isSelected { locations.tap() }
+        let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
+        if !file.isHittable && onDevice.isHittable { onDevice.tap() }
+        let appFolder = app.cells.matching(NSPredicate(
+            format: "label == %@ OR label == %@", "Dear Planet", "Planet Journal"
+        )).firstMatch
+        if !file.isHittable && appFolder.isHittable { appFolder.tap() }
         let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
         guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
-            return XCTFail("Could not find \(filename) in Files. " + app.debugDescription)
+            return XCTFail("Could not find \(filename) in Files. Save picker navigation: \(exportLocation). " + app.debugDescription)
         }
         file.tap()
     }
