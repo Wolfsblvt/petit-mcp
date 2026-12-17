@@ -510,13 +510,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+        let exportLocation = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
         app.buttons["Done"].firstMatch.tap()
         let open = app.buttons["Open an invitation from Files"]
         for _ in 0..<4 where !open.isHittable { app.swipeDown() }
         openJournalRow("Open an invitation from Files", in: app)
-        openExportedCard(filename, expecting: "invitation-reply", in: app)
+        openExportedCard(filename, expecting: "invitation-reply", in: app, exportLocation: exportLocation)
         enter("I picked the river bench.", in: "invitation-reply")
         openJournalSheetRow("Review invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
@@ -767,7 +768,8 @@ final class JournalNavigationTests: XCTestCase {
         return String(receipt.label.dropFirst("Saved ".count))
     }
 
-    private func openExportedCard(_ filename: String, expecting field: String, in app: XCUIApplication) {
+    private func openExportedCard(_ filename: String, expecting field: String, in app: XCUIApplication,
+                                  exportLocation: String? = nil) {
         let importedField = app.descendants(matching: .any)[field].firstMatch
         XCTAssertFalse(importedField.exists, app.debugDescription)
         let local = app.buttons[filename].firstMatch
@@ -789,6 +791,9 @@ final class JournalNavigationTests: XCTestCase {
             if recents.isHittable { recents.tap() }
         }
         guard file.waitForExistence(timeout: 12) else {
+            if let exportLocation {
+                XCTContext.runActivity(named: "Files before saving \(filename)") { _ in print(exportLocation) }
+            }
             return XCTFail("Could not find \(filename) in Files. " + app.debugDescription)
         }
         XCTAssertTrue(file.isHittable, "Files listed \(filename) but it could not be selected. " + app.debugDescription)
