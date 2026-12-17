@@ -1115,6 +1115,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                lowest_favor_first: bool = False) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
+    For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+    Set done only when the checkmark or open state is clear. Verify current counters before acting.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
     Use refresh_player_data for market if the player needs to trade now and the period is expired or unverified.

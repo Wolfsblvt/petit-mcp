@@ -121,6 +121,31 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("daily_plan", await server.what_should_i_do_next())
             self.assertEqual(fetch.await_count, 1)
 
+    async def test_screenshot_checklist_keeps_its_date_in_plan_and_recommendation(self):
+        data = daily_tasks.Checklist(tasks=[task("footprints", "Pond"), task("footprints", "Wheel", set_number=3, done=False)],
+                                     source="screenshot",
+                                     observed_at="2026-12-12T18:20:00+01:00")
+        with TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=[
+                    {"status": "ok", "data": TABLE}, {"status": "source_unavailable"}
+                ]):
+            for expected in ["screenshot checklist and Miracle Parade", "screenshot checklist"]:
+                response = await server.what_should_i_do_next(minutes=15, checklist=data)
+                self.assertEqual(response["daily_plan"]["checklist_observation"], {
+                    "source": "screenshot", "observed_at": "2026-12-12T18:20:00+01:00"
+                })
+                first = response["recommendations"][0]
+                self.assertEqual(first["source"], expected)
+                self.assertIn("wheel", first["action"].lower())
+                self.assertIn("2026-12-12T18:20:00+01:00", first["reason"])
+                self.assertIn("Check the current counters in game", first["reason"])
+                if expected.endswith("Miracle Parade"):
+                    unknown, = response["daily_plan"]["unresolved"]
+                    self.assertEqual(unknown["status"], "completion_unknown")
+                    self.assertIsNone(unknown["done"])
+                else:
+                    self.assertNotIn("done", response["daily_plan"]["player_report"]["tasks"][0])
+
     async def test_uncertain_tasks_require_a_visible_variant_and_unknowns_stay_unknown(self):
         selections = [task("footprints-starter", "Sell Creatures"), task("mingle", "private handwritten title")]
         suggestions = []

@@ -143,6 +143,8 @@ If you remember only part of a name, try `search_daily_tasks` with `query: "whee
 
 Each task in the daily plan includes `report_indices`, its zero-based positions in the submitted task list. If the player named the same task by both title and objective, change both entries together when reopening it. A matching activity on another board has its own completion state.
 
+If you show your assistant a task screenshot, use `checklist.source="screenshot"` and include `checklist.observed_at` when you know the capture time and timezone. Set `done` only for clearly visible open or completed counters. The plan keeps the date with its recommendation and asks you to check the current counters. The screenshot stays with the assistant you gave it to. The planner receives the submitted rows and their date.
+
 Sources include the [official Planet Card](https://act.hoyolab.com/app/hyg-game-record/index.html), [official Starmigo link](https://hoyo.link/AdzZrKdB8), [pinned Chronicle client](https://github.com/seriaati/genshin.py/blob/002cb7b676c8121b48ff23d85c5fb244e6d92581/genshin/client/components/chronicle/planet.py) and [Miracle Parade API](https://api.miracleparade.com/docs).
 
 ### Season of Snowfall Keepsakes

@@ -59,6 +59,8 @@ Suggested source placement is a Swift core package plus an iOS application under
 
 The existing Python code is a working specification and an integration reference. Preserve its distinctions, results and failure behavior while implementing native equivalents. Important families include connection/capability reporting, account snapshots, change summaries, Greenmarket listings and sale comparisons, goals and notes, recipes and ingredient allocation, Arbor rewards, Memos, daily tasks, seasonal plans and Neighbor visits.
 
+When a screenshot supplies a checklist, carry its capture time and source into the native plan alongside the confirmed counters. The Python planner already accepts these fields. In the app today, save the screenshot as a reference page and enter confirmed counters in the play plan.
+
 Reuse synthetic fixtures and expected domain results where their licenses permit it. Maintain a concrete capability comparison during migration so a missing Swift operation cannot silently become a product decision. Where the source provides only category totals, neither runtime may infer which individual items the player owns.
 
 A native port is additional engineering work. It is selected because the requested product must work independently on the phone. The original advantage of genshin.py remains relevant to the Python distribution; it no longer determines the native execution boundary.

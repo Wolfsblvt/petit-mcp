@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from . import catalogue
 from .collection import Name
@@ -33,6 +33,29 @@ class Checklist(BaseModel):
     tasks: Annotated[list[VisibleTask], Field(max_length=100)] = Field(default_factory=list)
     bazaar_first_completed: Annotated[int, Field(ge=0)] | None = None
     skip_guide: StrictBool = Field(default=False, description="Plan from the reported counters without looking up task objectives or rewards.")
+    source: Literal["player_report", "screenshot"] = Field(
+        default="player_report", description="How the player supplied the checklist. Use screenshot for visible counters.")
+    observed_at: AwareDatetime | None = Field(
+        default=None, description="When the player saw these counters or took the screenshot. Omit if unknown.")
+
+    def observation(self) -> dict:
+        """Dates and origin travel with the result even when the guide is unavailable."""
+        return self.model_dump(mode="json", include={"source", "observed_at"}, exclude_none=True)
+
+    def completion(self, task: VisibleTask) -> bool | None:
+        """An unread screenshot checkmark supplies neither an open nor a completed counter."""
+        return None if self.source == "screenshot" and "done" not in task.model_fields_set else task.done
+
+    def player_report(self) -> dict:
+        return self.model_dump(mode="json", exclude_none=True, exclude_unset=self.source == "screenshot")
+
+    def evidence_note(self) -> str:
+        if self.observed_at:
+            origin = "Screenshot taken" if self.source == "screenshot" else "Board reported"
+            return f" {origin} {self.observed_at.isoformat()}. Check the current counters in game."
+        if self.source == "screenshot":
+            return " Screenshot date unknown. Check the current counters in game."
+        return ""
 
 
 def _entries(table: dict, board: Board, language: str, set_number: int | None = None, exact: str | None = None):
@@ -151,14 +174,21 @@ async def search(query: str | None, language: str, board: Board | None = None, *
 
 async def plan(report: Checklist, language):
     """Resolve the reported board entries and group open tasks by their underlying activity."""
+    observation = report.observation()
     if report.skip_guide:
-        return {"status": "guide_skipped", "player_report": report.model_dump(exclude_none=True)}
+        return {"status": "guide_skipped", "player_report": report.player_report(),
+                "checklist_observation": observation}
     reference, table = await _load(language)
     if reference["status"] != "ok":
-        return {**reference, "player_report": report.model_dump(exclude_none=True)}
+        return {**reference, "player_report": report.player_report(),
+                "checklist_observation": observation}
     resolved = {}
     unresolved = []
     for index, task in enumerate(report.tasks):
+        if report.completion(task) is None:
+            unresolved.append({**task.model_dump(), "done": None, "report_indices": [index],
+                               "status": "completion_unknown", "choices": []})
+            continue
         options = matches(task, table, language)
         if len(options) != 1:
             unresolved.append({**task.model_dump(), "report_indices": [index],
@@ -186,7 +216,7 @@ async def plan(report: Checklist, language):
             group = groups.setdefault(objective or (board, title), {"action": entry["action"], "tasks": []})
             group["tasks"].append(entry)
     activities = sorted(groups.values(), key=lambda group: -len(group["tasks"]))
-    result = {**reference, "activities": activities, "reported_done": completed,
+    result = {**reference, "activities": activities, "reported_done": completed, "checklist_observation": observation,
               "unresolved": unresolved, "coverage": "Current session only. Tasks and completion come from the player. "
                   "Footprints rewards shown for Season of Snowfall depend on the active season. Task durations are unknown."}
     if report.bazaar_first_completed is not None:
@@ -198,32 +228,36 @@ async def plan(report: Checklist, language):
 async def include(suggestions, report: Checklist, language):
     """Add the best action from the reported checklist to a play plan."""
     result = await plan(report, language)
+    source = "screenshot checklist" if report.source == "screenshot" else "player checklist"
+    evidence = report.evidence_note()
     if result["status"] != "ok":
-        pending = next((task for task in report.tasks if not task.done), None)
+        pending = next((task for task in report.tasks if report.completion(task) is False), None)
         if pending:
             board = BOARD_NAMES[pending.board]
             where = f"{board} · Set {pending.set_number}" if pending.set_number else board
-            reason = ("You marked this task open. Check the objective in game." if report.skip_guide else
-                      "You marked this task open. The guide is unavailable, so check the objective in game.")
+            reported = "This task was open in your screenshot." if report.source == "screenshot" else "You marked this task open."
+            reason = reported + (" Check the objective in game." if report.skip_guide else
+                                 " The guide is unavailable, so check the objective in game.")
             suggestions.append({"action": f"Check “{pending.title}” on {where}.",
-                                "reason": reason,
-                                "source": "player checklist"})
+                                "reason": reason + evidence,
+                                "source": source})
         return result
     activities = result.get("activities", [])
     if activities:
         first = activities[0]
         reason = ("Several open tasks you reported list this activity. Check each counter after doing it."
                   if len(first["tasks"]) > 1 else "This is the first open task you reported with a confirmed objective.")
-        suggestions.insert(0, {"action": first["action"], "reason": reason, "source": "player checklist and Miracle Parade",
+        suggestions.insert(0, {"action": first["action"], "reason": reason + evidence, "source": source + " and Miracle Parade",
                                "daily_tasks": first["tasks"]})
-    elif pending := next((r for r in result.get("unresolved", []) if not r["done"]), None):
+    elif pending := next((r for r in result.get("unresolved", []) if r["done"] is False), None):
         if pending["status"] == "choose_set":
             suggestions.insert(0, {"action": f"Check the set number for {pending['title']}.",
-                                   "reason": "This may be the same counter as a numbered task on your checklist.",
-                                   "source": "player checklist and Miracle Parade", "task_to_check": pending})
+                                   "reason": "This may be the same counter as a numbered task on your checklist." + evidence,
+                                   "source": source + " and Miracle Parade", "task_to_check": pending})
             return result
+        reason = ("This task title has more than one listed objective." if pending["choices"]
+                  else "The public table has no confirmed objective for this selection.")
         suggestions.insert(0, {"action": f"Check the objective shown for {pending['title']}.",
-                               "reason": "This task title has more than one listed objective." if pending["choices"]
-                                         else "The public table has no confirmed objective for this selection.",
-                               "source": "player checklist and Miracle Parade", "task_to_check": pending})
+                               "reason": reason + evidence,
+                               "source": source + " and Miracle Parade", "task_to_check": pending})
     return result

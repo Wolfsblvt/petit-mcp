@@ -247,7 +247,8 @@ def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
     elif daily.get("status") != "ok":
         lines.append("The task guide is unavailable. Your selections are still here. Type 'tasks manual' to skip lookups.")
     for number, task in enumerate(report.tasks, 1):
-        state = "done" if task.done else "open"
+        completion = report.completion(task)
+        state = "unknown" if completion is None else "done" if completion else "open"
         lines.append(f"   {number}. [{state}] {task_label(task)}")
     for activity in daily.get("activities", []):
         numbers = [str(i + 1) for task in activity["tasks"] for i in task["report_indices"]]
@@ -256,6 +257,8 @@ def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
         if task["status"] == "choose_set":
             numbers = ", ".join(str(i + 1) for i in task["report_indices"])
             lines.append(f"   Check the set for {numbers}. Remove a duplicate or use 'tasks add' with the set number.")
+        elif task["status"] == "completion_unknown":
+            lines.append(f"   Check whether {plain(task['title'])} is complete in game.")
         else:
             lines.append(f"   Check the objective for {plain(task['title'])} in game.")
     if report.bazaar_first_completed is not None:
