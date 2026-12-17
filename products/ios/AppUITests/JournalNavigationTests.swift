@@ -490,7 +490,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 8), app.debugDescription)
         openJournalSheetRow("Save", in: app)
 
-        goBack(in: app)
+        // Reopen the persisted journal without the play plan’s active search covering the navigation.
+        app.terminate()
+        app.launch()
         openJournalRow("Open my journal", in: app)
         XCTAssertTrue(app.staticTexts[report].waitForExistence(timeout: 8), app.debugDescription)
     }
