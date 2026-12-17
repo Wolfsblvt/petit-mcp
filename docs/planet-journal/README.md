@@ -45,6 +45,16 @@ You can bring the pictures you took with friends and screenshots of your backpac
 
 Pictures are read on the device. If a shared batch contains an image the app can’t open, the Share sheet tells you how many copies it kept. Open the batch to use those pictures or try sharing the missing one by itself. Swipe the batch to remove the inbox copies once you’ve finished. Your filed pages, saved counts and Photos originals stay separate.
 
+### Try a mixed batch
+
+Open your saved planet and import a photo with a friend, a backpack screenshot, and a setup or quest screenshot together.
+
+1. Keep the photo as a **Moment**. Add a line about what you were doing together so you can find it by those words later.
+2. Check the backpack picture’s capture time and review the counts it matched. If it’s an icon grid and the app hasn’t learned an item yet, tap its slot and identify the item before saving the count.
+3. Add the useful lines from the setup or quest screenshot to your note and tap **Save reference**. Choose **Plan from this page** if it’s something you want to do next.
+
+Then ask on-device Sprout, “What did the garden setup need? Compare it with the dated counts in this planet’s bag, and tell me what I should check in game.” A stack you haven’t captured is still unknown. If you only want to go back to the evening with your friend, ask Sprout to find the photo using the words you saved.
+
 ### Review a batch
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
