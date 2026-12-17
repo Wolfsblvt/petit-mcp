@@ -995,6 +995,7 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     Use home_only or skip_buyer_codes for this sale only.
     Supply target_dough to find the fewest units of surplus needed. Explicit keep quantities include the recipe reserve.
     keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
+    If the buyer comparison needs a refresh, use home_estimate for the current home bids only.
     If the recorded bag cannot cover a recipe, return the ingredient checks before suggesting any sale.
     """
     role = {"uid": uid, "server": server}
@@ -1236,7 +1237,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if shopping is not None:
         seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
     if target_dough is not None:
-        prioritize_target(suggestions, sale or (bag_sale or {}).get("sale"))
+        bag = bag_sale or {}
+        prioritize_target(suggestions, sale or bag.get("home_estimate") or bag.get("sale"))
     include_gift_check(suggestions, bag_sale, shopping)
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     outing_plan = None

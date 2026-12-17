@@ -10,6 +10,8 @@ When you ask the private planner about a single crop, it checks that the shop an
 
 When a private plan combines your bag or Dough with market readings, check `market_scope`. Switching planets selects that planet’s journal. The shop and boards still come from the collector’s Starmigo session. Confirm the shop in game before using a sale or shopping estimate, even when both readings are recent.
 
+If the recorded harvest has a current home reading but the buyer board is out of sync or expired, the MCP can show `home_estimate` beside the unavailable trip comparison. The estimate uses the same dated counts and reservations and excludes all buyer codes. A Dough target uses home bids within that estimate. The native app still needs to show this estimate automatically when a board refresh fails.
+
 | Question | Current evidence | Limit |
 | --- | --- | --- |
 | Which planet and how far along? | The official Planet Card produced personal profile, total Omnidex and six category totals for a consenting global player. | Upstream update time was unavailable. Discovery counts do not identify individual entries. |

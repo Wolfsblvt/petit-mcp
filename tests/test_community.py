@@ -1261,6 +1261,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     surplus = await answer(reader, "plan_recorded_harvest_sale", options)
                     self.assertEqual(surplus["sale"]["status"], "needs_joint_refresh")
                     self.assertEqual(surplus["stacks"][0]["home_proceeds"], 24)
+                    self.assertEqual(surplus["home_estimate"]["home"]["total_proceeds"], 24)
+                    self.assertIsNone(surplus["home_estimate"]["board_observed_at"])
+                    self.assertEqual(surplus["home_estimate"]["complete_trips"], [])
                 fresh, = (await answer(reader, "list_crop_watches", {"label": "garden"}))["watches"]
                 trial = await answer(reader, "list_crop_watches", {**target, "minimum_unit_bid": 9})
                 self.assertEqual(trial["preview"]["status"], "needs_board_read")
