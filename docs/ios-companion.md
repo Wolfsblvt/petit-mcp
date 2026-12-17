@@ -81,6 +81,16 @@ The app implements separate Planet Card and Starmigo web sessions. Simulator jou
 
 ## A useful native interface
 
+### Opening and window layouts
+
+Orbit is the opening on a normal iPhone. From that first view, the player can reach Today, their journal and other planet information quickly, and open Sprout with their preferred provider. Keep direct, accessible entry points alongside gestures. The planet opening leads into the journal and play tools. [Selected phone direction](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7756090219)
+
+Give iPad a composition of its own. Adapt that wider composition for the open Duo, with a usable phone composition in narrow windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Verify a continuous visit through a size change and back. The exact visual layouts in the [iPad and Duo proposal](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7760482130) are still under design.
+
+Current simulator builds exercise pieces of this behavior. The iPad harvest comparison places the quantities and result side by side. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [Branded simulator evidence](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481)
+
+### Play tools
+
 The main views should support actual play:
 
 - **Planet:** current personal observations, changes since the last visit, goals and a suggested next activity with reasons and timestamps.
