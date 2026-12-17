@@ -1,3 +1,4 @@
+import Combine
 import PlanetCore
 import SwiftUI
 
@@ -11,20 +12,34 @@ struct JournalOutingView: View {
     @State private var customMinutes = ""
     @State private var editingMinutes = false
     @State private var context: Context?
+    @State private var loadingScope: PlayGoalScope?
+    @State private var pendingAction: OutingAction?
     @State private var failed = false
     @State private var retry = 0
     @State private var round = 0
     @State private var offered = false
     @State private var revealed = false
-    @State private var started = false
-    @State private var keeping = false
+    @State private var startedOuting: JournalOuting?
+    @State private var memoryDestination: MemoryDestination?
     @State private var saved = false
+    @State private var journalChanged = false
 
     private struct Context {
         let scope: PlayGoalScope
         let pages: [MemoryPage]
         let plan: PlayGoals?
         let incomplete: Bool
+    }
+
+    private struct MemoryDestination: Identifiable {
+        let id = UUID()
+        let scope: PlayGoalScope
+        let name: String
+        let place: String?
+    }
+
+    private enum OutingAction {
+        case hint, reveal, reroll, start, keep
     }
 
     private var name: String { planet?.title ?? "My journal" }
@@ -74,15 +89,16 @@ struct JournalOutingView: View {
                     if context.incomplete {
                         Text("Some saved details couldn’t be read. You can still take an outing.")
                             .font(.footnote).foregroundStyle(.secondary)
-                        Button("Try loading again") { retry += 1 }
+                        Button("Try loading again") { reload() }
+                    }
+                    if journalChanged {
+                        Text("The journal changed. Choose whether to start the idea shown now.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     if offered {
                         invitation(context)
                     } else {
-                        Button("Give me a hint") {
-                            offered = true
-                            saved = false
-                        }
+                        Button("Give me a hint") { reload(for: .hint) }
                         .buttonStyle(.borderedProminent)
                     }
                 } else if failed {
@@ -107,18 +123,27 @@ struct JournalOutingView: View {
         }
         .onChange(of: planet) { _ in
             context = nil
+            loadingScope = nil
             reset()
         }
         .onChange(of: mood) { _ in reset() }
         .onChange(of: minutes) { _ in reset() }
-        .task(id: LoadingKey(planet: planet, retry: retry)) { await load() }
-        .sheet(isPresented: $keeping) {
-            if let context {
-                let outing = suggestion(context)
-                let place = context.pages.first { $0.id == outing.pageID }?.place
-                WriteMemoryPage(scope: context.scope, name: name, startingPlace: revealed ? place : nil,
-                                onSave: { _ in saved = true })
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.recallDidChange).receive(on: RunLoop.main)) { change in
+            guard let scope = change.object as? PlayGoalScope, scope == loadingScope else { return }
+            if offered {
+                revealed = false
+                pendingAction = nil
             }
+            reload()
+        }
+        .task(id: LoadingKey(planet: planet, retry: retry)) { await load() }
+        .onDisappear {
+            // A linked page can change while this screen is behind it.
+            context = nil
+        }
+        .sheet(item: $memoryDestination) { destination in
+            WriteMemoryPage(scope: destination.scope, name: destination.name, startingPlace: destination.place,
+                            onSave: { _ in saved = true })
         }
     }
 
@@ -133,6 +158,7 @@ struct JournalOutingView: View {
 
     private func invitation(_ context: Context) -> some View {
         let outing = suggestion(context)
+        let started = startedOuting == outing
         return VStack(alignment: .leading, spacing: 13) {
             Text(started ? "Outing started · \(minutes) min" : "A hint for \(minutes) minutes")
                 .font(.headline)
@@ -156,19 +182,16 @@ struct JournalOutingView: View {
                                              seedPrompt: general ? [outing.opening, outing.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
                 }
             } else {
-                Button("Show the outing") { revealed = true }
+                Button("Show the outing") { reload(for: .reveal) }
             }
-            Button("Try another idea") {
-                round += 1
-                revealed = false
-            }
+            Button("Try another idea") { reload(for: .reroll) }
             if started {
-                Button(saved ? "Keep another memory" : "Keep a memory") { keeping = true }
+                Button(saved ? "Keep another memory" : "Keep a memory") { reload(for: .keep) }
                 Button("End the outing") {
                     reset()
                 }
             } else {
-                Button("Start this outing") { started = true }.buttonStyle(.borderedProminent)
+                Button("Start this outing") { reload(for: .start) }.buttonStyle(.borderedProminent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,10 +200,43 @@ struct JournalOutingView: View {
     }
 
     private func reset() {
+        pendingAction = nil
         round = 0
         offered = false
         revealed = false
-        started = false
+        startedOuting = nil
+        journalChanged = false
+    }
+
+    private func reload(for action: OutingAction? = nil) {
+        if let action { pendingAction = action }
+        context = nil
+        retry += 1
+    }
+
+    private func applyPendingAction(with context: Context) {
+        guard let action = pendingAction else { return }
+        pendingAction = nil
+        journalChanged = false
+        switch action {
+        case .hint:
+            offered = true
+            saved = false
+        case .reveal:
+            revealed = true
+        case .reroll:
+            round += 1
+            revealed = false
+            startedOuting = nil
+        case .start:
+            startedOuting = suggestion(context)
+            saved = false
+        case .keep:
+            let outing = suggestion(context)
+            guard startedOuting == outing else { return }
+            let place = revealed ? context.pages.first { $0.id == outing.pageID }?.place : nil
+            memoryDestination = MemoryDestination(scope: context.scope, name: name, place: place)
+        }
     }
 
     @MainActor private func load() async {
@@ -193,11 +249,20 @@ struct JournalOutingView: View {
             } else {
                 scope = .personal
             }
-            let pages = try? await MemoryBook.device.recall("", in: scope)
+            try Task.checkCancellation()
+            loadingScope = scope
             let plan = try? await PlayGoalJournal.device.read(scope)
+            let pages = try? await MemoryBook.device.recall("", in: scope)
             guard !Task.isCancelled else { return }
-            context = Context(scope: scope, pages: pages ?? [], plan: plan,
-                              incomplete: pages == nil || plan == nil)
+            let loaded = Context(scope: scope, pages: pages ?? [], plan: plan, incomplete: pages == nil || plan == nil)
+            if let startedOuting, startedOuting != suggestion(loaded) {
+                self.startedOuting = nil
+                revealed = false
+                journalChanged = true
+                pendingAction = nil
+            }
+            context = loaded
+            applyPendingAction(with: loaded)
         } catch {
             guard !Task.isCancelled else { return }
             failed = true

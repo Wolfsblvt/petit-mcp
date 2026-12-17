@@ -2,6 +2,59 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testMakingAnOutingPagePrivateRequiresStartingTheReplacement() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Write a page", in: app)
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8), app.debugDescription)
+        words.tap()
+        words.typeText("I can see the sunset from this bench.")
+        openJournalSheetRow("Save page", in: app)
+
+        let place = "Sunset bench " + String(UUID().uuidString.prefix(6))
+        let field = app.textFields["journal-page-place"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        field.tap()
+        field.typeText(place)
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+
+        openJournalRow("Take me somewhere", in: app)
+        let journal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Journal")).firstMatch
+        if journal.exists {
+            journal.tap()
+            app.buttons["My journal"].tap()
+        }
+        func tapOuting(_ label: String) {
+            XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+            openJournalSheetRow(label, in: app)
+        }
+        tapOuting("Give me a hint")
+        tapOuting("Show the outing")
+        let destination = app.staticTexts["Go back to \(place) and stop for a look."]
+        XCTAssertTrue(destination.waitForExistence(timeout: 8), app.debugDescription)
+        tapOuting("Start this outing")
+        let started = app.staticTexts["Outing started · 15 min"]
+        XCTAssertTrue(started.waitForExistence(timeout: 8), app.debugDescription)
+        tapOuting("Open the journal page")
+        let keepPrivate = app.switches.matching(NSPredicate(format: "label IN %@",
+                                                          ["Keep just for me", "Just for you"])).firstMatch
+        for _ in 0..<5 where !keepPrivate.isHittable { app.swipeUp() }
+        XCTAssertTrue(keepPrivate.isHittable, app.debugDescription)
+        XCTAssertEqual(keepPrivate.value as? String, "0", app.debugDescription)
+        changeSwitch(keepPrivate, to: "1")
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(app.buttons["Start this outing"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(started.exists)
+        XCTAssertFalse(app.buttons["Keep a memory"].exists)
+        XCTAssertFalse(destination.exists)
+    }
+
     func testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture() {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
