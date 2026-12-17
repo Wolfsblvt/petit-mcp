@@ -4551,6 +4551,36 @@ async def browser_specimen():
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": card_args}
                     await deliver(id=replan["id"], result={"structuredContent": card_plan})
                     await frame.get_by_text("Planet Card refreshed.", exact=True).wait_for()
+
+                    screenshot_report = {"source": "screenshot", "observed_at": "2026-03-03T08:00:00Z",
+                                         "tasks": [{"board": "footprints", "title": "Wheel"}]}
+                    screenshot = daily_tasks.Checklist(**screenshot_report)
+                    with patch("petit_mcp.catalogue.fetch", side_effect=[
+                            {"status": "ok", "data": table}, {"status": "source_unavailable"}]):
+                        with_guide = await daily_tasks.plan(screenshot, "eng")
+                        without_guide = await daily_tasks.plan(screenshot, "eng")
+                    arguments = {"checklist": screenshot_report}
+                    next_move = [{"action": "Check the orchard."}]
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": arguments})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": next_move, "daily_plan": with_guide}})
+                    details = frame.locator("#checklist details")
+                    await details.locator("summary").wait_for()
+                    if not await details.evaluate("details => details.open"):
+                        await details.locator("summary").click()
+                    await details.get_by_text("Status unknown on Footprints.", exact=True).wait_for()
+                    assert await details.get_by_text("No matching objective", exact=False).count() == 0
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": next_move, "daily_plan": without_guide}})
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    source_label = details.get_by_text("Screenshot ·", exact=False)
+                    assert "2026" in await source_label.inner_text()
+                    assert "Check the current counters" in await source_label.inner_text()
+                    await page.evaluate("requests.length = 0")
+                    await details.get_by_role("button", name="Confirm open · Footprints · Wheel").click()
+                    await page.wait_for_function("requests.length === 1")
+                    updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    assert updated == {**screenshot_report, "tasks": [{**screenshot_report["tasks"][0], "done": False}]}
                 finally:
                     await context.close()
 
