@@ -588,6 +588,12 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+        // In the device root, select the app’s document folder before exporting.
+        let folder = journalFilesFolder(in: app)
+        if folder.isHittable {
+            folder.tap()
+            XCTAssertTrue(folder.waitForNonExistence(timeout: 8), app.debugDescription)
+        }
         let exportPicker = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
@@ -890,9 +896,7 @@ final class JournalNavigationTests: XCTestCase {
         if locations.isHittable && !locations.isSelected { locations.tap() }
         let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
         if !file.isHittable && onDevice.isHittable { onDevice.tap() }
-        let appFolder = app.cells.matching(NSPredicate(
-            format: "label == %@ OR label == %@", "Dear Planet", "Planet Journal"
-        )).firstMatch
+        let appFolder = journalFilesFolder(in: app)
         if !file.isHittable && appFolder.isHittable { appFolder.tap() }
         let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
         guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
@@ -901,13 +905,17 @@ final class JournalNavigationTests: XCTestCase {
         file.tap()
     }
 
+    private func journalFilesFolder(in app: XCUIApplication) -> XCUIElement {
+        app.cells.matching(NSPredicate(format: "identifier == %@ OR identifier == %@ OR label == %@ OR label == %@",
+            "Dear Planet, Container", "Planet Journal, Container", "Dear Planet", "Planet Journal")).firstMatch
+    }
+
     private func replaceVisitMinutes(_ minutes: String, in field: XCUIElement, app: XCUIApplication) {
-        guard let current = field.value as? String, Int(current) != nil else {
-            return XCTFail("Expected a populated visit budget. " + app.debugDescription)
-        }
-        // This number is right-aligned. Tap after it so the deleted digits are the old budget.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + minutes)
+        field.tap()
+        let clear = app.buttons["Clear minutes"]
+        guard clear.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        if clear.isEnabled { clear.tap() }
+        field.typeText(minutes)
         XCTAssertEqual(field.value as? String, minutes, app.debugDescription)
         app.buttons["Done"].tap()
     }
