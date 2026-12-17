@@ -671,6 +671,7 @@ private struct ScreenshotCard: View {
     @ObservedObject var item: ScreenshotItem
     let name: String
     @State private var editing: MemoryPage?
+    @State private var reviewingTasks = false
     @Binding var busy: Bool
     @Binding var writing: Bool
     @State private var writer: Task<Void, Never>?
@@ -715,6 +716,21 @@ private struct ScreenshotCard: View {
                     Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
                     if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
                         JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
+                    }
+                    if item.subject == .taskBoard, saved.allowsRecall {
+                        Button("Review open tasks") { reviewingTasks = true }
+                            .sheet(isPresented: $reviewingTasks) {
+                                NavigationStack {
+                                    DailyGuideView(journal: .device, scope: scope, sample: false,
+                                                   screenshot: DailyTaskScreenshot(lines: item.text?.snippets ?? [],
+                                                                                   capturedAt: saved.happenedAt))
+                                        .toolbar {
+                                            ToolbarItem(placement: .cancellationAction) {
+                                                Button("Done") { reviewingTasks = false }
+                                            }
+                                        }
+                                }
+                            }
                     }
                     Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
@@ -780,6 +796,7 @@ private struct ScreenshotCard: View {
         if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
         if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if item.subject == .quest { Text("Keep the objective as a clue. Check completion in the game.") }
+        if item.subject == .taskBoard { Text("Save the picture, then review which tasks are still open.") }
         if item.subject == .tradingRack { Text("Keep the pictured listing for reference. Check the rack for current stock before traveling.") }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
