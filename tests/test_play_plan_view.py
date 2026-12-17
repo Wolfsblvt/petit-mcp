@@ -2673,7 +2673,7 @@ async def browser_specimen():
                     seed_table = [{"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}],
                                    "seed_price": 2, "limit": 4}]
                     shelf = {"observed_at": "2026-03-01T10:00:00Z", "facts": {"seeds": [{"name": "Wheat Seeds"}]}}
-                    board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"entries": [
+                    board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"filter_item_id": "041", "entries": [
                         {"name": "Wheat Seeds", "stale_period": False, "visit_code": "Garden"},
                         {"name": "Wheat Seeds", "stale_period": True, "visit_code": "Old Hill"}]}}
 
@@ -2708,6 +2708,7 @@ async def browser_specimen():
                     assert "Seen at home" in await card.inner_text()
                     assert "At home · Wheat" in await card.inner_text()
                     assert "Still to locate · Other" in await card.inner_text()
+                    assert "Check the seed board with its filter cleared for Other." in await card.inner_text()
                     assert "Visit 1" not in await card.inner_text()
                     assert "Seed board · " + await page.evaluate(local_time, board["observed_at"]) in await card.inner_text()
                     await frame.get_by_text("All listed visits (1)").click()

@@ -429,6 +429,9 @@
         else if (reading?.period_ends_unix) area.append(element("p", label + " refreshes · " +
           seenAt(new Date(reading.period_ends_unix * 1000)), "source"));
       }
+      const unchecked = plan.seeds.filter(row => row.board?.status === "unchecked_board_filter");
+      if (unchecked.length) area.append(element("p",
+        "Check the seed board with its filter cleared for " + unchecked.map(row => row.request).join(", ") + "."));
       if (route.check_home.length) {
         area.append(element("p", "At home · " + route.check_home.join(", ")),
           element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));

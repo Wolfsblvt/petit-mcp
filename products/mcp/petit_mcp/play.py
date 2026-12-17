@@ -2307,6 +2307,9 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
     for key, title in (("home", "Home seed shelf"), ("board", "Seed board")):
         if result["seeds"][0][key].get("period_expired"):
             print(f"{title} expired. Refresh the market to check again.")
+    unchecked = [plain(row["request"]) for row in result["seeds"] if row["board"].get("status") == "unchecked_board_filter"]
+    if unchecked:
+        print("Check the seed board with its filter cleared for " + ", ".join(unchecked) + ".")
     if route["check_home"]:
         print("Check home first | " + ", ".join(map(plain, route["check_home"])))
     for number, stop in enumerate(route["visits"], 1):

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from . import catalogue, farming, wallet
 from .harvest import target_move
 from .ingredients import ItemCount
-from .market import period
+from .market import board_item_filter, period
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
@@ -151,6 +151,7 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                     seed_labels.update(names(item.get("name"), language))
         options.append((row, seeds, seed_labels, names(row.get("crop"), language) | seed_labels))
     lines, stops, used = [], {}, set()
+    filtered_to = board_item_filter(board)
     subtotal = 0
     for query, quantity in requests.items():
         key = query.strip().casefold()
@@ -177,6 +178,11 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         reference_cost_dough=None)
         line["home"] = sightings(shop, "seeds", labels)
         line["board"] = sightings(board, "entries", labels)
+        home_ids = line["home"].get("item_ids", [])
+        if (line["board"]["status"] == "not_seen_on_board" and filtered_to
+                and home_ids != [filtered_to]):
+            line["board"].update(status="unchecked_board_filter", board_filtered_to_item_id=filtered_to,
+                                 action="Check the seed board with this item selected or with its filter cleared.")
         ids = set(line["home"].get("item_ids", [])) | set(line["board"].get("item_ids", []))
         if len(ids) > 1:
             line["item_identity"] = "check_matching_display_names"
@@ -199,6 +205,7 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         "Each single change keeps other quantities fixed. Zero means omit this crop. "
                         "A variety option keeps the most crop types first, then adds the cheapest remaining units. "
                         "Shelf and board sightings match exact display names at their own observation times. "
+                        "An item-filtered display leaves other seed listings unchecked. "
                         "The route checks home first, then the most remaining names at each step. "
                         "Confirm stock, price, remaining purchase allowance and access in game."}
 

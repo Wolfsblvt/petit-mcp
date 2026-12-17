@@ -848,7 +848,10 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
 @mcp.tool(title="Plan seed shopping", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SEED_VIEW}})
 async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Language = "eng", available_dough: ItemCount | None = None,
                              planet: PlanetRole | None = None) -> dict[str, Any]:
-    """Estimate seed costs and check dated sightings. Give a trip budget or select a planet for its recorded Dough."""
+    """Estimate seed costs and check dated sightings. Flag seeds left unchecked by an item-filtered board.
+
+    Give a trip budget or select a planet for its recorded Dough.
+    """
     records = journal().ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
     shop = get_market_observation("shop")
     board = get_market_observation("seed_list")

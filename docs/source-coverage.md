@@ -8,6 +8,8 @@ If a later collection attempt failed, the private MCP can include `refresh_warni
 
 When you ask the private planner about a single crop, it checks that the shop and board came from the same visit and that the home price period is open. If the readings cannot support a comparison, the plan explains what to refresh or reconnect. When the embedded sale or seed plan offers **Refresh market**, it requests a new market reading and repeats the same plan after the shop has updated. When several grades share a name, use the matching item ID from the choices to ask again.
 
+Seed shopping flags names the saved item filter leaves unchecked. Home-shelf sightings and confirmed visits still appear in the route. To check for more visits, open the seed board with the requested item selected or with its filter cleared, then use the new reading.
+
 When a private plan combines your bag or Dough with market readings, check `market_scope`. Switching planets selects that planet’s journal. The shop and boards still come from the collector’s Starmigo session. Confirm the shop in game before using a sale or shopping estimate, even when both readings are recent.
 
 If the recorded harvest has a current home reading but the buyer board is out of sync or expired, the MCP can show `home_estimate` beside the unavailable trip comparison. The iPhone and iPad bag surplus plan can also show the home estimate automatically. Both use the same dated counts and reservations, exclude buyer codes and calculate a Dough target with the home bids available to that estimate.
