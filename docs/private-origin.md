@@ -253,7 +253,7 @@ On a play card that supports tool calls, **Refresh market** appears beside the r
 
 Use **Refresh Planet Card** on the play card after a story milestone or a Neighbor change. The card keeps your current planet and visit choices. If the collector updates another planet, the card says so and keeps the selected planet’s reading dated.
 
-If the collector is still working, tap **Check for new readings**. The card shows when the collector finishes and whether a newer reading is available for your plan. A failed attempt shows a failure message and sign-in instructions when available. Once a newer reading arrives for your plan, the card recalculates with it. These checks do not start another collection.
+If the collector is still working, tap **Check for new readings**. When a separate collector asks you to sign in again, the same button lets you check whether a new reading arrived after reconnecting. The card reports the most recent attempt and recalculates your plan when a newer reading arrives. These checks only read saved results and leave the collector timer alone.
 
 The refresh can return `readings_to_open` with the tool and arguments for each newly verified reading. A Planet Card receipt opens the latest complete Planet Card for the updated role, even if a different source has a newer saved reading. When a board is missing or belongs to an earlier market visit, the list leaves it out. Check each reading’s validity before using prices or visit codes.
 

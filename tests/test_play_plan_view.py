@@ -4457,19 +4457,28 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     request = await page.evaluate("requests[0]")
                     assert request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
+                    before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector."}})
+                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector.",
+                        "finished_at": before, "observed_at": {"shop": before}}})
                     await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 1
+                    check = frame.get_by_role("button", name="Check for new readings")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    assert request["params"] == {"name": "get_connection_status", "arguments": {}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "market_views": {"shop": {"observed_at": before}}}})
+                    await frame.get_by_text("No newer reading yet. Sign in again on the collector.", exact=True).wait_for()
+                    await page.evaluate("requests.splice(1)")
                     await refresh.click()
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
-                    before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
                         "source": "market", "status": "refresh_unconfirmed", "observed_at": {"shop": before},
                         "previous_attempt_at": before}})
                     await frame.get_by_text("The collector may still be working.", exact=False).wait_for()
-                    check = frame.get_by_role("button", name="Check for new readings")
                     await check.click()
                     await page.wait_for_function("requests.length === 3")
                     request = await page.evaluate("requests[2]")
