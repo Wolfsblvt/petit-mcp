@@ -101,10 +101,16 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 420 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
-            | tee "$RUNNER_TEMP/journal-test.log"
+            2>&1 | tee "$RUNNER_TEMP/journal-test.log"
           for selected in "${selection[@]}"; do
             grep -F "${selected##*/}]' passed" "$RUNNER_TEMP/journal-test.log"
           done
+      - name: Upload the iPhone log on failure
+        if: ${{ failure() && steps.simulator.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-test-failure
+          path: ${{ runner.temp }}/journal-test.log
       - name: Export simulator screenshots
         id: phone_results
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}

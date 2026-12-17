@@ -2287,6 +2287,51 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(seedToggle.value as? String, "1")
     }
 
+    func testRefreshMarketFromHarvestKeepsEnteredCropsAndTarget() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
+        let now = Date.now
+        let wheat = ["itemID": "test-wheat", "name": "Visit wheat", "unitPrice": 2] as [String: Any]
+        let extra = ["itemID": "test-pear", "name": "Visit pear", "unitPrice": 3] as [String: Any]
+        func display(at date: Date, ends: Date, bids: [[String: Any]]) throws -> String {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "observedAt": date.timeIntervalSinceReferenceDate,
+                "endsAt": ends.timeIntervalSinceReferenceDate, "bids": bids
+            ])
+            return String(decoding: data, as: UTF8.self)
+        }
+        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = try display(
+            at: now.addingTimeInterval(-7200), ends: now.addingTimeInterval(-3600), bids: [wheat, extra])
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
+            at: now, ends: now.addingTimeInterval(3600), bids: [wheat.merging(["unitPrice": 27]) { _, bid in bid }])
+        app.launch()
+        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Compare my harvest", in: app)
+        let quantities = [("Units of Visit wheat", "3"), ("Units of Visit pear", "2"), ("Dough to raise (optional)", "40")]
+        for (label, amount) in quantities {
+            let field = app.textFields[label]
+            XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+            field.tap()
+            field.typeText(amount)
+            app.buttons["Done"].tap()
+        }
+        changeSwitch(app.switches["Stay home this time"].firstMatch, to: "1")
+        openJournalRow("Read current Starmigo prices", in: app)
+        openJournalSheetRow("Review crop bids", in: app)
+        openJournalSheetRow("Save this display", in: app)
+        XCTAssertTrue(app.navigationBars["Compare my harvest"].waitForExistence(timeout: 8), app.debugDescription)
+        let total = app.staticTexts["Total: 54 Dough"]
+        for _ in 0..<4 where !total.isHittable { app.swipeUp() }
+        XCTAssertTrue(total.isHittable, app.debugDescription)
+        XCTAssertEqual(app.switches["Stay home this time"].firstMatch.value as? String, "1")
+        for (label, amount) in quantities {
+            for _ in 0..<4 where !app.textFields[label].isHittable { app.swipeDown() }
+            XCTAssertEqual(app.textFields[label].value as? String, amount)
+        }
+    }
+
     func testRefreshMarketFromAnOfflineAnswerKeepsUnits() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180

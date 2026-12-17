@@ -374,8 +374,9 @@
     function refreshMessages(report) {
       const messages = Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
         const label = ({market: "Market", planet_card: "Planet Card", web_check_in: "Web check-in"})[source] ?? "Reading";
+        const attempted = warning.finished_at ? " at " + seenAt(warning.finished_at) : "";
         const saved = warning.observed_at ? " · Saved " + seenAt(warning.observed_at) : "";
-        return element("p", label + " refresh failed" + saved + ". " + warning.action, "source");
+        return element("p", label + " refresh failed" + attempted + saved + ". " + warning.action, "source");
       });
       const sections = {omnidex: "Omnidex", neighbors: "Neighbors", shop: "Shop",
         crop_list: "Crop board", seed_list: "Seed board"};
