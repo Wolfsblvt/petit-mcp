@@ -154,16 +154,39 @@ final class CropBagTests: XCTestCase {
         try Data("invalid picture".utf8).write(to: unreadable)
         XCTAssertThrowsError(try inbox.copy(unreadable, to: staging, index: 4))
         try inbox.copy(url, to: staging, index: 2, suggestedName: "1700000000000.jpg")
+        try inbox.copy(url, to: staging, index: 3, suggestedName: "1700000123000.png")
         try inbox.finish(staging)
         let reopened = SharedScreenshots(directory: folder)
         let batch = try XCTUnwrap(reopened.pending().first)
-        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["2.1700000000000", "10"])
-        XCTAssertEqual(SharedScreenshots.albumDate(batch.pictures[0].pathExtension), Date(timeIntervalSince1970: 1700000000))
+        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["2.1700000000000", "3.1700000123000", "10"])
+        XCTAssertEqual(batch.pictures.map { SharedScreenshots.albumDate($0.pathExtension) },
+                       [Date(timeIntervalSince1970: 1700000000), Date(timeIntervalSince1970: 1700000123), nil])
         XCTAssertNil(SharedScreenshots.albumDate("IMG_0030.jpg"))
         XCTAssertEqual(try Data(contentsOf: batch.pictures[0]), try Data(contentsOf: url))
         try reopened.remove(batch)
         XCTAssertTrue(try inbox.pending().isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testAlbumScreenshotUsesTheConfirmedDateForAConfidentStack() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "1797336000000", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let reading = try await ScreenshotText.read(bytes)
+        XCTAssertEqual(reading.suggestedSubject, .inventory)
+        XCTAssertEqual(reading.counts.map(\.quantity), [12], "Recognized snippets: \(reading.snippets)")
+        XCTAssertNil(ScreenshotText.captureTime(bytes))
+        let confirmedDate = try XCTUnwrap(SharedScreenshots.albumDate(url.lastPathComponent))
+
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let grade = CropGrade(id: "crop.wheat", itemID: "41", name: "Wheat")
+        let journal = PlayGoalJournal()
+        // Vision can transcribe the right text with different confidence across system versions.
+        let recognized = reading.snippets
+        let confidentReading = ScreenshotText(lines: recognized, confident: recognized)
+        let result = try await journal.applyScreenshot(confidentReading, grades: [grade], takenAt: confirmedDate, in: scope)
+        let update = try XCTUnwrap(result)
+        XCTAssertEqual(update.applied.map(\.quantity), [12])
+        XCTAssertEqual(update.applied.first?.observedAt, Date(timeIntervalSince1970: 1797336000))
     }
 
     @MainActor
