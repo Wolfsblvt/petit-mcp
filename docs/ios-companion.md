@@ -81,6 +81,16 @@ The app implements separate Planet Card and Starmigo web sessions. Simulator jou
 
 ## A useful native interface
 
+### Opening and window layouts
+
+Orbit is the opening on a normal iPhone. From that first view, the player can reach Today, their journal and other planet information quickly, and open Sprout with their preferred provider. Keep direct, accessible entry points alongside gestures. The planet opening leads into the journal and play tools. [Selected phone direction](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7756090219)
+
+Give iPad a composition of its own. Adapt that wider composition for the open Duo, with a usable phone composition in narrow windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Verify a continuous visit through a size change and back. The exact visual layouts in the [iPad and Duo proposal](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7760482130) are still under design.
+
+Current simulator builds exercise pieces of this behavior. The iPad harvest comparison places the quantities and result side by side. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [Branded simulator evidence](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481)
+
+### Play tools
+
 The main views should support actual play:
 
 - **Planet:** current personal observations, changes since the last visit, goals and a suggested next activity with reasons and timestamps.
@@ -127,6 +137,10 @@ Cancellation, retries and provider changes must not repeat a completed state cha
 ## Model providers and access
 
 The model is replaceable while the companion remains local. The initial implementation uses Apple’s system model and adds the following providers as complete, supported choices. Exact models come from runtime availability or the provider’s supported catalogue, rather than a permanently hard-coded marketing name.
+
+**Home entry.** Opening **Ask Sprout** from the planet opening should use the player’s preferred provider and the journal they select. A fresh install starts on device. Choosing a cloud or API provider should open that provider’s existing setup and consent screen. The preference selects the entry screen. Sending a question and sharing a journal still require the choices shown there. If the preferred provider is unavailable, the player should see why and be able to choose another provider or open the journal’s offline tools.
+
+The current Home entry opens on-device chat. The Apple cloud and API routes are available from there, but Home does not yet remember a preferred provider. The acceptance check is to choose a provider in Settings, return to **Ask Sprout** after relaunch, and verify that it opens the selected route with the chosen journal. Repeat with the on-device choice and with a provider that is unavailable. Opening a route alone should send no question or journal data.
 
 | Provider | Planned access | Where inference runs | Material qualification |
 | --- | --- | --- | --- |

@@ -24,5 +24,7 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <key>PetitBuildSourceRevision</key>
+    <string>$(PETIT_BUILD_SOURCE_REVISION)</string>
 </dict>
 </plist>

@@ -8,6 +8,18 @@ private func sampleCalendar() throws -> Data {
     return try Data(contentsOf: file)
 }
 
+private struct GiftClues: View {
+    let hints: NeighborGuide.Hints
+
+    var body: some View {
+        Section("Gift clues") {
+            ForEach(hints.lines, id: \.self) { line in Text(line) }
+            Link("PetitPlanet.tools", destination: hints.guide)
+            Link("Petit Planet Wiki", destination: hints.wiki)
+        }
+    }
+}
+
 struct NeighborGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -46,8 +58,9 @@ struct NeighborGuideView: View {
                 TextField("Neighbor name", text: $draft).submitLabel(.search).onSubmit(search)
                 Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
-                Text("Search public gift preferences and birthdays in the Miracle Parade catalogue. Search terms go to Miracle Parade.")
+                Text("Gift clues for covered names are on this device. Find Neighbor searches Miracle Parade for individual gifts and birthdays.")
             }
+            if !sample, let hints = NeighborGuide.giftHints(for: draft) { GiftClues(hints: hints) }
             if loading { ProgressView("Finding Neighbors…") }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if !matches.isEmpty {
@@ -267,13 +280,7 @@ private struct NeighborGiftView: View {
                     }
                 }
                 if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
-                if let hints = visit.hints {
-                    Section("Gift clues") {
-                        ForEach(hints.lines, id: \.self) { line in Text(line) }
-                        Link("PetitPlanet.tools", destination: hints.guide)
-                        Link("Petit Planet Wiki", destination: hints.wiki)
-                    }
-                }
+                if let hints = visit.hints { GiftClues(hints: hints) }
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
                     let gifts = visit.gifts.filter { $0.reaction == reaction }
                     if !gifts.isEmpty {
@@ -305,6 +312,7 @@ private struct NeighborGiftView: View {
             } else if let failure {
                 Text(failure)
                 Button("Try again") { attempt += 1 }
+                if !sample, let hints = NeighborGuide.giftHints(for: neighbor.slug) { GiftClues(hints: hints) }
             } else { ProgressView("Reading gift preferences…") }
         }
         .navigationTitle(neighbor.title)

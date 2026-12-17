@@ -26,6 +26,19 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
         self.assertIsNone(neighbors.category_hints("unknown"))
 
+    async def test_unavailable_catalogue_keeps_dated_category_hints_without_a_gift_suggestion(self):
+        unavailable = {"status": "source_unavailable", "source": "fixture"}
+        with patch("petit_mcp.catalogue.detail", return_value=unavailable):
+            visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
+            for answer in (visit, journal):
+                self.assertEqual(answer["status"], "source_unavailable")
+                self.assertEqual(answer["category_hints"]["likes"], ["white"])
+                self.assertTrue(answer["category_hints"]["checked"])
+                self.assertNotIn("suggestion", answer)
+                self.assertNotIn("recorded_choices", answer)
+            self.assertEqual(await server.plan_neighbor_visit("unknown"), unavailable)
+
     async def test_pre_launch_profiles_keep_their_encounter_caution_without_gift_advice(self):
         for slug in ("frostia", "nerina"):
             entry = {"id": "neighbor.sample", "kind": "neighbor", "slug": slug,

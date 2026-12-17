@@ -1,9 +1,11 @@
     <section id="card" hidden>
-      <p class="label">First move</p>
-      <div id="first"></div>
-      <p id="time" hidden></p>
+      <div class="visit-opening">
+        <p class="label" id="visit-first-label" hidden>First move</p>
+        <div id="first"></div>
+        <p id="time" hidden></p>
+      </div>
       <div id="first-choice"></div>
-      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+      <details class="visit-following" id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
@@ -1549,6 +1551,9 @@
       const skipped = plan.skip_buyer_codes ?? [];
       if (plan.home_only) area.append(element("span", "Home bids only this visit"));
       else if (skipped.length) area.append(element("span", "Skipping " + skipped.join(", ")));
+      const outside = sale?.crops_outside_board_filter ?? (sale?.board_filtered_to_item_id ? [sale.crop] : []);
+      if (outside.length) area.append(element("p", "The saved board filter leaves away bids unchecked for " +
+        outside.join(", ") + ".", "source"));
       function option(label, changes) {
         const button = element("button", label);
         button.type = "button";
@@ -1598,7 +1603,15 @@
 
     function marketRefreshButton() {
       return readingRefreshButton("market", "Refresh market", "Reading Starmigo…", result => {
-        if (result.status === "partial") return "Shop refreshed. Some boards are still missing.";
+        if (result.status === "partial") {
+          const missing = Array.isArray(result.missing_boards) ? result.missing_boards : [];
+          const crops = missing.includes("crop_list");
+          const seeds = missing.includes("seed_list");
+          if (crops && seeds) return "Shop refreshed. Neither board was confirmed for this visit.";
+          if (crops) return "Shop refreshed. No new crop buyer board was confirmed.";
+          if (seeds) return "Shop refreshed. No new seed board was confirmed.";
+          return "Shop refreshed. Some boards are still unconfirmed.";
+        }
         return result.status === "refreshed" ? "Market refreshed." : null;
       });
     }
@@ -1613,18 +1626,56 @@
           return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
         }
         return "Planet Card refreshed.";
-      }));
+      }, selected));
     }
 
-    function readingRefreshButton(source, label, loading, describeResult) {
+    function savedRefreshResult(source, before, status, selected) {
+      const advanced = (key, at) => Number.isFinite(Date.parse(at)) &&
+        (!before[key] || Date.parse(at) > Date.parse(before[key]));
+      if (source === "market") {
+        const views = status?.market_views;
+        if (!advanced("shop", views?.shop?.observed_at)) return null;
+        const missing = ["crop_list", "seed_list"].filter(kind =>
+          !views[kind]?.same_visit_as_shop || !advanced(kind, views[kind].observed_at));
+        return {status: missing.length ? "partial" : "refreshed", missing_boards: missing};
+      }
+      const cards = (status?.planet_cards ?? []).filter(card => !selected || samePlanet(card, selected));
+      const updated = cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at])
+        .filter(([key, at]) => advanced(key, at)).map(([key]) => key);
+      return updated.length ? {status: "refreshed", updated} : null;
+    }
+
+    function readingRefreshButton(source, label, loading, describeResult, selected = null) {
       const controls = element("div", "", "options");
       const button = element("button", label, "goal-choice");
       const notice = element("p", "", "source");
       notice.setAttribute("role", "status");
+      const check = element("button", "Check for new readings", "goal-choice");
+      check.type = "button";
+      check.hidden = true;
       button.type = "button";
       button.onclick = () => {
+        check.hidden = true;
         notice.textContent = loading;
         callCardTool("refresh_player_data", {source}, result => {
+          if (result?.source === source && result.status === "refresh_unconfirmed") {
+            notice.textContent = "The collector may still be working. Check for new readings before refreshing again.";
+            check.onclick = () => {
+              notice.textContent = "Checking your saved readings…";
+              callCardTool("get_connection_status", {}, status => {
+                const found = savedRefreshResult(source, result.observed_at ?? {}, status, selected);
+                if (found) {
+                  choose("this visit", {}, null, {text: describeResult(found)});
+                  return;
+                }
+                notice.textContent = status
+                  ? "No newer reading yet. You can check again while the collector finishes."
+                  : "Couldn’t check your saved readings. Try checking again.";
+              });
+            };
+            check.hidden = false;
+            return;
+          }
           const text = result?.source === source ? describeResult(result) : null;
           if (text) {
             choose("this visit", {}, null, {text});
@@ -1634,7 +1685,7 @@
             ? result.action : "Couldn’t confirm the refresh. Check with your assistant before trying again.";
         });
       };
-      controls.append(button, notice);
+      controls.append(button, notice, check);
       return controls;
     }
 
@@ -1976,6 +2027,7 @@
       const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
       if (row.gift_matches?.length) {
         const checks = document.createElement("ul");
+        checks.className = "visit-gift-checks";
         for (const match of row.gift_matches) {
           const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
           const item = element("li", label);
@@ -2069,7 +2121,7 @@
 
     function showMoves(plan, rows, sale, skipped) {
       const first = byId("first");
-      const primary = element("div", "");
+      const primary = element("div", "", "visit-lead");
       primary.setAttribute("aria-live", "polite");
       const ended = element("div", "");
       const drafts = element("div", "");
@@ -2112,6 +2164,7 @@
           }
         }
         if (!lead) primary.replaceChildren();
+        byId("visit-first-label").hidden = !lead;
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
         byId("rest").hidden = !count;
         byId("rest-title").textContent = lead?.gift_matches?.length
@@ -2211,7 +2264,7 @@
       byId("time").hidden = !budget;
       if (budget) {
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
-          " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
+          " min planned for goals · " + budget.remaining_minutes + " min left to plan";
       }
       showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.", refreshGoals);
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",

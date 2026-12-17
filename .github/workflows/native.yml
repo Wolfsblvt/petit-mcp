@@ -1,5 +1,5 @@
 name: Test native companion
-run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || inputs.phone_test && format('iPhone · {0}', inputs.phone_test) || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
+run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || inputs.phone_test && format('iPhone · {0}', inputs.phone_test) || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.draft && format('Swift and Planet Card · {0}', github.event.pull_request.title) || github.event.pull_request.title || 'Test native companion' }}
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +23,7 @@ on:
     branches: [main]
     paths: ['products/ios/**', '.github/workflows/native.yml']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['products/ios/**', '.github/workflows/native.yml']
 
 # Let a running main suite finish for its candidate. Keep the newest pending run and independent manual checks.
@@ -58,7 +59,7 @@ jobs:
           path: ${{ runner.temp }}/planet-swift.log
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
-        if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only }}
+        if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only && !github.event.pull_request.draft }}
         env:
           PHONE_TEST: ${{ inputs.phone_test }}
         run: |
@@ -100,10 +101,16 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 420 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
-            | tee "$RUNNER_TEMP/journal-test.log"
+            2>&1 | tee "$RUNNER_TEMP/journal-test.log"
           for selected in "${selection[@]}"; do
             grep -F "${selected##*/}]' passed" "$RUNNER_TEMP/journal-test.log"
           done
+      - name: Upload the iPhone log on failure
+        if: ${{ failure() && steps.simulator.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-test-failure
+          path: ${{ runner.temp }}/journal-test.log
       - name: Export simulator screenshots
         id: phone_results
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}

@@ -9,6 +9,24 @@ from petit_mcp import play, seed_shopping
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
+    async def test_filtered_board_preserves_home_and_seen_rows_without_claiming_unchecked_stock(self):
+        shelf = {"facts": {"seeds": [{"name": "Mint", "id": "42"}, {"name": "Rice", "id": "042"}]}}
+        board = {"facts": {"filter_item_id": "042", "entries": [
+            {"name": "Peas", "id": "61", "visit_code": "Hill", "stale_period": False}]}}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
+            plan = await seed_shopping.plan(dict.fromkeys(("Mint", "Rice", "Peas", "Beans"), 1), shelf, board, "eng")
+        mint, rice, peas, beans = plan["seeds"]
+        self.assertEqual(mint["board"]["status"], "unchecked_board_filter")
+        self.assertEqual(mint["board"]["board_filtered_to_item_id"], "042")
+        self.assertEqual(rice["board"]["status"], "not_seen_on_board")
+        self.assertEqual(peas["board"]["status"], "listed")
+        self.assertEqual(beans["board"]["status"], "unchecked_board_filter")
+        self.assertEqual(plan["suggested_route"], {
+            "check_home": ["Mint", "Rice"],
+            "visits": [{"visit_code": "Hill", "requests": ["Peas"]}],
+            "unlocated": ["Beans"],
+        })
+
     async def test_expired_shelf_does_not_hide_a_current_board_or_send_a_player_to_an_old_code(self):
         shelf = {"facts": {"seed_refresh_end_unix": 1, "seeds": [{"name": "Mint"}]}}
         board = {"facts": {"board_refresh_end_unix": 4102444800, "entries": [
