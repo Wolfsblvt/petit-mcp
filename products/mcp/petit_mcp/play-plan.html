@@ -1621,10 +1621,26 @@
           return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
         }
         return "Planet Card refreshed.";
-      }));
+      }, selected));
     }
 
-    function readingRefreshButton(source, label, loading, describeResult) {
+    function savedRefreshResult(source, before, status, selected) {
+      const advanced = (key, at) => Number.isFinite(Date.parse(at)) &&
+        (!before[key] || Date.parse(at) > Date.parse(before[key]));
+      if (source === "market") {
+        const views = status?.market_views;
+        if (!advanced("shop", views?.shop?.observed_at)) return null;
+        const missing = ["crop_list", "seed_list"].filter(kind =>
+          !views[kind]?.same_visit_as_shop || !advanced(kind, views[kind].observed_at));
+        return {status: missing.length ? "partial" : "refreshed", missing_boards: missing};
+      }
+      const cards = (status?.planet_cards ?? []).filter(card => !selected || samePlanet(card, selected));
+      const updated = cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at])
+        .filter(([key, at]) => advanced(key, at)).map(([key]) => key);
+      return updated.length ? {status: "refreshed", updated} : null;
+    }
+
+    function readingRefreshButton(source, label, loading, describeResult, selected = null) {
       const controls = element("div", "", "options");
       const button = element("button", label, "goal-choice");
       const notice = element("p", "", "source");
@@ -1632,7 +1648,6 @@
       const check = element("button", "Check for new readings", "goal-choice");
       check.type = "button";
       check.hidden = true;
-      check.onclick = () => choose("this visit", {});
       button.type = "button";
       button.onclick = () => {
         check.hidden = true;
@@ -1640,6 +1655,19 @@
         callCardTool("refresh_player_data", {source}, result => {
           if (result?.source === source && result.status === "refresh_unconfirmed") {
             notice.textContent = "The collector may still be working. Check for new readings before refreshing again.";
+            check.onclick = () => {
+              notice.textContent = "Checking your saved readings…";
+              callCardTool("get_connection_status", {}, status => {
+                const found = savedRefreshResult(source, result.observed_at ?? {}, status, selected);
+                if (found) {
+                  choose("this visit", {}, null, {text: describeResult(found)});
+                  return;
+                }
+                notice.textContent = status
+                  ? "No newer reading yet. You can check again while the collector finishes."
+                  : "Couldn’t check your saved readings. Try checking again.";
+              });
+            };
             check.hidden = false;
             return;
           }

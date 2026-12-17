@@ -4388,17 +4388,36 @@ async def browser_specimen():
                     await refresh.click()
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
+                    before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "refresh_unconfirmed"}})
+                        "source": "market", "status": "refresh_unconfirmed", "observed_at": {"shop": before}}})
                     await frame.get_by_text("The collector may still be working.", exact=False).wait_for()
-                    await frame.get_by_role("button", name="Check for new readings").click()
+                    check = frame.get_by_role("button", name="Check for new readings")
+                    await check.click()
                     await page.wait_for_function("requests.length === 3")
-                    replan = await page.evaluate("requests[2]")
+                    request = await page.evaluate("requests[2]")
+                    assert request["params"] == {"name": "get_connection_status", "arguments": {}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "market_views": {"shop": {"observed_at": before}}}})
+                    await frame.get_by_text("No newer reading yet.", exact=False).wait_for()
+                    await check.click()
+                    await page.wait_for_function("requests.length === 4")
+                    request = await page.evaluate("requests[3]")
+                    assert request["params"]["name"] == "get_connection_status"
+                    after = "2026-03-01T08:01:00Z"
+                    await deliver(id=request["id"], result={"structuredContent": {"market_views": {
+                        "shop": {"observed_at": after},
+                        "crop_list": {"observed_at": after, "same_visit_as_shop": True},
+                        "seed_list": {"observed_at": after, "same_visit_as_shop": True},
+                    }}})
+                    await page.wait_for_function("requests.length === 5")
+                    replan = await page.evaluate("requests[4]")
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
                     await deliver(id=replan["id"], result={"structuredContent": plan})
-                    await frame.get_by_role("button", name="Check for new readings").wait_for(state="hidden")
-                    await page.wait_for_function("requests[3]?.method === 'ui/update-model-context'")
-                    assert await page.evaluate("requests.filter(r => r.method === 'tools/call').length") == 3
+                    await frame.get_by_text("Market refreshed.", exact=True).wait_for()
+                    await check.wait_for(state="hidden")
+                    await page.wait_for_function("requests[5]?.method === 'ui/update-model-context'")
+                    assert await page.evaluate("requests.filter(r => r.params?.name === 'refresh_player_data').length") == 2
 
                     await page.evaluate("requests.length = 0")
                     await refresh.click()
@@ -4430,6 +4449,34 @@ async def browser_specimen():
                     await deliver(id=replan["id"], result={"structuredContent": card_plan})
                     await frame.get_by_text("Another Planet Card refreshed. No new reading was confirmed for this planet.",
                                             exact=True).wait_for()
+                    await page.wait_for_function("requests[2]?.method === 'ui/update-model-context'")
+
+                    await page.evaluate("requests.length = 0")
+                    await frame.get_by_role("button", name="Refresh Planet Card", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "planet_card", "status": "refresh_unconfirmed", "observed_at": {"garden/42": before}}})
+                    await check.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    assert request["params"]["name"] == "get_connection_status"
+                    await deliver(id=request["id"], result={"structuredContent": {"planet_cards": [
+                        {**role, "snapshot_observed_at": after, "complete_planet_card_at": before},
+                        {"server": "hill", "uid": "89", "complete_planet_card_at": after},
+                    ]}})
+                    await frame.get_by_text("No newer reading yet.", exact=False).wait_for()
+                    await check.click()
+                    await page.wait_for_function("requests.length === 3")
+                    request = await page.evaluate("requests[2]")
+                    await deliver(id=request["id"], result={"structuredContent": {"planet_cards": [
+                        {**role, "complete_planet_card_at": after},
+                    ]}})
+                    await page.wait_for_function("requests.length === 4")
+                    replan = await page.evaluate("requests[3]")
+                    assert replan["params"] == {"name": "what_should_i_do_next", "arguments": card_args}
+                    await deliver(id=replan["id"], result={"structuredContent": card_plan})
+                    await frame.get_by_text("Planet Card refreshed.", exact=True).wait_for()
                 finally:
                     await context.close()
 
