@@ -166,6 +166,7 @@ private struct ShopShelvesView: View {
 
 struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
+    @Environment(\.scenePhase) private var scenePhase
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -320,19 +321,29 @@ struct HomeShopView: View {
                 failure = nil
             }
         }
-        .task {
+        .task(id: scenePhase) {
+            guard scenePhase == .active, sample == nil, !connecting, !opening else { return }
             defer { loadingDisplay = false }
+            let previous = reading
             do {
 #if targetEnvironment(simulator)
                 // Exercise current deadlines without importing a live player's shop into the simulator.
                 if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_HOME_SHOP"] {
-                    reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+                    if loadingDisplay {
+                        reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+                    }
                     return
                 }
 #endif
-                reading = try await journal.read()
+                let saved = try await journal.read()
+                guard !Task.isCancelled, sample == nil, !connecting, !opening, reading == previous else { return }
+                reading = saved
+                failure = nil
             }
-            catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
+            catch {
+                guard !Task.isCancelled, sample == nil, !connecting, !opening, reading == previous else { return }
+                failure = "Couldn’t open the saved display. Choose its source file to recover it."
+            }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
             switch result {
