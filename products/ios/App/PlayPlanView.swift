@@ -473,12 +473,7 @@ struct PlayGoalEditor: View {
                 TextField("Note for this goal", text: $note, axis: .vertical)
                     .accessibilityIdentifier("play-goal-note")
                 if existing, !sample, let pageID = goal.journalPageID {
-                    Button("Open original journal page") {
-                        Task {
-                            linkedPage = try? await MemoryBook.device.linkedPage(pageID, from: scope)
-                            linkedPageUnavailable = linkedPage == nil
-                        }
-                    }
+                    Button("Open original journal page") { openLinkedPage(pageID) }
                 }
                 if !goal.isPutAway {
                     Toggle("Completed", isOn: $goal.completed)
@@ -569,6 +564,17 @@ struct PlayGoalEditor: View {
                         NavigationLink("Add an attempt or guess") {
                             AddGoalStoryEntry { kind, text in
                                 goal.recordStory(kind, text: text)
+                            }
+                        }
+                        if !sample {
+                            ForEach(goal.supportingJournalPageIDs, id: \.self) { id in
+                                GoalEvidenceRow(id: id, scope: scope, open: { openLinkedPage(id) },
+                                                remove: { goal.removeSupportingJournalPage(id) })
+                            }
+                            NavigationLink("Link a journal page") {
+                                GoalEvidencePicker(scope: scope,
+                                                   excluded: Set(goal.supportingJournalPageIDs + [goal.journalPageID].compactMap { $0 }),
+                                                   add: { goal.addSupportingJournalPage($0) })
                             }
                         }
                     } header: {
@@ -678,6 +684,91 @@ struct PlayGoalEditor: View {
                     }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))
                 }
             }
+        }
+    }
+
+    private func openLinkedPage(_ id: UUID) {
+        Task {
+            linkedPage = try? await MemoryBook.device.linkedPage(id, from: scope)
+            linkedPageUnavailable = linkedPage == nil
+        }
+    }
+}
+
+private struct GoalEvidenceRow: View {
+    let id: UUID
+    let scope: PlayGoalScope
+    let open: () -> Void
+    let remove: () -> Void
+    @State private var page: MemoryBook.LinkedPage?
+    @State private var loaded = false
+
+    var body: some View {
+        if let page {
+            Button(action: open) { GoalEvidenceLabel(page: page.page) }
+        } else {
+            Text(loaded ? "Journal page unavailable" : "Opening journal reference…")
+                .foregroundStyle(.secondary)
+                .task(id: id) {
+                    page = try? await MemoryBook.device.linkedPage(id, from: scope)
+                    loaded = true
+                }
+        }
+        Button("Remove page link", role: .destructive, action: remove)
+    }
+}
+
+private struct GoalEvidencePicker: View {
+    let scope: PlayGoalScope
+    let excluded: Set<UUID>
+    let add: (UUID) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var pages: [MemoryPage]?
+    @State private var failed = false
+    @State private var search = ""
+
+    var body: some View {
+        List {
+            if let pages {
+                let matches = pages.filter { search.isEmpty || $0.matches(search, voice: .all) }
+                if matches.isEmpty {
+                    Text(search.isEmpty ? "No other pages to link in this journal." : "No matching pages.")
+                }
+                ForEach(matches) { page in
+                    Button {
+                        add(page.id)
+                        dismiss()
+                    } label: { GoalEvidenceLabel(page: page) }
+                }
+            } else if failed {
+                Text("Couldn’t open this journal. Go back and try again.")
+            } else {
+                ProgressView("Opening journal…")
+            }
+        }
+        .navigationTitle("Link a journal page")
+        .searchable(text: $search)
+        .task {
+            do {
+                pages = try await MemoryBook.device.recall("", in: scope)
+                    .filter { !excluded.contains($0.id) }
+            } catch {
+                failed = true
+            }
+        }
+    }
+}
+
+private struct GoalEvidenceLabel: View {
+    let page: MemoryPage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let words = (page.correction ?? page.playerText).split(whereSeparator: \.isNewline).first
+            Text(page.title.isEmpty ? words.map { String($0) } ?? page.place ?? "Journal page" : page.title)
+                .lineLimit(2)
+            Text(page.date.formatted(date: .abbreviated, time: .shortened))
+                .font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
