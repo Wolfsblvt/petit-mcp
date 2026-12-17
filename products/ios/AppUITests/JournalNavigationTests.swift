@@ -3765,7 +3765,7 @@ final class JournalNavigationTests: XCTestCase {
 
         try launchCard(name: "Lantern Landing", region: server, instant: "2026-12-02T10:00:00Z", dishes: 7)
         openJournalRow(savedCard, in: app)
-        openJournalRow("Today", in: app)
+        openJournalRow("What should I do first?", in: app)
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
         budget.tap()
@@ -3829,7 +3829,7 @@ final class JournalNavigationTests: XCTestCase {
             name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
         app.launch()
         openJournalRow(savedCard, in: app)
-        openJournalRow("Today", in: app)
+        openJournalRow("What should I do first?", in: app)
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
         budget.tap()
