@@ -413,18 +413,23 @@ final class MemoryBookTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let book = MemoryBook(directory: directory)
-        let page = try await book.save(id: UUID(), in: .personal, title: "Quest screenshot",
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot",
             playerText: "Tracked quest · River trip\nVisit the dock\nAt capture · 2 days",
             agentNote: "You finished this already")
         let draft = page.goalDraft()
         XCTAssertEqual(draft.title, "Tracked quest · River trip")
-        XCTAssertTrue(try XCTUnwrap(draft.note).hasSuffix("\nVisit the dock\nAt capture · 2 days"))
+        XCTAssertEqual(draft.note, "Screenshot capture time unknown\nVisit the dock\nAt capture · 2 days")
         XCTAssertTrue(draft.isOpen)
         XCTAssertNil(draft.bookmark)
         XCTAssertEqual(draft.journalPageID, page.id)
         let corrected = try await book.revise(page, in: .personal, correction: "Try the bridge", allowsRecall: true)
         XCTAssertEqual(corrected.goalDraft().title, "Try the bridge")
-        XCTAssertNil(corrected.goalDraft().note)
+        XCTAssertEqual(corrected.goalDraft().note, "Screenshot capture time unknown")
+        let capture = Date(timeIntervalSince1970: 1_795_000_000)
+        let dated = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot",
+            playerText: "Collect wood", happenedAt: capture)
+        XCTAssertEqual(dated.goalDraft().note,
+                       "Screenshot captured \(capture.formatted(date: .abbreviated, time: .shortened))\nCollect wood")
         let hidden = try await book.revise(corrected, in: .personal, correction: "Private", allowsRecall: false)
         XCTAssertEqual(hidden.goalDraft().title, "")
         XCTAssertNil(hidden.goalDraft().note)
