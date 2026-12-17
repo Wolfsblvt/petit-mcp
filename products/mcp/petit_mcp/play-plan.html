@@ -222,7 +222,18 @@
           } else if (data.suggestions.length !== names.length || data.suggestions.some((stop, i) => stop.name !== names[i])) {
             feedback.textContent = "The open stops changed. Update the round to check gifts.";
           } else if (data.gift_status !== "planned") {
-            feedback.textContent = "The gift guide is unavailable. Try again later.";
+            const hasHints = data.suggestions.some(stop => stop.category_hints);
+            feedback.textContent = hasHints ? "Item preferences are unavailable. Check individual gifts in game."
+              : "The gift guide is unavailable. Try again later.";
+            data.suggestions.forEach((stop, i) => {
+              const hints = stop.category_hints;
+              if (!hints) return;
+              const lines = ["Community guides checked " + hints.checked + "."];
+              if (hints.likes?.length) lines.push("Look for " + hints.likes.join(", ") + ".");
+              if (hints.avoids?.length) lines.push("Avoid " + hints.avoids.join(", ") + ".");
+              if (hints.caution) lines.push(hints.caution);
+              list.children[i].append(element("p", lines.join(" "), "gift-hint source"));
+            });
           } else {
             data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
             feedback.textContent = "Check your counts and today’s gift eligibility in game.";

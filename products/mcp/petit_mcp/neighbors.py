@@ -55,7 +55,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     practice = sample.sample_active.get() and slug.startswith("sample-")
     result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
     if result["status"] != "ok":
-        if not practice and result["status"] == "source_unavailable" and (hints := category_hints(slug)):
+        if not practice and result["status"] in {"source_unavailable", "rate_limited"} and (hints := category_hints(slug)):
             return {**result, "category_hints": hints,
                     "coverage": "Only dated community category hints are available. Exact gift reactions and bag choices are unconfirmed."}
         return result
@@ -131,7 +131,14 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
     reference, by_name, refs = await neighbor_index(language)
     answer["gift_reference"] = reference
     if reference["status"] != "ok":
-        return {**answer, "gift_status": reference["status"]}
+        answer["gift_status"] = reference["status"]
+        if not sample.sample_active.get() and reference["status"] in {"source_unavailable", "rate_limited"}:
+            # Match complete known names only. A category hint cannot reserve an item.
+            answer["suggestions"] = [
+                {**stop, "category_hints": hints} if (hints := category_hints(stop["name"].strip().casefold())) else stop
+                for stop in answer["suggestions"]
+            ]
+        return answer
     return await pack_stops(answer, by_name, refs, records, language, gift_times)
 
 

@@ -1330,6 +1330,14 @@ async def browser_specimen():
                     await deliver(id=await page.evaluate("requests[6].id"), error={"code": -32603, "message": "offline"})
                     await panel.get_by_text("Couldn’t check gifts. Try again.").wait_for()
                     assert await page.evaluate("requests.slice(4).map(r => r.method)") == ["tools/call"] * 3
+                    await check.click()
+                    await page.wait_for_function("requests.length === 8")
+                    await deliver(id=await page.evaluate("requests[7].id"), result={"structuredContent": {
+                        "gift_status": "rate_limited", "suggestions": [{"name": "Vale", "category_hints": {
+                            "checked": "2026-12-17", "likes": ["desserts"], "avoids": ["fish"]}}, {"name": "Rue"}]}})
+                    await panel.get_by_text("Item preferences are unavailable. Check individual gifts in game.").wait_for()
+                    assert "Community guides checked 2026-12-17. Look for desserts. Avoid fish." in await panel.inner_text()
+                    assert not await pack.count()
                     await page.evaluate("requests.splice(4)")
                     await check.click()
                     await page.wait_for_function("requests.length === 5")
