@@ -199,11 +199,28 @@ Run `uv run --locked petit-private-http`. The process binds IPv4 loopback. Publi
 
 You can exercise the origin before opening the tunnel. From the source checkout, run `uv run --locked python -m unittest discover -s tests -p test_remote.py`. A synthetic player connects through the MCP SDK's HTTP transport and starts with an empty journal. The test imports a Planet Card from a separate collector, checks its observation time, then saves a ten-minute goal. In a second session the player gets a fifteen-minute plan, marks the goal complete, and checks that its estimate and priority remain in the journal. This uses temporary data and a local signing fixture.
 
-An anonymous request should receive an OAuth challenge at the public edge. On ChatGPT web, open Plugins and choose **Add custom MCP server** where available to your account or workspace. Enter the HTTPS resource URL ending in `/mcp`, select OAuth, review the connection, then install the resulting plugin. Open a new Work chat, select the plugin and ask “Did my connection work? When did you last see my planet and shop?” The companion can use dated readings collected on another computer. Ask “I have fifteen minutes. What should I do first?” To check that the journal follows you between chats, save a short goal with an estimate, mark it complete in a second chat and ask for your completed goals. [OpenAI’s plugin quickstart](https://developers.openai.com/plugins/quickstart) · [Workspace availability and permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+### Connect your assistant
+
+**Codex on desktop.** In **Settings → MCP servers**, add a **Streamable HTTP** server to connect to a private HTTPS endpoint ending in `/mcp`. Save, restart when prompted and use **Authenticate** if the server requires OAuth. Check the composer’s `/mcp` list in a fresh Codex chat. For the local journal on your computer, add the [stdio command](../README.md#connect-an-assistant). These settings apply to the current Codex host. [OpenAI’s MCP client setup](https://learn.chatgpt.com/docs/extend/mcp#configure-in-the-chatgpt-desktop-app)
+
+**ChatGPT web.** In a workspace with custom MCP access, open **Plugins → Add custom MCP server**, enter the HTTPS resource URL ending in `/mcp`, select OAuth, then create and install the plugin. Open a fresh chat and choose it with **@**. If the add option is absent, check the selected workspace and role. A direct Codex connection has its own setup. [Workspace availability and permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 If the connection works but a recently added tool is missing, check how the workspace discovers tools. With **Use dynamic tools**, ChatGPT discovers them for each connection. A managed workspace using a published snapshot may need an admin or owner to refresh and publish its tool actions. After that, open a fresh chat and invoke the tool. A tool-list refresh updates what ChatGPT can call. To get newer readings in the companion, use [Refresh during play](#refresh-during-play). [OpenAI’s tool update guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#do-mcp-server-changes-auto-update-in-my-workspace)
 
 OpenAI documents custom MCP connection setup as web-only. The mobile app has a plugin directory, and capabilities vary by plugin, account and device. After connecting on web, open Plugins on the phone using the same account and workspace. If the companion is offered there, invoke it in a fresh chat and ask it to read the saved goal or planet. Seeing a plugin tile or an earlier chat answer does not establish a fresh tool call. Direct use of this private companion from ChatGPT mobile remains unverified. [Custom MCP connections](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Plugins on mobile](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+
+### Verify the connection and the readings
+
+> Call `get_connection_status`. Tell me when my complete Planet Card, the Starmigo shop, and each board were last read. Flag any missing or expired readings.
+
+| What the chat returns | What to check |
+| --- | --- |
+| The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting. |
+| `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
+| Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
+| Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
+
+An anonymous request to the protected endpoint should receive an OAuth challenge. A dated result in a fresh chat checks actual access to this installation. To exercise writes afterwards, save a short goal, mark it complete in a second connected chat and ask for your completed goals.
 
 ### Ask what to do with a harvest
 

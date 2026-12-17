@@ -75,7 +75,7 @@ To practice first, append `"--sample"` after `"petit-mcp"` in the arguments. Res
 
 Ask about a crop or recipe to look up reference data from [Miracle Parade](https://miracleparade.com).
 
-For **ChatGPT web or mobile**, the development route requires your own authenticated remote MCP server. In a compatible client, the play card lets you try different priorities, time budgets and harvest sales. [Preview the card and set up a private connection](docs/private-origin.md#read-a-play-plan).
+In **Codex**, add the local server directly or connect to your hosted MCP URL. **ChatGPT web** uses a private plugin in an eligible workspace. Mobile tool availability still needs a live check. [Connect and verify your first reading](docs/private-origin.md#connect-your-assistant) · [Preview the interactive play card](docs/private-origin.md#read-a-play-plan)
 
 | What you can ask | Where the answer comes from |
 | --- | --- |
