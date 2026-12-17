@@ -140,7 +140,7 @@ final class JournalNavigationTests: XCTestCase {
         let search = app.searchFields["Goal, ingredient, note or bookmark"]
         // A populated plan can leave this row's tap point under the floating search bar.
         openJournalRow("Chat about this plan", in: app, above: search)
-        let chat = app.navigationBars["Planet chat"]
+        let chat = app.navigationBars["Ask Sprout"]
         guard chat.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let add = app.buttons["Add screenshots"].firstMatch
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
