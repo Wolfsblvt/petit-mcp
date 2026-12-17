@@ -882,6 +882,9 @@ final class MemoryBookTests: XCTestCase {
         let entry = try await book.save(id: UUID(), in: .personal, title: "Harvest", pictures: [blank, bag],
                                        happenedAt: Date(timeIntervalSince1970: 0))
         _ = try await book.save(id: UUID(), in: .personal, title: "Hidden", pictures: [bag], allowsRecall: false)
+        for _ in 0..<4 {
+            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry", pictures: [blank])
+        }
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
         let tools = try await session.catalogue()
         let search = #"{"picture_text":"Wheat"}"#
@@ -890,9 +893,15 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(hit.text.contains("number(s) 2 on this page"))
         XCTAssertFalse(hit.text.contains("Hidden"))
         XCTAssertFalse(hit.text.contains("Wheat"))
-        for _ in 0..<4 {
-            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry")
+        for _ in 0..<8 {
+            _ = try await book.save(id: UUID(), in: .personal, playerText: "Newer entry", pictures: [blank])
         }
+        let exhaustedBatch = try await tools.reply("search_journal_pages", argumentsJSON: search)
+        XCTAssertTrue(exhaustedBatch.pageIDs.isEmpty)
+        XCTAssertTrue(exhaustedBatch.text.contains("More at offset 12."))
+        XCTAssertFalse(exhaustedBatch.text.contains("No matching pages here."))
+        let nextBatch = try await tools.reply("search_journal_pages", argumentsJSON: #"{"picture_text":"Wheat","offset":12}"#)
+        XCTAssertEqual(nextBatch.pageIDs, [entry.id])
         let recent = try await tools.reply("search_journal_pages", argumentsJSON: "{}")
         XCTAssertFalse(recent.pageIDs.contains(entry.id))
         let exact = #"{"entry_id":"\#(entry.id)"}"#
