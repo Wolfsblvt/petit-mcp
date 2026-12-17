@@ -71,11 +71,17 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
 
 /// Keeps the home shop display selected from Files or reviewed on the official page.
 public actor HomeShopJournal {
+    public static let deviceRefreshGrantKey = "starmigoForegroundRefreshGrant"
     public static let device = HomeShopJournal(file: URL.applicationSupportDirectory
-        .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("home-shop.json"))
+        .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("home-shop.json"),
+        automaticRefreshGrantKey: deviceRefreshGrantKey)
     public enum ImportError: Error { case unsupportedPacket, noCropDisplay, conflictingReadings }
     private let file: URL
-    public init(file: URL) { self.file = file }
+    private let automaticRefreshGrantKey: String?
+    public init(file: URL, automaticRefreshGrantKey: String? = nil) {
+        self.file = file
+        self.automaticRefreshGrantKey = automaticRefreshGrantKey
+    }
 
     public func read() throws -> HomeShopReading? {
         do { return try JSONDecoder().decode(HomeShopReading.self, from: Data(contentsOf: file)) }
@@ -89,7 +95,9 @@ public actor HomeShopJournal {
     }
 
     public func importReading(_ data: Data) throws -> HomeShopReading {
-        try save(Self.latestDisplay(in: data))
+        let saved = try save(Self.latestDisplay(in: data))
+        revokeAutomaticRefresh()
+        return saved
     }
 
     /// Replace the saved display only after a player selects a file or confirms a live reading.
@@ -106,11 +114,25 @@ public actor HomeShopJournal {
         return selected
     }
 
+    /// Only advance the display that authorized the check. A concurrent review or removal wins.
+    public func saveAutomatic(_ newer: HomeShopReading, replacing previous: HomeShopReading,
+                              grant: String) throws -> HomeShopReading? {
+        try Task.checkCancellation()
+        guard let automaticRefreshGrantKey, UserDefaults.standard.string(forKey: automaticRefreshGrantKey) == grant,
+              newer.observedAt > previous.observedAt, try read() == previous else { return nil }
+        return try save(newer)
+    }
+
+    private func revokeAutomaticRefresh() {
+        if let automaticRefreshGrantKey { UserDefaults.standard.removeObject(forKey: automaticRefreshGrantKey) }
+    }
+
     /// Only clear the version shown when the player confirmed the change.
     public func clearHistory(of reading: HomeShopReading, keepSelected: Bool) throws -> HomeShopReading? {
         guard try read() == reading else { throw ImportError.conflictingReadings }
         guard keepSelected else {
             try FileManager.default.removeItem(at: file)
+            revokeAutomaticRefresh()
             return nil
         }
         var selected = reading

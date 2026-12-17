@@ -53,6 +53,44 @@ final class HomeShopTests: XCTestCase {
         ])
     }
 
+    func testAutomaticDisplayRespectsLaterReviewAndRevocation() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let key = "test-starmigo-grant-" + UUID().uuidString
+        let grant = UUID().uuidString
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        let journal = HomeShopJournal(file: folder.appendingPathComponent("shop.json"), automaticRefreshGrantKey: key)
+        let original = try HomeShopJournal.latestDisplay(in: packet(shop(5, crops: [])))
+        let refreshed = try HomeShopJournal.latestDisplay(in: packet(shop(6, crops: [])))
+        let reviewed = try HomeShopJournal.latestDisplay(in: packet(shop(7, crops: [])))
+        let late = try HomeShopJournal.latestDisplay(in: packet(shop(8, crops: [])))
+
+        let initial = try await journal.save(original)
+        UserDefaults.standard.set(grant, forKey: key)
+        let automatic = try await journal.saveAutomatic(refreshed, replacing: initial, grant: grant)
+        XCTAssertEqual(automatic?.observedAt, refreshed.observedAt)
+
+        let current = try await journal.save(reviewed)
+        let superseded = try await journal.saveAutomatic(late, replacing: initial, grant: grant)
+        XCTAssertNil(superseded)
+        let afterReview = try await journal.read()
+        XCTAssertEqual(afterReview, current)
+
+        UserDefaults.standard.removeObject(forKey: key)
+        let revoked = try await journal.saveAutomatic(late, replacing: current, grant: grant)
+        XCTAssertNil(revoked)
+        UserDefaults.standard.set(grant, forKey: key)
+        _ = try await journal.clearHistory(of: current, keepSelected: false)
+        XCTAssertNil(UserDefaults.standard.string(forKey: key))
+        UserDefaults.standard.set(grant, forKey: key)
+        let removed = try await journal.saveAutomatic(late, replacing: current, grant: grant)
+        XCTAssertNil(removed)
+        let empty = try await journal.read()
+        XCTAssertNil(empty)
+    }
+
     func testShopStockSearchFindsTheDatedGoodsShelfOmittedByTheLatestShop() async throws {
         let current = shop(2, crops: [])
         let shelfAt = "2026-12-01T10:00:00Z"

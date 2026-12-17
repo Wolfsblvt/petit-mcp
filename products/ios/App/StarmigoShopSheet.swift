@@ -7,8 +7,10 @@ import WebKit
     let view = WKWebView()
     @Published var host = StarmigoShop.page.host ?? ""
     @Published var notice: String?
+    private let interactive: Bool
 
-    override init() {
+    init(interactive: Bool = true) {
+        self.interactive = interactive
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -36,6 +38,11 @@ import WebKit
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if !interactive, action.targetFrame?.isMainFrame != false, !StarmigoShop.isShopPage(action.request.url) {
+            notice = "Open Starmigo to reconnect."
+            decisionHandler(.cancel)
+            return
+        }
         if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
             decisionHandler(.allow)
         } else {
@@ -46,7 +53,7 @@ import WebKit
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
+        if interactive, action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
         return nil
     }
 
@@ -57,6 +64,82 @@ import WebKit
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { notice = "Couldn’t open Starmigo. Check the connection and reopen the shop." }
+    }
+}
+
+/// A foreground check reuses the saved game's web session and never operates the sign-in page.
+@MainActor final class ForegroundMarket: ObservableObject {
+    static let shared = ForegroundMarket()
+    @Published private(set) var checking = false
+    @Published private(set) var saved: HomeShopReading?
+    @Published private(set) var message: String?
+    private let interval: TimeInterval = 15 * 60
+    private var nextRequest: Date = .distantPast
+    private var lastGrant: String?
+
+    func keepCurrent(grant: String) async {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") { return }
+        #endif
+        while !Task.isCancelled, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
+            let delay = await checkIfDue(grant: grant)
+            do { try await Task.sleep(for: .seconds(delay)) }
+            catch { return }
+        }
+    }
+
+    private func checkIfDue(grant: String) async -> TimeInterval {
+        if lastGrant != grant {
+            nextRequest = .distantPast
+            lastGrant = grant
+            message = nil
+        }
+        guard !checking else { return interval }
+        do {
+            let journal = HomeShopJournal.appDisplay
+            guard let previous = try await journal.read(), !Task.isCancelled else { return interval }
+            let deadlines = [previous.endsAt, previous.board?.endsAt, previous.seedBoard?.endsAt]
+                + previous.shopShelves.map(\.endsAt)
+            let earlyDeadline = deadlines.compactMap { $0 }.filter { $0 > previous.observedAt }.min()
+            let ageLimit = previous.observedAt.addingTimeInterval(interval)
+            let due = max(nextRequest, min(ageLimit, earlyDeadline ?? ageLimit))
+            let delay = due.timeIntervalSinceNow
+            guard delay <= 0 else { return max(1, delay) }
+            guard !checking, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return interval }
+            checking = true
+            message = nil
+            nextRequest = .now.addingTimeInterval(interval)
+            defer { checking = false }
+            let read = try await readAutomatically(previous)
+            if let updated = try await journal.saveAutomatic(read, replacing: previous, grant: grant) {
+                saved = updated
+                nextRequest = .distantPast
+                return 1
+            }
+        } catch StarmigoShop.Failure.signIn {
+            if !Task.isCancelled { message = "Automatic check needs sign-in. Open Starmigo to reconnect." }
+        } catch {
+            if !Task.isCancelled { message = "Couldn’t read current prices. The saved display is still available." }
+        }
+        return interval
+    }
+
+    private func readAutomatically(_ previous: HomeShopReading) async throws -> HomeShopReading {
+        let browser = ShopBrowser(interactive: false)
+        defer { browser.view.stopLoading() }
+        let timeout = ContinuousClock.now.advanced(by: .seconds(15))
+        while !StarmigoShop.isShopPage(browser.view.url) || browser.view.isLoading {
+            try Task.checkCancellation()
+            if browser.notice != nil { throw StarmigoShop.Failure.signIn }
+            guard ContinuousClock.now < timeout else { throw StarmigoShop.Failure.unavailable }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try Task.checkCancellation()
+        let unavailable = previous.unavailableBoards ?? []
+        return try await StarmigoShop.read(from: browser.view,
+                                          includingBoard: previous.board != nil || unavailable.contains(.crops),
+                                          includingSeeds: previous.seedBoard != nil || unavailable.contains(.seeds),
+                                          timeoutMilliseconds: 12_000)
     }
 }
 
