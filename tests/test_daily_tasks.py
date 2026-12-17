@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -128,7 +129,8 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)), patch(
                 "petit_mcp.catalogue.fetch", side_effect=[
                     {"status": "ok", "data": TABLE}, {"status": "source_unavailable"}
-                ]):
+                ]), patch.object(daily_tasks, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromisoformat("2026-12-12T19:00:00+01:00")
             for expected in ["screenshot checklist and Miracle Parade", "screenshot checklist"]:
                 response = await server.what_should_i_do_next(minutes=15, checklist=data)
                 self.assertEqual(response["daily_plan"]["checklist_observation"], {
@@ -145,6 +147,24 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(unknown["done"])
                 else:
                     self.assertNotIn("done", response["daily_plan"]["player_report"]["tasks"][0])
+
+    async def test_older_undated_and_future_screenshots_ask_for_the_current_board(self):
+        with (
+            patch("petit_mcp.catalogue.fetch", side_effect=lambda *_args, **_kwargs: {"status": "ok", "data": TABLE}),
+            patch.object(daily_tasks, "datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = datetime.fromisoformat("2026-12-13T00:05:00+01:00")
+            for captured in ("2026-12-12T23:55:00+01:00", None, "2026-12-13T00:10:00+01:00"):
+                with self.subTest(captured=captured):
+                    checklist = daily_tasks.Checklist(source="screenshot", observed_at=captured,
+                        tasks=[task("footprints", "Wheel", set_number=3, done=False)])
+                    suggestions = []
+                    daily = await daily_tasks.include(suggestions, checklist, "eng")
+                    self.assertEqual(daily["activities"][0]["action"], "Play the wheel")
+                    self.assertEqual(daily["checklist_observation"], checklist.observation())
+                    recommendation, = suggestions
+                    self.assertEqual(recommendation["action"], "Check which screenshot tasks are still open.")
+                    self.assertIn(captured or "Screenshot date unknown", recommendation["reason"])
 
     async def test_uncertain_tasks_require_a_visible_variant_and_unknowns_stay_unknown(self):
         selections = [task("footprints-starter", "Sell Creatures"), task("mingle", "private handwritten title")]

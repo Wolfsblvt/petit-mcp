@@ -1,5 +1,6 @@
 """Use the tasks a player identifies on their boards to choose an activity for this session."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, ValidationError
@@ -56,6 +57,15 @@ class Checklist(BaseModel):
         if self.source == "screenshot":
             return " Screenshot date unknown. Check the current counters in game."
         return ""
+
+    def needs_current_board(self) -> bool:
+        """Use the capture's calendar date as a prompt to check, without assuming the game's reset time."""
+        if self.source != "screenshot":
+            return False
+        if self.observed_at is None:
+            return True
+        now = datetime.now(self.observed_at.tzinfo)
+        return self.observed_at > now or self.observed_at.date() != now.date()
 
 
 def _entries(table: dict, board: Board, language: str, set_number: int | None = None, exact: str | None = None):
@@ -230,6 +240,12 @@ async def include(suggestions, report: Checklist, language):
     result = await plan(report, language)
     source = "screenshot checklist" if report.source == "screenshot" else "player checklist"
     evidence = report.evidence_note()
+    if report.needs_current_board():
+        if any(report.completion(task) is False for task in report.tasks):
+            suggestions.append({"action": "Check which screenshot tasks are still open.",
+                                "reason": "Confirm today’s task board before choosing an activity." + evidence,
+                                "source": source})
+        return result
     if result["status"] != "ok":
         pending = next((task for task in report.tasks if report.completion(task) is False), None)
         if pending:
