@@ -1,6 +1,12 @@
 name: Build unsigned iPhone app
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      companion_callback_url:
+        description: Public HTTPS callback URL for Companion MCP sign-in. Leave blank for builds without Companion MCP sign-in.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -14,8 +20,14 @@ jobs:
           persist-credentials: false
       - name: Build and package the Release app for a physical device
         working-directory: products/ios
+        env:
+          COMPANION_CALLBACK_URL: ${{ inputs.companion_callback_url }}
         run: |
           set -euo pipefail
+          if [[ -n "$COMPANION_CALLBACK_URL" && ! "$COMPANION_CALLBACK_URL" =~ ^https://([A-Za-z0-9-]+\.)+[A-Za-z0-9-]+/([A-Za-z0-9._~/-]*)$ ]]; then
+            echo 'Use a public HTTPS callback host and plain path, without credentials, a port, query, or fragment.' >&2
+            exit 1
+          fi
           xcodebuild -version
           xcrun swiftc --version
           # A successful older build silently omits on-device picture questions and Write along.
@@ -23,7 +35,7 @@ jobs:
           xcodebuild build -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/planet-device" CODE_SIGNING_ALLOWED=NO \
-            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER"
+            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER" "PETIT_MCP_CALLBACK_URL=$COMPANION_CALLBACK_URL"
           app="$RUNNER_TEMP/planet-device/Build/Products/Release-iphoneos/PlanetJournal.app"
           test -x "$app/PlanetJournal"
           test -s "$app/progress.json"
@@ -33,6 +45,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.wolfsblvt.petitplanet.journal
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
           test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CompanionMCPCallbackURL' "$app/Info.plist")" = "$COMPANION_CALLBACK_URL"
           share="$app/PlugIns/JournalShare.appex"
           test -x "$share/JournalShare"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$share/Info.plist")" = com.wolfsblvt.petitplanet.journal.share
