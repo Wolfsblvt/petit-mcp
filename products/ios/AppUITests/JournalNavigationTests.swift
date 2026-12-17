@@ -132,7 +132,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Review open tasks"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Review open tasks", in: app)
         XCTAssertTrue(app.navigationBars["Review open tasks"].waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["Add by name"].tap()
+        let addByName = app.buttons["Add by name"]
+        XCTAssertTrue(addByName.waitForExistence(timeout: 15), app.debugDescription)
+        addByName.tap()
         let title = app.textFields["Task title in game"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
         title.tap()
@@ -143,6 +145,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
         let evidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Screenshot capture'")).firstMatch
         XCTAssertTrue(evidence.exists, app.debugDescription)
+
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let search = app.searchFields["Search page words and places"]
+        guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText("Daily task board")
+        openJournalSheetRow("Open page", in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Review open tasks", in: app)
+        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 15), app.debugDescription)
+        openJournalSheetRow("Saved checklist", in: app)
+        XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {

@@ -508,7 +508,7 @@ private final class ScreenshotItem: ObservableObject {
     }
 
     var edits: Edits {
-        Edits(title: subject == .memory ? "" : subject.rawValue + " · Screenshot",
+        Edits(title: subject.journalTitle,
               words: words, time: hasEventTime ? time : nil, privatePage: privatePage)
     }
 
@@ -562,7 +562,7 @@ private final class ScreenshotItem: ObservableObject {
                 draft = recovered
                 words = recovered.playerText
                 privatePage = !recovered.allowsRecall
-                subject = ScreenshotText.Subject.allCases.first { $0.rawValue + " · Screenshot" == recovered.title } ?? .memory
+                subject = ScreenshotText.Subject.allCases.first { $0.journalTitle == recovered.title } ?? .memory
                 hasEventTime = recovered.happenedAt != nil
                 if let date = recovered.happenedAt { time = date }
             }
@@ -671,7 +671,6 @@ private struct ScreenshotCard: View {
     @ObservedObject var item: ScreenshotItem
     let name: String
     @State private var editing: MemoryPage?
-    @State private var reviewingTasks = false
     @Binding var busy: Bool
     @Binding var writing: Bool
     @State private var writer: Task<Void, Never>?
@@ -717,21 +716,7 @@ private struct ScreenshotCard: View {
                     if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
                         JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
                     }
-                    if item.subject == .taskBoard, saved.allowsRecall {
-                        Button("Review open tasks") { reviewingTasks = true }
-                            .sheet(isPresented: $reviewingTasks) {
-                                NavigationStack {
-                                    DailyGuideView(journal: .device, scope: scope, sample: false,
-                                                   screenshot: DailyTaskScreenshot(lines: item.text?.snippets ?? [],
-                                                                                   capturedAt: saved.happenedAt))
-                                        .toolbar {
-                                            ToolbarItem(placement: .cancellationAction) {
-                                                Button("Done") { reviewingTasks = false }
-                                            }
-                                        }
-                                }
-                            }
-                    }
+                    DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
                     Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
                 } else if !busy, let data {

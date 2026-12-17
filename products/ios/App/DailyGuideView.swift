@@ -17,6 +17,58 @@ struct DailyTaskScreenshot {
     }
 }
 
+struct DailyTaskReviewButton: View {
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    var recognizedLines: [String]? = nil
+    @State private var reviewing = false
+    @State private var screenshot: DailyTaskScreenshot?
+    @State private var failed = false
+
+    var body: some View {
+        if page.allowsRecall, page.title == ScreenshotText.Subject.taskBoard.journalTitle,
+           page.pictures.count == 1, let key = page.pictures.first {
+            Button("Review open tasks") {
+                screenshot = nil
+                failed = false
+                reviewing = true
+            }
+            .sheet(isPresented: $reviewing) {
+                NavigationStack {
+                    Group {
+                        if let screenshot {
+                            DailyGuideView(journal: .device, scope: scope, sample: false, screenshot: screenshot)
+                        } else if failed {
+                            Text("Couldn’t open this screenshot. Check that the page still has its original and allows recall.")
+                                .padding()
+                        } else {
+                            ProgressView("Reading the saved screenshot…")
+                        }
+                    }
+                    .navigationTitle("Review open tasks")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = false } }
+                    }
+                }
+                .task {
+                    do {
+                        let original = try await MemoryBook.device.picture(key, on: page, in: scope, forAssistant: true)
+                        let lines: [String]
+                        if let recognizedLines { lines = recognizedLines }
+                        else { lines = (try? await ScreenshotText.read(original))?.snippets ?? [] }
+                        try Task.checkCancellation()
+                        screenshot = DailyTaskScreenshot(lines: lines, capturedAt: page.happenedAt)
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        failed = true
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct DailyGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope

@@ -75,6 +75,8 @@ public struct ScreenshotText: Sendable {
         case tradingRack = "Trading Rack"
         case settings = "Settings"
         case other = "Reference"
+
+        public var journalTitle: String { self == .memory ? "" : rawValue + " · Screenshot" }
     }
 
     /// Suggest a destination, never ownership or unlock status. Incidental HUD numbers are common in photos.
