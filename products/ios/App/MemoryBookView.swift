@@ -1079,19 +1079,17 @@ private struct JournalKeepsakeView: View {
             defer { busy = false }
             do {
                 let heading = name.isEmpty ? "Planet Journal" : name
+                let file = try StagedKeepsake()
+                try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
+                    matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                 if previewing {
-                    let data = try await MemoryBook.device.album(in: scope, name: heading,
-                        matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
-                    let edition = KeepsakeEdition(title: heading, html: data, scope: scope, reviewed: reviewed)
+                    let edition = KeepsakeEdition(title: heading, file: file, scope: scope, reviewed: reviewed)
                     presentation = KeepsakePresentation(content: .preview(edition))
                 } else {
-                    let file = try KeepsakeExportFile()
-                    try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
-                        matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                     presentation = KeepsakePresentation(content: .export(file))
                 }
             } catch {
-                message = "Couldn’t export the reviewed pages. Check the selection and try again."
+                message = "Couldn’t prepare the reviewed pages. Check the selection and try again."
                 await load()
             }
         }
@@ -1101,15 +1099,15 @@ private struct JournalKeepsakeView: View {
 private struct KeepsakePresentation: Identifiable {
     enum Content {
         case preview(KeepsakeEdition)
-        case export(KeepsakeExportFile)
+        case export(StagedKeepsake)
     }
 
     let id = UUID()
     let content: Content
 }
 
-/// Keeps the staged HTML alive until Files has finished with it.
-private final class KeepsakeExportFile {
+/// Keeps the staged HTML alive for the preview or Files picker.
+private final class StagedKeepsake {
     let url: URL
 
     init() throws {
@@ -1128,7 +1126,7 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
         case failed
     }
 
-    let file: KeepsakeExportFile
+    let file: StagedKeepsake
     let finished: (Outcome) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(file: file, finished: finished) }
@@ -1143,10 +1141,10 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let file: KeepsakeExportFile
+        private let file: StagedKeepsake
         private let finished: (Outcome) -> Void
 
-        init(file: KeepsakeExportFile, finished: @escaping (Outcome) -> Void) {
+        init(file: StagedKeepsake, finished: @escaping (Outcome) -> Void) {
             self.file = file
             self.finished = finished
         }
@@ -1165,7 +1163,7 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
 private struct KeepsakeEdition: Identifiable {
     let id = UUID()
     let title: String
-    let html: Data
+    let file: StagedKeepsake
     let scope: PlayGoalScope
     let reviewed: [MemoryPage]
 }
@@ -1180,7 +1178,7 @@ private struct KeepsakeBookPreview: View {
 
     var body: some View {
         NavigationStack {
-            KeepsakeWebPage(html: edition.html) { page in
+            KeepsakeWebPage(file: edition.file) { page in
                 webPage = page
                 previewError = page == nil
             }
@@ -1254,7 +1252,7 @@ private struct KeepsakeBookPreview: View {
 }
 
 private struct KeepsakeWebPage: UIViewRepresentable {
-    let html: Data
+    let file: StagedKeepsake
     let finished: (WKWebView?) -> Void
 
     func makeCoordinator() -> Reader { Reader(finished: finished) }
@@ -1265,8 +1263,7 @@ private struct KeepsakeWebPage: UIViewRepresentable {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         let page = WKWebView(frame: .zero, configuration: configuration)
         page.navigationDelegate = context.coordinator
-        let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        page.load(html, mimeType: "text/html", characterEncodingName: "utf-8", baseURL: base)
+        page.loadFileURL(file.url, allowingReadAccessTo: file.url)
         return page
     }
 
