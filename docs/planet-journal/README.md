@@ -38,7 +38,7 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
 
-- From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. Open Planet Journal and tap the shared batch to choose its destination.
+- From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. On the app’s opening screen, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
 - In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.

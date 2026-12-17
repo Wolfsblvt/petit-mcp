@@ -54,7 +54,13 @@ struct ScreenshotButton: View {
 
     @ViewBuilder private var label: some View {
         if let shared {
-            Text("Review \(shared.pictures.count) shared · \(shared.received.formatted())")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(shared.pictures.count == 1 ? "Review 1 picture" : "Review \(shared.pictures.count) pictures")
+                Text(shared.received, format: .dateTime.year().month().day().hour().minute())
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
         } else {
             Label("Add screenshots", systemImage: "photo.badge.plus")
                 .labelStyle(.iconOnly)
