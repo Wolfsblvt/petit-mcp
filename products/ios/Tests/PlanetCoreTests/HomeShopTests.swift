@@ -62,8 +62,11 @@ final class HomeShopTests: XCTestCase {
             UserDefaults.standard.removeObject(forKey: key)
         }
         let journal = HomeShopJournal(file: folder.appendingPathComponent("shop.json"), automaticRefreshGrantKey: key)
-        let original = try HomeShopJournal.latestDisplay(in: packet(shop(5, crops: [])))
-        let refreshed = try HomeShopJournal.latestDisplay(in: packet(shop(6, crops: [])))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let original = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+        XCTAssertNotNil(original.board)
+        var refreshed = try HomeShopJournal.latestDisplay(in: packet(shop(6, crops: [])))
+        refreshed.unavailableBoards = [.crops]
         let reviewed = try HomeShopJournal.latestDisplay(in: packet(shop(7, crops: [])))
         let late = try HomeShopJournal.latestDisplay(in: packet(shop(8, crops: [])))
 
@@ -71,6 +74,9 @@ final class HomeShopTests: XCTestCase {
         UserDefaults.standard.set(grant, forKey: key)
         let automatic = try await journal.saveAutomatic(refreshed, replacing: initial, grant: grant)
         XCTAssertEqual(automatic?.observedAt, refreshed.observedAt)
+        let afterPartial = try await journal.read()
+        XCTAssertEqual(afterPartial?.unavailableBoards, [.crops])
+        XCTAssertNil(afterPartial?.board)
 
         let current = try await journal.save(reviewed)
         let superseded = try await journal.saveAutomatic(late, replacing: initial, grant: grant)
