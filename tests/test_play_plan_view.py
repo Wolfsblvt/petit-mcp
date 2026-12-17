@@ -168,11 +168,13 @@ async def browser_specimen():
                                           "neighbors": "2026-02-25T10:00:00Z"},
                         "home_crop_period": {"observed_at": "2026-03-01T10:00:00Z", "period_ends_unix": 1772362800,
                                              "period_expired": True},
-                        "refresh_warnings": {"market": {"action": "Sign in again."}},
+                        "refresh_warnings": {"market": {"action": "Sign in again.",
+                            "finished_at": "2026-03-01T10:15:00Z", "observed_at": "2026-03-01T10:00:00Z"}},
                         "birthday_plan": {"message": "Share a roster for this planet to check birthdays."}}})
                     await frame.get_by_role("heading", name="Choose a dish to cook.").wait_for()
                     assert "Share a roster" in await frame.locator("#first").inner_text()
-                    assert "Market refresh failed. Sign in again." in await frame.locator("#first").inner_text()
+                    refresh_notice = await frame.get_by_text("Market refresh failed at ", exact=False).inner_text()
+                    assert " · Saved " in refresh_notice and "Sign in again." in refresh_notice
                     assert "Home crop bids have expired." in await frame.locator("#first").inner_text()
                     assert "Shop, Seed board observed " in await frame.locator("#first").inner_text()
                     assert "Neighbors observed " in await frame.locator("#first").inner_text()
