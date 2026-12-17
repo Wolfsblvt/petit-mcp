@@ -4531,11 +4531,15 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
                     assert request["params"]["name"] == "get_connection_status"
-                    await deliver(id=request["id"], result={"structuredContent": {"planet_cards": [
-                        {**role, "snapshot_observed_at": after, "complete_planet_card_at": before},
-                        {"server": "hill", "uid": "89", "complete_planet_card_at": after},
-                    ]}})
-                    await frame.get_by_text("No newer reading yet.", exact=False).wait_for()
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "planet_cards": [
+                            {**role, "snapshot_observed_at": after, "complete_planet_card_at": before},
+                            {"server": "hill", "uid": "89", "complete_planet_card_at": after},
+                        ],
+                        "collector_refresh": {"planet_card": {"finished_at": after, "status": "refreshed"}},
+                    }})
+                    await frame.get_by_text("The collector finished. No newer reading is available here yet.",
+                                            exact=True).wait_for()
                     await check.click()
                     await page.wait_for_function("requests.length === 3")
                     request = await page.evaluate("requests[2]")

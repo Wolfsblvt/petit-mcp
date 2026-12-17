@@ -1677,9 +1677,11 @@
                 const attempt = status?.collector_refresh?.[source];
                 const finished = Date.parse(attempt?.finished_at);
                 const previous = result.previous_attempt_at;
-                if (attempt && attempt.status !== "refreshed" && Number.isFinite(finished) &&
+                if (attempt && Number.isFinite(finished) &&
                     (previous === null || finished > Date.parse(previous))) {
-                  notice.textContent = attempt.action || "The collector could not complete this read. Saved readings are still available.";
+                  notice.textContent = attempt.status === "refreshed"
+                    ? "The collector finished. No newer reading is available here yet."
+                    : attempt.action || "The collector could not complete this read. Saved readings are still available.";
                   return;
                 }
                 notice.textContent = status

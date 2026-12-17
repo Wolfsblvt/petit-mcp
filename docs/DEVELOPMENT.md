@@ -211,7 +211,7 @@ The interactive collector command `petit-connect --all --state-dir PATH` opens S
 
 After regular browser sign-in, run `petit-connect --refresh --all --state-dir PATH` for Starmigo and Planet Card, and `petit-connect --refresh --web-check-in --state-dir PATH` for web check-in. The scheduled collector can do both, including transfer when the MCP runs separately. Use `petit-connect --status --state-dir PATH` to check the observation time for each affected source. On a separate MCP, confirm the new dates with `get_connection_status` after transfer.
 
-For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A completed visit with no newer visible shop reading is `refresh_unconfirmed`. Check the dates with `get_connection_status` before retrying.
+For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A visit with no confirmed newer shop reading is `refresh_unconfirmed`. For a separate collector, `finished_at` identifies a newly observed completion. `previous_attempt_at` means the request timed out without a newer receipt. Check the dates with `get_connection_status` before retrying.
 
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
 
