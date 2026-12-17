@@ -421,9 +421,14 @@ final class JournalNavigationTests: XCTestCase {
 
         goBack(in: app)
         openJournalRow("My play plan", in: app)
-        let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let plan = app.collectionViews.firstMatch
+        let goal = plan.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        for _ in 0..<4 where !goal.isHittable { plan.swipeUp() }
+        guard goal.isHittable else { return XCTFail("Could not reach the moved page's goal. " + app.debugDescription) }
         goal.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(title.value as? String, words)
         openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Save changes"].exists)
