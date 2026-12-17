@@ -487,7 +487,7 @@ private struct MemoryTransferView: View {
                     Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
                 }
             } header: { Text(name) } footer: {
-                Text("The backup includes both voices and original pictures with their metadata. Keep it somewhere private.")
+                Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
             }
             if let reviewed, !reviewed.isEmpty {
                 NavigationLink("Make a keepsake") {

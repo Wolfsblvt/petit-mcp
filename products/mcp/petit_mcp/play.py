@@ -2106,7 +2106,9 @@ def show_price_watches(*, preview: dict | None = None) -> None:
     if not watches:
         print("No price targets saved.")
     for row in watches:
-        parts = [plain(row["crop"]), f"{title} {row['minimum_unit_bid']} Dough per unit", statuses[row["status"]]]
+        filtered = row.get("board_filtered_to_item_id")
+        status = "Home below target" if filtered and row["status"] == "needs_board_read" else statuses[row["status"]]
+        parts = [plain(row["crop"]), f"{title} {row['minimum_unit_bid']} Dough per unit", status]
         if "unit_bid" in row:
             parts.append(f"{row['location']} {row['unit_bid']}")
         if row["status"] == "target_met" and row.get("visit_code"):
@@ -2116,6 +2118,8 @@ def show_price_watches(*, preview: dict | None = None) -> None:
         if row.get("observed_at"):
             parts.append("observed " + observation_time(row["observed_at"]))
         print(" | ".join(parts))
+        if filtered:
+            print("   The saved board filter leaves away bids unchecked for this grade.")
         for line in watch_alternatives(row):
             print(line)
 

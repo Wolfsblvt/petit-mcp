@@ -163,13 +163,15 @@ To move just one entry, open it and choose **Export this page to Files**. You ca
 
 On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
 
+Before deleting the app, copy the backup out of its **On My iPhone** or **On My iPad** folder to a private location you can still reach, such as your computer or a private folder in iCloud Drive. To move a planet with its goals and readings, export those separately as well. [Move a planet or play plan](saved-data.md#move-a-planet-or-play-plan) · [How iOS handles app deletion](https://support.apple.com/en-us/108429)
+
 ### Read or print an offline album
 
 Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included. Tap **Edit** beside the page list to reorder pages or leave some out. You can put a page back from **Left out**. Use **Include pages kept just for me** if those belong in the file.
 
 The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 
-Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves an HTML copy you can open or print in a browser. The album carries dated pages, place names, the selected voices and pictures. PNG, JPEG and GIF originals are embedded. Other formats show a preview with a link to the original. To restore a book into Dear Little Planet, use its JSON backup.
+Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves one HTML file you can open or print in a browser, even offline. The file carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. Check the selection before sharing the file. To restore editable pages into Dear Little Planet, use the [JSON journal backup](#take-your-pages-to-another-device).
 
 ## Try a first visit offline
 
