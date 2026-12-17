@@ -2704,6 +2704,9 @@ async def browser_specimen():
                     assert not await frame.locator("#market-notices").inner_text()
                     card = frame.locator("#card")
                     assert "short by at least 2" in await card.inner_text()
+                    route_heading = await frame.get_by_role("heading", name="Where to check first").bounding_box()
+                    order_heading = await frame.get_by_role("heading", name="Seed order").bounding_box()
+                    assert route_heading and order_heading and route_heading["y"] < order_heading["y"]
                     assert "Exceeds listed limit of 4" in await card.inner_text()
                     assert "Seen at home" in await card.inner_text()
                     assert "At home · Wheat" in await card.inner_text()

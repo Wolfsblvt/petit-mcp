@@ -1956,11 +1956,12 @@ private struct PictureReunion: View {
         self.page = page
         _first = State(initialValue: index)
     }
-    @Environment(\.horizontalSizeClass) private var width
+    @ScaledMetric(relativeTo: .body) private var comparisonColumnWidth: CGFloat = 240
     @State private var choices: [MemoryPage] = []
     @State private var first = 0
     @State private var second: Choice?
     @State private var showingSecond = false
+    @State private var hasRoomForBoth = false
     @State private var overlay = false
     @State private var blend = 0.5
     @State private var choosing = false
@@ -2005,31 +2006,8 @@ private struct PictureReunion: View {
                     Text("Pictures fit within the same frame. Matching camera angles makes changes easier to see.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            } else if let second, width == .regular {
-                HStack(alignment: .top) {
-                    viewOf(page, first).frame(maxWidth: .infinity)
-                    viewOf(second.page, second.index).frame(maxWidth: .infinity)
-                }
             } else if let second {
-                VStack(alignment: .leading, spacing: 12) {
-                    Picker("Compared view", selection: $showingSecond) {
-                        Text("First view").tag(false)
-                        Text("Second view").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    TabView(selection: $showingSecond) {
-                        JournalPicture(scope: scope, page: page, index: first).tag(false)
-                        JournalPicture(scope: scope, page: second.page, index: second.index).tag(true)
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    .frame(height: 270)
-                    .accessibilityIdentifier("picture-comparison")
-                    let current = showingSecond ? second.page : page
-                    pictureCaption(current)
-                    if current.referencePictureIndex == (showingSecond ? second.index : first) {
-                        Text("Pinned view").font(.caption.weight(.semibold))
-                    }
-                }
+                comparison(second)
             } else {
                 viewOf(page, first)
             }
@@ -2106,6 +2084,44 @@ private struct PictureReunion: View {
                     warning = "Save a second picture in this journal to compare views."
                 }
             } catch { warning = "Couldn’t open the other pictures." }
+        }
+    }
+
+    private func comparison(_ second: Choice) -> some View {
+        let spacing: CGFloat = 16
+        let minimumWidth = 2 * comparisonColumnWidth + spacing
+        return Group {
+            if hasRoomForBoth {
+                HStack(alignment: .top, spacing: spacing) {
+                    viewOf(page, first).frame(maxWidth: .infinity, alignment: .leading)
+                    viewOf(second.page, second.index).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Compared view", selection: $showingSecond) {
+                        Text("First view").tag(false)
+                        Text("Second view").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    TabView(selection: $showingSecond) {
+                        JournalPicture(scope: scope, page: page, index: first).tag(false)
+                        JournalPicture(scope: scope, page: second.page, index: second.index).tag(true)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(height: 270)
+                    .accessibilityIdentifier("picture-comparison")
+                    let current = showingSecond ? second.page : page
+                    pictureCaption(current)
+                    if current.referencePictureIndex == (showingSecond ? second.index : first) {
+                        Text("Pinned view").font(.caption.weight(.semibold))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // A window or sheet can be narrow even when its size class is regular.
+        .onGeometryChange(for: Bool.self, of: { $0.size.width >= minimumWidth }) {
+            hasRoomForBoth = $0
         }
     }
 

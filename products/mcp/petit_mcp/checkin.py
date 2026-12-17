@@ -16,7 +16,9 @@ PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
 INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
 LOGIN_ACTION = ("Sign back in to HoYoLAB on the collector. Use its reconnect launcher or run petit-connect "
                 "--planet-card --state-dir PATH with its existing private state directory, then refresh web_check_in. "
-                "The saved count may be out of date.")
+                "On Linux, open the check-in page directly with petit-connect --web-check-in --state-dir PATH "
+                "--sign-in-browser /usr/bin/google-chrome (or the installed Chrome path). Close Chrome before "
+                "refreshing. The saved count may be out of date.")
 
 
 class AccountReading(BaseModel):
