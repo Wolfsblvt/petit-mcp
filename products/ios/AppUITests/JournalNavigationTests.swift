@@ -3096,10 +3096,10 @@ final class JournalNavigationTests: XCTestCase {
 
         func selectProvider(_ name: String) {
             app.buttons["Connection"].firstMatch.tap()
-            let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sprout chat provider")).firstMatch
-            XCTAssertTrue(picker.waitForExistence(timeout: 8), app.debugDescription)
-            picker.tap()
-            app.buttons[name].firstMatch.tap()
+            // SwiftUI exposes the picker options directly inside the Connection menu.
+            let provider = app.buttons[name].firstMatch
+            guard provider.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+            provider.tap()
         }
 
         func openHomeChat() -> Bool {
