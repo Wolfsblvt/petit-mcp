@@ -93,6 +93,34 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(review.exists, app.debugDescription)
     }
 
+    func testManuallyClassifiedSettingsScreenshotStartsPrivate() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        subject.tap()
+        app.buttons["Settings"].tap()
+
+        let privacy = app.switches["Keep just for me"].firstMatch
+        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        XCTAssertEqual(privacy.value as? String, "1")
+        changeSwitch(privacy, to: "0")
+        changeSwitch(privacy, to: "1")
+        openJournalSheetRow("save-screenshot", in: app)
+        guard app.buttons["Review journal page"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalSheetRow("Review journal page", in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        XCTAssertEqual(privacy.value as? String, "1")
+    }
+
     func testPlanFromSavedQuestScreenshotWithoutReopeningJournalPage() {
         continueAfterFailure = false
         let app = XCUIApplication()
