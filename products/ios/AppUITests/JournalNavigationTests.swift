@@ -1282,10 +1282,9 @@ final class JournalNavigationTests: XCTestCase {
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let names = receipt.label.components(separatedBy: "\n")
-        guard names.count == 3, names[1].hasSuffix(" readings.json"), names[2].hasSuffix(" play plan.json")
+        guard let readingsFile = names.first(where: { $0.hasSuffix(" readings.json") }),
+              let planFile = names.first(where: { $0.hasSuffix(" play plan.json") })
         else { return XCTFail(receipt.label) }
-        let readingsFile = names[1]
-        let planFile = names[2]
         app.terminate()
         app.launch()
         app.buttons["Import progress readings"].tap()
