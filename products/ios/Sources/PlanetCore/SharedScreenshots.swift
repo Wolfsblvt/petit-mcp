@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// The Share extension can leave pictures here. It never opens a journal or guesses an account.
 public struct SharedScreenshots: Sendable {
@@ -28,6 +29,33 @@ public struct SharedScreenshots: Sendable {
         let staging = folder.appendingPathComponent("." + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
         return staging
+    }
+
+    /// Ask for the provider's registered image formats before requesting the generic image representation.
+    @MainActor
+    func copy(_ provider: NSItemProvider, to staging: URL, index: Int) async -> Bool {
+        let image = UTType.image.identifier
+        let formats = provider.registeredTypeIdentifiers.filter {
+            $0 != image && UTType($0)?.conforms(to: .image) == true
+        }
+        let filename = provider.suggestedName
+        for format in formats + [image] {
+            let copied = await withCheckedContinuation { (reply: CheckedContinuation<Bool, Never>) in
+                provider.loadFileRepresentation(forTypeIdentifier: format) { source, _ in
+                    guard let source else {
+                        reply.resume(returning: false)
+                        return
+                    }
+                    do {
+                        // The provider can remove this URL as soon as its callback returns.
+                        try self.copy(source, to: staging, index: index, suggestedName: filename)
+                        reply.resume(returning: true)
+                    } catch { reply.resume(returning: false) }
+                }
+            }
+            if copied { return true }
+        }
+        return false
     }
 
     func copy(_ source: URL, to staging: URL, index: Int, suggestedName: String? = nil) throws {
