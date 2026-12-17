@@ -937,7 +937,8 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
     def refresh_needed(status: str, reason: str, **evidence) -> dict:
-        warning = shop.get("refresh_warnings", {}).get("market", {})
+        warnings = shop.get("refresh_warnings") or board.get("refresh_warnings") or {}
+        warning = warnings.get("market", {})
         if warning.get("status") == "sign_in_required":
             action = warning["action"]
         elif evidence.get("board_display"):

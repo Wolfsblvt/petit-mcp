@@ -1,6 +1,7 @@
 """Check recommendations against the facts available for this play session."""
 
 from datetime import datetime
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -371,6 +372,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         for end in (None, "2"):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
+
+    async def test_crop_board_sign_in_follows_a_newer_shop_reading(self):
+        self.market(visit="earlier")
+        Journal(self.root / "companion.sqlite3").finish_refresh("market", "sign_in_required")
+        shop = json.loads((self.root / "shop.json").read_text(encoding="utf-8"))
+        save(self.root / "shop.json", {**shop, "observed_at": "2099-01-02T00:00:00Z"})
+
+        offer = find_crop_buyers("Test crop")
+        self.assertEqual(offer["status"], "needs_joint_refresh")
+        action = offer["refresh_warnings"]["market"]["action"]
+        self.assertIn("Starmigo", action)
+        self.assertEqual(offer["action"], action)
+        move = (await what_should_i_do_next(crop="Test crop"))["recommendations"][0]
+        self.assertIn(action, move["action"])
 
     async def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
         self.market()
