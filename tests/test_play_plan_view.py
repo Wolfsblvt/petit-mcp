@@ -2181,10 +2181,19 @@ async def browser_specimen():
                     stacks = [{"crop": "Wheat", "quantity": 2}, {"crop": "Corn", "quantity": 6}]
                     # A separate sale target can use a different buyer than the full harvest.
                     direct = {**planets[0], "harvest": stacks}
+                    wheat_board = {**board, "facts": {**board["facts"], "filter_item_id": "1",
+                                   "entries": [row for row in board["facts"]["entries"] if row["id"] == 1]}}
+                    priced_stacks = [HarvestStack(**s) for s in stacks]
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
+                            patch("petit_mcp.server.get_market_observation",
+                                  side_effect=lambda kind="shop": wheat_board if kind == "crop_list" else markets[kind]):
+                        filtered_sale = await what_should_i_do_next(**planets[0], harvest=priced_stacks)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": direct})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": filtered_sale})
+                    await frame.locator("#sale-travel").get_by_text("away bids unchecked for Corn", exact=False).wait_for()
                     await page.evaluate("window.requests=[]")
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
                             patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]):
-                        priced_stacks = [HarvestStack(**s) for s in stacks]
                         full_sale = await what_should_i_do_next(**planets[0], harvest=priced_stacks)
                         await deliver(method="ui/notifications/tool-input", params={"arguments": direct})
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": full_sale})

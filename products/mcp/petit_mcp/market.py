@@ -65,12 +65,18 @@ def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTra
     home_prices = {unit_bid(r) for r in home if r.get("id") is not None and str(r["id"]) == item_id}
     home_price = next(iter(home_prices)) if len(home_prices) == 1 else None
     # A skipped buyer must not silently resolve an ambiguous name to a different grade.
-    matching = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id and travel.allows(r)]
+    observed = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id]
+    matching = [r for r in observed if travel.allows(r)]
+    raw_filter = str(board.get("facts", {}).get("filter_item_id") or "") if joint else ""
+    filtered_to = raw_filter.lstrip("0") if raw_filter.isascii() and raw_filter.isdecimal() else ""
+    # Trust matching rows that were actually observed even if the request filter disagrees.
+    restricted = {"board_filtered_to_item_id": filtered_to} if filtered_to and filtered_to != item_id and not observed else {}
     bids = sorted((r for r in matching if unit_bid(r) is not None),
                   key=lambda r: r["unit_price"], reverse=True)
     known_home = home_prices - {None}
     if not known_home and not bids:
-        return {"status": "no_home_bid", "item_id": item_id, "available_crops": [r["name"] for r in home if r.get("name")]}
+        return {"status": "no_home_bid", "item_id": item_id, **restricted,
+                "available_crops": [r["name"] for r in home if r.get("name")]}
     visit_prices: dict[str, set[int | None]] = {}
     for row in matching:
         code = row.get("visit_code")
@@ -83,7 +89,7 @@ def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTra
         status = "needs_bid_confirmation"
     return {"status": status, "crop": name or item_id, "item_id": item_id, "home_unit_bid": home_price,
             "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(matching),
-            "conflicting_visit_bids": conflicts, "board_compared": joint,
+            "conflicting_visit_bids": conflicts, "board_compared": joint and not restricted, **restricted,
             "conflicting_home_bids": sorted(known_home) if len(home_prices) > 1 else []}
 
 
@@ -96,6 +102,8 @@ def watch_result(watch: dict, shop: dict, board: dict, travel: SaleTravel = Sale
     if "board_bids" not in quotes:
         return {**result, **quotes}
     bids, joint, price = quotes["board_bids"], quotes["board_compared"], quotes["home_unit_bid"]
+    if restricted := quotes.get("board_filtered_to_item_id"):
+        result["board_filtered_to_item_id"] = restricted
     conflicts = quotes["conflicting_visit_bids"]
     home_conflicts = quotes.get("conflicting_home_bids", [])
     if home_conflicts:
@@ -132,7 +140,8 @@ def watch_result(watch: dict, shop: dict, board: dict, travel: SaleTravel = Sale
     if any(bid >= watch["minimum_unit_bid"] for bid in home_conflicts) or any(
             max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):
         return {**result, "status": "needs_bid_confirmation"}
-    return {**result, "status": "below_target" if joint or travel.home_only else "needs_board_read"}
+    return {**result, "status": "below_target" if joint or travel.home_only else "needs_board_read",
+            **({"action": "Check a crop board for this item before comparing away bids."} if restricted else {})}
 
 
 def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minutes: int | None) -> None:

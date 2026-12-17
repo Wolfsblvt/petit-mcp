@@ -1549,6 +1549,9 @@
       const skipped = plan.skip_buyer_codes ?? [];
       if (plan.home_only) area.append(element("span", "Home bids only this visit"));
       else if (skipped.length) area.append(element("span", "Skipping " + skipped.join(", ")));
+      const outside = sale?.crops_outside_board_filter ?? (sale?.board_filtered_to_item_id ? [sale.crop] : []);
+      if (outside.length) area.append(element("p", "The saved board filter leaves away bids unchecked for " +
+        outside.join(", ") + ".", "source"));
       function option(label, changes) {
         const button = element("button", label);
         button.type = "button";

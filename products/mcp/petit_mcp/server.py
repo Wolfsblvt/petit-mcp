@@ -964,9 +964,12 @@ def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: i
                 "visit_code": row.get("visit_code")}
 
     reachable = next((r for r in best if isinstance(r.get("visit_code"), str) and r["visit_code"].strip()), None)
+    restricted = quotes.get("board_filtered_to_item_id")
     return {"status": quotes["status"], "source": "Starmigo Greenmarket", "crop": quotes["crop"],
             "item_id": quotes["item_id"], "quantity": quantity,
             "board_compared": quotes["board_compared"],
+            **({"board_filtered_to_item_id": restricted,
+                "action": "Check a crop board for this item before comparing away bids."} if restricted else {}),
             **({"board_display": display} if display else {}),
             "home_unit_bid": home, "home_proceeds": home * quantity if home is not None else None,
             "alternatives": [offer(row) for row in best[:limit]],

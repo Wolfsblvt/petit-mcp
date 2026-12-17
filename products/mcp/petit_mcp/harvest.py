@@ -330,6 +330,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
                 **({"action": "Refresh your home shop before selling."} if travel.home_only else {})}
     stacks = []
     destinations = {}
+    outside_board_filter = []
     seen = set()
     for stack in harvest:
         quote = crop_quotes(shop, board, stack.crop, travel)
@@ -340,7 +341,10 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
         if key in seen:
             return {"status": "duplicate_crop", "crop": stack.crop, "action": "Combine both quantities into one stack."}
         seen.add(key)
-        stacks.append({"crop": stack.crop, "display_name": quote.get("crop") or stack.crop,
+        display_name = quote.get("crop") or stack.crop
+        if quote.get("board_filtered_to_item_id"):
+            outside_board_filter.append(display_name)
+        stacks.append({"crop": stack.crop, "display_name": display_name,
                        "item_id": item_id, "quantity": stack.quantity,
                        "home_unit_bid": quote.get("home_unit_bid"),
                        "conflicting_home_bids": quote.get("conflicting_home_bids", [])})
@@ -370,6 +374,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "board_observed_at": None if travel.home_only else board["observed_at"],
             "period_ends_unix": comparison_deadline(shop, {} if travel.home_only else board),
             **({"board_display": display} if display else {}),
+            **({"crops_outside_board_filter": outside_board_filter} if outside_board_filter else {}),
             "board_rows_seen": 0 if travel.home_only else len(board["facts"]["entries"]),
             "coverage": "Only home bids for this comparison." if travel.home_only else
                         "Sell at home and visit at most one eligible buyer. Only the displayed board is covered. "
