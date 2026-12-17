@@ -1,0 +1,87 @@
+---
+import { getImage } from "astro:assets";
+import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
+import "../styles/home.css";
+
+const source = "https://github.com/Wolfsblvt/petit-mcp";
+const guide = source + "/blob/main/docs/planet-journal/";
+const icon = await getImage({ src: sprout, width: 96, format: "png" });
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Get help with Dear Little Planet on iPhone and iPad." />
+    <meta name="theme-color" content="#f6f1e4" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" sizes="96x96" href={icon.src} />
+    <title>Support · Dear Little Planet</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="masthead frame">
+      <a class="name" href="/">
+        <img src={icon.src} alt="" width="42" height="42" />
+        <span>Dear Little Planet</span>
+      </a>
+      <nav aria-label="Main">
+        <a href={guide + "README.md"}>Player guide</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </header>
+    <main id="main" class="frame">
+      <article class="support">
+        <h1>Support</h1>
+        <p class="lead">Get help with the Dear Little Planet development app on iPhone and iPad.</p>
+        <dl class="help">
+          <div>
+            <dt>My planet or prices look old</dt>
+            <dd>Check the source and date beside the reading. For crop bids, also check whether the displayed price period is still open.</dd>
+            <dd><a href={guide + "saved-data.md#connect-a-planet-or-import-readings"}>Read a new Planet Card</a> · <a href={guide + "crops-and-bids.md#compare-prices-and-plan-a-sale"}>Check crop bids</a></dd>
+          </div>
+          <div>
+            <dt>Dear Little Planet is missing from Share</dt>
+            <dd>Open <strong>Add screenshots</strong> in the app and choose the pictures from Photos or Files. That works even if your development build lacks the Share extension.</dd>
+            <dd><a href={guide + "README.md#add-a-game-screenshot"}>Add a game screenshot</a></dd>
+          </div>
+          <div>
+            <dt>I’m changing phones</dt>
+            <dd>Open the journal you want to keep and export your pages with their original pictures before removing the old copy.</dd>
+            <dd><a href={guide + "README.md#take-your-pages-to-another-device"}>Back up journal pages</a> · <a href={guide + "saved-data.md#move-a-planet-or-play-plan"}>Move a play plan</a></dd>
+          </div>
+        </dl>
+        <section id="contact" class="contact" aria-labelledby="contact-title">
+          <h2 id="contact-title">Get in touch</h2>
+          <p>Include your device, OS version, and app version from <strong>About Dear Little Planet</strong>. Tell us what you tapped and what happened. Use sample data or remove account information before sharing a screenshot.</p>
+          <div class="actions">
+            <a class="button" href="https://contact.wolfsblvt.works/">Contact Wolfsblvt Works</a>
+            <a class="quiet-link" href={source + "/issues"}>Report a public issue</a>
+          </div>
+          <p class="availability">For help with the game or your HoYoverse account, use <a href="https://planet.hoyoverse.com/en-us/news/167464">Petit Planet’s official support</a>.</p>
+        </section>
+      </article>
+    </main>
+    <footer class="footer frame">
+      <p>A Wolfsblvt Works product</p>
+      <nav aria-label="Project">
+        <a href={source}>Source on GitHub</a>
+        <a href={guide + "privacy.md"}>Privacy and data</a>
+      </nav>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .support { max-width: 68ch; padding-block: clamp(2rem, 5vw, 4rem); }
+  .support h1 { font-size: clamp(3rem, 6vw, 5rem); }
+  .support .lead { max-width: 52ch; }
+  .help { margin: 2rem 0 0; border-top: 1px solid var(--rule); }
+  .help div { padding-block: 1.15rem; border-bottom: 1px solid var(--rule); }
+  .help dt { font: 1.35rem/1.3 var(--display); }
+  .help dd { margin: .4rem 0 0; color: var(--quiet); }
+  .help a { color: var(--forest); font-weight: 650; }
+  .contact { margin-top: 2rem; }
+  .contact h2 { font-size: clamp(1.9rem, 4vw, 2.8rem); }
+  .contact h2 + p { margin-block: .8rem 1rem; }
+</style>
