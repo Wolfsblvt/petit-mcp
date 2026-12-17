@@ -271,6 +271,9 @@ def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
         return {"status": record.get("status", "no_observation") if "facts" not in record else "section_unavailable",
                 "observed_at": record.get("observed_at")}
     timing = period(record, section)
+    filtered_to = board_item_filter(record) if section == "entries" else None
+    if filtered_to:
+        timing["board_filtered_to_item_id"] = filtered_to
     matches = []
     stale = 0
     for row in rows:
@@ -289,6 +292,9 @@ def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
         return {**timing, "status": "period_expired", "observed_at": record["observed_at"],
                 "rows_seen": len(rows), "matches": [], "previous_matches": matches[:limit],
                 "action": "Refresh the market before checking this stock."}
+    if filtered_to and not matches and query != filtered_to:
+        timing["action"] = ("The saved seed board was filtered to one item. "
+                            "Check with the filter cleared or select the item you want.")
     return {**timing, "status": "observed", "observed_at": record["observed_at"], "rows_seen": len(rows),
             "matching_rows": len(matches), "stale_matches_excluded": stale, "matches": matches[:limit]}
 

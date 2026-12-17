@@ -265,6 +265,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])
             self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            self.assertEqual(unchanged["previous_attempt_at"], failed["finished_at"])
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
             self.assertEqual(ready["readings_to_open"], [
@@ -367,14 +368,38 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 main()
                 self.assertEqual(json.loads(output.call_args.args[0])["status"], "no_saved_observations")
                 self.assertFalse(path.exists())
-                Journal(path / "companion.sqlite3").remember({
-                    "role": {"uid": "fixture-private-uid", "server": "fixture-private-region"}, "source": "card",
+                book = Journal(path / "companion.sqlite3")
+                role = {"uid": "fixture-private-uid", "server": "fixture-private-region"}
+                book.remember({"role": role, "source": "HoYoLAB Planet Card",
+                    "observed_at": "2026-03-01T09:00:00Z", "facts": {"profile": {"level": 6}, "omnidex": {"score": 5}}})
+                book.remember({"role": role, "source": "HoYoLAB Battle Chronicle",
                     "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 7}}})
                 main()
                 receipt = output.call_args.args[0]
                 self.assertEqual(json.loads(receipt)["planet_cards"], [
-                    {"observed_at": "2026-03-01T10:00:00Z", "sections": ["profile"]}])
+                    {"observed_at": "2026-03-01T10:00:00Z", "complete_planet_card_at": "2026-03-01T09:00:00Z",
+                     "sections": ["profile"]}])
                 self.assertNotIn("fixture-private", receipt)
+
+    def test_status_command_reports_the_remote_source_that_needs_reconnect(self):
+        from petit_mcp.transfer import ingest_packet
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            book.finish_refresh("planet_card", "refreshed")
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"market": {"status": "sign_in_required",
+                                                      "finished_at": "2026-03-02T10:00:00Z"}}}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch.object(sys, "argv", ["petit-connect", "--status", "--state-dir", root]), \
+                    patch("builtins.print") as output:
+                main()
+            receipt = json.loads(output.call_args.args[0])
+            market = receipt["collector_refresh"]["market"]
+            self.assertEqual(market["status"], "sign_in_required")
+            self.assertIn("--sign-in-browser", market["action"])
+            self.assertEqual(receipt["local_refresh"]["planet_card"]["status"], "refreshed")
 
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:

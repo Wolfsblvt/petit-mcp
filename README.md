@@ -1,4 +1,4 @@
-# Petit Planet MCP
+# Dear Little Planet
 
 > [!WARNING]
 > **EARLY DEVELOPMENT — NO PUBLIC PLAYER SIGN-UP OR APP STORE RELEASE YET.**
@@ -10,7 +10,7 @@
 
 Water the orchard. You gave it top priority and estimated ten minutes. The cake needs eight, so save it for later. If you have time on the way back, your fishing note says to try the pond near home.
 
-Petit Planet MCP is an unofficial companion that builds answers like this from your goals, notes and dated game readings. Start with a local journal, use it with an assistant, or explore a sample planet in the native iPhone and iPad app, **Dear Little Planet** (currently called Planet Journal in development builds).
+Dear Little Planet is an independent, open-source companion for Petit Planet. It builds answers like this from your goals, notes and dated game readings. Explore a sample planet in the native iPhone and iPad app, currently called **Planet Journal** in development builds, or connect an assistant through **Petit Planet MCP**.
 
 **[Try a short play session](#try-a-short-play-session)** · [Try Planet Journal in Xcode](#try-planet-journal-in-xcode) · [Connect an assistant](#connect-an-assistant)
 
@@ -75,7 +75,7 @@ To practice first, append `"--sample"` after `"petit-mcp"` in the arguments. Res
 
 Ask about a crop or recipe to look up reference data from [Miracle Parade](https://miracleparade.com).
 
-For **ChatGPT web or mobile**, the development route requires your own authenticated remote MCP server. In a compatible client, the play card lets you try different priorities, time budgets and harvest sales. [Preview the card and set up a private connection](docs/private-origin.md#read-a-play-plan).
+In **Codex**, add the local server directly or connect to your hosted MCP URL. **ChatGPT web** uses a private plugin in an eligible workspace. Mobile tool availability still needs a live check. [Connect and verify your first reading](docs/private-origin.md#connect-your-assistant) · [Preview the interactive play card](docs/private-origin.md#read-a-play-plan)
 
 | What you can ask | Where the answer comes from |
 | --- | --- |
@@ -87,7 +87,7 @@ For **ChatGPT web or mobile**, the development route requires your own authentic
 
 Check the price and availability in the game before trading. [Source coverage](docs/source-coverage.md) explains how fresh each answer can be and what the game reveals.
 
-[Run locally or in Docker](docs/DEVELOPMENT.md) · [Set up a community server](docs/community-origin.md) · [Read the product vision](docs/VISION.md)
+[Run locally or in Docker](docs/DEVELOPMENT.md) · [Set up a community server](docs/community-origin.md) · [Build the website preview](website/README.md) · [Read the product vision](docs/VISION.md)
 
 Petit Planet and its game content belong to their respective owners. This independent project has no affiliation with HoYoverse.
 

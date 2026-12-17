@@ -1,6 +1,7 @@
 """Check recommendations against the facts available for this play session."""
 
 from datetime import datetime
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -372,6 +373,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
 
+    async def test_crop_board_sign_in_follows_a_newer_shop_reading(self):
+        self.market(visit="earlier")
+        Journal(self.root / "companion.sqlite3").finish_refresh("market", "sign_in_required")
+        shop = json.loads((self.root / "shop.json").read_text(encoding="utf-8"))
+        save(self.root / "shop.json", {**shop, "observed_at": "2099-01-02T00:00:00Z"})
+
+        offer = find_crop_buyers("Test crop")
+        self.assertEqual(offer["status"], "needs_joint_refresh")
+        action = offer["refresh_warnings"]["market"]["action"]
+        self.assertIn("Starmigo", action)
+        self.assertEqual(offer["action"], action)
+        move = (await what_should_i_do_next(crop="Test crop"))["recommendations"][0]
+        self.assertIn(action, move["action"])
+
     async def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
         self.market()
         board = {"source": "Starmigo", "kind": "crop_list", "visit": "single-read",
@@ -632,6 +647,25 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["seed_board"]["stale_matches_excluded"], 1)
         self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
         self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
+
+    def test_find_stock_keeps_seed_filter_scope_on_current_and_expired_results(self):
+        matching = {"id": "014", "name": "Pepper Seeds", "visit_code": "fixture-current", "stale_period": False}
+        board = {"source": "Starmigo", "observed_at": "2026-01-01T10:00:00+00:00", "kind": "seed_list",
+                 "facts": {"filter_item_id": "014", "entries": [matching]}}
+        path = self.root / "seed_list.json"
+        save(path, board)
+        filtered = find_shop_stock("14")["seed_board"]
+        self.assertEqual(filtered["board_filtered_to_item_id"], "014")
+        self.assertEqual(filtered["matches"], [])
+        self.assertIn("filter cleared", filtered["action"])
+        self.assertEqual(find_shop_stock("pepper")["seed_board"]["matches"], [matching])
+
+        board["facts"]["board_refresh_end_unix"] = 1
+        save(path, board)
+        expired = find_shop_stock("014")["seed_board"]
+        self.assertEqual(expired["status"], "period_expired")
+        self.assertEqual(expired["board_filtered_to_item_id"], "014")
+        self.assertEqual(expired["previous_matches"], [{"id": "014", "name": "Pepper Seeds"}])
 
     def test_find_stock_keeps_previous_matches_when_a_partial_shop_omits_the_shelf(self):
         from petit_mcp import shop_stock

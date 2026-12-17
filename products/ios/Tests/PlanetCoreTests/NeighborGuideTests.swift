@@ -29,6 +29,9 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
             code = 200
         case ("/v1/neighbor", ["q": "Orchard Friend", "locale": "eng", "limit": "12", "langs": "eng"]):
             body = "[" + identity + "]"; code = 200
+        case ("/v1/neighbor", ["q": "Heyu", "locale": "eng", "limit": "12", "langs": "eng"]),
+             ("/v1/neighbor/heyu", ["langs": "eng"]):
+            body = ""; code = 503
         case ("/v1/neighbor/orchard-friend", ["langs": "eng"]):
             body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}]}"#
             code = 200
@@ -53,10 +56,12 @@ final class NeighborGuideTests: XCTestCase {
         var visit = NeighborGuide.Visit(neighbor: .init(id: "neighbor.1019", slug: "heyu", name: nil),
                                         birthday: nil, gifts: [], namesUnavailable: false, marketIDs: nil)
         let hints = try XCTUnwrap(visit.hints)
-        XCTAssertTrue(hints.report.contains("white"))
-        XCTAssertTrue(visit.report.contains("Food advice varies"))
+        XCTAssertEqual(NeighborGuide.giftHints(for: " Heyu ")?.report, hints.report)
+        XCTAssertNil(NeighborGuide.giftHints(for: "Orchard Friend"))
+        XCTAssertTrue(hints.report.contains("desserts"))
+        XCTAssertTrue(visit.report.contains("different additional categories"))
         XCTAssertTrue(visit.report.contains("https://petitplanetwiki.net/neighbors/heyu/"))
-        XCTAssertFalse(hints.report.contains("May dislike"))
+        XCTAssertTrue(hints.report.contains("dishes containing seafood"))
         XCTAssertTrue(visit.gifts.isEmpty)
         visit.syntheticExample = true
         XCTAssertNil(visit.hints)
@@ -388,6 +393,12 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertFalse(answer.contains("Loved: Pear Lantern, Wooden Bench"))
         let empty = try await session.lookupNeighbor(slug: "quiet")
         XCTAssertTrue(empty.contains("No gift preferences are listed"))
+        let byName = try await session.lookupNeighbor(query: "Heyu")
+        let bySlug = try await session.lookupNeighbor(slug: "heyu")
+        XCTAssertEqual(byName, bySlug)
+        XCTAssertTrue(byName.contains("Only the bundled gift clues are available"))
+        XCTAssertTrue(byName.contains("May like · white"))
+        XCTAssertFalse(byName.contains("Loved:"))
         await session.close()
     }
 }

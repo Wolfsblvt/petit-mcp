@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Petit Planet</title>
+  <title>Dear Little Planet</title>
   <style>
     :root { color-scheme: light dark; --paper: light-dark(#faf8f1, #202820); --ink: light-dark(#242f28, #f3f2e7);
       --muted: light-dark(#536057, #bcc7b8); --rule: light-dark(#cdd1bd, #495849); --leaf: light-dark(#365e41, #b7d59e); }
@@ -16,6 +16,31 @@
     .label { color: var(--leaf); font-size: .82rem; font-weight: 650; letter-spacing: .035em; }
     .source, #time { font-size: .85rem; color: var(--muted); }
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
+    .visit-opening {
+      --visit-paper: light-dark(#edf2e8, #273c38);
+      --visit-rule: light-dark(#7a9e87, #83b1a3);
+      padding: clamp(.85rem, 3.5vw, 1.4rem);
+      background: var(--visit-paper);
+      border-inline-start: .25rem solid var(--visit-rule);
+      border-radius: .25rem .85rem .85rem .25rem;
+    }
+    .visit-opening > .label { margin-top: 0; }
+    .visit-opening #time { margin: .7rem 0 0; padding-top: .55rem; }
+    /* A gift recount already contains evidence rows. Keep its sale disclosure within easy reach. */
+    .visit-opening:has(.visit-gift-checks) { padding: 0; border: 0; background: transparent; }
+    .visit-opening:has(.visit-gift-checks) #time { margin: 1rem 0 .35rem; padding-top: .75rem; }
+    .visit-opening h1 { margin-block: .35rem .5rem; }
+    .seed-stops { margin-block: 1rem; }
+    .seed-stops > h2:first-child { margin-block-start: 0; }
+    .seed-line { font-size: 1rem; margin-block: .7rem .2rem; }
+    .visit-lead:empty { display: none; }
+    .visit-following { margin-top: .85rem; }
+    .visit-following[open] > ol > li { padding-block: .3rem .6rem; }
+    .visit-following[open] > ol > li + li { border-top: 1px solid var(--rule); }
+    .visit-following > ol > li::marker { color: var(--leaf); font-weight: 650; }
+    @media (forced-colors: active) {
+      .visit-opening { border-color: CanvasText; }
+    }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -349,8 +374,9 @@
     function refreshMessages(report) {
       const messages = Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
         const label = ({market: "Market", planet_card: "Planet Card", web_check_in: "Web check-in"})[source] ?? "Reading";
+        const attempted = warning.finished_at ? " at " + seenAt(warning.finished_at) : "";
         const saved = warning.observed_at ? " · Saved " + seenAt(warning.observed_at) : "";
-        return element("p", label + " refresh failed" + saved + ". " + warning.action, "source");
+        return element("p", label + " refresh failed" + attempted + saved + ". " + warning.action, "source");
       });
       const sections = {omnidex: "Omnidex", neighbors: "Neighbors", shop: "Shop",
         crop_list: "Crop board", seed_list: "Seed board"};
