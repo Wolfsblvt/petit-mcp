@@ -288,6 +288,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["gift"] = stop["gift"]
         elif stop.get("check_bag_for"):
             hint["check_bag_for"] = stop["check_bag_for"][:1]
+        if stop.get("category_hints"):
+            hint["category_hints"] = stop["category_hints"]
         hints.append(hint)
     route["gift_stops"] = hints
     route["packing_list"] = packed.get("packing_list", [])
@@ -349,6 +351,11 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
     packing = allocate_gifts(options, bag, descriptions, visits.GiftReports(gift_times))
+    if not sample.sample_active.get():
+        for stop in stops:
+            slug = stop.get("catalogue_neighbor", {}).get("slug")
+            if isinstance(slug, str) and not stop.get("gift") and (hints := category_hints(slug)):
+                stop["category_hints"] = hints
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
                              "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}

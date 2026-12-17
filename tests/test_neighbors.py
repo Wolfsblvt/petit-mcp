@@ -24,6 +24,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(journal["category_hints"], visit["category_hints"])
             self.assertIsNone(journal["suggestion"])
             self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
+            itinerary = {"suggestions": [{"name": "Heyu"}]}
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [entry]}):
+                round_plan = await neighbors.pack_round(itinerary, [{"item_id": "sample.white", "quantity": 3}], "eng", {})
+            self.assertEqual(round_plan["suggestions"][0]["category_hints"], visit["category_hints"])
+            self.assertEqual(round_plan["packing_list"], [])
         self.assertIsNone(neighbors.category_hints("unknown"))
 
     async def test_unavailable_catalogue_keeps_dated_category_hints_without_a_gift_suggestion(self):

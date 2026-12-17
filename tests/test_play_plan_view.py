@@ -1310,9 +1310,11 @@ async def browser_specimen():
                             {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved", "counted_quantity": 1,
                              "counted_at": "2026-03-01T07:42:00Z"}, "last_reported_visit": {"note": "Private clue"}},
                             {"name": "Rue", "gift_status": "recorded_stock_allocated_to_other_visits",
-                             "check_bag_for": [{"name": "Pear"}]}]}})
+                             "check_bag_for": [{"name": "Pear"}], "category_hints": {
+                                 "checked": "2026-12-17", "likes": ["desserts"]}}]}})
                     await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
                     assert "Bring one Wheat (loved)." in await panel.inner_text()
+                    assert "Community guides checked 2026-12-17. May like desserts." in await panel.inner_text()
                     assert "1 counted" in await panel.inner_text()
                     assert "Private clue" not in await panel.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
@@ -1336,7 +1338,7 @@ async def browser_specimen():
                         "gift_status": "rate_limited", "suggestions": [{"name": "Vale", "category_hints": {
                             "checked": "2026-12-17", "likes": ["desserts"], "avoids": ["fish"]}}, {"name": "Rue"}]}})
                     await panel.get_by_text("Item preferences are unavailable. Check individual gifts in game.").wait_for()
-                    assert "Community guides checked 2026-12-17. Look for desserts. Avoid fish." in await panel.inner_text()
+                    assert "Community guides checked 2026-12-17. May like desserts. May dislike fish." in await panel.inner_text()
                     assert not await pack.count()
                     await page.evaluate("requests.splice(4)")
                     await check.click()
