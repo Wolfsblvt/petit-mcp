@@ -50,6 +50,8 @@ Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchar
 
 **Gift clues** shows broad tastes for ten Neighbors, along with two community sources and the date they were compared. Try asking the assistant about Heyu’s favorite colors. A clue can give you an idea to try in game. Only individually listed favorites qualify for automatic bag suggestions. [How the guides are compared](../source-coverage.md#gift-categories)
 
+Type an exact name such as **Heyu** in **Neighbor gift guide** to see the bundled clues before searching. They work offline. Tap **Find Neighbor** to look up that Neighbor’s birthday and individual gifts when the catalogue is available.
+
 On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names.
 
 When you choose **Review this card**, check the resident names before saving. The journal matches each displayed portrait with the card’s reported favor level on your device. It discards the portrait address. **Favor 0** means the card reported zero. A name alone means the level was unavailable or the match was uncertain. You can compare changes when both cards report a level for the same name. A level tells you nothing about today’s visits or gift deliveries.
