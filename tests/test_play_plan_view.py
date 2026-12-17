@@ -4589,6 +4589,21 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     updated = await page.evaluate("requests[0].params.arguments.checklist")
                     assert updated == {**screenshot_report, "tasks": [{**screenshot_report["tasks"][0], "done": False}]}
+
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": arguments})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": next_move, "daily_plan": with_guide}})
+                    await frame.get_by_text("Find tasks for this visit").click()
+                    await frame.get_by_text("Add a task by name").click()
+                    form = frame.locator("#task-entry")
+                    await form.get_by_label("Board", exact=True).select_option("footprints")
+                    await form.get_by_label("Task title in game").fill("Garden")
+                    await page.evaluate("requests.length = 0")
+                    await form.get_by_role("button", name="Add this task").click()
+                    await page.wait_for_function("requests.length === 1")
+                    updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    assert updated == {**screenshot_report, "tasks": [
+                        *screenshot_report["tasks"], {"board": "footprints", "title": "Garden", "done": False}]}
                 finally:
                     await context.close()
 
