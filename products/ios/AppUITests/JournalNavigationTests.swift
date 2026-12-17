@@ -116,6 +116,35 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Review journal page"].exists)
     }
 
+    func testAddConfirmedTaskDirectlyFromSavedScreenshot() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        subject.tap()
+        app.buttons["Daily task board"].tap()
+        openJournalSheetRow("save-screenshot", in: app)
+        XCTAssertTrue(app.buttons["Review open tasks"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Review open tasks", in: app)
+        XCTAssertTrue(app.navigationBars["Review open tasks"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Add by name"].tap()
+        let title = app.textFields["Task title in game"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        title.tap()
+        title.typeText("Check the orchard")
+        app.buttons["Add task"].tap()
+        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Saved checklist", in: app)
+        XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
+        let evidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Screenshot capture'")).firstMatch
+        XCTAssertTrue(evidence.exists, app.debugDescription)
+    }
+
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {
         continueAfterFailure = false
         let app = XCUIApplication()
