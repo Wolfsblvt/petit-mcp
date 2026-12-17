@@ -153,7 +153,22 @@ struct DatedPages: View {
                 && matchesPlace($0) && $0.matches(query, voice: voice)
         }
         let visibleDrafts = draftsForPlace
+        let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         List {
+            if searchingPages && !failure && !pages.isEmpty {
+                if matches.isEmpty { noMatchingPages }
+                ForEach(matches) { page in
+                    Button { editing = page } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(page.title.isEmpty ? "Journal page" : page.title).font(.headline)
+                            Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                            if let place = page.place { Text(place).foregroundStyle(.secondary) }
+                            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+                        }
+                    }
+                    .accessibilityIdentifier("journal-search-result")
+                }
+            }
             Picker("By", selection: $voice) {
                 ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -234,22 +249,18 @@ struct DatedPages: View {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
             } else if pages.isEmpty {
                 Text("Keep a view you love, a plan for winter or a few words about today.").foregroundStyle(.secondary)
-            } else if matches.isEmpty {
-                Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
-                Button("Show all pages") {
-                    month = nil
-                    place = nil
-                    gallery = false
-                    query = ""
-                    voice = .all
-                }
-            } else if gallery {
-                PictureGallery(scope: scope, pages: matches, editing: $editing)
-            }
-            ForEach(gallery ? [] : matches) { page in
-                Section {
-                    PageContent(scope: scope, page: page, voice: voice)
-                    Button("Open page") { editing = page }
+            } else if !searchingPages {
+                if matches.isEmpty {
+                    noMatchingPages
+                } else if gallery {
+                    PictureGallery(scope: scope, pages: matches, editing: $editing)
+                } else {
+                    ForEach(matches) { page in
+                        Section {
+                            PageContent(scope: scope, page: page, voice: voice)
+                            Button("Open page") { editing = page }
+                        }
+                    }
                 }
             }
         }
@@ -323,6 +334,17 @@ struct DatedPages: View {
             NavigationStack {
                 ReviewMemoryPage(scope: scope, page: page, moveDestinations: moveDestinations, didMove: didMove)
             }
+        }
+    }
+
+    @ViewBuilder private var noMatchingPages: some View {
+        Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
+        Button("Show all pages") {
+            month = nil
+            place = nil
+            gallery = false
+            query = ""
+            voice = .all
         }
     }
 

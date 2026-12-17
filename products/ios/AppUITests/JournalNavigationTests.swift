@@ -153,8 +153,11 @@ final class JournalNavigationTests: XCTestCase {
         guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("Daily task board")
-        XCTAssertTrue(app.staticTexts["Daily task board · Screenshot"].waitForExistence(timeout: 10), app.debugDescription)
-        openJournalRow("Open page", in: app, above: app.keyboards.firstMatch)
+        let result = app.buttons.matching(identifier: "journal-search-result")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Daily task board · Screenshot")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(result.isHittable, app.debugDescription)
+        result.tap()
         XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Review open tasks", in: app)
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 15), app.debugDescription)
