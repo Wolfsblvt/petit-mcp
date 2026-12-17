@@ -158,15 +158,15 @@ extension HomeShopReading {
     public func harvestAdvice(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
                               targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
-        if board == nil && !travel.homeOnly {
-            return MarketAdvice("\(source)\nOpen a shop and crop board from the same visit or choose to stay home.")
-        }
         let market = travel.homeOnly ? nil : board
         let evidence = [travel.note, source, market?.coverage].compactMap { $0 }.joined(separator: "\n")
         guard let endsAt = travel.homeOnly ? self.endsAt : comparisonEnd,
               now < endsAt, observedAt <= now, (market?.observedAt ?? observedAt) <= now else {
             let refresh = travel.homeOnly ? "Refresh the shop before selling." : "Refresh the shop and board before choosing where to sell."
             return MarketAdvice("\(evidence)\n\(refresh)")
+        }
+        if market == nil && !travel.homeOnly {
+            return MarketAdvice("\(source)\nOpen a shop and crop board from the same visit or choose to stay home.")
         }
         if let targetDough, targetDough <= 0 { return MarketAdvice("Enter a positive whole Dough target.") }
         guard !harvest.isEmpty && (exactItemIDs || harvest.count <= 100) else { return MarketAdvice("Enter between 1 and 100 crop stacks.") }
