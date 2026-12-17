@@ -690,8 +690,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
         openJournalRow("My play plan", in: app)
+        // Other journeys leave goals in this device plan. Find this page's goal by its unique title.
+        let search = app.searchFields["Goal, ingredient, note or bookmark"]
+        guard search.waitForExistence(timeout: 8), search.isHittable else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText(words + "\n")
         let savedGoal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        guard savedGoal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        guard savedGoal.waitForExistence(timeout: 10), savedGoal.isHittable else { return XCTFail(app.debugDescription) }
         savedGoal.tap()
         let original = app.buttons["Open original journal page"]
         guard original.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
