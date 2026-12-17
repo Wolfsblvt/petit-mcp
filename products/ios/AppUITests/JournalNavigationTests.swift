@@ -315,7 +315,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.buttons["Add screenshots"].firstMatch.tap()
-        app.buttons["Use sample screenshot"].tap()
+        let sample = app.buttons["Use sample screenshot"]
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sample.tap()
         let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.staticTexts["screenshot-draft-saved"].exists)
@@ -333,13 +335,15 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        let resume = app.buttons["Resume"].firstMatch
+        guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         app.buttons["Add screenshots"].firstMatch.tap()
-        app.buttons["Use sample screenshot"].tap()
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sample.tap()
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(input.value as? String, words)
         XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
         app.buttons["Done"].firstMatch.tap()
-        let resume = app.buttons["Resume"].firstMatch
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         resume.tap()
         let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
