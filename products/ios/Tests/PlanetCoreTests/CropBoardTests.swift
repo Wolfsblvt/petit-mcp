@@ -522,7 +522,10 @@ final class CropBoardTests: XCTestCase {
         XCTAssertNil(home.visitCode)
         XCTAssertNil(shop.harvestAdvice(stacks, at: end, travel: travel).harvest)
         let paired = try HomeShopJournal.latestDisplay(in: packet())
-        XCTAssertTrue(paired.harvestReport(stacks, at: observed, travel: travel).contains("Choose the grade"))
+        let pairedHome = paired.harvestAdvice(stacks, at: observed, targetDough: 40, travel: travel)
+        XCTAssertEqual(pairedHome.harvest?.total, home.harvest?.total)
+        XCTAssertNil(pairedHome.harvest?.boardTime)
+        XCTAssertNil(pairedHome.visitCode)
     }
 
     func testRecheckPreservesHarvestAndTargetButDropsExpiredBuyer() async throws {
