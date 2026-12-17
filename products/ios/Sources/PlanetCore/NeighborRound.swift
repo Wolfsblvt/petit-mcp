@@ -20,6 +20,12 @@ public struct NeighborRound: Sendable {
         fileprivate let gifts: [PlayGoal]
         fileprivate var giftGoal: PlayGoal? { gifts.count == 1 ? gifts.first : nil }
 
+        /// Community gift clues are useful for an unvisited stop with no gift plan yet.
+        public var giftClues: NeighborGuide.Hints? {
+            guard !visitedToday, gifts.isEmpty else { return nil }
+            return NeighborGuide.giftHints(for: name)
+        }
+
         public var giftNote: String? {
             if gifts.count > 1 { return "Several open gift goals match this name. Check your plan before packing." }
             guard let gift = giftGoal?.giftVisit else { return nil }

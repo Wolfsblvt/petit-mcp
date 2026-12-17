@@ -1192,7 +1192,7 @@ public struct LocalPlanetSession: Sendable {
                         let label = round.card.roster?.label(for: stop.name) ?? stop.name
                         let heading = "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
                         if let note = stop.giftNote { return heading + "\n" + note }
-                        if !stop.visitedToday, let hints = NeighborGuide.giftHints(for: stop.name) {
+                        if let hints = stop.giftClues {
                             return heading + "\n" + hints.report
                         }
                         return heading
