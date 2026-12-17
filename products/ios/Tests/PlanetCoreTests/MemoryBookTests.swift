@@ -427,6 +427,27 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertFalse(visible.contains { $0.id == draft.journalPageID })
     }
 
+    func testPlanFromScreenshotUsesPlayerWordsInPlaceOfAGeneratedTitle() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let image = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot",
+            playerText: "Make the lantern arch\nCollect two pieces of wood", pictures: [image])
+        let goal = page.goalDraft()
+        XCTAssertEqual(goal.title, "Make the lantern arch")
+        XCTAssertTrue(try XCTUnwrap(goal.note).hasSuffix("\nCollect two pieces of wood"))
+        XCTAssertTrue(goal.isOpen)
+        XCTAssertEqual(goal.journalPageID, page.id)
+        XCTAssertNil(goal.recipe)
+
+        let named = try await book.save(id: UUID(), in: .personal, title: "Lantern plans",
+            playerText: "Collect wood", pictures: [image])
+        XCTAssertEqual(named.goalDraft().title, "Lantern plans")
+        let withoutWords = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot", pictures: [image])
+        XCTAssertEqual(withoutWords.goalDraft().title, "Blueprint · Screenshot")
+    }
+
     func testRenamingAPlaceKeepsItsHistoryAndRespectsEachPageVisibility() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

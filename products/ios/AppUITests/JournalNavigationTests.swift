@@ -115,12 +115,17 @@ final class JournalNavigationTests: XCTestCase {
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         subject.tap()
         app.buttons["Quest"].tap()
+        let note = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        for _ in 0..<4 where !note.isHittable { app.swipeUp() }
+        guard note.isHittable else { return XCTFail(app.debugDescription) }
+        note.tap()
+        note.typeText("Bring shells to the dock")
         openJournalSheetRow("save-screenshot", in: app)
         XCTAssertTrue(app.buttons["Plan from this page"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Plan from this page", in: app)
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(title.value as? String, "Quest · Screenshot")
+        XCTAssertEqual(title.value as? String, "Bring shells to the dock")
         app.buttons["Save"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["page-goal-saved"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Review journal page"].exists)
