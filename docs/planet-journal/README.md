@@ -4,13 +4,13 @@
 
 Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad, currently named Planet Journal in builds. Dear Little Planet is the selected public name; the actual labels and paths below follow the existing build. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
-[Planet Journal support](support.md) · [Privacy and data](privacy.md)
+[Dear Little Planet support](support.md) · [Privacy and data](privacy.md)
 
 ## Start here
 
 - **Try it without signing in.** Tap **Explore a sample planet → Try a 15-minute visit**, then **Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
 - **Use your own planet.** Tap **Open HoYoLAB Planet Card**, sign in on the game page and open your planet. Tap **Review this card → Save to this device**. Back home, tap **What should I do first?** and check the planet, region and **Observed** date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
-- **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a picture and pick its journal. Try a moment you want to keep or a setup you want to remember. For a bag count, select the saved planet and check the capture time before accepting a suggested update. [Screenshot import and review](#add-a-game-screenshot)
+- **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
 Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
@@ -36,10 +36,12 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 ## Add a game screenshot
 
-You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Pick the book or planet where they belong. The personal journal can keep pictures before sign-in. Bag changes belong to a saved planet.
+You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. If you open **Add screenshots** inside a journal, that journal is already selected. Check the name at the top of the importer before you continue.
+
+Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
 - From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. Open Planet Journal and tap the shared batch to choose its destination.
-- In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
+- In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **Home crop bids**, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
 
@@ -111,7 +113,7 @@ From **My journal**, open a saved page and choose **Move to another journal**. P
 
 Forgot what you called a screenshot? Choose **Pictures** once you have saved a picture. Tap a thumbnail to see that original or compare it with another view. **Open page** takes you to the words that went with it. When a journal spans several months, choose **Month** to narrow either view by when things happened. Pictures use the same search and voice filters as **Pages**.
 
-In **Pictures**, type a word such as “Wheat” and tap **Search inside pictures**. Your device checks the screenshots in the selected month and voice, even on pages with no matching words. Tap a result to inspect the original. Text recognition can miss or misread words. It doesn’t save a transcript or send it to Sprout.
+In **Pictures**, tap **Search** if the search field is collapsed. Type a word such as “Wheat” and tap **Search inside pictures**. Your device checks the screenshots in the selected month and voice, even on pages with no matching words. Tap a result to inspect the original. Text recognition can miss or misread words. It doesn’t save a transcript or send it to Sprout.
 
 In on-device chat, try “Which pages have pictures from last weekend?” Sprout can narrow the current journal by event time, using the save time when you didn’t choose a date. The device calendar resolves today, yesterday, this or last week, this or last month and the most recently completed weekend. Only pages you allow Sprout to recall can appear.
 
@@ -129,9 +131,11 @@ Open the saved page from the receipt. On supported iOS 27 devices, Sprout can ad
 
 On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Tap **Open journal page** under the answer to see the original pictures or correct the page. These links come from the journal search and may include several matches. On supported iOS 27 devices, try “Look at the original bench picture. Which side was the lamp on?” Sprout can open a picture from this turn’s matches. Check **Journal evidence** for the page and picture number it opened. Cloud chats, sample planets and the public guide session don’t receive this search tool.
 
-Open a page and choose **Look again or compare pictures** to see a saved view. Choose a second picture in the same journal to compare them together. On supported iOS 27 devices, **Ask Sprout on this device** sends the selected images and their page text to the local model. Try “Where did the lamp move?” Check its answer against the pictures. This is separate from text search in chat. You can compare private pictures by eye, with model access turned off.
+Open a page and choose **Look again or compare pictures** to see a saved view. Tap **Compare with another picture** to choose a second picture in the same journal. In a narrow window, tap **First view** or **Second view**, or swipe between the pictures. When there’s room, the pictures and captions sit side by side. The same pair stays selected as the window changes size.
 
-Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. On a narrow display, swipe or tap **First view** and **Second view**. Wider layouts show both views together. Pages kept just for you stay out of Sprout’s search.
+On supported iOS 27 devices, **Ask Sprout on this device** sends the selected images and their page text to the local model. Try “Where did the lamp move?” Check its answer against the pictures. This is separate from text search in chat. You can compare private pictures by eye, with model access turned off.
+
+Give a saved page a **Place** such as “Blue dock.” Reuse that name on another visit. Open **Pages from Blue dock** on the saved page, filter by **Place** in the journal, or ask Sprout for the place by name. When comparing pictures, views from the same place appear first. Pages kept just for you stay out of Sprout’s search.
 
 Open **My little planet** after naming a place. Turn the illustrated globe by dragging or using the turn buttons. Tap a landmark or its name in the list to open that place’s pages. A pinned picture can be the landmark’s face. Use **Edit** to arrange places around the globe. Each journal remembers its own arrangement, including after a place is renamed.
 

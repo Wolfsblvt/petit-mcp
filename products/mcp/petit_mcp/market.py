@@ -19,6 +19,12 @@ def unit_bid(row: dict) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
+def board_item_filter(record: dict) -> str | None:
+    """Return the exact displayed item filter. All-zero values mean all items."""
+    raw = str((record.get("facts") or {}).get("filter_item_id") or "")
+    return raw if raw.isascii() and raw.isdecimal() and raw.strip("0") else None
+
+
 @dataclass(frozen=True)
 class SaleTravel:
     """Buyer choices for this comparison only, shared by sales and watch suggestions."""
@@ -67,8 +73,7 @@ def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTra
     # A skipped buyer must not silently resolve an ambiguous name to a different grade.
     observed = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id]
     matching = [r for r in observed if travel.allows(r)]
-    raw_filter = str(board.get("facts", {}).get("filter_item_id") or "") if joint else ""
-    filtered_to = raw_filter if raw_filter.isascii() and raw_filter.isdecimal() and raw_filter.strip("0") else ""
+    filtered_to = board_item_filter(board) if joint else None
     # Trust matching rows that were actually observed even if the request filter disagrees.
     restricted = {"board_filtered_to_item_id": filtered_to} if filtered_to and filtered_to != item_id and not observed else {}
     bids = sorted((r for r in matching if unit_bid(r) is not None),
@@ -266,6 +271,9 @@ def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
         return {"status": record.get("status", "no_observation") if "facts" not in record else "section_unavailable",
                 "observed_at": record.get("observed_at")}
     timing = period(record, section)
+    filtered_to = board_item_filter(record) if section == "entries" else None
+    if filtered_to:
+        timing["board_filtered_to_item_id"] = filtered_to
     matches = []
     stale = 0
     for row in rows:
@@ -284,6 +292,9 @@ def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
         return {**timing, "status": "period_expired", "observed_at": record["observed_at"],
                 "rows_seen": len(rows), "matches": [], "previous_matches": matches[:limit],
                 "action": "Refresh the market before checking this stock."}
+    if filtered_to and not matches and query != filtered_to:
+        timing["action"] = ("The saved seed board was filtered to one item. "
+                            "Check with the filter cleared or select the item you want.")
     return {**timing, "status": "observed", "observed_at": record["observed_at"], "rows_seen": len(rows),
             "matching_rows": len(matches), "stale_matches_excluded": stale, "matches": matches[:limit]}
 

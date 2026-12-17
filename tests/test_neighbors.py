@@ -16,8 +16,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
         }), patch("petit_mcp.catalogue.describe_items", return_value={}):
             visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
-            self.assertEqual(visit["category_hints"]["likes"], ["white"])
-            self.assertIn("Food advice varies", visit["category_hints"]["caution"])
+            self.assertEqual(visit["category_hints"]["likes"], ["white", "black", "desserts"])
+            self.assertEqual(visit["category_hints"]["avoids"], ["dishes containing fish", "dishes containing seafood"])
             self.assertEqual(visit["gifts"]["unlisted"], [{"id": "sample.white"}])
             self.assertIsNone(visit["suggestion"])
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
@@ -33,7 +33,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
             for answer in (visit, journal):
                 self.assertEqual(answer["status"], "source_unavailable")
-                self.assertEqual(answer["category_hints"]["likes"], ["white"])
+                self.assertIn("desserts", answer["category_hints"]["likes"])
                 self.assertTrue(answer["category_hints"]["checked"])
                 self.assertNotIn("suggestion", answer)
                 self.assertNotIn("recorded_choices", answer)

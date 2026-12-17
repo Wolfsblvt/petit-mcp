@@ -168,11 +168,13 @@ async def browser_specimen():
                                           "neighbors": "2026-02-25T10:00:00Z"},
                         "home_crop_period": {"observed_at": "2026-03-01T10:00:00Z", "period_ends_unix": 1772362800,
                                              "period_expired": True},
-                        "refresh_warnings": {"market": {"action": "Sign in again."}},
+                        "refresh_warnings": {"market": {"action": "Sign in again.",
+                            "finished_at": "2026-03-01T10:15:00Z", "observed_at": "2026-03-01T10:00:00Z"}},
                         "birthday_plan": {"message": "Share a roster for this planet to check birthdays."}}})
                     await frame.get_by_role("heading", name="Choose a dish to cook.").wait_for()
                     assert "Share a roster" in await frame.locator("#first").inner_text()
-                    assert "Market refresh failed. Sign in again." in await frame.locator("#first").inner_text()
+                    refresh_notice = await frame.get_by_text("Market refresh failed at ", exact=False).inner_text()
+                    assert " · Saved " in refresh_notice and "Sign in again." in refresh_notice
                     assert "Home crop bids have expired." in await frame.locator("#first").inner_text()
                     assert "Shop, Seed board observed " in await frame.locator("#first").inner_text()
                     assert "Neighbors observed " in await frame.locator("#first").inner_text()
@@ -2673,7 +2675,7 @@ async def browser_specimen():
                     seed_table = [{"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}],
                                    "seed_price": 2, "limit": 4}]
                     shelf = {"observed_at": "2026-03-01T10:00:00Z", "facts": {"seeds": [{"name": "Wheat Seeds"}]}}
-                    board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"entries": [
+                    board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"filter_item_id": "041", "entries": [
                         {"name": "Wheat Seeds", "stale_period": False, "visit_code": "Garden"},
                         {"name": "Wheat Seeds", "stale_period": True, "visit_code": "Old Hill"}]}}
 
@@ -2704,10 +2706,14 @@ async def browser_specimen():
                     assert not await frame.locator("#market-notices").inner_text()
                     card = frame.locator("#card")
                     assert "short by at least 2" in await card.inner_text()
+                    route_heading = await frame.get_by_role("heading", name="Where to check first").bounding_box()
+                    order_heading = await frame.get_by_role("heading", name="Seed order").bounding_box()
+                    assert route_heading and order_heading and route_heading["y"] < order_heading["y"]
                     assert "Exceeds listed limit of 4" in await card.inner_text()
                     assert "Seen at home" in await card.inner_text()
                     assert "At home · Wheat" in await card.inner_text()
                     assert "Still to locate · Other" in await card.inner_text()
+                    assert "Check the seed board with its filter cleared for Other." in await card.inner_text()
                     assert "Visit 1" not in await card.inner_text()
                     assert "Seed board · " + await page.evaluate(local_time, board["observed_at"]) in await card.inner_text()
                     await frame.get_by_text("All listed visits (1)").click()
@@ -4399,33 +4405,44 @@ async def browser_specimen():
                     request = await page.evaluate("requests[1]")
                     before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "refresh_unconfirmed", "observed_at": {"shop": before}}})
+                        "source": "market", "status": "refresh_unconfirmed", "observed_at": {"shop": before},
+                        "previous_attempt_at": before}})
                     await frame.get_by_text("The collector may still be working.", exact=False).wait_for()
                     check = frame.get_by_role("button", name="Check for new readings")
                     await check.click()
                     await page.wait_for_function("requests.length === 3")
                     request = await page.evaluate("requests[2]")
                     assert request["params"] == {"name": "get_connection_status", "arguments": {}}
-                    await deliver(id=request["id"], result={"structuredContent": {
-                        "market_views": {"shop": {"observed_at": before}}}})
+                    existing = {"finished_at": before, "status": "sign_in_required", "action": "Old sign-in failure."}
+                    status = {"market_views": {"shop": {"observed_at": before}},
+                              "collector_refresh": {"market": existing}}
+                    await deliver(id=request["id"], result={"structuredContent": status})
                     await frame.get_by_text("No newer reading yet.", exact=False).wait_for()
                     await check.click()
                     await page.wait_for_function("requests.length === 4")
                     request = await page.evaluate("requests[3]")
                     assert request["params"]["name"] == "get_connection_status"
                     after = "2026-03-01T08:01:00Z"
+                    status["collector_refresh"]["market"] = {
+                        "finished_at": after, "status": "sign_in_required", "action": "Sign in again on the collector."}
+                    await deliver(id=request["id"], result={"structuredContent": status})
+                    await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
+                    await check.click()
+                    await page.wait_for_function("requests.length === 5")
+                    request = await page.evaluate("requests[4]")
+                    assert request["params"]["name"] == "get_connection_status"
                     await deliver(id=request["id"], result={"structuredContent": {"market_views": {
                         "shop": {"observed_at": after},
                         "crop_list": {"observed_at": after, "same_visit_as_shop": True},
                         "seed_list": {"observed_at": after, "same_visit_as_shop": True},
                     }}})
-                    await page.wait_for_function("requests.length === 5")
-                    replan = await page.evaluate("requests[4]")
+                    await page.wait_for_function("requests.length === 6")
+                    replan = await page.evaluate("requests[5]")
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
                     await deliver(id=replan["id"], result={"structuredContent": plan})
                     await frame.get_by_text("Market refreshed.", exact=True).wait_for()
                     await check.wait_for(state="hidden")
-                    await page.wait_for_function("requests[5]?.method === 'ui/update-model-context'")
+                    await page.wait_for_function("requests[6]?.method === 'ui/update-model-context'")
                     assert await page.evaluate("requests.filter(r => r.params?.name === 'refresh_player_data').length") == 2
 
                     await page.evaluate("requests.length = 0")

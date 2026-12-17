@@ -168,6 +168,7 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
-            return {**answer, "action": "The collector may still be working. Use get_connection_status to check for "
-                    "new timestamps before requesting another refresh. Until then, label any saved readings with their dates."}
+            return {**answer, "previous_attempt_at": previous["finished_at"] if previous else None,
+                    "action": "The collector may still be working. Use get_connection_status to check for new "
+                    "readings or a newer collector attempt before retrying. Keep saved readings dated."}
         await asyncio.sleep(1)
