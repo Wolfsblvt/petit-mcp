@@ -419,7 +419,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text("Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    firstChoice(in: visit, agenda: agenda, scope: saved.scope)
+                    if agenda.selected.isEmpty {
+                        firstChoice(in: visit, agenda: agenda, scope: saved.scope)
+                    }
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes,
                                                agenda: agenda, watches: saved.plan.watches)
@@ -446,6 +448,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             }
                             .accessibilityIdentifier("finish-first-goal")
                             .disabled(updating)
+                            firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                             Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
                                 editing = saved.plan.goals.first { $0.id == goal.id }
                             }.disabled(updating)
