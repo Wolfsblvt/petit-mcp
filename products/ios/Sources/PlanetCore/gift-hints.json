@@ -6,7 +6,7 @@
     "dorjelang": {"likes": ["headwear", "red", "orange", "natural fibers", "grilled food"], "avoids": ["metal", "beetles"]},
     "frostia": {"likes": [], "avoids": [], "checked": "2026-12-16", "caution": "Seen in pre-launch testing. The launch guide does not list a current encounter. Confirm an encounter in game before planning a visit or gift."},
     "harpeno": {"likes": ["glasses", "multicolored items", "wood", "stews"], "avoids": ["glass", "laptops"]},
-    "heyu": {"likes": ["white"], "avoids": [], "caution": "Food advice varies between guide versions. Check individual dishes before cooking."},
+    "heyu": {"likes": ["white", "black", "desserts"], "avoids": ["dishes containing fish", "dishes containing seafood"], "checked": "2026-12-17", "caution": "Check individual gifts in Starcove. The guides list different additional categories."},
     "isaki": {"likes": ["sporty styles", "wood", "yellow", "beetles"], "avoids": ["classic styles", "fish"]},
     "manna": {"likes": ["slippers", "fruit dishes", "white", "black"], "avoids": ["chili peppers"]},
     "medowlyn": {"likes": ["flowers", "plush toys", "white", "blue"], "avoids": ["shore creatures", "metal"]},

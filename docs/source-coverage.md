@@ -83,6 +83,8 @@ For a low-favor round, ask “Which Neighbors have the lowest reported favor, an
 
 Ask “What kinds of gifts does Heyu like, and which dishes are actually listed?” Both `plan_neighbor_visit` and `plan_neighbor_gift_from_journal` return `category_hints` for ten Neighbors. The hints include the comparison date and links to [PetitPlanet.tools](https://petitplanet.tools/neighbors) and the corresponding [wiki profile](https://petitplanetwiki.net/neighbors/heyu/). They summarize overlap in the English guides. The guides can change independently of the bundled notes.
 
+For Heyu, the two guides checked on December 17 agree on white and black items and desserts, and flag dishes that contain fish or seafood. These are leads for checking your bag in game. The gift planner only packs individually listed items with a positive recorded count. [Heyu at PetitPlanet.tools](https://petitplanet.tools/neighbors/heyu#what-to-give-heyu) · [Heyu’s wiki gift preferences](https://petitplanetwiki.net/neighbors/heyu/#gift-preferences)
+
 If the catalogue is temporarily unavailable, these tools can still return the dated category hints for a covered Neighbor. Exact reactions and recommendations from the bag need a successful catalogue lookup.
 
 A missing profile or empty list means unknown. For Heyu, versions of the wiki differed about food, so the hints flag that uncertainty. Only individual item records from Miracle Parade enter the gift ranking and packing list. Neither community source confirms a player's own experience.
