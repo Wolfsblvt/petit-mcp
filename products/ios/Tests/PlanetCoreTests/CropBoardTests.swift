@@ -574,7 +574,13 @@ final class CropBoardTests: XCTestCase {
 
         // A later display with no matching crop board cannot reuse the previous buyer in this chat.
         _ = try await shop.importReading(packet(boardVisit: "earlier board"))
-        let homeOnly = try await tools.recheck(check)
+        let incomplete = try await tools.recheck(check)
+        XCTAssertTrue(incomplete.text.contains("choose to stay home"), incomplete.text)
+        XCTAssertFalse(incomplete.text.contains("Meadow"), incomplete.text)
+        XCTAssertFalse(incomplete.text.contains("Target 40 Dough"), incomplete.text)
+
+        let homeOnly = try await session.reply("get_home_crop_bids", harvest: harvest, targetDough: 40,
+                                               travel: .init(homeOnly: true))
         XCTAssertTrue(homeOnly.text.contains("Target 40 Dough · 3 units"), homeOnly.text)
         XCTAssertFalse(homeOnly.text.contains("Meadow"), homeOnly.text)
 
