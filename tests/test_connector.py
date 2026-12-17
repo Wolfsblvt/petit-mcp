@@ -328,11 +328,14 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
             for kind, visit in (("shop", "new"), ("crop_list", "old"), ("seed_list", "new")):
-                record = {"kind": kind, "visit": visit, "facts": {}, "source": "Starmigo",
+                facts = {"crop_refresh_end_unix": 4102444800} if kind == "shop" else {}
+                record = {"kind": kind, "visit": visit, "facts": facts, "source": "Starmigo",
                           "observed_at": "2026-03-01T10:00:00Z"}
                 (path / (kind + ".json")).write_text(json.dumps(record))
             with patch("petit_mcp.server.private_dir", return_value=path):
                 market = get_connection_status()["market_views"]
+            self.assertEqual(market["shop"]["crops"], {"period_ends_unix": 4102444800, "period_expired": False})
+            self.assertNotIn("period_ends_unix", market["crop_list"])
             self.assertFalse(market["crop_list"]["same_visit_as_shop"])
             self.assertTrue(market["seed_list"]["same_visit_as_shop"])
 

@@ -70,7 +70,7 @@ def connection_status(directory: Path) -> dict:
         if kind == "shop":
             market[kind]["crop_period_expired"] = view.get("crop_period_expired")
             shop_visit = view.get("visit")
-            for section in ("seeds", "goods"):
+            for section in ("crops", "seeds", "goods"):
                 if timing := period(view, section):
                     market[kind][section] = timing
         else:

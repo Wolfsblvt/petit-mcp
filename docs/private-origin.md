@@ -235,6 +235,8 @@ Concurrent requests for the same source share a pass with either the local brows
 
 In `get_connection_status`, each planet's `snapshot_observed_at` dates the newest saved snapshot and the source and sections shown beside it. `complete_planet_card_at` dates the last complete Planet Card. A newer Battle Chronicle reading can update the snapshot without updating the complete Card.
 
+Under `market_views`, use `shop.crops.period_ends_unix` for the home crop deadline and `crop_list.period_ends_unix` for the buyer board deadline when available. Check both for a sale trip. A missing deadline leaves that price period unverified.
+
 ## State and recovery
 
 The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.
