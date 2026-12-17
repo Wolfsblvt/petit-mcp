@@ -396,8 +396,8 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
     """Look up birthday, listed gifts and community gift category hints. Supply candidate IDs to compare individual reactions.
-    Keep category hints separate from exact gifts and mention any caution when discussing them. This lookup uses public
-    references. For what the player can bring from their saved bag, use plan_neighbor_gift_from_journal with their planet."""
+    Keep category hints separate from exact gifts and mention any caution when discussing them. If the catalogue is
+    unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
     return await neighbors.visit(slug, language, candidates)
 
 
@@ -469,7 +469,8 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
-    counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown."""
+    counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
+    If only dated category hints are available, do not treat them as confirmation of any exact gift or bag choice."""
     book = journal()
     return await neighbors.gift_from_records(slug, language, book.ingredient_counts(uid, server), book.gift_times(uid, server))
 

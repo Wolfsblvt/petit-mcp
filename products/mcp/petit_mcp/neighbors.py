@@ -55,6 +55,9 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     practice = sample.sample_active.get() and slug.startswith("sample-")
     result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
     if result["status"] != "ok":
+        if not practice and result["status"] == "source_unavailable" and (hints := category_hints(slug)):
+            return {**result, "category_hints": hints,
+                    "coverage": "Only dated community category hints are available. Exact gift reactions and bag choices are unconfirmed."}
         return result
     entry = result.pop("data")
     parsed = preferences_for(entry)
