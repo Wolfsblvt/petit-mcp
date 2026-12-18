@@ -1299,6 +1299,8 @@ private struct SlotEditor: View {
     @State private var count = ""
     @State private var problem: String?
     @State private var saving = false
+    private enum Field: Hashable { case name, count }
+    @FocusState private var focusedField: Field?
 
     private var linkingPersonalLabel: Bool {
         previous?.isPersonalItem == true && (grade != nil || ingredient != nil || catalogueItem != nil)
@@ -1317,6 +1319,9 @@ private struct SlotEditor: View {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
                     TextField("My name for this item", text: $name)
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.done)
+                        .onSubmit { focusedField = nil }
                     NavigationLink("Find the item in Miracle Parade") {
                         BackpackItemPicker(initialQuery: name, reference: icon) { catalogueItem = $0 }
                     }
@@ -1330,6 +1335,7 @@ private struct SlotEditor: View {
                     }
                 }
                 TextField("Count in this picture", text: $count).keyboardType(.numberPad)
+                    .focused($focusedField, equals: .count)
                 if count.isEmpty {
                     if let suggested = slot.quantity {
                         Button("Use suggested count · \(suggested)") { count = String(suggested) }
@@ -1355,6 +1361,14 @@ private struct SlotEditor: View {
             if let problem { Text(problem).foregroundStyle(.red) }
         }
         .textFieldStyle(.roundedBorder)
+        .toolbar {
+            if focusedField != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focusedField = nil }
+                }
+            }
+        }
         .task {
             guard slot == nil else { return }
             do {

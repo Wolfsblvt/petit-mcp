@@ -10,6 +10,15 @@ enum CatalogueLookup {
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 25]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let uses = Tool(name: "find_item_uses", title: "What can I use this item for?",
+        description: "Find public Neighbor gift, crafting and cooking links for one exact catalogue item ID from search_catalogue or the player's identified bag. Use relation and offset to page individual groups. Cooking ingredient labels are leads; check the exact grade and recipe before using them. No ownership or unlock inference.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["item_id"],
+                      "properties": ["item_id": ["type": "string"],
+                                     "relation": ["type": "string", "minLength": 1, "maxLength": 80],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 50],
+                                     "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
     static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],
@@ -21,5 +30,40 @@ enum CatalogueLookup {
         guard !matches.isEmpty else { return "Miracle Parade returned no entries for this search." }
         let rows = matches.map { "\($0.name) · \($0.kind) · catalogue ID \($0.id) · slug \($0.slug)" }
         return (["Miracle Parade · public catalogue results"] + rows).joined(separator: "\n")
+    }
+
+    static func usesReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy(["item_id", "relation", "limit", "offset"].contains),
+              case .string(let itemID) = arguments["item_id"], RecipeGuide.isGatheringItemID(itemID),
+              case .int(let limit) = arguments["limit"] ?? .int(10), (1...50).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Choose an exact public item ID and a valid page.")
+        }
+        var relation: String?
+        if let value = arguments["relation"] {
+            guard case .string(let text) = value, (1...80).contains(text.count) else {
+                throw MCPError.invalidParams("Use a catalogue relation such as lovedBy, usedIn or cooksInto.")
+            }
+            relation = text
+        }
+        let result = try await reader.itemUses(itemID, relation: relation)
+        var lines = ["Miracle Parade · public uses of \(itemID)"]
+        for group in result.groups {
+            lines.append("\(group.relation) · \(group.entities.count) listed")
+            for entry in group.entities.dropFirst(offset).prefix(limit) {
+                var lead = ""
+                if group.relation == "cooksInto" {
+                    lead = result.cookingLabels.contains(entry.id) ? " · ingredient label only" : " · catalogue cooking link"
+                }
+                lines.append("\(entry.title) · catalogue ID \(entry.id)\(entry.slug.map { " · slug \($0)" } ?? "")\(lead)")
+            }
+            if offset < group.entities.count && group.entities.count - offset > limit {
+                lines.append("More \(group.relation): offset \(offset + limit)")
+            }
+        }
+        lines += result.unavailable
+        if result.groups.isEmpty { lines.append("No matching relationships were returned.") }
+        lines.append("Empty or partial results leave other uses unknown. Check exact recipe alternatives and grades. Listed uses do not establish unlocks, Neighbor encounters or stock.")
+        return lines.joined(separator: "\n")
     }
 }

@@ -560,7 +560,7 @@ struct DishDiscoveryView: View {
             if idea.ingredientLead != nil { Text("Check the ingredient options before cooking. A match can refer to a group of items.") }
             if let slug = idea.dish.slug {
                 NavigationLink("Ingredients and cooking goal") {
-                    DiscoveryRecipe(dishID: idea.id, slug: slug, journal: journal, scope: scope)
+                    CatalogueRecipeView(recipeID: idea.id, slug: slug, journal: journal, scope: scope, requiresDish: true)
                 }
             }
             if !idea.ambiguous {
@@ -599,11 +599,12 @@ struct DishDiscoveryView: View {
     }
 }
 
-private struct DiscoveryRecipe: View {
-    let dishID: String
+struct CatalogueRecipeView: View {
+    let recipeID: String
     let slug: String
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var requiresDish = false
     @State private var recipe: RecipeGuide.Recipe?
     @State private var message: String?
     @State private var attempt = 0
@@ -624,7 +625,7 @@ private struct DiscoveryRecipe: View {
             message = nil
             do {
                 let detail = try await RecipeGuide.shared.recipe(slug)
-                guard detail.id == dishID, !detail.isMaterialCraft else { throw RecipeGuide.Failure.missing }
+                guard detail.id == recipeID, !requiresDish || !detail.isMaterialCraft else { throw RecipeGuide.Failure.missing }
                 recipe = detail
             } catch {
                 if !Task.isCancelled { message = error.localizedDescription }

@@ -12,6 +12,53 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testOpenPublicUsesFromARecordedCrop() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        openJournalRow("Transfer play plan", in: app)
+        openJournalRow("save-both-plan-files", in: app)
+        let receipt = app.staticTexts["plan-file-feedback"]
+        guard receipt.waitForExistence(timeout: 10),
+              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+        else { return XCTFail(app.debugDescription) }
+        app.terminate()
+        app.launch()
+        openJournalRow("Import progress readings", in: app)
+        let file = app.buttons[readings]
+        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        file.tap()
+        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                                                      "Mooncake", "fixture", "Little Dipper")).firstMatch
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        guard planet.isHittable else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        openJournalRow("Crop bag", in: app)
+        openJournalRow("Record a crop count", in: app)
+        let marketID = app.textFields["Market item ID"]
+        guard marketID.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        marketID.tap()
+        marketID.typeText("fixture-market")
+        let name = app.textFields["Crop name (optional)"]
+        name.tap()
+        name.typeText("Fixture crop")
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("4")
+        app.buttons["Save"].tap()
+        let stack = app.buttons["bag-crop-fixture-market"]
+        guard stack.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        stack.tap()
+        openJournalSheetRow("What can I use this for?", in: app)
+        XCTAssertTrue(app.navigationBars["Fixture crop"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["item-uses-last-count"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testIdentifySingletonBackpackIconWithScreenshotReference() {
         executionTimeAllowance = 420
         continueAfterFailure = false
@@ -54,9 +101,15 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !name.isHittable { app.swipeUp() }
         XCTAssertTrue(name.isHittable, app.debugDescription)
         name.tap()
-        name.typeText("Fixture amber diamond")
-        app.swipeUp()
-        openJournalSheetRow("Confirm 1 item", in: app)
+        name.typeText("Fixture amber diamond\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), app.debugDescription)
+        let confirm = app.buttons["Confirm 1 item"]
+        for _ in 0..<5 where !confirm.isHittable {
+            if confirm.exists && confirm.frame.minY < 120 { app.swipeDown() }
+            else { app.swipeUp() }
+        }
+        XCTAssertTrue(confirm.isHittable, app.debugDescription)
+        confirm.tap()
         XCTAssertEqual(app.textFields["Count in this picture"].value as? String, "1")
         openJournalSheetRow("Save count and remember icon", in: app)
         XCTAssertTrue(name.waitForNonExistence(timeout: 10), app.debugDescription)
