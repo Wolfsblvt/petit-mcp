@@ -93,6 +93,25 @@ struct FindSavedGoalsIntent: AppIntent {
     }
 }
 
+/// A screenshot can go straight from the Shortcuts Take Screenshot action to the same private inbox as Share.
+struct QueuePlanetScreenshotIntent: AppIntent {
+    static var title: LocalizedStringResource = "Queue Planet Screenshot"
+    static var description = IntentDescription("Keep a selected screenshot on this device for review in Shared screenshots. Choose the journal and confirm any inventory changes in the app.")
+
+    @Parameter(title: "Screenshot", supportedTypeIdentifiers: ["public.image"])
+    var picture: IntentFile
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Queue \(\.$picture) for my planet journal")
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let inbox = SharedScreenshots.device else { throw CocoaError(.fileNoSuchFile) }
+        try inbox.enqueue(picture.data, suggestedName: picture.filename)
+        return .result(dialog: "Screenshot kept on this device. Find it in Shared screenshots when you open the journal.")
+    }
+}
+
 struct PlanetJournalShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

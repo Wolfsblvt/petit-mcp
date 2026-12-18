@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from . import catalogue
 from .collection import Name
@@ -21,40 +21,55 @@ class SetupRequirement(BaseModel):
     name: Name
     quantity: Target
     item_id: ItemId | None = Field(default=None, description="Public catalogue ID confirmed by the player for this row, including an item chosen for an unmatched category.")
+    flexible: bool | None = Field(default=None, description="A published category requires a player-confirmed eligible item before comparing counts.")
 
 
 SetupRequirements = Annotated[list[SetupRequirement], Field(min_length=1, max_length=50)]
 
 
 class SavedSetup(BaseModel):
-    """A player's observed requirements and choices, tied to the planet shown in the screenshot."""
+    """A dated screenshot or published Vignette checklist and choices for one planet."""
 
     planet: PlanetRole
     requirements: SetupRequirements
     captured_at: AwareDatetime | None = None
+    reference_read_at: AwareDatetime | None = Field(default=None, description="Read time returned by plan_vignette for a published checklist; omit for a screenshot.")
     name: Name | None = None
     journal_page_id: UUID | None = Field(default=None, description="Optional source page in the same planet's journal.")
+
+    @model_validator(mode="after")
+    def distinct_source(self):
+        if self.captured_at and self.reference_read_at:
+            raise ValueError("Choose the screenshot capture time or the published reference read time for this checklist.")
+        return self
 
 
 async def compare_saved_setup(goal_id: str, setup: SavedSetup, records: list[dict], language: str,
                               reports: GiftReports) -> dict:
     """Return the comparison and its saved source coordinate without rewriting the goal."""
     result = await plan_setup(setup.requirements, records, language, setup.captured_at, setup_name=setup.name,
-                              reports=reports)
+                              reference_read_at=setup.reference_read_at, reports=reports)
     return {**result, "role": setup.planet.model_dump(), "goal_id": goal_id,
             "journal_page_id": str(setup.journal_page_id) if setup.journal_page_id else None}
 
 
 async def plan_setup(requirements: SetupRequirements, records: list[dict], language: str,
                      captured_at: datetime | None = None, *, setup_name: str | None = None,
+                     reference_read_at: datetime | None = None,
                      reports: GiftReports | None = None) -> dict:
     """Resolve visible setup rows without treating their required quantities as inventory observations."""
+    if captured_at and reference_read_at:
+        raise ValueError("Choose the screenshot capture time or the published reference read time for this checklist.")
     result = {"requirements": [row.model_dump(exclude_none=True) for row in requirements],
               "setup_name": setup_name,
               "captured_at": captured_at.isoformat() if captured_at else None,
               "coverage": "Setup requirements are from the supplied screen. Bag counts are dated player reports. "
                           "For player-selected items in unmatched categories, check eligibility in game. "
                           "Unresolved names and unrecorded counts need checking in game."}
+    if reference_read_at:
+        result.update(reference_read_at=reference_read_at.isoformat(), reference_url=catalogue.SOURCE + "/data/vignettes",
+                      coverage="Published Vignette requirements. Compare with the current in-game checklist before building. "
+                               "Bag counts are dated player reports. Flexible categories need a player-confirmed eligible item.")
     reference = await catalogue.match_names([row.name for row in requirements], language, inventory_only=True,
                                             selected_ids={row.item_id for row in requirements if row.item_id})
     if reference["status"] != "ok":
@@ -68,9 +83,12 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
     for index, row in enumerate(requirements):
         exact = matched.get(row.name)
         options = [exact] if exact else uncertain[row.name]["candidates"]
+        if row.flexible and not row.item_id:
+            unresolved.append({"row_index": index, "name": row.name, "reason": "flexible_category", "candidates": []})
+            continue
         if row.item_id:
             chosen = next((item for item in options if item["id"] == row.item_id), None)
-            if not options and row.item_id in selected:
+            if (row.flexible or not options) and row.item_id in selected:
                 chosen = {**selected[row.item_id], "match_basis": "player_selected_for_unmatched_requirement"}
             reason = "selection_unavailable"
         else:

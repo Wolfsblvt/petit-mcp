@@ -14,6 +14,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+
 ## Take a little outing
 
 Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.
@@ -41,6 +43,7 @@ You can bring the pictures you took with friends and screenshots of your backpac
 Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
 - From Photos or the screenshot preview, choose **Share → Planet Journal** on a build signed with the Share extension. On the app’s opening screen, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
+- In Shortcuts, use **Take Screenshot**, then **Queue Planet Screenshot** with that image as its input. This keeps the original in the same private inbox without opening the app or changing your bag. Open **Shared screenshots** later to choose the journal and review it. Shortcuts itself still needs a physical-device test.
 - In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **Home crop bids**, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
@@ -209,11 +212,24 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Find something to do in the next 15 minutes | [First move](#plan-the-first-move-on-your-phone) |
 | Connect my own planet or see what changed | [Planet Cards and saved readings](saved-data.md#connect-a-planet-or-import-readings) |
 | Do one activity for two boards or bring a gift | [Daily tasks and Neighbor visits](tasks-and-neighbors.md) |
+| Look up a general mechanic, Bond level or feature | **Game guides** from the journal home |
 | Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
 | Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
 | Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
+
+Open **Game guides**, choose a suggested question or submit a public gameplay search. Read the relevant community passages and tap **Read the full guide** to open the original Miracle Parade page. You can do this before connecting a planet. An internet connection is needed to search. Use public game terms without private player or journal details.
+
+For future crop rotations or seasons, open **Seasons and crop calendar** from Game guides or **Upcoming crop rotations** under Crop care. Choose the in-game date. The calendar shows the windows that overlap that day and the following rotations. Times are game-server times. Check the actual Greenmarket bids before selling.
+
+Open **Event deadlines** in Game guides or **Check event deadlines** in the play plan to see the published events in order of their closing dates, followed by until-claimed and future events. Sprout can look up the same event calendar. Preserve the offset when the source supplies one, and check the original announcement and in-game eligibility before relying on a deadline.
+
+Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
+
+Open **Gameplay reference tables** to browse the public tables for detailed progression, achievements, Neighbor requests, weather, Vignettes and other game facts. Choose a table and filter its rows by a name or keyword. Where a table has sections, choose one to narrow the results. The phone fetches the public table; your filter stays on-device. Sprout can use the same reference lookup.
+
+On a Vignette entry, tap **Plan this setup** to add its published checklist to the open play plan. You can also ask Sprout to save a named Vignette as a goal in the current journal. Its source and read date stay with the goal. Specific public items keep their catalogue IDs; flexible categories ask you to choose an item that qualifies in game. If a newer screenshot shows different requirements, use the screenshot checklist for your plan.
 
 ## Plan the first move on your phone
 
@@ -254,6 +270,8 @@ Choose **Check this goal offline** to read the current bookmark, notes and any p
 For an open recipe or gift on a saved planet, tap **Check ingredients** or **Check the gift** beside the goal in **Find goals and clues** or in a journal answer. The bag opens on that planet with the latest counts. You can rename the goal and still follow the link. If you swapped the recipe or gift, finished the goal or put it away, open the current plan to see what’s changed.
 
 On a saved planet, ask Sprout “I want five Wheat. Where should I look for the rest?” Sprout can search Miracle Parade for a public game name and check which item you mean if several match. You can also start from an item in a recipe, gift or your recorded ingredient bag. Sprout compares the target with the dated count and looks up possible stops. When the count is missing or a finished recipe may have used it up, the plan asks you to check the stack first.
+
+Try “Who likes this item, and what can I make with it?” Sprout can look up public catalogue links for a named item, including gifts and possible recipe uses. In the **Crop bag**, tap an identified ingredient or gift, or open a crop count and choose **What can I use this for?** Open a linked recipe or Neighbor to see details and plan from there. For ingredients, the guide distinguishes published cooking links from matches based on an ingredient name or category. Check the recipe’s exact grade before reserving a stack. Missing links leave other uses unknown.
 
 If that bookmark has a saved recipe or gift on this planet, you can check your bag directly under **Where I left it**. The first comparison uses just this goal, even if it doesn’t fit today’s visit. Correct a count and go back to see the updated advice beside your bookmark.
 

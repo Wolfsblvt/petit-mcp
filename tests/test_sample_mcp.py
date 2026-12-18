@@ -46,6 +46,12 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(week.structuredContent["packing_list"][0]["pack_quantity"], 2)
                 self.assertEqual(week.structuredContent["gift_reference"]["source"], "Fictional sample calendar")
                 self.assertEqual([s["name"] for s in week.structuredContent["suggestions"]], ["Cove", "Dawn"])
+                gift_request = {"slug": "sample-cove", "candidates": ["crop.1", "item.2"]}
+                comparison = await client.call_tool("show_neighbor_gift_comparison", gift_request)
+                self.assertEqual(comparison.structuredContent["gifts"]["loved"][0]["name"], "Wheat")
+                self.assertEqual(comparison.structuredContent["gifts"]["unlisted"], [{"id": "item.2"}])
+                refreshed = await client.call_tool("plan_neighbor_visit", gift_request)
+                self.assertEqual(refreshed.structuredContent["gifts"], comparison.structuredContent["gifts"])
                 self.assertIn("fictional", (await client.read_resource("petit://guide")).contents[0].text)
                 cards = [r for r in (await client.list_resources()).resources if r.uri.scheme == "ui"]
                 self.assertTrue(cards)

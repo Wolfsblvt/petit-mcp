@@ -22,9 +22,10 @@
       if (!data || !args || !samePlanet(data.role, args) || !Array.isArray(data.requirements) || !Array.isArray(args.requirements) ||
           data.requirements.length !== args.requirements.length || (data.setup_name ?? null) !== (args.setup_name ?? null)) return false;
       if (data.captured_at ? Date.parse(data.captured_at) !== Date.parse(args.captured_at) : args.captured_at != null) return false;
+      if (data.reference_read_at ? Date.parse(data.reference_read_at) !== Date.parse(args.reference_read_at) : args.reference_read_at != null) return false;
       return data.requirements.every((row, index) => {
         const requested = args.requirements[index];
-        return row.name === requested.name && row.quantity === requested.quantity && (row.item_id ?? null) === (requested.item_id ?? null);
+        return row.name === requested.name && row.quantity === requested.quantity && (row.item_id ?? null) === (requested.item_id ?? null) && Boolean(row.flexible) === Boolean(requested.flexible);
       });
     }
 
@@ -37,7 +38,8 @@
       });
       const goalID = data.goal_id;
       const args = toolArguments.goal_id ? {...data.role, requirements, language: toolArguments.language || "eng",
-        ...(data.setup_name ? {setup_name: data.setup_name} : {}), ...(data.captured_at ? {captured_at: data.captured_at} : {})}
+        ...(data.setup_name ? {setup_name: data.setup_name} : {}), ...(data.captured_at ? {captured_at: data.captured_at} : {}),
+        ...(data.reference_read_at ? {reference_read_at: data.reference_read_at} : {})}
         : {...toolArguments, requirements};
       byId("setup-feedback").textContent = "Checking your setup against the bag…";
       callCardTool(toolName, args, updated => {
@@ -50,7 +52,9 @@
         byId("setup-feedback").textContent = goalID ? "Comparison updated. Save the revised choices to the goal through chat." : "Setup comparison updated.";
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
-            setup_name: updated.setup_name, setup_requirements: updated.requirements, ...(goalID ? {setup_goal_id: goalID} : {})}}});
+            setup_name: updated.setup_name, setup_requirements: updated.requirements,
+            ...(updated.reference_read_at ? {setup_reference_read_at: updated.reference_read_at} : {}),
+            ...(goalID ? {setup_goal_id: goalID} : {})}}});
         }
       });
     }
@@ -79,6 +83,8 @@
         message = "Check your bag for this item.";
       } else if (catalogueUnavailable) {
         message = "Catalogue unavailable. Check the item name in game.";
+      } else if (unresolved?.reason === "flexible_category") {
+        message = "Confirm an eligible item for this category in game, then ask your assistant to compare it.";
       } else if (unresolved?.reason === "ambiguous") {
         message = "Several catalogue items match. Check the exact item.";
       } else if (unresolved?.reason === "selection_unavailable") {
@@ -144,7 +150,8 @@
       byId("setup-title").textContent = data.setup_name || "Gather for your setup";
       byId("setup-summary").textContent = [covered && covered + " covered by recorded counts", gaps && gaps + " short",
         unknown && unknown + " to check"].filter(Boolean).join(" · ");
-      byId("setup-date").textContent = "Screenshot · " + (data.captured_at ? seenAt(data.captured_at) : "Capture date unknown");
+      byId("setup-date").textContent = data.reference_read_at ? "Miracle Parade · Published checklist · Read " + seenAt(data.reference_read_at)
+        : "Screenshot · " + (data.captured_at ? seenAt(data.captured_at) : "Capture date unknown");
       byId("setup-feedback").textContent = "";
       const canChoose = Boolean(hostCapabilities.serverTools && setupRequestMatches(data, toolArguments));
       byId("setup-items").replaceChildren(...rows.map(({requirement, match, namedItem, unresolved, index}) =>

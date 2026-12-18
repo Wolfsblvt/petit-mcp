@@ -9,6 +9,47 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_vignette_compares_only_exact_published_items_against_selected_bag(self):
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        row = {"name": {"eng": "Sample Garden"}, "size": {"eng": "4 x 4"}, "stars": 2,
+               "items": [{"ref": "furniture.10", "name": {"eng": "Sample Bench"}, "qty": 2},
+                         {"ref": "furniture.11", "name": {"eng": "Sample Arch"}, "qty": 1}],
+               "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}]}
+        category_only = {"name": {"eng": "Sample Thicket"}, "other": {"eng": "Shrub x4"}}
+        table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}, category_only]}]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table, "observed_at": stamp.isoformat()},
+                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"}}]},
+                    {"status": "ok", "data": table, "observed_at": stamp.isoformat()}]) as source:
+            server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
+            server.record_bag_counts("43", "one", {"furniture.11": 20}, stamp)
+            _, answer = await server.mcp.call_tool("plan_vignette", {"name": "Sample Garden", "uid": "42", "server": "one"})
+            self.assertEqual(answer["vignette"]["other_requirement"], "Flower Plant x4")
+            self.assertEqual(answer["vignette"]["size"], "4 x 4")
+            first, second = answer["gathering"]["items"]
+            self.assertEqual((first["name"], first["needed"]), ("Sample Bench", 0))
+            self.assertIsNone(second["recorded"])
+            self.assertIsNone(second["needed"])
+            self.assertEqual(source.await_args_list[0].args, ("/datasets/vignettes",))
+            self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
+            _, category = await server.mcp.call_tool("plan_vignette", {"name": "Sample Thicket", "uid": "42", "server": "one"})
+            self.assertEqual(category["vignette"]["other_requirement"], "Shrub x4")
+            self.assertNotIn("gathering", category)
+            draft = category["setup_draft"]
+            self.assertEqual(draft["planet"], {"uid": "42", "server": "one"})
+            self.assertEqual(datetime.fromisoformat(draft["reference_read_at"]), stamp)
+            self.assertEqual(draft["requirements"], [{"name": "Shrub", "quantity": 4, "flexible": True}])
+            self.assertNotIn("captured_at", draft)
+            await server.mcp.call_tool("save_goal", {"id": "thicket", "title": "Build the thicket", "setup": draft})
+            server.record_bag_counts("42", "one", {"furniture.12": 8}, stamp)
+            source.side_effect = None
+            source.return_value = {"status": "ok", "data": [{"id": "furniture.12", "name": "Shrub"}]}
+            _, comparison = await server.mcp.call_tool("plan_saved_setup_goal", {"goal_id": "thicket"})
+            self.assertEqual(comparison["reference_url"], "https://miracleparade.com/data/vignettes")
+            self.assertIsNone(comparison["captured_at"])
+            self.assertIsNone(comparison["gathering"])
+            self.assertEqual(comparison["name_resolution"]["unresolved"][0]["reason"], "flexible_category")
+
     async def test_saved_setup_goal_recompares_only_its_planet_and_retains_choices(self):
         index = [{"id": "furniture.10", "name": "Bluebell pot"}]
         stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")

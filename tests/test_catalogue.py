@@ -1,6 +1,7 @@
 """Verify that cached reference data and provider backoff survive repeated agent calls."""
 
 import asyncio
+from datetime import date
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,111 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_reference_table_search_keeps_named_items_and_searches_locally(self):
+        from petit_mcp.server import lookup_game_reference
+
+        index = [{"key": "bond-levels", "title": {"eng": "Bond Levels"}, "intro": {"eng": "Neighbor requirements"}}]
+        raw = {"title": {"eng": "Bond Levels"}, "sections": [{"id": "bond-memos", "columns": [
+            {"key": "neighbor", "type": "items", "label": {"eng": "Neighbor"}},
+            {"key": "level", "type": "number", "label": {"eng": "Reaches Bond level"}},
+            {"key": "memo", "type": "text", "label": {"eng": "What to complete"}}], "rows": [
+            {"neighbor": [{"ref": "neighbor.1", "name": {"eng": "Sample Friend"}}], "level": 3, "memo": {"eng": "Sample Memo"}},
+            {"neighbor": [{"ref": "neighbor.2", "name": {"eng": "Other Friend"}}], "level": 3, "memo": {"eng": "Other Memo"}},
+            {"neighbor": [{"ref": "neighbor.1", "name": {"eng": "Sample Friend"}}], "level": 4, "memo": {"eng": "Next Memo"}},
+        ]}]}
+        def response(path, **params):
+            self.assertNotIn("q", params)
+            return {"status": "ok", "data": index if path == "/datasets" else raw}
+        with patch.object(catalogue, "fetch", side_effect=response) as lookup:
+            tables = await lookup_game_reference(query="bond")
+            self.assertEqual(tables["entries"][0]["table"], "bond-levels")
+            answer = await lookup_game_reference("bond-levels", "Sample Friend", limit=1)
+            self.assertEqual(answer["total_matches"], 2)
+            self.assertEqual(answer["next_offset"], 1)
+            self.assertEqual(answer["entries"][0]["fields"]["neighbor"], [{"name": "Sample Friend", "ref": "neighbor.1"}])
+            self.assertEqual(answer["entries"][0]["fields"]["level"], 3)
+            second = await lookup_game_reference("bond-levels", "Sample Friend", limit=1, offset=1)
+            self.assertEqual(second["entries"][0]["fields"]["memo"], "Next Memo")
+            self.assertIsNone(second["next_offset"])
+            self.assertEqual(lookup.await_args_list[1].kwargs, {"langs": "eng"})
+
+    async def test_news_preserves_official_links_and_marks_community_summaries(self):
+        from petit_mcp.server import get_game_news
+
+        raw = [{"date": "2026-12-04", "officialId": "123", "officialTitles": {"eng": "Sample event"},
+                "category": "event", "summary": {"eng": "Sample community summary"}},
+               {"date": "2026-12-05", "officialId": "456", "title": {"eng": "Sample notice"}, "summary": {}},
+               {"date": "2026-12-01", "officialId": "789", "title": {"eng": "Previous notice"}}]
+        with patch.object(catalogue, "fetch", side_effect=lambda *args, **kwargs: {"status": "ok", "data": raw}) as lookup:
+            result = await get_game_news(date(2026, 12, 4))
+            lookup.assert_awaited_once_with("/news", limit=8, since="2026-12-04")
+            newest, event = result["announcements"]
+            self.assertNotIn("community_summary", newest)
+            self.assertEqual(event["community_summary"], "Sample community summary")
+            self.assertEqual(event["official_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
+
+    async def test_game_calendar_overlapping_windows_and_featured_crops(self):
+        from petit_mcp.server import get_game_calendar
+
+        def window(start, end):
+            return {"start": start + "T06:00:00", "end": end + "T05:59:59"}
+        raw = {"seasons": [{**window("2026-12-01", "2027-01-01"), "season": "winter"}], "market": [
+            {**window("2026-12-08", "2026-12-15"), "groups": [{"crops": [{"eng": "Wheat", "deu": "Weizen"}], "value": 100}]},
+            {**window("2026-12-15", "2026-12-22"), "groups": [{"crops": [{"eng": "Rice"}, {"eng": "Rice"}]}]},
+            {**window("2026-12-01", "2026-12-08"), "groups": []},
+        ]}
+        with patch.object(catalogue, "fetch", side_effect=lambda *args: {"status": "ok", "data": raw}) as lookup:
+            result = await get_game_calendar(date(2026, 12, 15), windows=2, language="deu")
+            lookup.assert_awaited_once_with("/datasets/calendar")
+            self.assertEqual([row["featured_crops"] for row in result["market"]], [["Weizen"], ["Rice"]])
+            self.assertEqual(result["seasons"][0]["season"], "winter")
+            self.assertNotIn("value", result["market"][0])
+            late = await get_game_calendar(date(2027, 2, 1))
+            self.assertEqual(late["market"], [])
+            self.assertEqual(late["seasons"], [])
+
+    async def test_event_calendar_orders_deadlines_and_preserves_source_precision(self):
+        from petit_mcp.server import get_event_calendar
+
+        def event(name, start, **extra):
+            return {"name": {"eng": name}, "start": start, **extra}
+        data = {"sections": [{"rows": [
+            event("Ongoing rewards", "2026-12-04", untilClaimed="yes"),
+            event("Later event", "2026-12-20", end="2027-01-01"),
+            event("Closed", "2026-12-01", end="2026-12-14"),
+            event("Deadline", "2026-12-04", end="2026-12-15T05:59:59+08:00", href="https://planet.hoyoverse.com/en-us/news?detail=123"),
+            event("Date only", "2026-12-04", end="2026-12-17", href="https://example.test/unsupported"),
+        ]}]}
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": data}) as lookup:
+            result = await get_event_calendar(date(2026, 12, 15))
+            lookup.assert_awaited_once_with("/datasets/events", langs="eng")
+        self.assertEqual([row["name"] for row in result["events"]], ["Deadline", "Date only", "Ongoing rewards", "Later event"])
+        deadline, date_only, ongoing, upcoming = result["events"]
+        self.assertEqual(deadline["ends"], "2026-12-15T05:59:59+08:00")
+        self.assertEqual(deadline["announcement_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
+        self.assertEqual(date_only["ends"], "2026-12-17")
+        self.assertNotIn("announcement_url", date_only)
+        self.assertTrue(ongoing["until_claimed"])
+        self.assertIsNone(ongoing["ends"])
+        self.assertEqual(upcoming["window"], "upcoming")
+
+    async def test_guide_search_keeps_source_pages_and_handles_empty_or_invalid_replies(self):
+        from petit_mcp.server import search_game_guides
+
+        passage = {"title": "Sample Bond guide", "path": "/guides/sample-bond", "text": "Complete the sample Memo."}
+        def response(data):
+            return {"status": "ok", "source": catalogue.SOURCE, "data": data}
+        with patch.object(catalogue, "fetch", side_effect=[response({"chunks": [passage]}),
+                response({"chunks": []}), response({"chunks": [{**passage, "path": "//other.example"}]}),
+                {"status": "rate_limited"}]) as lookup:
+            found = await search_game_guides("sample bond")
+            self.assertEqual(found["passages"], [{"title": passage["title"],
+                "url": catalogue.SOURCE + passage["path"], "excerpt": passage["text"]}])
+            lookup.assert_awaited_once_with("/retrieve", q="sample bond", limit=4, lang="eng")
+            self.assertEqual((await search_game_guides("unknown"))["passages"], [])
+            self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
+            self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
+
     async def test_simultaneous_readers_share_only_the_same_public_query(self):
         requests = []
         started = asyncio.Event()

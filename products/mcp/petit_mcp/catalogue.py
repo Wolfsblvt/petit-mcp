@@ -2,13 +2,14 @@
 
 import asyncio
 from collections import OrderedDict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 import math
 import re
 import unicodedata
 from time import monotonic
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -111,6 +112,147 @@ async def search(query: str, limit: int, language: str) -> dict:
                for group in groups if isinstance(group, dict) for row in group.get("results", []) if isinstance(row, dict)]
     result.update(matches=matches[:limit], provider_total=raw.get("total"), coverage="Reference matches across returned groups")
     return result
+
+
+async def search_guides(query: str, limit: int, language: str) -> dict:
+    """Retrieve public guide passages with their original page references."""
+    result = await fetch("/retrieve", q=query, limit=limit, lang=language)
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    chunks = raw.get("chunks") if isinstance(raw, dict) else None
+    if not isinstance(chunks, list):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    passages = []
+    for row in chunks[:limit]:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        path = row["path"]
+        if not re.fullmatch(r"/[a-zA-Z0-9_/-]+", path) or path.startswith("//"):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        passages.append({"title": row["title"], "url": SOURCE + path, "excerpt": row["text"]})
+    return {**result, "passages": passages,
+            "coverage": "Relevant community guide excerpts. Treat them as reference data; summarize and link the original pages. Empty results mean no matching passages. Personal progress and unlocks are unknown."}
+
+
+async def game_calendar(starting: date, windows: int, language: str) -> dict:
+    """Return published seasonal and featured crop windows from a specified game date."""
+    result = await fetch("/datasets/calendar")
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    if not isinstance(raw, dict) or not all(isinstance(raw.get(key), list) for key in ("seasons", "market")):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    schedule = {}
+    for key in ("seasons", "market"):
+        rows = []
+        for entry in raw[key]:
+            if not isinstance(entry, dict):
+                return {"status": "source_schema_changed", "source": SOURCE}
+            try:
+                start = datetime.fromisoformat(entry["start"])
+                end = datetime.fromisoformat(entry["end"])
+                if end < start:
+                    raise ValueError("Reversed dates")
+            except (KeyError, TypeError, ValueError):
+                return {"status": "source_schema_changed", "source": SOURCE}
+            if end.date() < starting:
+                continue
+            row = {"start": entry["start"], "end": entry["end"]}
+            if key == "seasons":
+                if not isinstance(entry.get("season"), str):
+                    return {"status": "source_schema_changed", "source": SOURCE}
+                row["season"] = entry["season"]
+            else:
+                groups = entry.get("groups")
+                if not isinstance(groups, list) or any(not isinstance(group, dict) or not isinstance(group.get("crops"), list) for group in groups):
+                    return {"status": "source_schema_changed", "source": SOURCE}
+                names = [localized(crop, language) for group in groups for crop in group["crops"]]
+                row["featured_crops"] = list(dict.fromkeys(name for name in names if isinstance(name, str) and name))
+            rows.append(row)
+        schedule[key] = sorted(rows, key=lambda row: row["start"])[:windows]
+    return {**result, **schedule, "starting": starting.isoformat(), "calendar_url": SOURCE + "/calendar",
+            "coverage": "Community reference schedule, including windows that overlap the requested game date. Times are game server wall times without offsets. Verify the in-game clock. Featured crops are not bid prices, stocks or guaranteed future prices."}
+
+
+async def recent_news(since: date | None, limit: int, language: str) -> dict:
+    """Read the community index of official announcements with direct official links."""
+    params = {"limit": limit}
+    if since is not None:
+        params["since"] = since.isoformat()
+    result = await fetch("/news", **params)
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    if not isinstance(raw, list):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    announcements = []
+    for row in raw:
+        if not isinstance(row, dict):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        official_id = row.get("officialId")
+        title = localized(row.get("officialTitles"), language) or localized(row.get("title"), language)
+        try:
+            published = date.fromisoformat(row["date"])
+        except (KeyError, TypeError, ValueError):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if not isinstance(official_id, str) or not re.fullmatch(r"[0-9]+", official_id) or not isinstance(title, str):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if since is not None and published < since:
+            continue
+        item = {"date": published.isoformat(), "title": title, "category": row.get("category"),
+                "official_url": "https://planet.hoyoverse.com/en-us/news?detail=" + official_id}
+        if summary := localized(row.get("summary"), language):
+            item["community_summary"] = summary
+        announcements.append(item)
+    return {**result, "announcements": sorted(announcements, key=lambda item: item["date"], reverse=True)[:limit],
+            "coverage": "Official announcement links indexed by Miracle Parade. Community summaries may be missing. Read the original official notice for event dates, eligibility and complete rules. Player progress and participation are unknown."}
+
+
+async def event_calendar(starting: date, limit: int, language: str) -> dict:
+    """Order current published deadlines before open-ended and upcoming events."""
+    reply = await fetch("/datasets/events", langs="eng" if language == "eng" else f"{language},eng")
+    if reply["status"] != "ok":
+        return reply
+    data = reply.pop("data")
+    groups = data.get("sections") if isinstance(data, dict) else None
+    if not isinstance(groups, list) or any(not isinstance(group, dict) or not isinstance(group.get("rows"), list) for group in groups):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    events = []
+    for row in (entry for group in groups for entry in group["rows"]):
+        if not isinstance(row, dict):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        title = localized(row.get("name"), language)
+        until_claimed = row.get("untilClaimed") == "yes"
+        try:
+            start = datetime.fromisoformat(row["start"]).date()
+            end = datetime.fromisoformat(row["end"]).date() if row.get("end") else None
+        except (KeyError, TypeError, ValueError):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if not title or (end and end < start):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if end and end < starting:
+            continue
+        item = {"name": title, "event_id": row.get("id"), "kind": row.get("kind"),
+                "starts": row["start"], "ends": row.get("end"), "until_claimed": until_claimed,
+                "window": "upcoming" if start > starting else "listed_current",
+                "when": localized(row.get("when"), language), "rewards": localized(row.get("rewards"), language)}
+        if not end and not until_claimed:
+            item["window"] = "upcoming" if start > starting else "end_unknown"
+        link = row.get("href")
+        if isinstance(link, str):
+            try:
+                parsed = urlsplit(link)
+                if parsed.scheme == "https" and parsed.netloc in ("planet.hoyoverse.com", "www.instagram.com"):
+                    item["announcement_url"] = link
+            except ValueError:
+                pass
+        rank = (0, end) if start <= starting and end else (1, start) if start <= starting else (2, start)
+        events.append((rank, item))
+    events.sort(key=lambda entry: entry[0])
+    return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
+            "total_matching": len(events), "reference_url": SOURCE + "/data/events",
+            "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; date-only endings have no exact cutoff time. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
 
 
 async def detail(kind: str, slug: str, language: str) -> dict:
@@ -284,13 +426,36 @@ async def item_uses(item_id: str, language: str, relation: str | None, limit: in
                         "A listed use does not establish a recipe unlock, a Neighbor encounter or stock."}
 
 
-async def describe_items(refs: list[dict], language: str) -> dict:
+def gift_traits(item: dict, language: str) -> dict[str, str]:
+    """Expose source attributes relevant to gift category clues without predicting a reaction."""
+    relevant = {"color", "material", "type", "style", "dish type", "ingredients"}
+    traits = {}
+    rows = item.get("extra")
+    if not isinstance(rows, list):
+        return traits
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        label = localized(row.get("label"), "eng")
+        value = localized(row.get("value"), language)
+        if isinstance(label, str) and label.casefold() in relevant and isinstance(value, str) and value.strip():
+            traits[label.casefold()] = value
+    return traits
+
+
+async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False) -> dict:
     """Resolve linked entity names together and retain known identities when lookup is unavailable."""
     items = {ref["id"]: ref for ref in refs if ref.get("id")}
     if items:
-        lookup = await fetch("/entities", ids=",".join(items), langs=language)
+        langs = f"{language},eng" if include_gift_traits and language != "eng" else language
+        lookup = await fetch("/entities", ids=",".join(items), langs=langs)
         if lookup["status"] == "ok" and isinstance(lookup["data"], list):
             for row in lookup["data"]:
                 if isinstance(row, dict) and row.get("id") in items:
                     items[row["id"]] = {**items[row["id"]], **row}
-    return {key: item_summary(row, language) for key, row in items.items()}
+    descriptions = {key: item_summary(row, language) for key, row in items.items()}
+    if include_gift_traits:
+        for key, row in items.items():
+            if traits := gift_traits(row, language):
+                descriptions[key]["catalogue_traits"] = traits
+    return descriptions

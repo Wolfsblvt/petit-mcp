@@ -1,6 +1,6 @@
 import Foundation
 
-/// A saved checklist keeps screenshot quantities separate from public item choices and current inventory.
+/// A saved checklist keeps source requirements separate from item choices and current inventory.
 public struct SavedSetup: Codable, Equatable, Sendable {
     public struct Item: Codable, Equatable, Sendable {
         public let name: String
@@ -8,13 +8,25 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         public private(set) var selectedID: String?
         public private(set) var selectedName: String?
         private var marketID: String?
+        private var requiresChoice: Bool?
 
-        public init(requirement: ScreenshotText.SetupRequirement, selected: CatalogueReader.BackpackItem?) {
+        public init(requirement: ScreenshotText.SetupRequirement, selected: CatalogueReader.BackpackItem?, requiresChoice: Bool = false) {
             name = requirement.name
             quantity = requirement.quantity
             selectedID = selected?.id
             selectedName = selected?.name
             marketID = selected?.marketGrade?.itemID
+            self.requiresChoice = requiresChoice ? true : nil
+        }
+
+        /// A public table can identify a specific item before the player opens their bag.
+        public init(reference: ReferenceTable.ItemReference, quantity: Int) {
+            name = reference.title
+            self.quantity = quantity
+            if let id = reference.ref, RecipeGuide.isGatheringItemID(id) {
+                selectedID = id
+                selectedName = reference.title
+            }
         }
 
         public var label: String {
@@ -23,6 +35,7 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         }
 
         public func comparison(in plan: PlayGoals) -> String {
+            if requiresChoice == true, selectedID == nil { return "Choose an item you confirmed qualifies for this category in game." }
             let requirement = ScreenshotText.SetupRequirement(name: name, quantity: quantity)
             return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID)
         }
@@ -35,11 +48,17 @@ public struct SavedSetup: Codable, Equatable, Sendable {
     }
 
     public let capturedAt: Date?
+    public let referenceURL: URL?
+    public let referenceReadAt: Date?
+    public let referenceName: String?
     public var items: [Item]
 
-    public init(capturedAt: Date?, items: [Item]) {
+    public init(capturedAt: Date?, items: [Item], referenceURL: URL? = nil, referenceReadAt: Date? = nil, referenceName: String? = nil) {
         self.capturedAt = capturedAt
         self.items = items
+        self.referenceURL = referenceURL
+        self.referenceReadAt = referenceReadAt
+        self.referenceName = referenceName
     }
 
     public var valid: Bool {
@@ -60,14 +79,21 @@ public struct SavedSetup: Codable, Equatable, Sendable {
 
     /// Apply saved choices only to the same observed checklist, including its quantities.
     public func matches(_ requirements: [ScreenshotText.SetupRequirement]) -> Bool {
-        items.count == requirements.count && zip(items, requirements).allSatisfy { item, requirement in
+        referenceURL == nil && items.count == requirements.count && zip(items, requirements).allSatisfy { item, requirement in
             item.quantity == requirement.quantity && item.name == requirement.name
         }
     }
 
     public var report: String {
-        let capture = capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
-        return (["Saved setup checklist · " + capture] + items.map(\.label)).joined(separator: "\n")
+        return (["Saved setup checklist · " + sourceLabel] + items.map(\.label)).joined(separator: "\n")
+    }
+
+    public var sourceLabel: String {
+        if let referenceURL {
+            let date = referenceReadAt.map { " · Read " + $0.ISO8601Format() } ?? ""
+            return "Published reference" + date + " · " + referenceURL.absoluteString
+        }
+        return capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
     }
 
     public func comparisonReport(in plan: PlayGoals) -> String {

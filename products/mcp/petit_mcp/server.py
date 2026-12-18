@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, saved_tasks, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
                                 request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -44,6 +44,14 @@ instructions = (
     "Report the saved reading dates and refresh options, including missing observations. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
+    "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
+    "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
+    "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
+    "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
+    "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
+    "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
+    "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
@@ -70,6 +78,10 @@ SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 SETUP_VIEW = "ui://petit-planet/setup-v1.html"
+VIGNETTE_VIEW = "ui://petit-planet/vignette-v1.html"
+GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
+CALENDAR_VIEW = "ui://petit-planet/game-calendar-v1.html"
+CONNECTION_VIEW = "ui://petit-planet/connection-status-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
@@ -171,16 +183,17 @@ async def list_planets() -> dict:
     return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
 def get_connection_status() -> dict:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
-    complete_planet_card_at separately for the complete Card. Check the home crop and crop board deadlines separately.
+    complete_planet_card_at separately for the complete Card. section_readings dates individual sections across saved sources.
+    Check the home crop and crop board deadlines separately.
     Check collector_refresh and local_refresh before retrying. When reconnect_actions is present, use its grouped
     instructions for the affected sources on that collector. Verify saved timestamps after reconnecting."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
-    return connection_status(private_dir())
+    return connection_status(private_dir(), include_section_dates=True)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
@@ -398,9 +411,61 @@ async def search_daily_tasks(query: Name | None = None, board: daily_tasks.Board
 @mcp.tool(annotations=READ_SOURCE)
 async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=100)],
                            limit: Annotated[int, Field(ge=1, le=25)] = 8,
-                           language: Language = "eng") -> dict:
+                           language: Language = "eng") -> dict[str, Any]:
     """Find reference entries by name or text. Return stable source IDs, kinds and slugs."""
     return await catalogue.search(query, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def search_game_guides(query: Annotated[str, Field(min_length=1, max_length=200)],
+                             limit: Annotated[int, Field(ge=1, le=8)] = 4,
+                             language: Language = "eng") -> dict[str, Any]:
+    """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
+    Send only public gameplay search terms, without player names, IDs, journal text or personal details.
+    Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
+    return await catalogue.search_guides(query, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def get_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, le=8)] = 3,
+                            language: Language = "eng") -> dict[str, Any]:
+    """Find published seasons and featured Greenmarket crops from the specified in-game date, including upcoming windows.
+    Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
+    return await catalogue.game_calendar(starting, windows, language)
+
+
+@mcp.tool(title="Explore the game calendar", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
+async def show_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, le=8)] = 3,
+                             language: Language = "eng") -> dict[str, Any]:
+    """Display published crop rotations and seasons in an interactive calendar. Give an explicit in-game date."""
+    return await get_game_calendar(starting, windows, language)
+
+
+@mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
+async def get_event_calendar(starting: date, limit: Annotated[int, Field(ge=1, le=30)] = 20,
+                             language: Language = "eng") -> dict[str, Any]:
+    """Find published current and upcoming game events for the player's in-game date. Current fixed deadlines appear first.
+    Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
+    return await catalogue.event_calendar(starting, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def get_game_news(since: date | None = None, limit: Annotated[int, Field(ge=1, le=20)] = 8,
+                        language: Language = "eng") -> dict[str, Any]:
+    """Find recent official Petit Planet announcement links through the public Miracle Parade index, optionally since a calendar date.
+    Any supplied summary is from the community index. Read original official notices for exact event periods and participation rules."""
+    return await catalogue.recent_news(since, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def lookup_game_reference(table: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,119}$")] | None = None,
+                                query: Name | None = None, section: Name | None = None,
+                                language: Language = "eng", limit: Annotated[int, Field(ge=1, le=40)] = 10,
+                                offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    """Browse and search Miracle Parade's public game tables. Omit table to discover available keys.
+    For a specific table, search by its row text (e.g. bond-levels, query 'Heyu'), and optionally choose a returned section ID.
+    Search text stays local. Keep query, table and section unchanged when paging with next_offset. Use personal readings separately."""
+    return await reference_tables.browse(table, query, section, language, limit, offset)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -437,11 +502,21 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
-    """Look up birthday, listed gifts and community gift category hints. Supply candidate IDs to compare individual reactions.
-    Keep category hints separate from exact gifts and mention any caution when discussing them. If the catalogue is
+async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict[str, Any]:
+    """Look up birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available. Supply candidate IDs to compare individual reactions.
+    Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
+    Use those traits with category hints as possible leads. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
     return await neighbors.visit(slug, language, candidates)
+
+
+@mcp.tool(title="Compare gifts for a Neighbor", annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
+async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | None = None,
+                                        language: Language = "eng") -> dict[str, Any]:
+    """Open an interactive gift comparison for a named Neighbor. Use catalogue slugs and public item IDs.
+    The reference reactions and dated hints are the same as plan_neighbor_visit. Unknown reactions stay unknown;
+    the comparison does not read or change the player's bag or record a visit."""
+    return await plan_neighbor_visit(slug, candidates, language)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -668,18 +743,29 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
+@mcp.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
+async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+    """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
+    Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
+    For a screenshot checklist use plan_setup_requirements instead."""
+    book = journal()
+    result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
+                                  planet={"uid": uid, "server": server})
+    return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
+
+
 @mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
 async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
                                   captured_at: AwareDatetime | None = None, language: Language = "eng",
-                                  setup_name: Name | None = None) -> dict[str, Any]:
+                                  setup_name: Name | None = None, reference_read_at: AwareDatetime | None = None) -> dict[str, Any]:
     """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
     Compare exact catalogue names with this planet's dated bag counts and published gathering locations. Supply the screenshot
     capture time with offset and setup name when known. For an ambiguous row, pass item_id only after the player identifies a candidate.
     For an unmatched category such as Flower Plant, search the public catalogue and pass an item_id only after the player confirms it qualifies in game.
-    Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
+    Unmatched, repeated and ambiguous requirements need checking in game. For a published Vignette use reference_read_at from plan_vignette. Read-only."""
     book = journal()
     result = await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
-                                        reports=visits.GiftReports(book.gift_times(uid, server)))
+                                        reference_read_at=reference_read_at, reports=visits.GiftReports(book.gift_times(uid, server)))
     return {**result, "role": {"uid": uid, "server": server}}
 
 
@@ -750,7 +836,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
               setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
     """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them.
-    Use setup for the visible requirements of a saved setup screenshot on one planet, including confirmed item IDs.
+    Use setup for a saved screenshot checklist or the setup_draft returned by plan_vignette for one planet.
     A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
@@ -1466,10 +1552,25 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(CALENDAR_VIEW, title="Game calendar", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def calendar_view() -> str:
+        """Show published event deadlines or season and Greenmarket crop rotation dates."""
+        return _assistant_card("game-calendar.html")
+
+    @app.resource(GIFT_VIEW, title="Compare Neighbor gifts", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def gift_view() -> str:
+        """Compare published reactions and item traits alongside dated category guidance."""
+        return _assistant_card("neighbor-gifts.html")
+
     @app.resource(SETUP_VIEW, title="Setup checklist", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def setup_view() -> str:
         """Compare the supplied setup requirements with dated bag counts and published gathering clues."""
         return _assistant_card("setup.html")
+
+    @app.resource(VIGNETTE_VIEW, title="Vignette plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def vignette_view() -> str:
+        """Compare a named published setup with this planet's dated bag."""
+        return _assistant_card("vignette.html")
 
     @app.resource(DISH_VIEW, title="Dish guide", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def dish_view() -> str:
@@ -1503,6 +1604,14 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
 
 
 register_cards(mcp, check_in_tool="get_web_check_in")
+
+
+@mcp.resource(CONNECTION_VIEW, title="Connection and reading status", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+def connection_view() -> str:
+    """Show dated private source readings and explicit collector refresh actions."""
+    return _assistant_card("connection-status.html")
+
+
 if sample_active.get():
     mcp.remove_tool("refresh_player_data")
 

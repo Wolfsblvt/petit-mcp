@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
+from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from . import community_pages
@@ -41,11 +41,11 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
-from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, register_cards,
+from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
-                     find_item_uses, get_catalogue_entry, get_launch_reward_rules, match_catalogue_names, narrow_creature_sighting,
-                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue,
-                     search_daily_tasks)
+                     find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
+                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue, search_game_guides,
+                     search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -1007,8 +1007,14 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
-                 plan_crop_care, plan_memo, search_daily_tasks, narrow_creature_sighting):
+                 plan_crop_care, plan_memo, search_daily_tasks, search_game_guides, get_game_calendar, get_game_news, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
+    app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": GIFT_VIEW}})
+    app.add_tool(show_game_calendar, title="Explore the game calendar", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": CALENDAR_VIEW}})
+    app.add_tool(get_event_calendar, title="Explore event deadlines", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
     @app.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
     async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
@@ -1039,6 +1045,10 @@ def application(settings: CommunitySettings, keys=None):
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
+            "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
+            "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
+            "Use get_event_calendar with the player's game date for published reward and event deadlines. "
+            "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
             "Use plan_snowfall_keepsake to budget for a seasonal reward using the player's stage, balance and open Footprints. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
@@ -1234,18 +1244,27 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await gathering.plan(targets, records, language)
 
-    @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
-    async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
-                                      captured_at: AwareDatetime | None = None, language: Language = "eng",
-                                      setup_name: Name | None = None) -> dict[str, Any]:
-        """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
-        Include the setup name and capture time with offset when known. Exact names and published locations come from the public catalogue.
-        For an ambiguous row, pass item_id only after the player identifies a candidate. For an unmatched category such as Flower Plant, search the public catalogue and pass item_id only after the player confirms it qualifies in game. Unresolved and repeated requirements need checking in game.
-        Read-only within your workspace."""
+    @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
+    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources. On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)
-        result = await gathering.plan_setup(requirements, records, language, captured_at, setup_name=setup_name,
+        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server})
+        return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
+
+    @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
+    async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+                                      captured_at: AwareDatetime | None = None, language: Language = "eng",
+                                      setup_name: Name | None = None, reference_read_at: AwareDatetime | None = None) -> dict[str, Any]:
+        """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
+        Include the setup name and capture time with offset when known. Exact names and published locations come from the public catalogue.
+        For an ambiguous row, pass item_id only after the player identifies a candidate. For an unmatched category such as Flower Plant, search the public catalogue and pass item_id only after the player confirms it qualifies in game. Unresolved and repeated requirements need checking in game.
+        For a published Vignette use reference_read_at from plan_vignette. Read-only within your workspace."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        gifts = await journal.gift_times(player, uid, server)
+        result = await gathering.plan_setup(requirements, records, language, captured_at, setup_name=setup_name, reference_read_at=reference_read_at,
                                             reports=visits.GiftReports(gifts))
         return {**result, "role": {"uid": uid, "server": server}}
 
@@ -1352,7 +1371,7 @@ def application(settings: CommunitySettings, keys=None):
                         bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
                         setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
         """Save or replace a goal. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them. Use setup for the visible requirements
-        of a saved setup screenshot on one planet, including confirmed item IDs. A paused goal stays paused unless finished.
+        of a saved setup screenshot or the setup_draft returned by plan_vignette for one planet. A paused goal stays paused unless finished.
         Use edit_goal for partial changes. Requires planet.write."""
         if not title.strip():
             raise ValueError("Give the goal a title.")

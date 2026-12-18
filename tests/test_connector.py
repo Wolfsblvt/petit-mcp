@@ -166,7 +166,8 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             hill = {"server": "test", "uid": "43"}
             facts = {"profile": {"level": 1}, "omnidex": {"score": 10}}
             for role in (garden, hill):
-                book.remember({"role": role, "source": "HoYoLAB Planet Card", "facts": facts,
+                book.remember({"role": role, "source": "HoYoLAB Planet Card", "facts": {
+                    **facts, "neighbors": {"entries": [{"name": "Vale"}]}},
                                "observed_at": "2026-03-01T10:00:00Z"})
             newest = "2026-03-04T10:00:00Z"
             book.remember({"role": garden, "source": "HoYoLAB Battle Chronicle", "facts": facts,
@@ -196,6 +197,11 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(cards["42"]["complete_planet_card_at"], ready["observed_at"]["test/42"])
                 self.assertNotEqual(cards["42"]["snapshot_observed_at"], cards["42"]["complete_planet_card_at"])
                 self.assertEqual(cards["43"]["snapshot_observed_at"], cards["43"]["complete_planet_card_at"])
+                sections = cards["42"]["section_readings"]
+                self.assertEqual(sections["profile"]["observed_at"], "2026-03-05T10:00:00Z")
+                self.assertEqual(sections["neighbors"], {"observed_at": "2026-03-01T10:00:00Z",
+                    "source": "HoYoLAB Planet Card", "empty": False})
+                self.assertIsNone(sections["categories"])
                 unchanged = await refresh_player_data("planet_card")
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
