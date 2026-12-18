@@ -121,8 +121,11 @@ struct FirstMoveView: View {
                         }
                     }
                 }
-                TextField("Minutes for this visit", text: $visitMinutes)
-                    .keyboardType(.numberPad).focused($editingMinutes)
+                LabeledContent("Minutes for this visit") {
+                    TextField("Minutes for this visit", text: $visitMinutes, prompt: Text("Optional"))
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.numberPad).focused($editingMinutes)
+                }
             } footer: {
                 Text(sample ? "Practice on the sample planet. Leaving the planet discards these changes."
                             : "Leave the time empty to use this plan’s saved budget.")
@@ -132,6 +135,8 @@ struct FirstMoveView: View {
         .navigationTitle(sample ? "Sample visit" : "First move")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
+                Button("Clear minutes") { visitMinutes = "" }
+                    .disabled(visitMinutes.isEmpty)
                 Spacer()
                 Button("Done") { editingMinutes = false }
             }
@@ -416,7 +421,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text("Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    firstChoice(in: visit, agenda: agenda, scope: saved.scope)
+                    if agenda.selected.isEmpty {
+                        firstChoice(in: visit, agenda: agenda, scope: saved.scope)
+                    }
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes,
                                                agenda: agenda, watches: saved.plan.watches)
@@ -431,6 +438,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                         savedClue(for: agenda.selected[index], scope: saved.scope)
+                        if agenda.selected[index].setup != nil {
+                            Button("Check setup and backpack") {
+                                editing = saved.plan.goals.first { $0.id == agenda.selected[index].id }
+                            }
+                            .disabled(updating)
+                        }
                         if agenda.selected[index].id == firstPackingID {
                             RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) { updated in
                                 self.saved?.plan = updated
@@ -443,6 +456,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             }
                             .accessibilityIdentifier("finish-first-goal")
                             .disabled(updating)
+                            firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                             Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
                                 editing = saved.plan.goals.first { $0.id == goal.id }
                             }.disabled(updating)
@@ -458,7 +472,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .disabled(updating)
                     }
                     let wanted = saved.plan.nextWanted(for: suggestion)
-                    let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
+                    let leading = agenda.selected.isEmpty && saved.plan.checklist?.currentOpen().first == nil
                     if saved.scope.role != nil {
                         WantedMove(focus: suggestion, plan: saved.plan, journal: goals, scope: saved.scope,
                                    sample: sample, leading: leading) {
@@ -490,6 +504,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
                     }
+                    NavigationLink("Check event deadlines") { GameEventCalendarView() }
                     if let longer = agenda.longerVisit {
                         Button("Try \(longer.minutes) minutes") { visitMinutes = String(longer.minutes) }
                             .accessibilityHint("Replan this visit. Your usual budget stays the same.")
@@ -568,7 +583,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                 }
                 if let checklist = saved.plan.checklist, !validMinutes(visitMinutes) {
                     NavigationLink("Saved checklist") {
-                        SavedChecklistView(journal: goals, scope: saved.scope, checklist: checklist, sample: sample)
+                        SavedChecklistView(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
+                            self.saved?.plan = $0
+                        }
                     }
                 }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {

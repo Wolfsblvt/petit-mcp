@@ -61,6 +61,27 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Reeds", "limit": "8"] {
             body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
             status = 200
+        } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "sample bond", "limit": "4"] {
+            body = #"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."}]}"#
+            status = 200
+        } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
+            body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
+            status = 200
+        } else if url.path == "/v1/datasets/events", fields == ["langs": "eng"] {
+            body = #"{"sections":[{"rows":[{"id":"ongoing","name":{"eng":"Until claimed reward"},"start":"2026-12-04","untilClaimed":"yes"},{"id":"unknown","name":{"eng":"Unknown ending"},"start":"2026-12-06"},{"id":"future","name":{"eng":"Future event"},"start":"2026-12-20","end":"2027-01-01"},{"id":"closed","name":{"eng":"Closed event"},"start":"2026-12-04","end":"2026-12-14"},{"id":"deadline","name":{"eng":"Sample deadline"},"start":"2026-12-04","end":"2026-12-15T05:59:59+08:00","href":"https://planet.hoyoverse.com/en-us/news?detail=123","rewards":{"eng":"Sample gifts"}},{"id":"date-only","name":{"eng":"Date only event"},"start":"2026-12-04","end":"2026-12-17","href":"https://example.test/unsupported"}]}]}"#
+            status = 200
+        } else if url.path == "/v1/news", fields == ["langs": "eng", "limit": "8", "since": "2026-12-04"] {
+            body = #"[{"date":"2026-12-04","officialId":"123","officialTitles":{"eng":"Sample event"},"summary":{"eng":"Sample community summary"}}]"#
+            status = 200
+        } else if url.path == "/v1/datasets", fields == ["langs": "eng"] {
+            body = #"[{"key":"bond-levels","title":{"eng":"Bond Levels"},"intro":{"eng":"Neighbor requirements"}}]"#
+            status = 200
+        } else if url.path == "/v1/datasets/bond-levels", fields == ["langs": "eng"] {
+            body = #"{"title":{"eng":"Bond Levels"},"sections":[{"id":"bond-memos","columns":[{"key":"neighbor","label":{"eng":"Neighbor"}},{"key":"level","label":{"eng":"Reaches Bond level"}},{"key":"memo","label":{"eng":"What to complete"}}],"rows":[{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":3,"memo":{"eng":"Sample Memo"}},{"neighbor":[{"ref":"neighbor.2","name":{"eng":"Other Friend"}}],"level":4,"memo":{"eng":"Other Memo"}},{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":5,"memo":{"eng":"Next Memo"}}]}]}"#
+            status = 200
+        } else if url.path == "/v1/datasets/vignettes", fields == ["langs": "eng"] {
+            body = #"{"title":{"eng":"Vignettes"},"sections":[{"id":"more","columns":[{"key":"name","label":{"eng":"Vignette"}},{"key":"size","label":{"eng":"Setup area"}},{"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Other"}}],"rows":[{"name":{"eng":"Sample Garden"},"size":{"eng":"4 x 4"},"items":[{"ref":"crop.001","name":{"eng":"Pear"},"qty":5},{"ref":"forage.77","name":{"eng":"Pear"},"qty":4}],"other":{"eng":"Flower Plant x4"}}]}]}"#
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -85,9 +106,16 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.77"] {
             body = """
-            [{"id":"forage.77","extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}},
+            [{"id":"forage.77","name":{"eng":"Berry"},"countsAs":[{"name":{"eng":"Fruit"}}],
+            "cooksInto":[{"id":"recipe.1"}],"extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}},
             {"label":{"eng":"How to get"},"value":{"eng":"Corner shop · 10 Dough"}}]}]
             """
+            status = 200
+        } else if url.path == "/v1/forage/forage.77/backlinks", fields == ["langs": "eng"] {
+            body = #"[{"relation":"lovedBy","entities":[{"id":"neighbor.1","name":{"eng":"Orchard Friend"},"slug":"orchard-friend"}]},{"relation":"usedIn","entities":[{"id":"recipe.4"},{"id":"recipe.5"}]}]"#
+            status = 200
+        } else if url.path == "/v1/forage/forage.78/backlinks", fields == ["langs": "eng"] {
+            body = #"[{"relation":"lovedBy","entities":[{"id":"neighbor.1","name":{"eng":"Orchard Friend"}}]}]"#
             status = 200
         } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
             body = """
@@ -213,6 +241,39 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(matches.contains("Pear · crop · catalogue ID crop.001"), matches)
         XCTAssertTrue(matches.contains("Pear · forage · catalogue ID forage.77"), matches)
         XCTAssertFalse(matches.contains("Pear Tart"), matches)
+        let passages = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"sample bond"}"#)
+        XCTAssertTrue(passages.contains("https://miracleparade.com/guides/sample-bond"), passages)
+        XCTAssertTrue(passages.contains("Complete the sample Memo."), passages)
+        let calendar = try await tools.perform("get_game_calendar", argumentsJSON: #"{"starting":"2026-12-15","windows":2}"#)
+        XCTAssertTrue(calendar.contains("Featured crops: Wheat"), calendar)
+        XCTAssertTrue(calendar.contains("Featured crops: Rice"), calendar)
+        XCTAssertTrue(calendar.contains("2026-12-15T05:59:59"), calendar)
+        let events = try await guide.reader.eventCalendar(starting: "2026-12-15")
+        XCTAssertEqual(events.events.map(\.title), ["Sample deadline", "Date only event", "Until claimed reward", "Unknown ending", "Future event"])
+        XCTAssertEqual(events.events.first?.end, "2026-12-15T05:59:59+08:00")
+        XCTAssertNil(events.events[1].announcementURL)
+        let eventReport = try await tools.perform("get_event_calendar", argumentsJSON: #"{"starting":"2026-12-15"}"#)
+        XCTAssertTrue(eventReport.contains("2026-12-15 05:59:59+08:00"), eventReport)
+        XCTAssertTrue(eventReport.contains("Until claimed · check eligibility"), eventReport)
+        XCTAssertTrue(eventReport.contains("Unknown ending · End unknown"), eventReport)
+        XCTAssertTrue(eventReport.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), eventReport)
+        XCTAssertFalse(eventReport.contains("Closed event"), eventReport)
+        let news = try await tools.perform("get_game_news", argumentsJSON: #"{"since":"2026-12-04"}"#)
+        XCTAssertTrue(news.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), news)
+        XCTAssertTrue(news.contains("Community summary: Sample community summary"), news)
+        let tableIndex = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"query":"bond"}"#)
+        XCTAssertTrue(tableIndex.contains("bond-levels · Bond Levels"), tableIndex)
+        let table = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1}"#)
+        XCTAssertTrue(table.contains("Sample Friend [neighbor.1]"), table)
+        XCTAssertTrue(table.contains("Reaches Bond level: 3"), table)
+        XCTAssertFalse(table.contains("Other Friend"), table)
+        XCTAssertTrue(table.contains("More matches: offset 1"), table)
+        let next = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1,"offset":1}"#)
+        XCTAssertTrue(next.contains("Next Memo"), next)
+        let vignette = try await tools.perform("plan_vignette", argumentsJSON: #"{"name":"Sample Garden"}"#)
+        XCTAssertTrue(vignette.contains("Flower Plant x4"), vignette)
+        XCTAssertTrue(vignette.contains("Setup area: 4 x 4"), vignette)
+        XCTAssertTrue(vignette.contains("Gather 3"), vignette)
         let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
         let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)
@@ -231,6 +292,20 @@ final class RecipeGuideTests: XCTestCase {
         let possiblySpent = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(possiblySpent.contains("Recount after finishing a recipe or gift."), possiblySpent)
         XCTAssertFalse(possiblySpent.contains("Gather 3"), possiblySpent)
+        let saved = try await tools.reply("save_vignette_goal", argumentsJSON: #"{"name":"Sample Garden"}"#)
+        let savedPlan = try await journal.read(scope)
+        let vignetteGoal = try XCTUnwrap(savedPlan.goals.first(where: { $0.title == "Sample Garden" }))
+        XCTAssertEqual(vignetteGoal.setup?.referenceName, "Sample Garden")
+        XCTAssertEqual(vignetteGoal.setup?.gatheringTargets, ["crop.001": 5, "forage.77": 4])
+        XCTAssertTrue(saved.text.contains("Saved in this play plan"), saved.text)
+        XCTAssertEqual(saved.goal?.id, vignetteGoal.id)
+        _ = try await tools.perform("save_vignette_goal", argumentsJSON: #"{"name":"Sample Garden"}"#)
+        let afterRetry = try await journal.read(scope)
+        XCTAssertEqual(afterRetry, savedPlan)
+        let conflict = try? await tools.perform("save_vignette_goal", argumentsJSON: #"{"name":"Sample Garden","title":"Make tart"}"#)
+        XCTAssertNil(conflict)
+        let afterConflict = try await journal.read(scope)
+        XCTAssertEqual(afterConflict, savedPlan)
         await session.close()
 
         let otherScope = PlayGoalScope(journalID: UUID(), role: try XCTUnwrap(scope.role))
@@ -240,6 +315,27 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(unknown.contains("target 5 · No saved count. Check bag first."), unknown)
         XCTAssertFalse(unknown.contains("Gather 3"), unknown)
         await other.close()
+    }
+
+    func testItemUsesDistinguishesCookingLinksFromLabelLeads() async throws {
+        let guide = guide()
+        let session = try await LocalPlanetSession.openGuides(gradeReader: guide.reader)
+        let tools = try await session.catalogue()
+        let first = try await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"forage.77","limit":1}"#)
+        XCTAssertTrue(first.contains("Orchard Friend"), first)
+        XCTAssertTrue(first.contains("More usedIn: offset 1"), first)
+        XCTAssertTrue(first.contains("recipe.1"), first)
+        XCTAssertFalse(first.contains("ingredient label only"), first)
+        let second = try await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"forage.77","relation":"cooksInto","limit":1,"offset":1}"#)
+        XCTAssertTrue(second.contains("Fruit Tart"), second)
+        XCTAssertTrue(second.contains("ingredient label only"), second)
+        XCTAssertFalse(second.contains("Orchard Friend"), second)
+        let partial = try await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"forage.78"}"#)
+        XCTAssertTrue(partial.contains("Orchard Friend"), partial)
+        XCTAssertTrue(partial.contains("Cooking links:"), partial)
+        let invalid = try? await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"local.77"}"#)
+        XCTAssertNil(invalid)
+        await session.close()
     }
 
     func testPickingCluesSurviveWithoutAStopAndPrivateIDsStayLocal() async throws {

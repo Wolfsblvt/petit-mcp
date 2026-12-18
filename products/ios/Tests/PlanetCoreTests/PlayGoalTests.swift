@@ -3,6 +3,32 @@ import PlanetCore
 import XCTest
 
 final class PlayGoalTests: XCTestCase {
+    func testSupportingJournalPagesSurvivePlanTransferIndependentlyOfTheOriginal() async throws {
+        let journal = PlayGoalJournal()
+        var goal = PlayGoal(title: "The fish under the bridge")
+        let original = UUID()
+        let first = UUID()
+        let second = UUID()
+        goal.journalPageID = original
+        goal.addSupportingJournalPage(first)
+        goal.addSupportingJournalPage(original)
+        goal.addSupportingJournalPage(first)
+        goal.addSupportingJournalPage(second)
+        try await journal.save(goal, in: .personal)
+
+        let destination = PlayGoalJournal()
+        let bytes = try await journal.exportPlan(in: .personal)
+        let preview = try await destination.previewPlan(bytes, in: .personal)
+        let restored = try await destination.restore(preview)
+        var edited = try XCTUnwrap(restored.goals.first)
+        XCTAssertEqual(edited.journalPageID, original)
+        XCTAssertEqual(edited.supportingJournalPageIDs, [first, second])
+        edited.removeSupportingJournalPage(first)
+        let updated = try await destination.save(edited, in: .personal)
+        XCTAssertEqual(updated.goals.first?.journalPageID, original)
+        XCTAssertEqual(updated.goals.first?.supportingJournalPageIDs, [second])
+    }
+
     func testPutAwaySurvivesTransferWithoutFinishingOrPromotingTheIdea() async throws {
         let journal = PlayGoalJournal()
         let idea = try await journal.change(.save, title: "Pear tree", priority: 5, minutes: 8,

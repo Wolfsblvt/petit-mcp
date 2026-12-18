@@ -16,7 +16,9 @@ PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
 INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
 LOGIN_ACTION = ("Sign back in to HoYoLAB on the collector. Use its reconnect launcher or run petit-connect "
                 "--planet-card --state-dir PATH with its existing private state directory, then refresh web_check_in. "
-                "The saved count may be out of date.")
+                "On Linux, open the check-in page directly with petit-connect --web-check-in --state-dir PATH "
+                "--sign-in-browser /usr/bin/google-chrome (or the installed Chrome path). Close Chrome before "
+                "refreshing. The saved count may be out of date.")
 
 
 class AccountReading(BaseModel):
@@ -110,8 +112,7 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
 
     try:
         async with async_playwright() as driver:
-            context = await open_profile(driver, directory, channel, headless=True, block_workers=True)
-            try:
+            async with open_profile(driver, directory, channel, headless=True, block_workers=True) as context:
                 page = context.pages[0] if context.pages else await context.new_page()
                 if fixture:
                     await fixture(page)
@@ -120,8 +121,6 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
                 if reading["status"] == "sign_in_required":
                     reading["action"] = LOGIN_ACTION
                 return {**source, **reading, "observed_at": account.now()}
-            finally:
-                await context.close()
     except CollectorBrowserError as error:
         return {**source, "status": error.status, "action": str(error)}
     except BrowserTimeout:

@@ -10,7 +10,7 @@ struct JournalAboutView: View {
                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
                     LabeledContent("Version", value: "\(version) (\(build))")
                 }
-                Link("Source code on GitHub", destination: URL(string: "https://github.com/Wolfsblvt/petit-mcp")!)
+                Link("Source code on GitHub", destination: Self.sourceCode)
                 license("Planet Journal · AGPL-3.0-or-later", file: "LICENSE")
             }
             Section("Help and privacy") {
@@ -29,6 +29,15 @@ struct JournalAboutView: View {
     }
 
     private static let documentation = URL(string: "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/planet-journal/")!
+
+    private static let sourceCode: URL = {
+        let repository = URL(string: "https://github.com/Wolfsblvt/petit-mcp")!
+        guard let revision = Bundle.main.object(forInfoDictionaryKey: "PetitBuildSourceRevision") as? String,
+              revision.range(of: #"\A[0-9a-f]{40}\z"#, options: .regularExpression) != nil else {
+            return repository
+        }
+        return repository.appendingPathComponent("tree").appendingPathComponent(revision)
+    }()
 
     private func license(_ title: String, file: String, in directory: String? = nil) -> some View {
         NavigationLink(title) {

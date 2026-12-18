@@ -19,6 +19,17 @@ def is_open_goal(goal: dict) -> bool:
     return not goal["done"] and not goal.get("paused")
 
 
+def goals_for_planet(goals: list[dict], uid: str | None, server: str | None, roles: list[dict]) -> list[dict]:
+    """A setup belongs to its observed planet, even when general goals are shared."""
+    selected = None
+    if uid is not None and server is not None:
+        selected = {"uid": uid, "server": server}
+    elif len(roles) == 1:
+        selected = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
+    return [goal for goal in goals if is_open_goal(goal) and
+            (not goal.get("setup") or goal["setup"]["planet"] == selected)]
+
+
 def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None) -> list[dict]:
     """Recall recent stopping points without changing the order used to plan a visit."""
     if goal_id is not None:
@@ -30,6 +41,9 @@ def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None)
             labels = [goal.get(key, "") for key in ("title", "note", "bookmark", "sighting_label")]
             labels.extend(goal.get("crafts", {}))
             labels.extend(entry["text"] for entry in goal.get("story_entries", []))
+            if setup := goal.get("setup"):
+                labels.append(setup.get("name", ""))
+                labels.extend(row["name"] for row in setup["requirements"])
             text = name_key(" ".join(labels))
             return all(word in text for word in words)
 
@@ -152,6 +166,7 @@ class GoalPlan(TypedDict):
     first_goal_previews: NotRequired[dict[str, str] | None]
     bookmark_offer: NotRequired[BookmarkOffer | None]
     saved_goal_crafts: NotRequired[dict[str, dict[str, int]] | None]
+    saved_goal_setups: NotRequired[dict[str, dict[str, Any]] | None]
     other_open_goals: NotRequired[list[OtherGoal] | None]
 
 
@@ -341,6 +356,9 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
     saved = {g["id"]: g["crafts"] for g in active if g.get("crafts")}
     if saved:
         details["saved_goal_crafts"] = saved
+    setups = {g["id"]: g["setup"] for g in active if g.get("setup")}
+    if setups:
+        details["saved_goal_setups"] = setups
     if minutes is None:
         usual = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))
     else:
@@ -397,6 +415,8 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
             move["reason"] = "Your first choice for this visit. " + move["reason"]
         if goal["id"] in estimates:
             move["reason"] += " Using your estimate for this visit."
+        if goal.get("setup"):
+            move["reason"] += " Recheck the saved setup checklist against this planet’s dated bag."
         move.update(_goal_notes(goal))
         selected.append(move)
     if first_goal_id is not None:

@@ -65,3 +65,487 @@ struct MemoGuideView: View {
         }
     }
 }
+
+/// Browse public gameplay explanations without opening Sprout or connecting a planet.
+struct GameGuidesView: View {
+    private struct Search: Equatable {
+        let query: String
+        let id = UUID()
+    }
+
+    @State private var query = ""
+    @State private var request: Search?
+    @State private var completedQuery: String?
+    @State private var passages: [CatalogueReader.GuidePassage] = []
+    @State private var loading = false
+    @State private var failure: String?
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false) {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+    }
+
+    private let suggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if request == nil {
+                    Text("What would you like to know?").font(.title2.bold())
+                    Text("Explore community explanations of the little things that make your planet tick.")
+                        .foregroundStyle(.secondary)
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        Button {
+                            query = suggestion
+                            search(suggestion)
+                        } label: {
+                            Label(suggestion, systemImage: "magnifyingglass")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    NavigationLink {
+                        GameCalendarView()
+                    } label: {
+                        Label("Seasons and crop calendar", systemImage: "calendar")
+                    }
+                    NavigationLink {
+                        GameEventCalendarView()
+                    } label: {
+                        Label("Event deadlines", systemImage: "calendar.badge.clock")
+                    }
+                    NavigationLink {
+                        GameNewsView()
+                    } label: {
+                        Label("Latest game announcements", systemImage: "newspaper")
+                    }
+                    NavigationLink {
+                        ReferenceTablesView(journal: journal, scope: scope, sample: sample)
+                    } label: {
+                        Label("Gameplay reference tables", systemImage: "books.vertical")
+                    }
+                }
+                if loading { ProgressView("Finding guide passages…") }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { if let request { search(request.query) } }
+                }
+                if let completedQuery {
+                    Text("Results for “\(completedQuery)”").font(.headline)
+                    if passages.isEmpty {
+                        Text("No matching passages. Try a different gameplay term.").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(passages.enumerated()), id: \.offset) { result in
+                        let passage = result.element
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(passage.title).font(.headline)
+                            Text(passage.text).textSelection(.enabled)
+                            if let source = passage.sourceURL {
+                                Link(destination: source) {
+                                    Label("Read the full guide", systemImage: "arrow.up.right")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                            }
+                        }
+                        Divider()
+                    }
+                }
+                Link("Community guides by Miracle Parade", destination: URL(string: "https://miracleparade.com/guides/life-guide")!)
+                    .font(.footnote)
+                Text("Your search sends public gameplay terms to Miracle Parade. Keep personal details out of the search.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Game guides")
+        .searchable(text: $query, prompt: "Ask about a game mechanic")
+        .onSubmit(of: .search) { search(query) }
+        .task(id: request) {
+            guard let request else { return }
+            do {
+                let matches = try await CatalogueReader.shared.searchGuides(request.query)
+                try Task.checkCancellation()
+                passages = matches
+                completedQuery = request.query
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+            loading = false
+        }
+    }
+
+    private func search(_ text: String) {
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        guard term.count <= 200 else {
+            failure = "Use at most 200 characters for a gameplay search."
+            return
+        }
+        failure = nil
+        loading = true
+        request = Search(query: term)
+    }
+}
+
+private func calendarGameDate(_ date: Date) -> String {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.calendar = Calendar(identifier: .gregorian)
+    format.dateFormat = "yyyy-MM-dd"
+    return format.string(from: date)
+}
+
+/// Present the public schedule in game time with an explicit, editable game date.
+struct GameCalendarView: View {
+    @State private var day = Date.now
+    @State private var schedule: CatalogueReader.GameCalendar?
+    @State private var loadedDay: String?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    private var gameDate: String { calendarGameDate(day) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                DatePicker("In-game date", selection: $day, displayedComponents: .date)
+                Text("Use the date shown in your game. Rotation times are on the game server clock.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Event deadlines") { GameEventCalendarView(initialDate: day) }
+                if let schedule {
+                    Text("From \(loadedDay ?? gameDate)").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Featured Greenmarket crops").font(.title2.bold())
+                    if schedule.market.isEmpty { Text("No published crop windows from this date.") }
+                    ForEach(Array(schedule.market.enumerated()), id: \.offset) { entry in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(entry.element.featuredCrops.joined(separator: " · ")).font(.headline)
+                            dates(entry.element)
+                        }
+                        Divider()
+                    }
+                    Text("Seasons").font(.title2.bold())
+                    if schedule.seasons.isEmpty { Text("No published season windows from this date.") }
+                    ForEach(Array(schedule.seasons.enumerated()), id: \.offset) { entry in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(entry.element.season?.capitalized ?? "Unspecified season").font(.headline)
+                            dates(entry.element)
+                        }
+                        Divider()
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { attempt += 1 }
+                } else if loadedDay != gameDate {
+                    ProgressView("Reading the calendar…")
+                }
+                Link("Miracle Parade · Public calendar", destination: URL(string: "https://miracleparade.com/calendar")!)
+                Text("Featured crops are published rotation information. Check your market for actual bids before selling.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Game calendar")
+        .task(id: gameDate + "-\(attempt)") {
+            let requestedDay = gameDate
+            failure = nil
+            do {
+                let result = try await CatalogueReader.shared.gameCalendar(starting: requestedDay)
+                try Task.checkCancellation()
+                schedule = result
+                loadedDay = requestedDay
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func dates(_ window: CatalogueReader.GameCalendar.Window) -> some View {
+        let start = window.start.replacingOccurrences(of: "T", with: " ")
+        let end = window.end.replacingOccurrences(of: "T", with: " ")
+        return Text("\(start) – \(end)").font(.subheadline).foregroundStyle(.secondary)
+    }
+}
+
+/// Published event dates are intentionally separate from the game-server crop clock and the player's claimed rewards.
+struct GameEventCalendarView: View {
+    @State private var day: Date
+    @State private var calendar: CatalogueReader.EventCalendar?
+    @State private var loadedDay: String?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    init(initialDate: Date = .now) { _day = State(initialValue: initialDate) }
+    private var gameDate: String { calendarGameDate(day) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                DatePicker("In-game date", selection: $day, displayedComponents: .date)
+                Text("Current published deadlines appear first. Check the game for your eligibility and claims.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if let calendar, let loadedDay {
+                    Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
+                    if calendar.events.isEmpty { Text("No published event windows from this date.") }
+                    ForEach(calendar.events) { event in
+                        VStack(alignment: .leading, spacing: 7) {
+                            if event.upcoming(on: loadedDay) { Text("Upcoming · \(event.start)").font(.caption).foregroundStyle(.secondary) }
+                            Text(event.title).font(.headline)
+                            Text(event.end == nil ? event.endingLabel : "Ends \(event.endingLabel)").font(.subheadline.weight(.semibold))
+                            if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
+                            if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Divider()
+                    }
+                    if calendar.totalMatching > calendar.events.count {
+                        Text("Showing \(calendar.events.count) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { attempt += 1 }
+                } else if loadedDay != gameDate {
+                    ProgressView("Reading event dates…")
+                }
+                Link("Miracle Parade · Published events", destination: ReferenceTable.source("events"))
+                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Event deadlines")
+        .task(id: gameDate + "-\(attempt)") {
+            let requestedDay = gameDate
+            failure = nil
+            do {
+                let result = try await CatalogueReader.shared.eventCalendar(starting: requestedDay)
+                try Task.checkCancellation()
+                calendar = result
+                loadedDay = requestedDay
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Source-linked announcements are available without a game sign-in.
+struct GameNewsView: View {
+    @State private var announcements: [CatalogueReader.Announcement]?
+    @State private var failure: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("From the Starsea").font(.largeTitle.bold())
+                Text("Recent official notices, indexed by Miracle Parade.")
+                    .foregroundStyle(.secondary)
+                if let announcements {
+                    if announcements.isEmpty { Text("No announcements available right now.") }
+                    ForEach(announcements) { announcement in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(announcement.date + (announcement.category.map { " · " + $0.capitalized } ?? ""))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let url = announcement.officialURL {
+                                Link(destination: url) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(announcement.headline).font(.title3.weight(.semibold))
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right").font(.footnote)
+                                    }
+                                }
+                            }
+                            if let summary = announcement.communitySummary, !summary.isEmpty {
+                                Text(summary).font(.subheadline)
+                                Text("Community summary").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Divider()
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { Task { await refresh() } }
+                } else if announcements == nil {
+                    ProgressView("Reading recent announcements…")
+                }
+                Link("Official Petit Planet news", destination: URL(string: "https://planet.hoyoverse.com/en-us/news")!)
+                    .font(.footnote)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Game news")
+        .task { await refresh() }
+        .refreshable { await refresh() }
+    }
+
+    private func refresh() async {
+        failure = nil
+        do {
+            let latest = try await CatalogueReader.shared.recentNews(limit: 20)
+            try Task.checkCancellation()
+            announcements = latest
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+}
+
+/// The same public data index available to Sprout is browsable without a model.
+struct ReferenceTablesView: View {
+    @State private var listings: [ReferenceTable.Listing]?
+    @State private var query = ""
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false) {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+    }
+
+    var body: some View {
+        List {
+            if let listings {
+                let results = ReferenceTable.filter(listings, query: query)
+                if results.isEmpty { Text("No matching reference tables.").foregroundStyle(.secondary) }
+                ForEach(results) { listing in
+                    NavigationLink {
+                        ReferenceRowsView(listing: listing, journal: journal, scope: scope, sample: sample)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(listing.name).font(.headline)
+                            if !listing.detail.isEmpty { Text(listing.detail).font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                        .padding(.vertical, 5)
+                    }
+                }
+            } else if let failure {
+                Text(failure).foregroundStyle(.secondary)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Opening public reference tables…") }
+        }
+        .navigationTitle("Reference tables")
+        .searchable(text: $query, prompt: "Find a table")
+        .task(id: attempt) {
+            failure = nil
+            do { listings = try await CatalogueReader.shared.referenceTables() }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+}
+
+private struct ReferenceRowsView: View {
+    private struct SetupDraft: Identifiable {
+        let goal: PlayGoal
+        let matchID: String
+        var id: UUID { goal.id }
+    }
+    let listing: ReferenceTable.Listing
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var table: ReferenceTable?
+    @State private var query = ""
+    @State private var section: String?
+    @State private var visible = 12
+    @State private var failure: String?
+    @State private var attempt = 0
+    @State private var readAt: Date?
+    @State private var draft: SetupDraft?
+    @State private var saved: Set<String> = []
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                if let table {
+                    if !table.detail.isEmpty { Text(table.detail).foregroundStyle(.secondary) }
+                    if table.sectionIDs.count > 1 {
+                        Picker("Table section", selection: $section) {
+                            Text("All sections").tag(nil as String?)
+                            ForEach(table.sectionIDs, id: \.self) { id in Text(id.replacingOccurrences(of: "-", with: " ").capitalized).tag(Optional(id)) }
+                        }
+                    }
+                    let matches = table.matches(query: query, section: section)
+                    Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
+                    ForEach(matches.prefix(visible)) { match in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
+                            ForEach(match.fields) { field in
+                                if field.id == match.fields.first?.id {
+                                    Text(field.value).font(.headline)
+                                } else {
+                                    Text("\(field.label): \(field.value)").font(.subheadline)
+                                }
+                            }
+                            if listing.key == "vignettes", !sample, let readAt,
+                               let goal = match.vignetteGoal(readAt: readAt) {
+                                if saved.contains(match.id) {
+                                    Text("Added to your play plan").font(.footnote).foregroundStyle(.secondary)
+                                } else {
+                                    Button("Plan this setup") { draft = SetupDraft(goal: goal, matchID: match.id) }
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                        .textSelection(.enabled)
+                        Divider()
+                    }
+                    if matches.count > visible {
+                        Button("Show more entries") { visible += 12 }
+                    }
+                    Link("Read the full table on Miracle Parade", destination: listing.source)
+                } else if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { attempt += 1 }
+                } else { ProgressView("Reading \(listing.name)…") }
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(listing.name)
+        .searchable(text: $query, prompt: "Search this table")
+        .onChange(of: query) { _ in visible = 12 }
+        .onChange(of: section) { _ in visible = 12 }
+        .task(id: attempt) {
+            failure = nil
+            do {
+                let result = try await CatalogueReader.shared.referenceTable(listing.key)
+                try Task.checkCancellation()
+                table = result
+                readAt = .now
+            }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+        .sheet(item: $draft) { entry in
+            PlayGoalEditor(goal: entry.goal, existing: false, journal: journal, scope: scope, sample: sample,
+                           save: { edited in
+                               _ = try await journal.save(edited, in: scope)
+                               saved.insert(entry.matchID)
+                           }, delete: {})
+        }
+    }
+}

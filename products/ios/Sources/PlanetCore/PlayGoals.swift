@@ -38,6 +38,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
+    /// Requirements copied deliberately from a journal screenshot, with optional player-confirmed identities.
+    public var setup: SavedSetup?
     /// Keep the observation separate from the player's editable "where I left it" text.
     public var sighting: CreatureGuide.Sighting?
     /// The player's identification of this story, independent of any later edits to their collection.
@@ -116,6 +118,24 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
     /// The original page in the same journal, if it is still available.
     public var journalPageID: UUID?
+    private var supportingJournalPages: [UUID]?
+    public var supportingJournalPageIDs: [UUID] { supportingJournalPages ?? [] }
+
+    /// Keep a later journal page with the story without copying its content.
+    public mutating func addSupportingJournalPage(_ id: UUID) {
+        guard id != journalPageID, !supportingJournalPageIDs.contains(id) else { return }
+        supportingJournalPages = supportingJournalPageIDs + [id]
+    }
+
+    public mutating func removeSupportingJournalPage(_ id: UUID) {
+        let remaining = supportingJournalPageIDs.filter { $0 != id }
+        supportingJournalPages = remaining.isEmpty ? nil : remaining
+    }
+
+    var validJournalPageLinks: Bool {
+        Set(supportingJournalPageIDs).count == supportingJournalPageIDs.count
+            && !supportingJournalPageIDs.contains { $0 == journalPageID }
+    }
 
     public var packingItems: [RecipeIngredient] {
         if let giftVisit { return [giftVisit.item] }
@@ -138,6 +158,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     /// Keep a saved recipe or gift recognizable even after the player renames the goal.
     public var savedPlanDetail: String? {
+        if let setup { return "Setup · \(setup.items.count) requirements" }
         if let gift = giftVisit {
             let item = gift.giftName == gift.giftID ? gift.giftID : "\(gift.giftName) [\(gift.giftID)]"
             return "Gift for \(gift.neighborName) · " + item
@@ -337,6 +358,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
                     || goal.sightingReports.contains { $0.sighting.clues.localizedStandardContains(word) }
                     || goal.storyEntries.contains { $0.text.localizedStandardContains(word) }
                     || items.contains { $0.matches(word) }
+                    || goal.setup?.items.contains { item in
+                        item.name.localizedStandardContains(word) || item.selectedID == word ||
+                            item.selectedName?.localizedStandardContains(word) == true
+                    } == true
             }
         }
     }
@@ -483,8 +508,20 @@ public struct SavedClueMatch: Identifiable, Sendable {
 
 /// All windows in the app use one writer. A sample or test can supply an in-memory journal.
 public actor PlayGoalJournal {
-    public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
-        .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
+    public static let device: PlayGoalJournal = {
+        #if targetEnvironment(simulator)
+        // A simulator journey needs a real file that survives relaunch without sharing other tests' goals.
+        if let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_PLAY_PLAN"],
+           let journey = UUID(uuidString: value) {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("PlanetJournalUITests", isDirectory: true)
+                .appendingPathComponent(journey.uuidString, isDirectory: true)
+            return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
+        }
+        #endif
+        let directory = URL.applicationSupportDirectory.appendingPathComponent("PlanetJournal", isDirectory: true)
+        return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
+    }()
     public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
@@ -572,13 +609,14 @@ public actor PlayGoalJournal {
     /// Replace the count the player saw, without overwriting a newer edit in another window.
     @discardableResult
     public func recordDough(_ amount: Int?, replacing previous: BagCrop?, in scope: PlayGoalScope,
-                            now: Date = .now) throws -> PlayGoals {
+                            now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
         guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             guard plan.dough == previous else { throw InputError.supersededCount }
             var bag = plan.ingredientBag.filter { $0.itemID != PlayGoals.doughID }
             if let amount {
-                bag.append(BagCrop(itemID: PlayGoals.doughID, name: "Dough", quantity: amount, observedAt: now))
+                bag.append(try Self.stack(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
+                                          previous: previous, now: now, screenshotTakenAt: screenshotTakenAt))
             }
             plan.reportedIngredients = bag
         }
@@ -792,11 +830,25 @@ public actor PlayGoalJournal {
     }
 
     @discardableResult
+    public func savePublishedVignette(_ goal: PlayGoal, in scope: PlayGoalScope) throws -> PlayGoal {
+        guard let setup = goal.setup, let referenceName = setup.referenceName, setup.valid else { throw InputError.invalidGoal }
+        let matches = try read(scope).goals.filter { $0.title.caseInsensitiveCompare(goal.title) == .orderedSame }
+        guard matches.count <= 1 else { throw InputError.ambiguousGoal }
+        if let existing = matches.first {
+            guard existing.setup?.referenceName == referenceName else { throw InputError.ambiguousGoal }
+            return existing
+        }
+        _ = try save(goal, in: scope)
+        return goal
+    }
+
+    @discardableResult
     public func save(_ goal: PlayGoal, in scope: PlayGoalScope) throws -> PlayGoals {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
-              edited.validSightings, edited.validStoryEntries,
+              edited.validSightings, edited.validStoryEntries, edited.validJournalPageLinks,
+              edited.setup?.valid != false,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             let index = plan.goals.firstIndex(where: { $0.id == edited.id })

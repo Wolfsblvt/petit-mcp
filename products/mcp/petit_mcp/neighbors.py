@@ -44,6 +44,33 @@ def preferences_for(entry):
     return refs, preferences
 
 
+def neighbor_profile(entry: dict, language: str) -> dict:
+    """Project public encounter and profile facts from the already-fetched entry."""
+    profile = {}
+    galaxy = entry.get("galaxy")
+    if isinstance(galaxy, dict) and isinstance(galaxy.get("value"), str):
+        profile["galaxy"] = galaxy["value"]
+    unlock = entry.get("unlock")
+    if isinstance(unlock, dict):
+        if value := catalogue.localized(unlock.get("value"), language):
+            profile["encounter"] = value
+    relevant = {"role", "also likes", "also dislikes", "bff outfit", "secret recipe",
+                "voyage skills", "luca fruit", "seasonal neighbor", "favorite home style"}
+    facts = {}
+    rows = entry.get("extra")
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            label = catalogue.localized(row.get("label"), "eng")
+            value = catalogue.localized(row.get("value"), language)
+            if isinstance(label, str) and label.casefold() in relevant and isinstance(value, str) and value.strip():
+                facts[label.casefold()] = value
+    if facts:
+        profile["facts"] = facts
+    return profile
+
+
 async def gift_names(refs: list[dict], language: str, *, practice: bool) -> dict:
     """Sample gift references include their own names and must stay off the public catalogue."""
     if practice:
@@ -55,13 +82,27 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     practice = sample.sample_active.get() and slug.startswith("sample-")
     result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
     if result["status"] != "ok":
+        if not practice and result["status"] in {"source_unavailable", "rate_limited"} and (hints := category_hints(slug)):
+            return {**result, "category_hints": hints,
+                    "coverage": "Only dated community category hints are available. Exact gift reactions and bag choices are unconfirmed."}
         return result
     entry = result.pop("data")
     parsed = preferences_for(entry)
     if parsed is None:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     refs, preferences = parsed
-    descriptions = await gift_names(refs, language, practice=practice)
+    if not practice and candidates is not None:
+        # Explicit public item lookups can describe unlisted candidates. Journal gift planning
+        # never passes its private recorded bag here.
+        public_candidates = [key for key in dict.fromkeys(candidates) if catalogue.PUBLIC_ITEM.fullmatch(key)]
+        if public_candidates:
+            selected_refs = [ref for ref in refs if ref["id"] in candidates]
+            selected_refs.extend({"id": key} for key in public_candidates if key not in preferences)
+            descriptions = await catalogue.describe_items(selected_refs, language, include_gift_traits=True)
+        else:
+            descriptions = await gift_names(refs, language, practice=practice)
+    else:
+        descriptions = await gift_names(refs, language, practice=practice)
     ranked = {key: [] for key in (*PREFERENCES, "conflicting", "unlisted")}
     for key in dict.fromkeys(preferences if candidates is None else candidates):
         info = descriptions.get(key, {"id": key})
@@ -70,14 +111,17 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
             preference, = labels
         else:
             preference = "conflicting" if labels else "unlisted"
+        if preference == "unlisted" and not info.get("name") and not info.get("catalogue_traits"):
+            info = {"id": key}
         ranked[preference].append(info)
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
+            "neighbor_profile": neighbor_profile(entry, language),
             "category_hints": None if practice else category_hints(entry.get("slug", slug)),
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
             "selection": "player-supplied candidates" if candidates is not None else "catalogue-listed gifts",
-            "coverage": "Reference preferences for the named Neighbor. Unlisted gifts have unknown reactions. Your roster, Bond and today's gift status are unknown."}
+            "coverage": "Reference preferences and public profile facts for the named Neighbor. Category preferences do not establish individual reactions. Unlisted gifts have unknown reactions. Your roster, Bond, encounter progress and today's gift status are unknown."}
 
 
 def check_gift_count(gift: dict, reports: visits.GiftReports) -> None:
@@ -114,6 +158,7 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
     available.sort(key=lambda gift: "recount" in gift)
     return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
+            "neighbor_profile": plan["neighbor_profile"],
             "category_hints": plan["category_hints"],
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,
@@ -128,7 +173,14 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
     reference, by_name, refs = await neighbor_index(language)
     answer["gift_reference"] = reference
     if reference["status"] != "ok":
-        return {**answer, "gift_status": reference["status"]}
+        answer["gift_status"] = reference["status"]
+        if not sample.sample_active.get() and reference["status"] in {"source_unavailable", "rate_limited"}:
+            # Match complete known names only. A category hint cannot reserve an item.
+            answer["suggestions"] = [
+                {**stop, "category_hints": hints} if (hints := category_hints(stop["name"].strip().casefold())) else stop
+                for stop in answer["suggestions"]
+            ]
+        return answer
     return await pack_stops(answer, by_name, refs, records, language, gift_times)
 
 
@@ -278,6 +330,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["gift"] = stop["gift"]
         elif stop.get("check_bag_for"):
             hint["check_bag_for"] = stop["check_bag_for"][:1]
+        if stop.get("category_hints"):
+            hint["category_hints"] = stop["category_hints"]
         hints.append(hint)
     route["gift_stops"] = hints
     route["packing_list"] = packed.get("packing_list", [])
@@ -339,6 +393,11 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
     packing = allocate_gifts(options, bag, descriptions, visits.GiftReports(gift_times))
+    if not sample.sample_active.get():
+        for stop in stops:
+            slug = stop.get("catalogue_neighbor", {}).get("slug")
+            if isinstance(slug, str) and not stop.get("gift") and (hints := category_hints(slug)):
+                stop["category_hints"] = hints
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
                              "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}

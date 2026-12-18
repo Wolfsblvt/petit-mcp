@@ -29,11 +29,17 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
             code = 200
         case ("/v1/neighbor", ["q": "Orchard Friend", "locale": "eng", "limit": "12", "langs": "eng"]):
             body = "[" + identity + "]"; code = 200
+        case ("/v1/neighbor", ["q": "Heyu", "locale": "eng", "limit": "12", "langs": "eng"]),
+             ("/v1/neighbor/heyu", ["langs": "eng"]):
+            body = ""; code = 503
         case ("/v1/neighbor/orchard-friend", ["langs": "eng"]):
-            body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}]}"#
+            body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}],"galaxy":{"value":"sample-galaxy"},"unlock":{"value":{"eng":"Meet during the sample event"}},"extra":[{"label":{"eng":"Also likes"},"value":{"eng":"White"}},{"label":{"eng":"Voyage skills"},"value":{"eng":"Expert: Harvesting"}}]}"#
             code = 200
         case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3"]):
             body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"sample.2","name":{"eng":"Wooden Bench"}}]"#
+            code = 200
+        case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3,furniture.1"]):
+            body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"furniture.1","name":{"eng":"Sample Table"},"extra":[{"label":{"eng":"Color"},"value":{"eng":"White, Black"}},{"label":{"eng":"Material"},"value":{"eng":"Wood"}}]}]"#
             code = 200
         case ("/v1/neighbor/quiet", ["langs": "eng"]):
             body = #"{"id":"neighbor.2","kind":"neighbor","slug":"quiet","lovedGifts":[]}"#
@@ -49,14 +55,36 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testCandidateTraitsReachTheAssistantWithoutPromotingUnlistedGifts() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let visit = try await guide.visit("orchard-friend", candidateIDs: ["furniture.1"])
+        XCTAssertEqual(visit.candidates.first?.title, "Sample Table")
+        XCTAssertNil(visit.candidates.first?.reaction)
+        XCTAssertFalse(visit.gifts.contains { $0.id == "furniture.1" })
+        XCTAssertEqual(visit.profileFacts, ["Galaxy: sample-galaxy", "Encounter: Meet during the sample event",
+                                           "Also likes: White", "Voyage skills: Expert: Harvesting"])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), neighbors: guide)
+        let report = try await session.lookupNeighbor(slug: "orchard-friend", candidateIDs: ["furniture.1"])
+        XCTAssertTrue(report.contains("Sample Table [furniture.1] · Unlisted (reaction unknown)"), report)
+        XCTAssertTrue(report.contains("Color: White, Black"), report)
+        XCTAssertTrue(report.contains("Material: Wood"), report)
+        XCTAssertTrue(report.contains("Also likes: White"), report)
+        XCTAssertTrue(report.contains("Voyage skills: Expert: Harvesting"), report)
+        await session.close()
+    }
+
     func testCommunityHintsStayOutOfIndividualReactionsAndSampleVisits() throws {
         var visit = NeighborGuide.Visit(neighbor: .init(id: "neighbor.1019", slug: "heyu", name: nil),
                                         birthday: nil, gifts: [], namesUnavailable: false, marketIDs: nil)
         let hints = try XCTUnwrap(visit.hints)
-        XCTAssertTrue(hints.report.contains("white"))
-        XCTAssertTrue(visit.report.contains("Food advice varies"))
+        XCTAssertEqual(NeighborGuide.giftHints(for: " Heyu ")?.report, hints.report)
+        XCTAssertNil(NeighborGuide.giftHints(for: "Orchard Friend"))
+        XCTAssertTrue(hints.report.contains("desserts"))
+        XCTAssertTrue(visit.report.contains("different additional categories"))
         XCTAssertTrue(visit.report.contains("https://petitplanetwiki.net/neighbors/heyu/"))
-        XCTAssertFalse(hints.report.contains("May dislike"))
+        XCTAssertTrue(hints.report.contains("dishes containing seafood"))
         XCTAssertTrue(visit.gifts.isEmpty)
         visit.syntheticExample = true
         XCTAssertNil(visit.hints)
@@ -388,6 +416,12 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertFalse(answer.contains("Loved: Pear Lantern, Wooden Bench"))
         let empty = try await session.lookupNeighbor(slug: "quiet")
         XCTAssertTrue(empty.contains("No gift preferences are listed"))
+        let byName = try await session.lookupNeighbor(query: "Heyu")
+        let bySlug = try await session.lookupNeighbor(slug: "heyu")
+        XCTAssertEqual(byName, bySlug)
+        XCTAssertTrue(byName.contains("Only the bundled gift clues are available"))
+        XCTAssertTrue(byName.contains("May like · white"))
+        XCTAssertFalse(byName.contains("Loved:"))
         await session.close()
     }
 }

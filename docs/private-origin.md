@@ -4,6 +4,12 @@
 
 The private HTTP origin is a single-player MCP server for an operator who controls both the host and a Cloudflare Access application. This is a development deployment contract. The community service will need its own account linking, user isolation and support.
 
+## Check connection and freshness
+
+Ask “Are my planet and market readings current?” The **Reading status** card shows the last complete Planet Card, newer partial snapshots, the saved date of each planet section, home market shelves, visiting boards and web reward status separately. It also shows the most recent recorded refresh attempt and whether a market period has expired.
+
+When the collector offers a refresh action, choose the source you need. The card checks saved reading dates afterward and reports whether new readings were actually confirmed. **Check saved readings** checks the dates without requesting another refresh. If sign-in is required, follow the collector's reconnect instructions and check again after signing in.
+
 ## Remember an attached screenshot
 
 If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. The save receipt identifies the connected server's single-player journal and the saved page ID. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.
@@ -18,7 +24,20 @@ Ask “How many web check-ins until I get more Stone?” The **Web check-in** ca
 
 Enter **Claims this month** and choose **Find a reward**. If the reward appears several times, the card finds the next occurrence after that count. Clear the count to see the first occurrence. Trying another number stays in the card and leaves your account status unchanged. Check HoYoLAB for availability today.
 
+## Compare gifts
+
+Ask “Compare these possible gifts for Heyu” and name the items. The assistant can open **Compare gifts for a Neighbor** with those catalogue choices. Each tile shows the individual published reaction and available item traits. The dated gift clues remain visible beside them. **Find item** lets you add another public catalogue item and **Remove** narrows the comparison. In a compatible host the updated selection is available to your assistant. An unlisted gift remains unknown, even when one of its traits matches a general clue. This comparison leaves the saved bag and visit records alone. Ask for a bag-based gift plan separately when you want to use the counts you recorded.
+
+## Plan a Vignette
+
+Ask “What do I need to build Omni Garden?” The Vignette card shows the published area and reward, exact required items, dated bag comparisons and gathering clues. Flexible categories stay open until you confirm suitable items in game. **Add to my play plan** sends a save request to your assistant in a compatible host. Check the actual setup screen for current requirements, which can differ from the community reference.
+
+## Check event deadlines
+
+Ask “Which events end soon?” and give the date in your game. The calendar card shows listed closing dates first, then ongoing and upcoming events with their published reward descriptions. Change the date to check another day. In a compatible host, **Read announcement** opens the index’s supplied link when you choose it. A date-only ending does not specify an exact cutoff; personal reward eligibility and claims need an in-game check.
+
 ## Choose a dish
+
 
 Ask “What new dish could I try with Egg on this planet?” In a client that supports MCP Apps, the **Discover a dish** card lets you change the ingredient, Chef Level and cookware. Choose **Compare with my bag** to include dishes you already know and check each one against the same recorded stacks. **Show discovery ideas** works even with an empty bag.
 
@@ -29,6 +48,8 @@ To keep a picnic in mind as you browse, choose **Include saved goals** in the co
 Open a dish, enter how many times you want to make it and choose **Check my bag**. A recipe that names fruit might allow several substitutes. The result shows the stacks used in this estimate, their dates and any unfilled quantities. An uncounted stack could still cover a gap. Choose **Find gathering stops** to see where substitutes might be available. If two places offer fruit for the same tart, you only need to fill that gap once. The comparison leaves your counts and discoveries alone.
 
 ## Read a play plan
+
+See the first suggested move and the remaining route at a glance. Tap an upcoming move to open its details without asking the assistant to rebuild the plan. Known time estimates appear beside each move. When a saved offer expires, the route changes locally and keeps the remaining actions available.
 
 Ask “I saw a small shadow in the river at 10 pm in the rain. Give me a hint.” To keep the observation, say “Save those clues as Look near the bridge.” In **What did I see?** you can also choose **Keep these clues**, enter a title and choose **Save as a goal**. Saving requires write access and creates a goal across your planets. To find it again, open **Find saved goals** in the play plan, type “bridge” and choose **Show goals**. Choose **Check saved clues** to see how many creatures could fit. You can also do this in the visit preview in **What changed?**. The check needs tool access and leaves your journal alone. Choose **Show possible names** when you want them.
 
@@ -199,11 +220,31 @@ Run `uv run --locked petit-private-http`. The process binds IPv4 loopback. Publi
 
 You can exercise the origin before opening the tunnel. From the source checkout, run `uv run --locked python -m unittest discover -s tests -p test_remote.py`. A synthetic player connects through the MCP SDK's HTTP transport and starts with an empty journal. The test imports a Planet Card from a separate collector, checks its observation time, then saves a ten-minute goal. In a second session the player gets a fifteen-minute plan, marks the goal complete, and checks that its estimate and priority remain in the journal. This uses temporary data and a local signing fixture.
 
-An anonymous request should receive an OAuth challenge at the public edge. On ChatGPT web, open Plugins and choose **Add custom MCP server** where available to your account or workspace. Enter the HTTPS resource URL ending in `/mcp`, select OAuth, review the connection, then install the resulting plugin. Open a new Work chat, select the plugin and ask “Did my connection work? When did you last see my planet and shop?” The companion can use dated readings collected on another computer. Ask “I have fifteen minutes. What should I do first?” To check that the journal follows you between chats, save a short goal with an estimate, mark it complete in a second chat and ask for your completed goals. [OpenAI’s plugin quickstart](https://developers.openai.com/plugins/quickstart) · [Workspace availability and permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+### Connect your assistant
+
+**Codex on desktop.** In **Settings → MCP servers**, add a **Streamable HTTP** server to connect to a private HTTPS endpoint ending in `/mcp`. Save, restart when prompted and use **Authenticate** if the server requires OAuth. Check the composer’s `/mcp` list in a fresh Codex chat. For the local journal on your computer, add the [stdio command](../README.md#connect-an-assistant). These settings apply to the current Codex host. [OpenAI’s MCP client setup](https://learn.chatgpt.com/docs/extend/mcp#configure-in-the-chatgpt-desktop-app)
+
+**ChatGPT web.** In a workspace with custom MCP access, open **Plugins → Add custom MCP server**, enter the HTTPS resource URL ending in `/mcp`, select OAuth, then create and install the plugin. Open a fresh chat and choose it with **@**. If the add option is absent, check the selected workspace and role. A direct Codex connection has its own setup. [Workspace availability and permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 If the connection works but a recently added tool is missing, check how the workspace discovers tools. With **Use dynamic tools**, ChatGPT discovers them for each connection. A managed workspace using a published snapshot may need an admin or owner to refresh and publish its tool actions. After that, open a fresh chat and invoke the tool. A tool-list refresh updates what ChatGPT can call. To get newer readings in the companion, use [Refresh during play](#refresh-during-play). [OpenAI’s tool update guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#do-mcp-server-changes-auto-update-in-my-workspace)
 
 OpenAI documents custom MCP connection setup as web-only. The mobile app has a plugin directory, and capabilities vary by plugin, account and device. After connecting on web, open Plugins on the phone using the same account and workspace. If the companion is offered there, invoke it in a fresh chat and ask it to read the saved goal or planet. Seeing a plugin tile or an earlier chat answer does not establish a fresh tool call. Direct use of this private companion from ChatGPT mobile remains unverified. [Custom MCP connections](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Plugins on mobile](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+
+ChatGPT Sites can also publish an MCP server as a plugin, with separate permissions for the site, plugin and connected service. This repository does not ship a Sites deployment. A test of that route would first need a successful call from ChatGPT mobile against synthetic readings, then a separate verification of access to the private collector and journal. [Hosting a plugin with ChatGPT Sites](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)
+
+### Verify the connection and the readings
+
+> Call `get_connection_status`. Tell me when my complete Planet Card, the Starmigo shop, and each board were last read. Flag any missing or expired readings.
+
+| What the chat returns | What to check |
+| --- | --- |
+| The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting the assistant. |
+| `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
+| A collector result says `sign_in_required` | The assistant reached the MCP. Reconnect the affected source on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Reconnect the collector](DEVELOPMENT.md#sign-in-or-reconnect-the-collector) |
+| Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
+| Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
+
+An anonymous request to the protected endpoint should receive an OAuth challenge. A dated result in a fresh chat checks actual access to this installation. To exercise writes afterwards, save a short goal, mark it complete in a second connected chat and ask for your completed goals.
 
 ### Ask what to do with a harvest
 
@@ -219,19 +260,29 @@ When you want the assistant to remember a stack, give its full in-game name and 
 
 Check the returned grade, the six units available to sell, the buyer and the observation time. An unpriced stack should remain visible. A sale estimate leaves the saved count intact. After selling, tell the assistant how many are left. In your next connected chat, ask “What counts do you have for this planet, and when did I report them?”
 
+If the buyer board is out of sync but the home bids are still current, a plan using recorded surplus can estimate how many crops to sell at home to cover a seed order. The estimate keeps your reserved crops and uses the home bid deadline. Refresh the market to compare buyers.
+
+If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for a typed harvest or recorded surplus. Choose it to price the same crops at home. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
+
 If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.
 
 ## Refresh during play
 
 Ask “Refresh market prices now, then compare selling 16 Wheat here and away.” The private MCP tool **Refresh now** (`refresh_player_data`) accepts one source. Use `market` for current bids, `planet_card` after progress or a resident change, and `web_check_in` to check the web reward status. A check never claims the reward. Use saved readings for follow-up questions.
 
-On a play card that supports tool calls, **Refresh market** also appears beside the reading status when bids are missing, expired or unverified. It keeps your visit choices and reports if the collector needs you to sign in again.
+On a play card that supports tool calls, **Refresh market** appears beside the reading status when bids are missing, expired or unverified. If the home crop prices expire while the card is open, the same control appears as soon as the card checks the deadline. The refresh keeps your visit choices and reports if the collector needs you to sign in again.
 
 Use **Refresh Planet Card** on the play card after a story milestone or a Neighbor change. The card keeps your current planet and visit choices. If the collector updates another planet, the card says so and keeps the selected planet’s reading dated.
 
+Tap **Check for new readings** while the collector is working or when it has finished and the card is still waiting for the new reading. If a separate collector asks you to sign in again, use the same button after reconnecting. The card reports the most recent attempt and recalculates your plan when a newer reading arrives. These checks only read saved results and leave the collector timer alone.
+
 The refresh can return `readings_to_open` with the tool and arguments for each newly verified reading. A Planet Card receipt opens the latest complete Planet Card for the updated role, even if a different source has a newer saved reading. When a board is missing or belongs to an earlier market visit, the list leaves it out. Check each reading’s validity before using prices or visit codes.
 
-Concurrent requests for the same source share a pass with either the local browser or a [separate collector](DEVELOPMENT.md#refresh-on-demand). The pass can finish if one chat disconnects. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. Collection may still be running.
+Concurrent requests for the same source share a pass with either the local browser or a [separate collector](DEVELOPMENT.md#refresh-on-demand). The pass can finish if one chat disconnects. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. A `finished_at` timestamp confirms when the collector finished. Check the saved reading timestamps to see whether its results reached your chat.
+
+In `get_connection_status`, each planet's `snapshot_observed_at` dates the newest saved snapshot and the source and sections shown beside it. `complete_planet_card_at` dates the last complete Planet Card. A newer Battle Chronicle reading can update the snapshot without updating the complete Card.
+
+Under `market_views`, use `shop.crops.period_ends_unix` for the home crop deadline and `crop_list.period_ends_unix` for the buyer board deadline when available. Check both for a sale trip. A missing deadline leaves that price period unverified.
 
 ## State and recovery
 

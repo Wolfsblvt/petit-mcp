@@ -105,9 +105,11 @@ def harvest_suggestion(comparison: dict) -> dict:
     home = comparison["home"]
     total = home["total_proceeds"]
     if total is not None:
-        why = "You chose to stay home." if comparison.get("home_only") else "No eligible buyer improves that total."
+        why = ""
+        if not comparison.get("buyer_comparison_status"):
+            why = " You chose to stay home." if comparison.get("home_only") else " No eligible buyer improves that total."
         return {**evidence, "action": "Check the home bid for your harvest.",
-                "reason": f"Home would pay {total} Dough. {why}"}
+                "reason": f"Home would pay {total} Dough.{why}"}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
     if len(missing) == len(partial["lines"]):
@@ -165,6 +167,8 @@ def prioritize_target(suggestions: list[dict], sale: dict | None) -> None:
         if "unpriced_item_ids" in row:
             reason += " Only priced surplus from your dated bag counts is included."
         action, reason = target_move(target, reason)
+        if sale.get("buyer_comparison_status"):
+            reason += " " + sale["coverage"]
         suggestions.pop(index)
         row.update(action=action, reason=reason, visit_code=target["visit_code"])
         suggestions.insert(0, row)
@@ -218,9 +222,12 @@ def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict
         return [*suggestions, {"action": action, "reason": reason,
                                "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
-        move = harvest_suggestion(sale)
+        estimate = result.get("home_estimate", sale)
+        move = harvest_suggestion(estimate)
         move["source"] = result["source"]
         move["reason"] += " This estimate covers only the priced surplus from your dated bag counts."
+        if estimate.get("buyer_comparison_status"):
+            move["reason"] += " " + estimate["coverage"]
         move["unpriced_item_ids"] = result["unmatched_crop_ids"] + [
             row["item_id"] for row in result["stacks"] if row["available_to_sell"] and row["status"] != "priced"]
         return [move, *suggestions] if sale.get("complete_trips") else [*suggestions, move]
@@ -323,6 +330,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
                 **({"action": "Refresh your home shop before selling."} if travel.home_only else {})}
     stacks = []
     destinations = {}
+    outside_board_filter = []
     seen = set()
     for stack in harvest:
         quote = crop_quotes(shop, board, stack.crop, travel)
@@ -333,7 +341,10 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
         if key in seen:
             return {"status": "duplicate_crop", "crop": stack.crop, "action": "Combine both quantities into one stack."}
         seen.add(key)
-        stacks.append({"crop": stack.crop, "display_name": quote.get("crop") or stack.crop,
+        display_name = quote.get("crop") or stack.crop
+        if quote.get("board_filtered_to_item_id"):
+            outside_board_filter.append(display_name)
+        stacks.append({"crop": stack.crop, "display_name": display_name,
                        "item_id": item_id, "quantity": stack.quantity,
                        "home_unit_bid": quote.get("home_unit_bid"),
                        "conflicting_home_bids": quote.get("conflicting_home_bids", [])})
@@ -363,6 +374,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "board_observed_at": None if travel.home_only else board["observed_at"],
             "period_ends_unix": comparison_deadline(shop, {} if travel.home_only else board),
             **({"board_display": display} if display else {}),
+            **({"crops_outside_board_filter": outside_board_filter} if outside_board_filter else {}),
             "board_rows_seen": 0 if travel.home_only else len(board["facts"]["entries"]),
             "coverage": "Only home bids for this comparison." if travel.home_only else
                         "Sell at home and visit at most one eligible buyer. Only the displayed board is covered. "
@@ -537,5 +549,11 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         offered.append(HarvestStack(crop=item_id, quantity=quantity))
     if not offered:
         return {**result, "status": "no_priced_surplus"}
-    return {**result, "status": "priced_surplus",
-            "sale": harvest_sale(shop, board, offered, limit, target_dough=target_dough, travel=travel)}
+    sale = harvest_sale(shop, board, offered, limit, target_dough=target_dough, travel=travel)
+    result.update(status="priced_surplus", sale=sale)
+    if not travel.home_only and sale["status"] in {"needs_joint_refresh", "needs_fresh_prices"}:
+        # The shop period was verified above. Preserve the requested trip result beside a home-only estimate.
+        home = harvest_sale(shop, {}, offered, limit, target_dough=target_dough, travel=SaleTravel(home_only=True))
+        result["home_estimate"] = {**home, "buyer_comparison_status": sale["status"],
+                                   "coverage": "Only home bids are included. Refresh the shop and board together to compare buyers."}
+    return result

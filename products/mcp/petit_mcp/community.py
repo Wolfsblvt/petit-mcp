@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
+from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from . import community_pages
@@ -40,12 +40,12 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
-from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
+from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
-                     find_item_uses, get_catalogue_entry, get_launch_reward_rules, match_catalogue_names, narrow_creature_sighting,
-                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue,
-                     search_daily_tasks)
+                     find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
+                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue, search_game_guides,
+                     search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -202,7 +202,7 @@ class CommunityJournal:
             await conn.execute("""ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS note text,
                 ADD COLUMN IF NOT EXISTS bookmark text, ADD COLUMN IF NOT EXISTS bookmarked_at timestamptz,
                 ADD COLUMN IF NOT EXISTS crafts jsonb, ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false,
-                ADD COLUMN IF NOT EXISTS story_entries jsonb""")
+                ADD COLUMN IF NOT EXISTS story_entries jsonb, ADD COLUMN IF NOT EXISTS setup jsonb""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
@@ -401,7 +401,9 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner))
+                UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
+                WHERE issuer=%s AND player=%s AND setup IS NOT NULL
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -838,6 +840,8 @@ class CommunityJournal:
                 del row["note"]
             if row["crafts"] is None:
                 del row["crafts"]
+            if row["setup"] is None:
+                del row["setup"]
             if row["story_entries"] is None:
                 del row["story_entries"]
             if row["bookmark"] is None:
@@ -848,28 +852,31 @@ class CommunityJournal:
 
     async def list(self, player: str):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries FROM petit_goals
+            result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
             return await self._goal_rows(result)
 
     async def save(self, player, key, title, priority, minutes, done, note: str | None = None,
-                   bookmark: str | None = None, crafts: recipes.CraftingList | None = None):
+                   bookmark: str | None = None, crafts: recipes.CraftingList | None = None,
+                   setup: gathering.SavedSetup | None = None):
         from psycopg.types.json import Jsonb
 
         async with self.connect() as conn:
             await conn.execute("""INSERT INTO petit_goals
-                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s)
+                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts,setup)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s,%s)
                 ON CONFLICT (issuer,player,id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done,
                 paused=petit_goals.paused AND NOT excluded.done,
                 crafts=COALESCE(excluded.crafts, petit_goals.crafts),
+                setup=COALESCE(excluded.setup, petit_goals.setup),
                 note=CASE WHEN %s THEN excluded.note ELSE petit_goals.note END,
                 bookmark=CASE WHEN %s THEN excluded.bookmark ELSE petit_goals.bookmark END,
                 bookmarked_at=CASE WHEN %s AND excluded.bookmark IS DISTINCT FROM petit_goals.bookmark
                                    THEN excluded.bookmarked_at ELSE petit_goals.bookmarked_at END""",
                                (self.settings.issuer, player, key, title, priority, minutes, done, note or None,
                                 bookmark or None, bool(bookmark), Jsonb(crafts) if crafts else None,
+                                Jsonb(setup.model_dump(mode="json", exclude_none=True)) if setup else None,
                                 note is not None, bookmark is not None, bookmark is not None))
         return {"id": key, "status": "saved"}
 
@@ -885,10 +892,12 @@ class CommunityJournal:
             if row is None:
                 return {"id": key, "status": "not_found"}
             changes = normalize_goal_edits(changes, completed=row["done"])
-            fields = [name for name in ("title", "priority", "minutes", "done", "paused", "note", "bookmark", "crafts") if name in changes]
+            fields = [name for name in ("title", "priority", "minutes", "done", "paused", "note", "bookmark", "crafts", "setup") if name in changes]
             values = [changes[name] or None if name in ("note", "bookmark") else changes[name] for name in fields]
             if changes.get("crafts"):
                 values[fields.index("crafts")] = Jsonb(changes["crafts"])
+            if changes.get("setup"):
+                values[fields.index("setup")] = Jsonb(changes["setup"].model_dump(mode="json", exclude_none=True))
             if "story_entry" in changes:
                 entries = row["story_entries"] or []
                 updated = append_story_entry(entries, changes["story_entry"])
@@ -923,7 +932,7 @@ class CommunityJournal:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries FROM petit_goals
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
@@ -997,11 +1006,23 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
-                 plan_crop_care, plan_memo, search_daily_tasks, narrow_creature_sighting):
+                 plan_crop_care, plan_memo, search_daily_tasks, search_game_guides, get_game_calendar, get_game_news, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
+    app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": GIFT_VIEW}})
+    app.add_tool(show_game_calendar, title="Explore the game calendar", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": CALENDAR_VIEW}})
+    app.add_tool(get_event_calendar, title="Explore event deadlines", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
-    app.add_tool(plan_snowfall_keepsake, title="Plan a Snowfall Keepsake", annotations=READ_SOURCE,
-                 meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
+    @app.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
+    async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
+                                     completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
+                                     available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
+                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
+        """Find a seasonal reward and budget it using only the supplied player report."""
+        return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
+                                   has_travel_pass, language, checklist)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
     community_pages.register(app, journal, player_subject)
@@ -1023,6 +1044,10 @@ def application(settings: CommunitySettings, keys=None):
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
+            "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
+            "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
+            "Use get_event_calendar with the player's game date for published reward and event deadlines. "
+            "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
             "Use plan_snowfall_keepsake to budget for a seasonal reward using the player's stage, balance and open Footprints. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
@@ -1146,8 +1171,10 @@ def application(settings: CommunitySettings, keys=None):
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                       ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
-        """Compare dishes against dated bag counts. Optionally filter by a forage ingredient ID.
-        A listed alternative can fit a slot even if another stack was used in the estimate."""
+        """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
+        Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
+        Optionally filter by a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+        use plan_crafting_session to check them together against one bag."""
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
@@ -1216,6 +1243,30 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await gathering.plan(targets, records, language)
 
+    @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
+    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources. On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        gifts = await journal.gift_times(player, uid, server)
+        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server})
+        return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
+
+    @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
+    async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+                                      captured_at: AwareDatetime | None = None, language: Language = "eng",
+                                      setup_name: Name | None = None, reference_read_at: AwareDatetime | None = None) -> dict[str, Any]:
+        """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
+        Include the setup name and capture time with offset when known. Exact names and published locations come from the public catalogue.
+        For an ambiguous row, pass item_id only after the player identifies a candidate. For an unmatched category such as Flower Plant, search the public catalogue and pass item_id only after the player confirms it qualifies in game. Unresolved and repeated requirements need checking in game.
+        For a published Vignette use reference_read_at from plan_vignette. Read-only within your workspace."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        gifts = await journal.gift_times(player, uid, server)
+        result = await gathering.plan_setup(requirements, records, language, captured_at, setup_name=setup_name, reference_read_at=reference_read_at,
+                                            reports=visits.GiftReports(gifts))
+        return {**result, "role": {"uid": uid, "server": server}}
+
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
         """Remove one recorded count in your workspace, returning that count to unknown."""
@@ -1223,7 +1274,8 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
-        """Pick a gift from the dated counts recorded in this workspace for the selected planet."""
+        """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
+        this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown."""
         player = player_subject()
         return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
                                                 await journal.gift_times(player, uid, server))
@@ -1298,9 +1350,10 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-        """Recall where you left off. Find words in titles, notes, bookmarks, story entries or recipe slugs, newest bookmarks first.
+        """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes or setup requirements, newest bookmarks first.
         Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
+        Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
         return {"source": "player journal", "query": query, "goals": find_goals(await journal.list(player_subject()), query, goal_id)}
 
@@ -1314,15 +1367,32 @@ def application(settings: CommunitySettings, keys=None):
     async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
                         priority: Annotated[int, Field(ge=1, le=5)] = 3,
                         minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
-                        bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
-        """Save or replace a goal. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. A paused goal stays paused unless finished. Use edit_goal for partial changes. Requires planet.write."""
+                        bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
+                        setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
+        """Save or replace a goal. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them. Use setup for the visible requirements
+        of a saved setup screenshot or the setup_draft returned by plan_vignette for one planet. A paused goal stays paused unless finished.
+        Use edit_goal for partial changes. Requires planet.write."""
         if not title.strip():
             raise ValueError("Give the goal a title.")
-        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts)
+        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
+
+    @app.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
+    async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
+        """Recompare a saved setup goal with the dated backpack of its own planet. See list_goals for its ID.
+        The result retains unresolved names, confirmed items and the optional source page ID. Read-only in your workspace."""
+        player = player_subject()
+        goal = next((goal for goal in await journal.list(player) if goal["id"] == goal_id), None)
+        if goal is None or not goal.get("setup"):
+            return {"status": "not_found", "goal_id": goal_id}
+        setup = gathering.SavedSetup.model_validate(goal["setup"])
+        role = setup.planet.model_dump()
+        records = await journal.ingredient_counts(player, **role)
+        gifts = await journal.gift_times(player, **role)
+        return await gathering.compare_saved_setup(goal_id, setup, records, language, visits.GiftReports(gifts))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
     async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
+        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts or setup. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -1455,7 +1525,8 @@ def application(settings: CommunitySettings, keys=None):
         """Value this planet's surplus at a shared shop. Supply recipe slugs and craft counts to set aside ingredients.
         Use home_only or skip_buyer_codes for this sale only.
         Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed.
-        keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds."""
+        keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
+        If the buyer comparison needs a refresh, use home_estimate for the current home bids only."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
@@ -1716,6 +1787,8 @@ def application(settings: CommunitySettings, keys=None):
                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                     lowest_favor_first: bool = False) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
+        For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+        Set done only when the checkmark or open state is clear. Verify current counters before acting.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -1752,14 +1825,14 @@ def application(settings: CommunitySettings, keys=None):
         settings = session_settings(saved, minutes, collection_focus, priority)
         prioritize_reward = settings["prioritize_reward"]
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
-        active = [g for g in await journal.list(player) if is_open_goal(g)]
+        roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
+                 and (server is None or server == role["server"])]
+        active = goals_for_planet(await journal.list(player), uid, server, roles)
         suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
         batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label, travel), minutes)
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
-        roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
-                 and (server is None or server == role["server"])]
         outing_plan = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
@@ -1864,7 +1937,8 @@ def application(settings: CommunitySettings, keys=None):
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
         if target_dough is not None:
-            prioritize_target(suggestions, sale or (bag_sale or {}).get("sale"))
+            bag = bag_sale or {}
+            prioritize_target(suggestions, sale or bag.get("home_estimate") or bag.get("sale"))
         include_gift_check(suggestions, bag_sale, shopping)
         reward_info = {}
         if prioritize_reward:

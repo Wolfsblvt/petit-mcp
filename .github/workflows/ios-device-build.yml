@@ -32,13 +32,16 @@ jobs:
           xcrun swiftc --version
           # A successful older build silently omits on-device picture questions and Write along.
           printf '%s\n' '#if !compiler(>=6.4)' '#error("Use the journal picture-capable toolchain")' '#endif' | xcrun swiftc -typecheck -
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           xcodebuild build -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -configuration Release -destination 'generic/platform=iOS' \
+            "PETIT_BUILD_SOURCE_REVISION=$GITHUB_SHA" \
             -derivedDataPath "$RUNNER_TEMP/planet-device" CODE_SIGNING_ALLOWED=NO \
             "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER" "PETIT_MCP_CALLBACK_URL=$COMPANION_CALLBACK_URL"
           app="$RUNNER_TEMP/planet-device/Build/Products/Release-iphoneos/PlanetJournal.app"
           test -x "$app/PlanetJournal"
           test -s "$app/progress.json"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :PetitBuildSourceRevision' "$app/Info.plist")" = "$GITHUB_SHA"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           cmp ../../LICENSE "$app/LICENSE"
           diff -r App/OpenSourceNotices "$app/OpenSourceNotices"
@@ -46,6 +49,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
           test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
           test "$(/usr/libexec/PlistBuddy -c 'Print :CompanionMCPCallbackURL' "$app/Info.plist")" = "$COMPANION_CALLBACK_URL"
+          # Check the generated launch screen in the archive that will be signed (Apple TN3208).
+          /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$app/Info.plist" >/dev/null
           share="$app/PlugIns/JournalShare.appex"
           test -x "$share/JournalShare"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$share/Info.plist")" = com.wolfsblvt.petitplanet.journal.share

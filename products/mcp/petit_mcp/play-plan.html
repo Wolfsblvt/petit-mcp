@@ -1,9 +1,14 @@
     <section id="card" hidden>
-      <p class="label">First move</p>
-      <div id="first"></div>
-      <p id="time" hidden></p>
+      <div class="visit-opening">
+        <p class="label" id="visit-first-label" hidden>First move</p>
+        <div id="first"></div>
+        <p id="time" hidden></p>
+      </div>
       <div id="first-choice"></div>
-      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+      <div class="visit-route">
+        <details class="visit-following" id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+        <ol class="visit-preview" id="visit-preview" start="2" aria-label="Next suggested moves" hidden></ol>
+      </div>
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
@@ -175,6 +180,14 @@
     document.getElementById("clear-round").addEventListener("click", () => {
       choose("all Neighbors", {visits_since: null});
     });
+    function categoryClues(hints) {
+      if (!hints) return "";
+      const lines = ["Community guides checked " + hints.checked + "."];
+      if (hints.likes?.length) lines.push("May like " + hints.likes.join(", ") + ".");
+      if (hints.avoids?.length) lines.push("May dislike " + hints.avoids.join(", ") + ".");
+      if (hints.caution) lines.push(hints.caution);
+      return lines.join(" ");
+    }
     function giftHint(stop) {
       const gift = stop.gift;
       if (gift) {
@@ -184,11 +197,14 @@
       }
       const check = stop.check_bag_for?.[0];
       const alternative = check ? "Check your bag for " + (check.name || check.id) + "." : "";
+      const clues = categoryClues(stop.category_hints);
       if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
-        return "Other stops need the counted favorites." + (alternative ? " " + alternative : "");
+        return ["Other stops need the counted favorites.", alternative, clues].filter(Boolean).join(" ");
       }
-      if (stop.gift_status === "recorded_favorites_empty") return "The last counts for these favorites were zero.";
-      return alternative || "Check preferences in game.";
+      if (stop.gift_status === "recorded_favorites_empty") {
+        return ["The last counts for these favorites were zero.", clues].filter(Boolean).join(" ");
+      }
+      return [alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
     function packRoundButton(role, since, packed) {
@@ -220,7 +236,13 @@
           } else if (data.suggestions.length !== names.length || data.suggestions.some((stop, i) => stop.name !== names[i])) {
             feedback.textContent = "The open stops changed. Update the round to check gifts.";
           } else if (data.gift_status !== "planned") {
-            feedback.textContent = "The gift guide is unavailable. Try again later.";
+            const hasHints = data.suggestions.some(stop => stop.category_hints);
+            feedback.textContent = hasHints ? "Item preferences are unavailable. Check individual gifts in game."
+              : "The gift guide is unavailable. Try again later.";
+            data.suggestions.forEach((stop, i) => {
+              const clues = categoryClues(stop.category_hints);
+              if (clues) list.children[i].append(element("p", clues, "gift-hint source"));
+            });
           } else {
             data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
             feedback.textContent = "Check your counts and today’s gift eligibility in game.";
@@ -1041,11 +1063,19 @@
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
-      const report = toolArguments?.checklist;
+      const observation = plan.checklist_observation;
+      const screenshot = observation?.source === "screenshot";
+      const recheck = new Set(plan.recheck_indices ?? []);
+      const sourceLabel = checklistSource(observation);
+      if (sourceLabel) details.append(element("p", sourceLabel, "source"));
+      const savedBoard = plan.saved_board;
+      const report = toolArguments?.checklist ?? (savedBoard ? plan.player_report : null);
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {
         details.open = byId("task-search").open || Boolean(byId("checklist").querySelector("details[open]"));
-        details.append(element("p", "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
+        details.append(element("p", savedBoard
+          ? "Changes update your saved checklist. Nothing changes in game."
+          : "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
       }
       function action(row, task, label, changes) {
         const indices = task.report_indices;
@@ -1055,10 +1085,24 @@
         button.setAttribute("aria-label", [label, names[task.board] || task.board, task.title, setLabel(task)]
           .filter(Boolean).join(" · "));
         button.addEventListener("click", () => {
-          const tasks = changes
-            ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...changes} : original)
+          const update = (screenshot || observation?.observed_at) && typeof changes?.done === "boolean"
+            ? {...changes, confirmed_at: confirmationTime()}
+            : changes;
+          const tasks = update
+            ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...update} : original)
             : report.tasks.filter((_, i) => !indices.includes(i));
-          choose("your updated boards", {checklist: {...report, tasks}});
+          const checklist = {...report, tasks};
+          if (savedBoard) {
+            callCardTool("save_task_checklist", {checklist, planet: savedBoard.planet, expected_revision: savedBoard.revision}, result => {
+              if (result?.status !== "saved" || !result.board?.revision) {
+                status("Couldn’t save that change. Reopen your plan to check the latest checklist.");
+                return;
+              }
+              choose("your saved boards", {checklist: null}, null, "Saved checklist updated.");
+            });
+          } else {
+            choose("your updated boards", {checklist});
+          }
         });
         const controls = row.querySelector(".options") ?? element("div", "", "options");
         controls.append(button);
@@ -1067,6 +1111,19 @@
       function entry(task, title) {
         return element("li", [names[task.board] || task.board, title, setLabel(task), task.note,
           rewards(task.listed_rewards)].filter(Boolean).join(" · "));
+      }
+      function confirmCounter(row, task) {
+        action(row, task, "Confirm open", {done: false});
+        action(row, task, "Mark done", {done: true});
+      }
+      function confirmationTime() {
+        const now = new Date();
+        const offset = -now.getTimezoneOffset();
+        const minutes = Math.abs(offset);
+        const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+        const remainder = String(minutes % 60).padStart(2, "0");
+        const local = new Date(now.getTime() + offset * 60000).toISOString().slice(0, 19);
+        return local + (offset < 0 ? "-" : "+") + hours + ":" + remainder;
       }
       if (plan.status !== "ok") {
         details.open = true;
@@ -1089,13 +1146,15 @@
         const tasks = plan.player_report?.tasks ?? [];
         const list = element("ul");
         tasks.forEach((task, index) => {
-          const label = task.done ? "Done" : "Open";
+          const unknown = screenshot && task.done == null;
+          const label = unknown ? "Status unknown" : recheck.has(index) ? "Check current status" : task.done ? "Done" : "Open";
           const row = entry(task, label + " · " + task.title);
           const original = report?.tasks?.[index];
           if (original?.title === task.title && (original.set_number ?? null) === (task.set_number ?? null)
-              && Boolean(original.done) === task.done) {
+              && (unknown ? original.done == null : Boolean(original.done) === task.done)) {
             const counter = {...task, report_indices: [index]};
-            action(row, counter, task.done ? "Reopen" : "Mark done", {done: !task.done});
+            if (unknown || recheck.has(index)) confirmCounter(row, counter);
+            else action(row, counter, task.done ? "Reopen" : "Mark done", {done: !task.done});
             action(row, counter, "Remove");
           }
           list.append(row);
@@ -1117,9 +1176,28 @@
         details.append(element("h2", activity.action), list);
       }
       for (const task of plan.unresolved) {
-        if (task.done && task.status !== "choose_set") continue;
+        if (task.done && !["choose_set", "needs_confirmation"].includes(task.status)) continue;
         const check = element("div");
         check.append(element("h2", "Check " + task.title));
+        if (task.status === "needs_confirmation") {
+          check.append(element("p", "Check this counter in game before using it for this visit."));
+          if (task.choices.length) {
+            const list = element("ul");
+            for (const choice of task.choices) list.append(entry(choice, choice.action));
+            check.append(list);
+          }
+          confirmCounter(check, task);
+          action(check, task, "Remove");
+          details.append(check);
+          continue;
+        }
+        if (task.status === "completion_unknown") {
+          check.append(element("p", "Status unknown on " + (names[task.board] || task.board) + "."));
+          confirmCounter(check, task);
+          action(check, task, "Remove");
+          details.append(check);
+          continue;
+        }
         if (task.status === "choose_set") {
           check.append(element("p", (task.done ? "Reported complete. " : "") +
             "This might be a counter you already listed. Choose its set before counting rewards."));
@@ -1549,6 +1627,9 @@
       const skipped = plan.skip_buyer_codes ?? [];
       if (plan.home_only) area.append(element("span", "Home bids only this visit"));
       else if (skipped.length) area.append(element("span", "Skipping " + skipped.join(", ")));
+      const outside = sale?.crops_outside_board_filter ?? (sale?.board_filtered_to_item_id ? [sale.crop] : []);
+      if (outside.length) area.append(element("p", "The saved board filter leaves away bids unchecked for " +
+        outside.join(", ") + ".", "source"));
       function option(label, changes) {
         const button = element("button", label);
         button.type = "button";
@@ -1556,7 +1637,12 @@
         area.append(button);
       }
       if (hostCapabilities.serverTools && toolArguments !== null) {
-        if (!plan.home_only && sale && ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status)) {
+        const homeEstimate = plan.recorded_harvest?.home_estimate?.status === "compared";
+        const homePeriod = plan.home_crop_period;
+        const canUseHomeAfterBoardExpiry = sale?.board_display?.period_expired === true &&
+          homePeriod?.period_expired === false && homePeriod.period_ends_unix * 1000 > Date.now();
+        if (!plan.home_only && sale && (homeEstimate || canUseHomeAfterBoardExpiry ||
+            ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status))) {
           option("Stay home this time", {home_only: true});
           const trip = sale.target_sale ?? sale.complete_trips?.[0] ?? sale.partial_trips?.[0];
           if (trip?.visit_code) option("Skip " + trip.visit_code, {skip_buyer_codes: [...skipped, trip.visit_code]});
@@ -1582,12 +1668,30 @@
       const period = plan.home_crop_period;
       const open = period?.period_expired === false &&
         Number.isSafeInteger(period.period_ends_unix) && period.period_ends_unix > Date.now() / 1000;
-      if (!open || plan.refresh_warnings?.market) byId("first").append(marketRefreshButton());
+      const controls = marketRefreshButton();
+      if (open && !plan.refresh_warnings?.market) {
+        // Use the existing bid clock, including when a hidden card becomes visible again.
+        controls.id = "market-reading-refresh";
+        controls.dataset.bidEnd = period.period_ends_unix;
+        controls.hidden = true;
+        const note = element("p", "Home crop bids have expired. Saved " + seenAt(period.observed_at) + ".", "source");
+        note.setAttribute("role", "status");
+        controls.prepend(note);
+      }
+      byId("first").append(controls);
     }
 
     function marketRefreshButton() {
       return readingRefreshButton("market", "Refresh market", "Reading Starmigo…", result => {
-        if (result.status === "partial") return "Shop refreshed. Some boards are still missing.";
+        if (result.status === "partial") {
+          const missing = Array.isArray(result.missing_boards) ? result.missing_boards : [];
+          const crops = missing.includes("crop_list");
+          const seeds = missing.includes("seed_list");
+          if (crops && seeds) return "Shop refreshed. Neither board was confirmed for this visit.";
+          if (crops) return "Shop refreshed. No new crop buyer board was confirmed.";
+          if (seeds) return "Shop refreshed. No new seed board was confirmed.";
+          return "Shop refreshed. Some boards are still unconfirmed.";
+        }
         return result.status === "refreshed" ? "Market refreshed." : null;
       });
     }
@@ -1602,18 +1706,73 @@
           return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
         }
         return "Planet Card refreshed.";
-      }));
+      }, selected));
     }
 
-    function readingRefreshButton(source, label, loading, describeResult) {
+    function savedRefreshResult(source, before, status, selected) {
+      const advanced = (key, at) => Number.isFinite(Date.parse(at)) &&
+        (!before[key] || Date.parse(at) > Date.parse(before[key]));
+      if (source === "market") {
+        const views = status?.market_views;
+        if (!advanced("shop", views?.shop?.observed_at)) return null;
+        const missing = ["crop_list", "seed_list"].filter(kind =>
+          !views[kind]?.same_visit_as_shop || !advanced(kind, views[kind].observed_at));
+        return {status: missing.length ? "partial" : "refreshed", missing_boards: missing};
+      }
+      const cards = (status?.planet_cards ?? []).filter(card => !selected || samePlanet(card, selected));
+      const updated = cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at])
+        .filter(([key, at]) => advanced(key, at)).map(([key]) => key);
+      return updated.length ? {status: "refreshed", updated} : null;
+    }
+
+    function readingRefreshButton(source, label, loading, describeResult, selected = null) {
       const controls = element("div", "", "options");
       const button = element("button", label, "goal-choice");
       const notice = element("p", "", "source");
       notice.setAttribute("role", "status");
+      const check = element("button", "Check for new readings", "goal-choice");
+      check.type = "button";
+      check.hidden = true;
       button.type = "button";
       button.onclick = () => {
+        check.hidden = true;
         notice.textContent = loading;
         callCardTool("refresh_player_data", {source}, result => {
+          const waiting = result?.status === "refresh_unconfirmed" && result.previous_attempt_at !== undefined;
+          const awaitingReading = result?.status === "refresh_unconfirmed" && result.finished_at != null;
+          const needsSignIn = result?.status === "sign_in_required" && result.observed_at != null;
+          if (result?.source === source && (waiting || awaitingReading || needsSignIn)) {
+            const recoveryMessage = needsSignIn ? result.action || "Sign in again on the collector."
+              : awaitingReading ? "The collector finished. No newer reading is available here yet."
+              : "The collector may still be working. Check for new readings before refreshing again.";
+            notice.textContent = recoveryMessage;
+            check.onclick = () => {
+              notice.textContent = "Checking your saved readings…";
+              callCardTool("get_connection_status", {}, status => {
+                const found = savedRefreshResult(source, result.observed_at ?? {}, status, selected);
+                if (found) {
+                  choose("this visit", {}, null, {text: describeResult(found)});
+                  return;
+                }
+                const attempt = status?.collector_refresh?.[source];
+                const finished = Date.parse(attempt?.finished_at);
+                const previous = result.finished_at ?? result.previous_attempt_at;
+                if (attempt && Number.isFinite(finished) &&
+                    (previous === null || finished > Date.parse(previous))) {
+                  notice.textContent = attempt.status === "refreshed"
+                    ? "The collector finished. No newer reading is available here yet."
+                    : attempt.action || "The collector could not complete this read. Saved readings are still available.";
+                  return;
+                }
+                notice.textContent = !status ? "Couldn’t check your saved readings. Try checking again."
+                  : needsSignIn ? "No newer reading yet. " + recoveryMessage
+                  : awaitingReading ? recoveryMessage
+                  : "No newer reading yet. You can check again while the collector finishes.";
+              });
+            };
+            check.hidden = false;
+            return;
+          }
           const text = result?.source === source ? describeResult(result) : null;
           if (text) {
             choose("this visit", {}, null, {text});
@@ -1623,7 +1782,7 @@
             ? result.action : "Couldn’t confirm the refresh. Check with your assistant before trying again.";
         });
       };
-      controls.append(button, notice);
+      controls.append(button, notice, check);
       return controls;
     }
 
@@ -1687,6 +1846,10 @@
     }
 
     function expireBid(bid) {
+      if (bid.id === "market-reading-refresh") {
+        bid.hidden = false;
+        return;
+      }
       // An over-limit seed order can carry a timed comparison inside an untimed recommendation.
       bid.remove();
     }
@@ -1961,6 +2124,7 @@
       const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
       if (row.gift_matches?.length) {
         const checks = document.createElement("ul");
+        checks.className = "visit-gift-checks";
         for (const match of row.gift_matches) {
           const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
           const item = element("li", label);
@@ -2054,14 +2218,17 @@
 
     function showMoves(plan, rows, sale, skipped) {
       const first = byId("first");
-      const primary = element("div", "");
+      const primary = element("div", "", "visit-lead");
       primary.setAttribute("aria-live", "polite");
       const ended = element("div", "");
       const drafts = element("div", "");
       first.replaceChildren(primary);
       const later = byId("later");
+      const preview = byId("visit-preview");
+      const rest = byId("rest");
       const outing = byId("outing-result");
       later.replaceChildren();
+      preview.replaceChildren();
       outing.replaceChildren();
       const cards = new Map();
       const dishes = dishSuggestion(rows);
@@ -2071,18 +2238,46 @@
         const card = recommendation(row, sale, plan, skipped, keepDraft ? drafts : null);
         if (row === dishes) dishVisit(row, plan, card);
         const slot = row.creature_outing ? outing : element("li", "");
-        if (slot !== outing) later.append(slot);
-        cards.set(row, {card, slot});
+        const shortcut = slot === outing ? null : element("li", "");
+        if (shortcut) {
+          later.append(slot);
+          const button = element("button", "", "visit-preview-move");
+          button.type = "button";
+          button.append(element("span", row.action));
+          if (Number.isInteger(row.estimated_minutes)) {
+            button.append(element("small", row.estimated_minutes + " min"));
+          }
+          const arrow = element("span", "›", "visit-preview-arrow");
+          arrow.setAttribute("aria-hidden", "true");
+          button.append(arrow);
+          button.onclick = () => {
+            rest.open = true;
+            const heading = slot.querySelector("h2");
+            if (heading) {
+              heading.tabIndex = -1;
+              heading.focus({preventScroll: true});
+              heading.scrollIntoView({block: "nearest"});
+            }
+          };
+          shortcut.append(button);
+        }
+        cards.set(row, {card, slot, shortcut});
       }
       appendVisitTiming(first, rows, plan.session_plan?.available_minutes, (lead, live) => {
         // Reuse the original controls so a change of buyer never resets a draft.
         const active = new Set(live);
         let count = 0;
-        for (const [row, {card, slot}] of cards) {
+        const nextShortcuts = [];
+        let movedFocus = false;
+        for (const [row, {card, slot, shortcut}] of cards) {
           if (!active.has(row)) {
             card.querySelector("[data-bid-end]")?.remove();
             if (card.childElementCount) drafts.append(card);
             if (slot !== outing) slot.remove();
+            if (shortcut) {
+              movedFocus ||= shortcut.contains(document.activeElement);
+              shortcut.remove();
+            }
             cards.delete(row);
             continue;
           }
@@ -2093,14 +2288,34 @@
           if (card.parentNode !== target) target.replaceChildren(card);
           if (slot !== outing) {
             slot.hidden = row === lead;
+            if (shortcut && slot.hidden) {
+              movedFocus ||= shortcut.contains(document.activeElement);
+              shortcut.remove();
+            } else if (shortcut) {
+              nextShortcuts.push(shortcut);
+            }
             if (!slot.hidden) count++;
           }
         }
+        nextShortcuts.forEach((shortcut, index) => {
+          if (preview.children[index] !== shortcut) {
+            preview.insertBefore(shortcut, preview.children[index] ?? null);
+          }
+        });
         if (!lead) primary.replaceChildren();
+        byId("visit-first-label").hidden = !lead;
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
-        byId("rest").hidden = !count;
+        rest.hidden = !count;
+        preview.hidden = !count;
         byId("rest-title").textContent = lead?.gift_matches?.length
           ? "Check the sale and next steps" : "More in this plan (" + count + ")";
+        if (movedFocus) {
+          const next = count ? byId("rest-title") : primary.querySelector("h1");
+          if (next) {
+            if (!count) next.tabIndex = -1;
+            next.focus({preventScroll: true});
+          }
+        }
       });
       first.append(ended, drafts);
     }
@@ -2154,7 +2369,7 @@
           skippedList.append(row);
         }
       }
-      showMoves(plan, rows, sale, skipped);
+      showMoves(plan, rows, plan.recorded_harvest?.home_estimate ?? sale, skipped);
       byId("first").append(...refreshMessages(plan));
       showMarketRefreshBesideReadings(plan, sale);
       showPlanetCardRefresh(plan);
@@ -2196,7 +2411,7 @@
       byId("time").hidden = !budget;
       if (budget) {
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
-          " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
+          " min planned for goals · " + budget.remaining_minutes + " min left to plan";
       }
       showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.", refreshGoals);
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",

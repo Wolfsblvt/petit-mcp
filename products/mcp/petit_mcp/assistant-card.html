@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Petit Planet</title>
+  <title>Dear Little Planet</title>
   <style>
     :root { color-scheme: light dark; --paper: light-dark(#faf8f1, #202820); --ink: light-dark(#242f28, #f3f2e7);
       --muted: light-dark(#536057, #bcc7b8); --rule: light-dark(#cdd1bd, #495849); --leaf: light-dark(#365e41, #b7d59e); }
@@ -16,6 +16,46 @@
     .label { color: var(--leaf); font-size: .82rem; font-weight: 650; letter-spacing: .035em; }
     .source, #time { font-size: .85rem; color: var(--muted); }
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
+    .visit-opening {
+      --visit-paper: light-dark(#edf2e8, #273c38);
+      --visit-rule: light-dark(#7a9e87, #83b1a3);
+      padding: clamp(.85rem, 3.5vw, 1.4rem);
+      background: var(--visit-paper);
+      border-inline-start: .25rem solid var(--visit-rule);
+      border-radius: .25rem .85rem .85rem .25rem;
+    }
+    .visit-opening > .label { margin-top: 0; }
+    .visit-opening #time { margin: .7rem 0 0; padding-top: .55rem; }
+    /* A gift recount already contains evidence rows. Keep its sale disclosure within easy reach. */
+    .visit-opening:has(.visit-gift-checks) { padding: 0; border: 0; background: transparent; }
+    .visit-opening:has(.visit-gift-checks) #time { margin: 1rem 0 .35rem; padding-top: .75rem; }
+    .visit-opening h1 { margin-block: .35rem .5rem; }
+    .seed-stops { margin-block: 1rem; }
+    .seed-stops > h2:first-child { margin-block-start: 0; }
+    .seed-line { font-size: 1rem; margin-block: .7rem .2rem; }
+    .visit-lead:empty { display: none; }
+    .visit-following { margin-top: .85rem; }
+    .visit-following[open] > ol > li { padding-block: .3rem .6rem; }
+    .visit-following[open] > ol > li + li { border-top: 1px solid var(--rule); }
+    .visit-following > ol > li::marker { color: var(--leaf); font-weight: 650; }
+    .visit-preview { list-style: none; padding: .3rem 0 0; margin: .25rem 0 .7rem; counter-reset: visit-step 1; }
+    .visit-route:has(.visit-following[open]) .visit-preview { display: none; }
+    .visit-preview li { counter-increment: visit-step; padding: 0; }
+    .visit-preview li + li { margin-top: .25rem; }
+    .visit-preview-move { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center;
+      gap: .65rem; width: 100%; min-height: 44px; padding: .5rem .6rem; border: 0; border-radius: .6rem;
+      color: var(--ink); background: transparent; text-align: start; font: inherit; cursor: pointer; }
+    .visit-preview-move::before { content: counter(visit-step); display: grid; place-items: center;
+      width: 1.7rem; height: 1.7rem; border-radius: 50%; font-size: .8rem; font-weight: 700;
+      background: light-dark(#e0eadc, #30483e); color: var(--leaf); }
+    .visit-preview-move:hover, .visit-preview-move:focus-visible { background: light-dark(#edf2e8, #273c38); }
+    .visit-preview-move small { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .visit-preview-arrow { grid-column: 4; color: var(--leaf); font-size: 1.25rem; line-height: 1; }
+    .visit-following h2:focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; }
+
+    @media (forced-colors: active) {
+      .visit-opening { border-color: CanvasText; }
+    }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -68,6 +108,70 @@
     .comparison h2 { margin: 0; }
     .comparison .source { margin: .15rem 0 .35rem; }
     .comparison details { margin: .4rem 0 0; padding: 0; border: 0; }
+    .setup-item { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
+    .setup-item-header { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .35rem .75rem; }
+    .setup-item h2 { font-size: 1.1rem; margin: 0; }
+    .setup-item-header strong { font-variant-numeric: tabular-nums; }
+    .setup-item meter { display: block; width: 100%; height: .65rem; margin: .4rem 0; accent-color: var(--leaf); }
+    .setup-item meter::-webkit-meter-bar { background: var(--rule); border: 0; border-radius: .35rem; }
+    .setup-item meter::-webkit-meter-optimum-value { background: var(--leaf); border-radius: .35rem; }
+    .setup-covered { color: var(--leaf); font-weight: 650; }
+    .setup-check { font-weight: 650; }
+    .setup-options { font-size: .85rem; }
+    .setup-card #setup-feedback:empty { display: none; }
+    .vignette-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .75rem; margin: .8rem 0; }
+    .vignette-facts dt { color: var(--muted); font-size: .78rem; }
+    .vignette-facts dd { margin: .2rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+    #vignette-action { margin-top: 1rem; }
+    #vignette-save, #vignette-choices button { min-height: 44px; border: 1px solid var(--rule); border-radius: .65rem; padding: .55rem .9rem; font: inherit; font-weight: 650; cursor: pointer; }
+    #vignette-save { width: 100%; background: var(--leaf); color: var(--paper); }
+    #vignette-choices button { background: var(--paper); color: var(--leaf); }
+    #vignette-save:disabled, #vignette-choices button:disabled { opacity: .65; cursor: default; }
+    .connection-panel { padding: 1rem 0; border-bottom: 1px solid var(--rule); }
+    .connection-panel h2 { margin: 0; }
+    .connection-record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .15rem .65rem; margin-block: .75rem; }
+    .connection-record span { color: var(--muted); font-size: .86rem; }
+    .connection-record .source { grid-column: 1 / -1; margin: 0; }
+    .connection-record .connection-expired { color: light-dark(#865326, #f2c091); }
+    .connection-attempt[data-status="sign_in_required"] { color: light-dark(#814721, #ffd4b1); background: light-dark(#f5e0ce, #5c3e2e); }
+    .connection-attempt[data-status="refreshed"] { color: light-dark(#284628, #d9edbd); background: light-dark(#d9eac8, #34533b); }
+    .connection-panel button, #connection-check { min-height: 44px; padding: .55rem .8rem; font: inherit; font-weight: 600; color: var(--leaf); background: var(--paper); border: 1px solid var(--rule); border-radius: .65rem; cursor: pointer; }
+    .connection-panel button:disabled, #connection-check:disabled { opacity: .6; cursor: default; }
+    #connection-check { margin-top: .8rem; }
+    .gift-intro { padding: 1rem; border-radius: 1rem; background: light-dark(#e6eddd, #2e4335); }
+    .gift-intro h1 { margin: .2rem 0 .35rem; }
+    .gift-intro .source { margin-block: .45rem 0; }
+    .gift-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .65rem; margin-block: .75rem; }
+    .gift-item { padding: .8rem; border-radius: .8rem; border: 1px solid var(--rule); display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+    .gift-item h3 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
+    .gift-reaction { align-self: flex-start; padding: .2rem .55rem; border-radius: 1rem; font-size: .83rem; font-weight: 650; background: light-dark(#e9eadf, #414940); }
+    .gift-reaction[data-reaction="loved"], .gift-reaction[data-reaction="liked"] { background: light-dark(#d9eac8, #34533b); color: light-dark(#284628, #d9edbd); }
+    .gift-reaction[data-reaction="disliked"], .gift-reaction[data-reaction="conflicting"] { background: light-dark(#f4e0d7, #583d36); color: light-dark(#743f2c, #ffcab6); }
+    .gift-traits { margin: 0; font-size: .88rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .35rem; }
+    .gift-traits span { padding: .2rem .45rem; border-radius: .4rem; background: light-dark(#efeee5, #3c4539); }
+    .gift-clues { margin-block: 1rem; padding: .8rem 0; border-block: 1px solid var(--rule); }
+    .gift-clues h2 { margin-block-start: 0; }
+    .gift-clues p { margin: .3rem 0; }
+    #gift-search input[type="search"] { flex: 1 1 10rem; min-width: 0; max-width: 24rem; min-height: 44px; padding: .45rem; border-radius: .5rem; border: 1px solid var(--rule); color: var(--ink); background: var(--paper); font: inherit; }
+    #gift-search button, .gift-item button { color: var(--leaf); font: inherit; font-weight: 600; background: transparent; border: 1px solid var(--rule); border-radius: .5rem; padding: .4rem .65rem; min-height: 44px; cursor: pointer; }
+    .gift-item button { align-self: flex-start; margin-top: auto; }
+    #gift-search button:disabled, .gift-item button:disabled { opacity: .6; cursor: default; }
+    #gift-search .options { align-items: center; }
+    #gift-search-note:empty { display: none; }
+    .calendar-timeline { list-style: none; margin: .65rem 0 1.2rem; padding: 0; }
+    .calendar-timeline li { position: relative; border-inline-start: 2px solid var(--rule); padding: .25rem 0 1rem 1rem; margin-inline-start: .35rem; }
+    .calendar-timeline li::before { content: ""; position: absolute; inset-inline-start: -.36rem; top: .5rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--rule); }
+    .calendar-timeline li[data-overlap="true"] { border-color: var(--leaf); }
+    .calendar-timeline li[data-overlap="true"]::before { background: var(--leaf); }
+    .calendar-timeline li h3 { margin: .1rem 0; font-size: 1.05rem; }
+    .calendar-timeline button { min-height: 44px; border: 1px solid var(--rule); border-radius: .65rem; padding: .45rem .75rem; background: var(--paper); color: var(--leaf); font: inherit; font-weight: 600; cursor: pointer; }
+    .calendar-date { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .8rem 0; }
+    .calendar-date input { min-height: 44px; border: 1px solid var(--rule); border-radius: .5rem; padding: .4rem; color: var(--ink); background: var(--paper); font: inherit; }
+    @media (min-width: 700px) {
+      .setup-card:not([hidden]):has(#setup-stops:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 1.6rem; }
+      .setup-card > header, .setup-card > #setup-coverage { grid-column: 1 / -1; }
+      .setup-card #setup-stops { align-self: start; margin-top: 1rem; }
+    }
     [hidden] { display: none; }
   </style>
 </head>
@@ -84,6 +188,15 @@
       node.textContent = value;
       if (style) node.className = style;
       return node;
+    }
+    function checklistSource(observation) {
+      const screenshot = observation?.source === "screenshot";
+      const capturedAt = observation?.observed_at;
+      if (!screenshot && !capturedAt) return null;
+      const date = capturedAt && new Date(capturedAt).toLocaleString(undefined,
+        {dateStyle: "medium", timeStyle: "short"});
+      return (screenshot ? "Screenshot" : "Player report") + " · " + (date || "Capture date unknown") +
+        ". Check the current counters in game.";
     }
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
     function visitCode(code, prefix = "Visit code: ", suffix = "") {
@@ -349,8 +462,9 @@
     function refreshMessages(report) {
       const messages = Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
         const label = ({market: "Market", planet_card: "Planet Card", web_check_in: "Web check-in"})[source] ?? "Reading";
+        const attempted = warning.finished_at ? " at " + seenAt(warning.finished_at) : "";
         const saved = warning.observed_at ? " · Saved " + seenAt(warning.observed_at) : "";
-        return element("p", label + " refresh failed" + saved + ". " + warning.action, "source");
+        return element("p", label + " refresh failed" + attempted + saved + ". " + warning.action, "source");
       });
       const sections = {omnidex: "Omnidex", neighbors: "Neighbors", shop: "Shop",
         crop_list: "Crop board", seed_list: "Seed board"};
@@ -429,6 +543,9 @@
         else if (reading?.period_ends_unix) area.append(element("p", label + " refreshes · " +
           seenAt(new Date(reading.period_ends_unix * 1000)), "source"));
       }
+      const unchecked = plan.seeds.filter(row => row.board?.status === "unchecked_board_filter");
+      if (unchecked.length) area.append(element("p",
+        "Check the seed board with its filter cleared for " + unchecked.map(row => row.request).join(", ") + "."));
       if (route.check_home.length) {
         area.append(element("p", "At home · " + route.check_home.join(", ")),
           element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));

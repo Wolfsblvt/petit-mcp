@@ -71,3 +71,9 @@ On 15 December 2026 Wolf chose to include both names in the journal, personal ex
 ### Give Planet Journal a face
 
 The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.
+
+### Name the companion Dear Little Planet
+
+On 16 December 2026 Wolf chose **Dear Little Planet** as the public brand and **Dear Planet** as the Home Screen name. The previous working name Planet Journal described a feature; the new name gives the whole companion an affectionate identity, like a letter to a player's own world. Planet & Page was a close alternative with a strong planet-and-book metaphor, but Wolf preferred the personality of Dear Little Planet. The name belongs to the practical companion and its living journal together, not just memory or AI chat.
+
+The [identity and voice](BRANDING.md) preserves the selected name, positioning, product vocabulary, Sprout's separate voice and app and website copy direction. It does not change the existing technical MCP interface, current package or asset coordinates, signing identity, supported capabilities or public release standing. Carry the visible rename across the product deliberately, with a rendered short-name check and ordinary publication qualification.

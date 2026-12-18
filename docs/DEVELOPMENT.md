@@ -40,6 +40,18 @@ Ask the assistant to “remember this” for a direct save. The `remember_journa
 
 Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` with pages uses `petit-player-v16` and includes pictures and corrections. Restore into a fresh directory. Readings-only exports exclude the pages.
 
+### Keep several moments from the desktop album
+
+Select individual screenshot files, or an album folder containing the pictures you want to keep. The local command imports its immediate PNG and JPEG files, each as its own page. It keeps the original bytes and skips pictures already saved in the same journal. An unreadable file is reported beside the successful saves. Retrying the selection preserves existing pages and their visibility.
+
+```sh
+uv run python -m petit_mcp.pages --state-dir PATH --moments "PhotoAlbum" --use-album-dates
+```
+
+Use `--use-album-dates` only after checking that the game's numeric filenames give the dates you expect. Other filenames leave the capture time unknown. Omit the flag if you want to add dates later, or give `--happened-at` with an offset when all selected pictures share the same capture time. Include `--uid` and `--server` to choose a planet, or omit both for your personal journal. Add `--private` if the entire batch is only for you. Use `--browse` afterwards to find the new page IDs, and ask your connected assistant to recall the saved pages when their visibility allows it.
+
+To take the same selected moments to the phone, add `--phone-packet moments.json` with a new destination filename. The packet contains the saved pages for the selected originals, their individual dates and visibility, and the original pictures. If some pictures cannot be read, the receipt reports those files and the packet contains the successful selection. Transfer it privately to Files, then use **Back up or restore pages → Choose a journal backup** in the corresponding phone journal. The file is readable by anyone who has access to it.
+
 ### Move a single page to Planet Journal
 
 Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
@@ -117,7 +129,9 @@ When you see **Resume** in the interactive planner, type `resume` to try your la
 
 Type `pause corner` in the interactive planner, choose a goal by number and use `unpause corner` to bring it back. You can also use `uv run --locked petit-plan goal edit garden --pause` and `--reopen`. The time and recipe reservations for that goal become available again, so check the updated surplus before selling. Saved recipes, counts and bookmarks stay intact. For just one visit, use `skip` or `skip keep`.
 
-The Python journal shares goals across your planets. Your assistant can use `list_goals(query="lamp")` to find words in titles, notes, bookmarks, story entries and recipe slugs, including completed goals. Newest bookmarks come first. The visit planner still follows your chosen order, priorities and time. `edit_goal` accepts a `story_entry` with `kind` set to `attempt` or `guess` and `text` containing the player’s words. Full backups with story entries use `petit-player-v17`, and backups with journal pages but no stories use v16. Earlier formats include put-away goals in v15, recipes in v14, bookmarks in v13 and goal notes in v12. Readings-only exports leave goals and their details in the journal.
+The Python journal shares general goals across your planets. A saved setup belongs to the planet identified in that setup. Your assistant can use `list_goals(query="lamp")` to find words in titles, notes, bookmarks, story entries, recipe slugs and setup requirements, including completed goals. Newest bookmarks come first. The visit planner still follows your chosen order, priorities and time. `edit_goal` accepts a `story_entry` with `kind` set to `attempt` or `guess` and `text` containing the player’s words. Full backups with saved setups use `petit-player-v19`. Saved task boards use v18, story entries v17, journal pages v16, put-away goals v15, recipes v14, bookmarks v13 and goal notes v12. Readings-only exports leave goals and saved checklists in the journal.
+
+To keep a pictured setup in the Python journal, use `save_goal` with its `setup` field. Supply `planet` (UID and server), `requirements` (visible names and quantities, plus exact `item_id` choices the player confirmed), and optionally `name`, `captured_at`, and `journal_page_id`. A later `plan_saved_setup_goal(goal_id="garden")` checks the current dated bag for that planet. Changing the setup through `edit_goal` affects the saved checklist without applying any counts. Select the planet when planning a visit with multiple saved planets.
 
 To remember a recipe with a goal, use `uv run --locked petit-plan goal edit picnic --craft "Gingerbread Cookie" 2` after creating the picnic goal. Use the catalogue slug to save offline or an English name for a catalogue lookup. Repeat `--craft` in the same command for more recipes. The new list replaces the old one. Omit the option to keep the list, or use `goal edit picnic --clear-crafts` to remove it. Only slugs and batch counts are saved. The catalogue supplies the ingredients when you check the recipes or plan a sale.
 
@@ -189,31 +203,43 @@ On the play plan, seed shopping and changes cards, **Copy code** copies the disp
 
 Ask “Did my sign-in work?” to inspect `get_connection_status`. It lists the sections actually saved for each role and the age and period of market observations. A browser profile on disk by itself does not establish a successful read.
 
-While the sign-in window is open, a second terminal can read the same receipts with `petit-connect --status --state-dir PATH`. Use the same private directory as the collector. The command prints observation times and available sections and omits player identifiers. It also works offline.
+While the sign-in window is open, a second terminal can read the same receipts with `petit-connect --status --state-dir PATH`. Use the private state directory on the host you want to inspect. The command prints observation times, available sections and the latest local and imported refresh receipts by source. For each planet, check `complete_planet_card_at` to verify a new Card even when a more recent snapshot came from the SDK. It omits player identifiers and works offline.
 
 With Microsoft Edge installed, use `uv sync --locked --extra browser`, then `uv run --extra browser petit-connect --state-dir PATH`. Use the same private directory in your MCP client's configuration. The helper opens the official Starmigo page in a dedicated browser profile. Sign in there, open your shop and any listing board you want to observe, then close the window. The helper saves each recognized successful market read immediately. A later `--refresh` attempts a headless shop refresh using this profile. This development route has been tested with a synthetic browser response and the real signed-out landing page. Live role and region behavior remain under qualification.
 
 The private market path has now also been exercised with a signed-in global account. The displayed crop prices matched the local MCP observation. The board returned crop listings and an empty seed list. Other accounts, languages and regions still need qualification. Use `find_crop_buyers` with a crop and quantity after a joint shop and board refresh. The tool reports the number of listings examined and preserves a visit code when a listing shares one.
 
-Use `petit-connect --all --state-dir PATH` to connect both official pages in sequence. Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
+Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
 
-If the sign-in provider rejects the automated window, finish the active collector run and close that window. Open the official sign-in page in a regular instance of the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. This lets you sign in directly in the browser and leaves the session in the profile that the collector reads. The market and HoYoLAB can require separate sign-ins. Wait until the specific page shows your data, close the collector’s browser window and run a refresh. Check each observation time separately with `petit-connect --status --state-dir PATH`. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
+#### Sign in or reconnect the collector
 
-For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A completed visit with no newer visible shop reading is `refresh_unconfirmed`. Check the dates with `get_connection_status` before retrying.
+On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
+
+```bash
+petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome
+```
+
+Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When several sources on one collector report sign-in required, `get_connection_status` and `petit-connect --status` include `reconnect_actions` with the combined route and the sources that reported it. When each affected page shows your data, close the collector’s Chrome window.
+
+The interactive collector command `petit-connect --all --state-dir PATH` opens Starmigo and Planet Card in sequence and saves what it reads. If the sign-in provider rejects that window and you cannot use the Linux Chrome command, close the active collector window and open the affected official page in the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
+
+After regular browser sign-in, run `petit-connect --refresh --all --state-dir PATH` for Starmigo and Planet Card, and `petit-connect --refresh --web-check-in --state-dir PATH` for web check-in. The scheduled collector can do both, including transfer when the MCP runs separately. Use `petit-connect --status --state-dir PATH` to check the observation time for each affected source. On a separate MCP, confirm the new dates with `get_connection_status` after transfer.
+
+For a market refresh, check `updated` and `missing_boards`. A new shop with only one matching board is `partial`. Use the shop and matching board within their own price periods and skip the other board. A visit with no confirmed newer shop reading is `refresh_unconfirmed`. For a separate collector, `finished_at` identifies a newly observed completion. `previous_attempt_at` means the request timed out without a newer receipt. Check the dates with `get_connection_status` before retrying.
 
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
 
 When the Greenmarket Board opens, crop and seed listings can arrive in either order. The collector waits for the board button, saves each list as it arrives and waits up to ten seconds for both. A successful shop refresh can still have an older or missing board. Check each list’s date and `same_visit_as_shop` in `petit-connect --status` before comparing buyers. A matching visit can still have expired prices.
 
-To keep both readings fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It checks each source immediately, waits 30 minutes after both attempts finish, and repeats until you press Ctrl+C. Omit the interval for a single pass. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
+To keep Starmigo and Planet Card fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It reads Starmigo and Planet Card, waits 30 minutes after the pass finishes, and repeats until you press Ctrl+C. Omit the interval for a single pass. To collect web check-in too, use [the scheduled collector below](#keep-a-private-server-current), which runs the web check-in read separately. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
 
-Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. Empty history means no attempt was recorded here.
+Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. `section_readings` gives the latest date and source for each planet section, including older roster and collection readings. Missing sections are `null`. Both the tool and `petit-connect --status` include these dates. Empty history means no attempt was recorded here.
 
 An interactive reconnect updates each source’s status as soon as its page closes with a saved reading. If you finish the shop and close the Planet Card early, the shop success stands. Web check-in needs its own successful read. On a separate server, check again after the next transfer.
 
 The private first-move plan includes `reading_times` for saved sections behind suggestions, even when no failure was reported. Omnidex and Neighbor dates can differ when a later card omitted a section. The shop, crop board and seed board also have separate dates. For a time-sensitive choice, refresh the relevant source and check the new section dates. A completed refresh can still leave an older section in use.
 
-The full private `export-readings --stdout` to `ingest-readings --stdin` pipe carries source, status and timestamps for those attempts. Upgrade both ends to see failures on the receiver. File exports and single-role exports omit this history. A headless refresh can report `sign_in_required` when the English Planet Card or Starmigo guest screen shows “Log In” without returning any sections. Reopen the dedicated collector for the affected page. If both sessions need sign-in, use `petit-connect --all --state-dir PATH` and finish the shop first, then the Planet Card. Existing readings remain available.
+The full private `export-readings --stdout` to `ingest-readings --stdin` pipe carries source, status and timestamps for those attempts. Upgrade both ends to see failures on the receiver. File exports and single-role exports omit this history. If a scheduled attempt reports `sign_in_required`, [reconnect the affected source](#sign-in-or-reconnect-the-collector). Existing readings remain available.
 
 ### Crop price notifications
 
@@ -316,7 +342,7 @@ The export stream contains private player readings, including any displayed visi
 
 ### Keep a private server current
 
-Connecting an assistant does not start collection. Run the collector on a computer that stays on. Use its dedicated browser to sign in with `petit-connect --all --state-dir /private/collector` once. Wait for the shop and Planet Card windows to close. If your server uses a separate directory, schedule the **whole** cycle below with the same user and installed environment. A repeating local refresh alone leaves the remote journal unchanged.
+Run the collector on a computer that stays on. [Sign in on the collector](#sign-in-or-reconnect-the-collector) with `/private/collector` as your private state directory, then close the sign-in window. If your server uses a separate directory, schedule the **whole** cycle below with the same user and installed environment. A repeating local refresh alone leaves the remote journal unchanged.
 
 ```bash
 set -euo pipefail
@@ -330,13 +356,13 @@ exit "$result"
 
 For example, use a systemd user timer to start this Bash script at login and 15 minutes after each run finishes. Use absolute paths in the service. When both accounts are on one machine, use the authorized local receiver command in place of SSH. Keep the installation private to one player. The separate web check-in request reads the reward status without claiming anything. Each successful source travels even if another fails.
 
-Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. New local dates alone indicate a delivery problem. For an expired login, pause the timer, let the current run finish, reconnect in the same dedicated browser and resume the timer.
+Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. If the collector’s date has advanced and the MCP still shows the old date, check the export and import step. For an expired login, pause the timer, let the current run finish, [reconnect](#sign-in-or-reconnect-the-collector) and resume the timer after closing the sign-in window.
 
 ### Refresh on demand
 
 When a separate collector runs on the same Linux machine as one private MCP, the operator can place a Unix datagram socket named `refresh.sock` inside the server's private state directory. Keep the directory private to the server user and the socket mode 0600. The socket takes precedence over a local browser profile. With no socket, the original same-profile refresh still works.
 
-For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. Use the same lock for scheduled collection and reconnect. Limit the listener to one instance and remove only its own stale socket before a restart.
+For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. On Linux, `petit-connect` reserves the dedicated profile for each browser visit and holds it for the full reconnect window. The separate lock in this example coordinates the collection and import operation. Limit the listener to one instance and remove only its own stale socket before a restart.
 
 ```bash
 sudo -n -u player socat -u UNIX-RECV:/private/player/refresh.sock,mode=0600,unlink-close STDOUT |
@@ -481,19 +507,31 @@ The iOS target bundles [its required-reason API manifest](../products/ios/App/Pr
 
 **About Planet Journal** shows the app version, source, project license and bundled notices. When updating the iOS Swift package pins, check the `MCP` target’s dependency list and copy the exact runtime license and notice files to [OpenSourceNotices](../products/ios/App/OpenSourceNotices). The current app uses Swift MCP SDK, EventSource, Swift Log and Swift System. The SDK’s pinned license describes its MIT and Apache transition. SwiftNIO is used by the SDK’s conformance server, and DocC is used by the documentation toolchain.
 
-For device sharing, provision both the app and its embedded JournalShare extension (the app bundle ID plus `.share`). Assign both targets the same App Group in `products/ios/Share/Journal.entitlements`. Use your own registered IDs and update the matching container in SharedScreenshots.swift when building under another team. An unsigned build does not verify group access. On a device, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives.
+For a signed development or Ad Hoc build, provision the app and both embedded extensions. All three profiles must match their bundle IDs and cover the intended devices. [Apple’s Ad Hoc provisioning guide](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile)
+
+| Target | Bundle identifier | App Group |
+| --- | --- | --- |
+| PlanetJournal | `com.wolfsblvt.petitplanet.journal` | Same group as JournalShare |
+| JournalShare | `com.wolfsblvt.petitplanet.journal.share` | Same group as PlanetJournal |
+| JournalPlanetWidget | `com.wolfsblvt.petitplanet.journal.widget` | None for the current widget |
+
+The app and Share extension use [the same entitlement file](../products/ios/Share/Journal.entitlements). When signing under another team, use your own registered IDs and update the container in [SharedScreenshots.swift](../products/ios/Sources/PlanetCore/SharedScreenshots.swift) to match the group. The widget shows an illustrated globe and opens the app through a deep link.
+
+On the signed build, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives. Add the journal widget, select a landmark in the app, then tap the widget and check that it opens the selected place. The unsigned IPA verifies the presence and bundle identity of each extension. Installation, App Group access and widget behavior require a device.
 
 On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **PlanetJournal** scheme and run it on an iPhone simulator.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
-For a quick check after a journal change, manually run **Test native companion** on the revision to test. The manual run saves and undoes a screenshot page, revisits a batch with a damaged picture, finds a screenshot by its visible text and exercises three iPhone relaunches covering Write along, an unfinished draft and a saved page. It skips the Swift package suite and other UI tests. Normal source pushes and pull requests keep the broader suite.
+For a quick check after a journal change, manually run **Test native companion** on the revision to test. The manual run saves and undoes a screenshot page, revisits a batch with a damaged picture, finds a screenshot by its visible text and exercises three iPhone relaunches covering Write along, an unfinished draft and a saved page. It skips the Swift package suite and other UI tests. Draft pull requests run the Swift package and Planet Card browser tests automatically. Marking a pull request ready for review triggers those checks and the iPhone and iPad simulators. Pushes to `main` run the Swift package and Planet Card checks with the iPhone simulator.
 
 Select **Run the Swift package tests on macOS and skip iPhone and iPad simulators** when you need the native data and tool tests without a device journey. This runs the Planet Card reader and the Swift package suite. It supplies no simulator evidence.
 
 Select **Build and run the focused iPad journeys without starting an iPhone simulator** to exercise harvest comparison, screenshot search, and journal recovery on a fresh iPad simulator independently.
 
 Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result.
+
+Select **Run the iPhone journeys on an iPhone Duo simulator** for a fresh Duo device on a compatible installed runtime. Use the same `phone_test` option for focused checks. For a fold or unfold test, use the Duo controls in Xcode’s Device Hub and keep a picture comparison, journal draft or Sprout conversation open while moving between displays. The automated run exercises the chosen device in its starting pose. [Apple’s iPhone Duo simulator guide](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)
 
 A main-branch push queues a full native run while the current run finishes. GitHub keeps the newest pending revision. Simulator results still apply to the revision tested. [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 

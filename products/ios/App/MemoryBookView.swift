@@ -154,7 +154,22 @@ struct DatedPages: View {
                 && matchesPlace($0) && $0.matches(query, voice: voice)
         }
         let visibleDrafts = draftsForPlace
+        let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         List {
+            if searchingPages && !failure && !pages.isEmpty {
+                if matches.isEmpty { noMatchingPages }
+                ForEach(matches) { page in
+                    Button { editing = page } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(page.title.isEmpty ? "Journal page" : page.title).font(.headline)
+                            Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                            if let place = page.place { Text(place).foregroundStyle(.secondary) }
+                            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+                        }
+                    }
+                    .accessibilityIdentifier("journal-search-result")
+                }
+            }
             Picker("By", selection: $voice) {
                 ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -165,6 +180,9 @@ struct DatedPages: View {
                     Text("Pages").tag(false)
                     Text("Pictures").tag(true)
                 }.pickerStyle(.segmented)
+            }
+            if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Search inside pictures") { scanning = true }
             }
             if months.count > 1 {
                 Picker("Month", selection: $month) {
@@ -228,32 +246,26 @@ struct DatedPages: View {
             NavigationLink("Paired postcards") {
                 TravelingPostcardView(scope: scope)
             }
-            if gallery && !failure && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Button("Search inside pictures") { scanning = true }
-            }
             if failure {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
             } else if pages.isEmpty {
                 Text("Keep a view you love, a plan for winter or a few words about today.").foregroundStyle(.secondary)
-            } else if matches.isEmpty {
-                Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
-                Button("Show all pages") {
-                    month = nil
-                    place = nil
-                    gallery = false
-                    query = ""
-                    voice = .all
-                }
-            } else if gallery {
-                PictureGallery(scope: scope, pages: matches, editing: $editing)
-            }
-            ForEach(gallery ? [] : matches) { page in
-                Section {
-                    PageContent(scope: scope, page: page, voice: voice)
-                    Button("Open page") { editing = page }
+            } else if !searchingPages {
+                if matches.isEmpty {
+                    noMatchingPages
+                } else if gallery {
+                    PictureGallery(scope: scope, pages: matches, editing: $editing)
+                } else {
+                    ForEach(matches) { page in
+                        Section {
+                            PageContent(scope: scope, page: page, voice: voice)
+                            Button("Open page") { editing = page }
+                        }
+                    }
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .searchable(text: $query, prompt: "Search page words and places")
         .toolbar { ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } } }
         .alert("Rename this place", isPresented: $renamingPlace) {
@@ -323,6 +335,17 @@ struct DatedPages: View {
             NavigationStack {
                 ReviewMemoryPage(scope: scope, page: page, moveDestinations: moveDestinations, didMove: didMove)
             }
+        }
+    }
+
+    @ViewBuilder private var noMatchingPages: some View {
+        Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
+        Button("Show all pages") {
+            month = nil
+            place = nil
+            gallery = false
+            query = ""
+            voice = .all
         }
     }
 
@@ -488,7 +511,7 @@ private struct MemoryTransferView: View {
                     Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
                 }
             } header: { Text(name) } footer: {
-                Text("The backup includes both voices and original pictures with their metadata. Keep it somewhere private.")
+                Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
             }
             if let reviewed, !reviewed.isEmpty {
                 NavigationLink("Make a keepsake") {
@@ -1080,17 +1103,17 @@ private struct JournalKeepsakeView: View {
             defer { busy = false }
             do {
                 let heading = name.isEmpty ? "Planet Journal" : name
-                let data = try await MemoryBook.device.album(in: scope, name: heading,
+                let file = try StagedKeepsake()
+                try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
                     matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
                 if previewing {
-                    let edition = KeepsakeEdition(title: heading, html: data, scope: scope, reviewed: reviewed)
+                    let edition = KeepsakeEdition(title: heading, file: file, scope: scope, reviewed: reviewed)
                     presentation = KeepsakePresentation(content: .preview(edition))
                 } else {
-                    let file = try KeepsakeExportFile(html: data)
                     presentation = KeepsakePresentation(content: .export(file))
                 }
             } catch {
-                message = "Couldn’t export the reviewed pages. Check the selection and try again."
+                message = "Couldn’t prepare the reviewed pages. Check the selection and try again."
                 await load()
             }
         }
@@ -1100,27 +1123,21 @@ private struct JournalKeepsakeView: View {
 private struct KeepsakePresentation: Identifiable {
     enum Content {
         case preview(KeepsakeEdition)
-        case export(KeepsakeExportFile)
+        case export(StagedKeepsake)
     }
 
     let id = UUID()
     let content: Content
 }
 
-/// Keeps the staged HTML alive until Files has finished with it.
-private final class KeepsakeExportFile {
+/// Keeps the staged HTML alive for the preview or Files picker.
+private final class StagedKeepsake {
     let url: URL
 
-    init(html: Data) throws {
+    init() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         url = directory.appendingPathComponent("Planet Journal keepsake.html")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        do {
-            try html.write(to: url, options: [.atomic, .completeFileProtection])
-        } catch {
-            try? FileManager.default.removeItem(at: directory)
-            throw error
-        }
     }
 
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -1133,7 +1150,7 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
         case failed
     }
 
-    let file: KeepsakeExportFile
+    let file: StagedKeepsake
     let finished: (Outcome) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(file: file, finished: finished) }
@@ -1148,10 +1165,10 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let file: KeepsakeExportFile
+        private let file: StagedKeepsake
         private let finished: (Outcome) -> Void
 
-        init(file: KeepsakeExportFile, finished: @escaping (Outcome) -> Void) {
+        init(file: StagedKeepsake, finished: @escaping (Outcome) -> Void) {
             self.file = file
             self.finished = finished
         }
@@ -1170,7 +1187,7 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
 private struct KeepsakeEdition: Identifiable {
     let id = UUID()
     let title: String
-    let html: Data
+    let file: StagedKeepsake
     let scope: PlayGoalScope
     let reviewed: [MemoryPage]
 }
@@ -1185,7 +1202,7 @@ private struct KeepsakeBookPreview: View {
 
     var body: some View {
         NavigationStack {
-            KeepsakeWebPage(html: edition.html) { page in
+            KeepsakeWebPage(file: edition.file) { page in
                 webPage = page
                 previewError = page == nil
             }
@@ -1259,7 +1276,7 @@ private struct KeepsakeBookPreview: View {
 }
 
 private struct KeepsakeWebPage: UIViewRepresentable {
-    let html: Data
+    let file: StagedKeepsake
     let finished: (WKWebView?) -> Void
 
     func makeCoordinator() -> Reader { Reader(finished: finished) }
@@ -1270,8 +1287,7 @@ private struct KeepsakeWebPage: UIViewRepresentable {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         let page = WKWebView(frame: .zero, configuration: configuration)
         page.navigationDelegate = context.coordinator
-        let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        page.load(html, mimeType: "text/html", characterEncodingName: "utf-8", baseURL: base)
+        page.loadFileURL(file.url, allowingReadAccessTo: file.url)
         return page
     }
 
@@ -1627,9 +1643,18 @@ struct JournalPageGoalAction: View {
     let page: MemoryPage
     @State private var draft: PlayGoal?
     @State private var savedGoal: String?
+    @State private var visibleQuests: [ScreenshotText.QuestEntry] = []
+    @State private var questReadFailed = false
+
+    private var questPicture: String? {
+        let index = page.referencePictureIndex ?? 0
+        guard page.allowsRecall, page.title == ScreenshotText.Subject.quest.journalTitle,
+              page.pictures.indices.contains(index) else { return nil }
+        return page.pictures[index]
+    }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 8) {
             if let savedGoal {
                 Text("Added to plan · " + savedGoal)
                     .accessibilityIdentifier("page-goal-saved")
@@ -1637,6 +1662,20 @@ struct JournalPageGoalAction: View {
                 Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
                     draft = page.goalDraft()
                 }
+                .buttonStyle(.borderless)
+            }
+            if !visibleQuests.isEmpty, page.allowsRecall {
+                Menu("Plan a visible quest") {
+                    ForEach(visibleQuests.indices, id: \.self) { index in
+                        Button(visibleQuests[index].title) {
+                            draft = page.goalDraft(for: visibleQuests[index])
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            } else if questReadFailed, page.allowsRecall {
+                Text("Couldn’t read the quest list. You can still plan from this page.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .sheet(item: $draft) { goal in
@@ -1645,6 +1684,21 @@ struct JournalPageGoalAction: View {
                                try await PlayGoalJournal.device.save(edited, in: scope)
                                savedGoal = edited.title
                            }, delete: {})
+        }
+        .task(id: questPicture) {
+            visibleQuests = []
+            questReadFailed = false
+            guard let questPicture else { return }
+            do {
+                let original = try await MemoryBook.device.picture(questPicture, on: page, in: scope, forAssistant: false)
+                let text = try await ScreenshotText.read(original)
+                try Task.checkCancellation()
+                visibleQuests = text.visibleQuests
+            } catch is CancellationError {
+                return
+            } catch {
+                questReadFailed = true
+            }
         }
     }
 }
@@ -1687,6 +1741,8 @@ struct ReviewMemoryPage: View {
         let page = currentPage
         Form {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
+            DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
+            SetupBagReviewButton(scope: scope, page: page).disabled(hasChanges)
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)
@@ -2110,11 +2166,12 @@ private struct PictureReunion: View {
         self.page = page
         _first = State(initialValue: index)
     }
-    @Environment(\.horizontalSizeClass) private var width
+    @ScaledMetric(relativeTo: .body) private var comparisonColumnWidth: CGFloat = 240
     @State private var choices: [MemoryPage] = []
     @State private var first = 0
     @State private var second: Choice?
     @State private var showingSecond = false
+    @State private var hasRoomForBoth = false
     @State private var overlay = false
     @State private var blend = 0.5
     @State private var choosing = false
@@ -2159,31 +2216,8 @@ private struct PictureReunion: View {
                     Text("Pictures fit within the same frame. Matching camera angles makes changes easier to see.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            } else if let second, width == .regular {
-                HStack(alignment: .top) {
-                    viewOf(page, first).frame(maxWidth: .infinity)
-                    viewOf(second.page, second.index).frame(maxWidth: .infinity)
-                }
             } else if let second {
-                VStack(alignment: .leading, spacing: 12) {
-                    Picker("Compared view", selection: $showingSecond) {
-                        Text("First view").tag(false)
-                        Text("Second view").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    TabView(selection: $showingSecond) {
-                        JournalPicture(scope: scope, page: page, index: first).tag(false)
-                        JournalPicture(scope: scope, page: second.page, index: second.index).tag(true)
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    .frame(height: 270)
-                    .accessibilityIdentifier("picture-comparison")
-                    let current = showingSecond ? second.page : page
-                    pictureCaption(current)
-                    if current.referencePictureIndex == (showingSecond ? second.index : first) {
-                        Text("Pinned view").font(.caption.weight(.semibold))
-                    }
-                }
+                comparison(second)
             } else {
                 viewOf(page, first)
             }
@@ -2260,6 +2294,44 @@ private struct PictureReunion: View {
                     warning = "Save a second picture in this journal to compare views."
                 }
             } catch { warning = "Couldn’t open the other pictures." }
+        }
+    }
+
+    private func comparison(_ second: Choice) -> some View {
+        let spacing: CGFloat = 16
+        let minimumWidth = 2 * comparisonColumnWidth + spacing
+        return Group {
+            if hasRoomForBoth {
+                HStack(alignment: .top, spacing: spacing) {
+                    viewOf(page, first).frame(maxWidth: .infinity, alignment: .leading)
+                    viewOf(second.page, second.index).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Compared view", selection: $showingSecond) {
+                        Text("First view").tag(false)
+                        Text("Second view").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    TabView(selection: $showingSecond) {
+                        JournalPicture(scope: scope, page: page, index: first).tag(false)
+                        JournalPicture(scope: scope, page: second.page, index: second.index).tag(true)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(height: 270)
+                    .accessibilityIdentifier("picture-comparison")
+                    let current = showingSecond ? second.page : page
+                    pictureCaption(current)
+                    if current.referencePictureIndex == (showingSecond ? second.index : first) {
+                        Text("Pinned view").font(.caption.weight(.semibold))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // A window or sheet can be narrow even when its size class is regular.
+        .onGeometryChange(for: Bool.self, of: { $0.size.width >= minimumWidth }) {
+            hasRoomForBoth = $0
         }
     }
 

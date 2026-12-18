@@ -102,9 +102,11 @@ struct PlayPlanView: View {
                 }
                 if let checklist = plan.checklist {
                     NavigationLink {
-                        SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
+                        SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample) {
+                            self.plan = $0
+                        }
                     } label: {
-                        LabeledContent("Saved checklist", value: "\(checklist.completed.count) of \(checklist.entries.count) done")
+                        LabeledContent("Saved checklist", value: checklist.statusSummary())
                     }
                 } else if plan.goals.isEmpty {
                     Text("Add something you want to do next time you play.").foregroundStyle(.secondary)
@@ -348,7 +350,7 @@ private struct PlayPlanFiles: View {
                                 defer { busy = false }
                                 do {
                                     let files = try await journal.saveTransfer(in: scope, readings: readings, to: .documentsDirectory)
-                                    message = "Saved in Files → Planet Journal\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)"
+                                    message = "Saved in Files → Planet Journal\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)\n\nBefore deleting the app, copy both files to a private location outside the app’s folder."
                                 } catch let error as PlayPlanFileError {
                                     message = error.localizedDescription
                                 } catch {
@@ -356,6 +358,7 @@ private struct PlayPlanFiles: View {
                                 }
                             }
                         }
+                        .accessibilityIdentifier("save-both-plan-files")
                         Button("Export this planet’s readings to Files") {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)
@@ -363,7 +366,7 @@ private struct PlayPlanFiles: View {
                             } catch { message = "Couldn’t export the saved planet readings." }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
-                        Text("Both files contain your planet ID. Readings can include planet and galaxy names, resident names and favor levels, progress, registration and login times, and online status when checked. Keep both private. On the new device, import readings first, then open the planet and restore its plan.")
+                        Text("Both files contain your planet ID. Readings can include planet and galaxy names, resident names and favor levels, progress, registration and login times, and online status when checked. Keep both private. Use Back up or restore pages in the journal to move its pages and pictures too. On the new device, import readings first, then open the planet and restore its plan.")
                     }
                 }
             }
@@ -436,6 +439,7 @@ struct PlayGoalEditor: View {
     @State private var confirmDelete = false
     @State private var linkedPage: MemoryBook.LinkedPage?
     @State private var linkedPageUnavailable = false
+    @State private var setupBag: PlayGoals?
     @Environment(\.dismiss) private var dismiss
     let existing: Bool
     let journal: PlayGoalJournal
@@ -472,13 +476,44 @@ struct PlayGoalEditor: View {
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 TextField("Note for this goal", text: $note, axis: .vertical)
                     .accessibilityIdentifier("play-goal-note")
-                if existing, !sample, let pageID = goal.journalPageID {
-                    Button("Open original journal page") {
-                        Task {
-                            linkedPage = try? await MemoryBook.device.linkedPage(pageID, from: scope)
-                            linkedPageUnavailable = linkedPage == nil
+                if let setup = goal.setup {
+                    Section("Saved setup checklist") {
+                        Text(setup.sourceLabel)
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.label)
+                                if let setupBag {
+                                    Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                if !goal.completed, !sample {
+                                    NavigationLink(item.selectedID == nil ? "Choose exact item" : "Change item choice") {
+                                        BackpackItemPicker(initialQuery: item.name) { choice in
+                                            goal.setup?.items[index].choose(choice)
+                                        }
+                                    }
+                                    if item.selectedID != nil {
+                                        Button("Clear item choice") { goal.setup?.items[index].choose(nil) }
+                                            .buttonStyle(.borderless)
+                                    }
+                                }
+                            }
                         }
+                        if !setup.valid {
+                            Text("Choose each exact item only once before saving.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if !setup.gatheringTargets.isEmpty, scope.role != nil, !sample {
+                            NavigationLink("Find stops for selected items") {
+                                SetupGatheringReport(scope: scope, targets: setup.gatheringTargets)
+                            }
+                        }
+                        Button("Remove setup checklist") { goal.setup = nil }
                     }
+                    .task { setupBag = try? await journal.read(scope) }
+                }
+                if existing, !sample, let pageID = goal.journalPageID {
+                    Button("Open original journal page") { openLinkedPage(pageID) }
                 }
                 if !goal.isPutAway {
                     Toggle("Completed", isOn: $goal.completed)
@@ -571,6 +606,17 @@ struct PlayGoalEditor: View {
                                 goal.recordStory(kind, text: text)
                             }
                         }
+                        if !sample {
+                            ForEach(goal.supportingJournalPageIDs, id: \.self) { id in
+                                GoalEvidenceRow(id: id, scope: scope, open: { openLinkedPage(id) },
+                                                remove: { goal.removeSupportingJournalPage(id) })
+                            }
+                            NavigationLink("Link a journal page") {
+                                GoalEvidencePicker(scope: scope,
+                                                   excluded: Set(goal.supportingJournalPageIDs + [goal.journalPageID].compactMap { $0 }),
+                                                   add: { goal.addSupportingJournalPage($0) })
+                            }
+                        }
                     } header: {
                         Text("Story so far")
                     } footer: {
@@ -616,7 +662,7 @@ struct PlayGoalEditor: View {
                             Button("Remove recipe from goal") { goal.recipe = nil }
                         }
                     }
-                } else if goal.giftVisit == nil && !goal.completed {
+                } else if goal.giftVisit == nil && goal.setup == nil && !goal.completed {
                     Section {
                         Button("Choose a recipe") { choosingRecipe = true }
                         if let originalRecipe {
@@ -675,9 +721,94 @@ struct PlayGoalEditor: View {
                             goal.setBookmark(bookmark)
                             do { try await save(goal); dismiss() } catch { failure = true }
                         }
-                    }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))
+                    }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate) || goal.setup?.valid == false)
                 }
             }
+        }
+    }
+
+    private func openLinkedPage(_ id: UUID) {
+        Task {
+            linkedPage = try? await MemoryBook.device.linkedPage(id, from: scope)
+            linkedPageUnavailable = linkedPage == nil
+        }
+    }
+}
+
+private struct GoalEvidenceRow: View {
+    let id: UUID
+    let scope: PlayGoalScope
+    let open: () -> Void
+    let remove: () -> Void
+    @State private var page: MemoryBook.LinkedPage?
+    @State private var loaded = false
+
+    var body: some View {
+        if let page {
+            Button(action: open) { GoalEvidenceLabel(page: page.page) }
+        } else {
+            Text(loaded ? "Journal page unavailable" : "Opening journal reference…")
+                .foregroundStyle(.secondary)
+                .task(id: id) {
+                    page = try? await MemoryBook.device.linkedPage(id, from: scope)
+                    loaded = true
+                }
+        }
+        Button("Remove page link", role: .destructive, action: remove)
+    }
+}
+
+private struct GoalEvidencePicker: View {
+    let scope: PlayGoalScope
+    let excluded: Set<UUID>
+    let add: (UUID) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var pages: [MemoryPage]?
+    @State private var failed = false
+    @State private var search = ""
+
+    var body: some View {
+        List {
+            if let pages {
+                let matches = pages.filter { search.isEmpty || $0.matches(search, voice: .all) }
+                if matches.isEmpty {
+                    Text(search.isEmpty ? "No other pages to link in this journal." : "No matching pages.")
+                }
+                ForEach(matches) { page in
+                    Button {
+                        add(page.id)
+                        dismiss()
+                    } label: { GoalEvidenceLabel(page: page) }
+                }
+            } else if failed {
+                Text("Couldn’t open this journal. Go back and try again.")
+            } else {
+                ProgressView("Opening journal…")
+            }
+        }
+        .navigationTitle("Link a journal page")
+        .searchable(text: $search)
+        .task {
+            do {
+                pages = try await MemoryBook.device.recall("", in: scope)
+                    .filter { !excluded.contains($0.id) }
+            } catch {
+                failed = true
+            }
+        }
+    }
+}
+
+private struct GoalEvidenceLabel: View {
+    let page: MemoryPage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let words = (page.correction ?? page.playerText).split(whereSeparator: \.isNewline).first
+            Text(page.title.isEmpty ? words.map { String($0) } ?? page.place ?? "Journal page" : page.title)
+                .lineLimit(2)
+            Text(page.date.formatted(date: .abbreviated, time: .shortened))
+                .font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
@@ -712,20 +843,17 @@ struct DoughBalanceRow: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let count: BagCrop?
+    var screenshotAmount: Int? = nil
+    var screenshotTime: Date? = nil
     let updated: (PlayGoals) -> Void
     @State private var editing = false
-    @State private var amount = ""
-    @State private var saving = false
-    @State private var failure: String?
-    @State private var forgetting = false
 
     var body: some View {
         Button {
-            amount = ""
-            failure = nil
             editing = true
         } label: {
             VStack(alignment: .leading) {
+                if let screenshotAmount { Text("Review screenshot balance · \(screenshotAmount)").font(.headline) }
                 LabeledContent("Dough balance", value: count.map { String($0.quantity) } ?? "Unknown")
                 if let count {
                     Text("Counted \(count.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
@@ -734,36 +862,70 @@ struct DoughBalanceRow: View {
         }
         .accessibilityIdentifier("planet-dough")
         .sheet(isPresented: $editing) {
-            NavigationStack {
-                Form {
-                    Section {
-                        if let count {
-                            Text("\(count.quantity) Dough · \(count.observedAt.formatted())")
+            DoughBalanceEditor(journal: journal, scope: scope, count: count, screenshotAmount: screenshotAmount,
+                               screenshotTime: screenshotTime, updated: updated)
+        }
+    }
+}
+
+private struct DoughBalanceEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let updated: (PlayGoals) -> Void
+    let isScreenshot: Bool
+    @State private var count: BagCrop?
+    @State private var amount: String
+    @State private var capturedAt: Date
+    @State private var saving = false
+    @State private var failure: String?
+    @State private var forgetting = false
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, count: BagCrop?, screenshotAmount: Int?,
+         screenshotTime: Date?, updated: @escaping (PlayGoals) -> Void) {
+        self.journal = journal
+        self.scope = scope
+        self.updated = updated
+        isScreenshot = screenshotTime != nil
+        _count = State(initialValue: count)
+        _amount = State(initialValue: screenshotAmount.map(String.init) ?? "")
+        _capturedAt = State(initialValue: screenshotTime ?? .now)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let count {
+                        Text("\(count.quantity) Dough · \(count.observedAt.formatted())")
+                    }
+                    TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
+                    if isScreenshot {
+                        DatePicker("Screenshot taken", selection: $capturedAt, in: ...Date.now)
+                    }
+                } footer: {
+                    Text(!isScreenshot ? "Enter the amount you see in game, including zero. Only this planet’s count will change." :
+                         "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet.")
+                }
+                if count != nil && !isScreenshot {
+                    Button("Forget this count", role: .destructive) { forgetting = true }
+                        .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
+                            Button("Forget", role: .destructive) { save(nil) }
+                            Button("Cancel", role: .cancel) {}
                         }
-                        TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
-                    } footer: {
-                        Text("Enter the amount you see in game, including zero. Only this planet’s count will change.")
-                    }
-                    if count != nil {
-                        Button("Forget this count", role: .destructive) { forgetting = true }
-                            .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
-                                Button("Forget", role: .destructive) { save(nil) }
-                                Button("Cancel", role: .cancel) {}
-                            }
-                    }
-                    if let failure { Text(failure) }
                 }
-                .navigationTitle("Dough balance").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save count") { if let value = Int(amount) { save(value) } }
-                            .disabled((Int(amount) ?? -1) < 0)
-                    }
-                }
-                .disabled(saving)
-                .interactiveDismissDisabled(saving)
+                if let failure { Text(failure) }
             }
+            .navigationTitle("Dough balance").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save count") { if let value = Int(amount) { save(value) } }
+                        .disabled(saving || (Int(amount) ?? -1) < 0)
+                }
+            }
+            .disabled(saving)
+            .interactiveDismissDisabled(saving)
         }
     }
 
@@ -772,12 +934,19 @@ struct DoughBalanceRow: View {
         Task { @MainActor in
             defer { saving = false }
             do {
-                updated(try await journal.recordDough(value, replacing: count, in: scope))
-                editing = false
+                updated(try await journal.recordDough(value, replacing: count, in: scope,
+                                                     screenshotTakenAt: isScreenshot ? capturedAt : nil))
+                dismiss()
             } catch PlayGoalJournal.InputError.supersededCount {
                 do {
-                    updated(try await journal.read(scope))
-                    failure = "The saved count changed. Check the latest balance before trying again."
+                    let latest = try await journal.read(scope)
+                    updated(latest)
+                    if latest.dough == count, isScreenshot {
+                        failure = "A newer balance is already saved. Check the screenshot's capture time."
+                    } else {
+                        failure = "The saved count changed. Check the latest balance before trying again."
+                    }
+                    count = latest.dough
                 } catch { failure = "Couldn’t reload your balance. Reopen this plan and try again." }
             } catch { failure = "Couldn’t save your balance. Try again." }
         }

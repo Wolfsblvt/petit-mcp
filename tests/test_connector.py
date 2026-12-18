@@ -1,6 +1,7 @@
 """Exercise browser capture, private storage and disappearance of source fields."""
 
 import asyncio
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,8 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import collect, main, refresh_once, refresh_sources
+from petit_mcp.connect import (CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources,
+                               reserve_browser_profile, sign_in_browser)
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, refresh_warnings, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
@@ -49,6 +51,73 @@ class MarketTests(unittest.TestCase):
     def test_exact_origins(self):
         self.assertIsNone(response_kind(f"https://other.example/{API_HOST}{API_PREFIX}/shop/home"))
         self.assertIsNone(response_kind(f"https://{API_HOST}{API_PREFIX}/market/publish"))
+
+
+class BrowserSignInTests(unittest.TestCase):
+    def test_all_sign_in_opens_only_the_official_pages_in_the_collector_profile(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            state = root / "collector"
+            argv = ["petit-connect", "--state-dir", str(state), "--all",
+                    "--sign-in-browser", str(executable)]
+            with patch.object(sys, "argv", argv), patch.object(sys, "platform", "linux"), \
+                    patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.subprocess.run") as browser, \
+                    patch("petit_mcp.connect.collect") as collect_page, \
+                    patch("petit_mcp.connect.refresh_sources") as refresh:
+                browser.return_value.returncode = 0
+                main()
+            self.assertEqual(browser.call_args.args[0], [
+                str(executable), f"--user-data-dir={state / 'browser'}",
+                "--disable-sync", "--no-first-run", "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
+            ])
+            collect_page.assert_not_called()
+            refresh.assert_not_called()
+            self.assertTrue((state / "browser").is_dir())
+            self.assertFalse((state / "companion.sqlite3").exists())
+
+    def test_running_collector_profile_keeps_the_sign_in_window_closed(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+            with patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.socket.gethostname", return_value="collector"), \
+                    patch("petit_mcp.connect.Path.readlink", return_value=Path("collector-42")), \
+                    patch("petit_mcp.connect.os.kill", return_value=None), \
+                    patch("petit_mcp.connect.subprocess.run") as browser:
+                with self.assertRaises(CollectorBrowserError) as problem:
+                    sign_in_browser(root, executable, [MARKET_PAGE])
+            self.assertEqual(problem.exception.status, "profile_in_use")
+            browser.assert_not_called()
+
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Regular Chrome reconnect runs on Linux")
+    def test_regular_sign_in_and_collection_use_the_same_reservation(self):
+        from subprocess import CompletedProcess
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "chrome"
+            executable.touch(mode=0o700)
+
+            def running_browser(args, **_):
+                with self.assertRaises(CollectorBrowserError) as problem:
+                    with reserve_browser_profile(root):
+                        self.fail("An automated visit entered during sign-in.")
+                self.assertEqual(problem.exception.status, "profile_in_use")
+                return CompletedProcess(args, 0)
+
+            with patch("petit_mcp.connect.subprocess.run", side_effect=running_browser) as browser:
+                with reserve_browser_profile(root):
+                    with self.assertRaises(CollectorBrowserError) as problem:
+                        sign_in_browser(root, executable, [MARKET_PAGE])
+                    self.assertEqual(problem.exception.status, "profile_in_use")
+                    browser.assert_not_called()
+                sign_in_browser(root, executable, [MARKET_PAGE])
+                browser.assert_called_once()
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
@@ -97,7 +166,8 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             hill = {"server": "test", "uid": "43"}
             facts = {"profile": {"level": 1}, "omnidex": {"score": 10}}
             for role in (garden, hill):
-                book.remember({"role": role, "source": "HoYoLAB Planet Card", "facts": facts,
+                book.remember({"role": role, "source": "HoYoLAB Planet Card", "facts": {
+                    **facts, "neighbors": {"entries": [{"name": "Vale"}]}},
                                "observed_at": "2026-03-01T10:00:00Z"})
             newest = "2026-03-04T10:00:00Z"
             book.remember({"role": garden, "source": "HoYoLAB Battle Chronicle", "facts": facts,
@@ -121,6 +191,17 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(ready["readings_to_open"], [{"tool": "get_saved_planet", "arguments": args}])
                 self.assertEqual(get_saved_planet(**args)["observed_at"], ready["observed_at"]["test/42"])
                 self.assertEqual(get_saved_planet(**garden)["source"], "HoYoLAB Battle Chronicle")
+                cards = {card["uid"]: card for card in get_connection_status()["planet_cards"]}
+                self.assertEqual(cards["42"]["source"], "HoYoLAB Battle Chronicle")
+                self.assertEqual(cards["42"]["snapshot_observed_at"], get_saved_planet(**garden)["observed_at"])
+                self.assertEqual(cards["42"]["complete_planet_card_at"], ready["observed_at"]["test/42"])
+                self.assertNotEqual(cards["42"]["snapshot_observed_at"], cards["42"]["complete_planet_card_at"])
+                self.assertEqual(cards["43"]["snapshot_observed_at"], cards["43"]["complete_planet_card_at"])
+                sections = cards["42"]["section_readings"]
+                self.assertEqual(sections["profile"]["observed_at"], "2026-03-05T10:00:00Z")
+                self.assertEqual(sections["neighbors"], {"observed_at": "2026-03-01T10:00:00Z",
+                    "source": "HoYoLAB Planet Card", "empty": False})
+                self.assertIsNone(sections["categories"])
                 unchanged = await refresh_player_data("planet_card")
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
@@ -164,7 +245,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
 
-    async def test_only_a_new_upstream_failure_explains_a_refresh(self):
+    async def test_current_upstream_attempt_explains_an_unconfirmed_refresh(self):
         from petit_mcp.transfer import ingest_packet
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
@@ -176,6 +257,9 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
                 failed = await request_collection(path, "planet_card", wait_seconds=0)
                 unchanged = await request_collection(path, "planet_card", wait_seconds=0)
+                packet["collector_refresh"] = {"planet_card": {
+                    "status": "refreshed", "finished_at": "2026-03-02T10:01:00Z"}}
+                finished = await request_collection(path, "planet_card", wait_seconds=0)
                 packet["collector_refresh"] = {"market": attempt}
                 market = await request_collection(path, "market", wait_seconds=0)
                 packet["collector_refresh"] = {"web_check_in": attempt}
@@ -191,6 +275,13 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])
             self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            self.assertEqual(unchanged["previous_attempt_at"], failed["finished_at"])
+            self.assertEqual(finished["status"], "refresh_unconfirmed")
+            self.assertEqual(datetime.fromisoformat(finished["finished_at"]),
+                             datetime.fromisoformat("2026-03-02T10:01:00Z"))
+            self.assertEqual(finished["updated"], [])
+            self.assertIn("get_connection_status", finished["action"])
+            self.assertNotIn("previous_attempt_at", finished)
             self.assertEqual(market["status"], "sign_in_required")
             self.assertIn("Starmigo", market["action"])
             self.assertEqual(ready["readings_to_open"], [
@@ -254,11 +345,14 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
             for kind, visit in (("shop", "new"), ("crop_list", "old"), ("seed_list", "new")):
-                record = {"kind": kind, "visit": visit, "facts": {}, "source": "Starmigo",
+                facts = {"crop_refresh_end_unix": 4102444800} if kind == "shop" else {}
+                record = {"kind": kind, "visit": visit, "facts": facts, "source": "Starmigo",
                           "observed_at": "2026-03-01T10:00:00Z"}
                 (path / (kind + ".json")).write_text(json.dumps(record))
             with patch("petit_mcp.server.private_dir", return_value=path):
                 market = get_connection_status()["market_views"]
+            self.assertEqual(market["shop"]["crops"], {"period_ends_unix": 4102444800, "period_expired": False})
+            self.assertNotIn("period_ends_unix", market["crop_list"])
             self.assertFalse(market["crop_list"]["same_visit_as_shop"])
             self.assertTrue(market["seed_list"]["same_visit_as_shop"])
 
@@ -290,14 +384,53 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 main()
                 self.assertEqual(json.loads(output.call_args.args[0])["status"], "no_saved_observations")
                 self.assertFalse(path.exists())
-                Journal(path / "companion.sqlite3").remember({
-                    "role": {"uid": "fixture-private-uid", "server": "fixture-private-region"}, "source": "card",
+                book = Journal(path / "companion.sqlite3")
+                role = {"uid": "fixture-private-uid", "server": "fixture-private-region"}
+                book.remember({"role": role, "source": "HoYoLAB Planet Card",
+                    "observed_at": "2026-03-01T09:00:00Z", "facts": {"profile": {"level": 6}, "omnidex": {"score": 5}}})
+                book.remember({"role": role, "source": "HoYoLAB Battle Chronicle",
                     "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 7}}})
                 main()
                 receipt = output.call_args.args[0]
                 self.assertEqual(json.loads(receipt)["planet_cards"], [
-                    {"observed_at": "2026-03-01T10:00:00Z", "sections": ["profile"]}])
+                    {"observed_at": "2026-03-01T10:00:00Z", "complete_planet_card_at": "2026-03-01T09:00:00Z",
+                     "sections": ["profile"]}])
                 self.assertNotIn("fixture-private", receipt)
+
+    def test_status_command_reports_the_remote_source_that_needs_reconnect(self):
+        from petit_mcp.transfer import ingest_packet
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            book.finish_refresh("planet_card", "refreshed")
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"market": {"status": "sign_in_required",
+                                                      "finished_at": "2026-03-02T10:00:00Z"}}}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch.object(sys, "argv", ["petit-connect", "--status", "--state-dir", root]), \
+                    patch("builtins.print") as output:
+                main()
+            receipt = json.loads(output.call_args.args[0])
+            market = receipt["collector_refresh"]["market"]
+            self.assertEqual(market["status"], "sign_in_required")
+            self.assertIn("--sign-in-browser", market["action"])
+            self.assertEqual(receipt["local_refresh"]["planet_card"]["status"], "refreshed")
+            self.assertNotIn("reconnect_actions", receipt)
+
+            book.finish_refresh("planet_card", "sign_in_required")
+            packet["collector_refresh"]["web_check_in"] = {
+                "status": "sign_in_required", "finished_at": "2026-03-02T10:01:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch.object(sys, "argv", ["petit-connect", "--status", "--state-dir", root]), \
+                    patch("builtins.print") as output:
+                main()
+            receipt = json.loads(output.call_args.args[0])
+            self.assertEqual(len(receipt["reconnect_actions"]), 1)
+            grouped = receipt["reconnect_actions"][0]
+            self.assertEqual(grouped["attempts"], "collector_refresh")
+            self.assertEqual(grouped["sources"], ["market", "web_check_in"])
+            self.assertIn("petit-connect --all", grouped["action"])
 
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
@@ -361,7 +494,6 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""
     from playwright.async_api import async_playwright
-    from petit_mcp.connect import open_profile
 
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
     channel = "msedge" if sys.platform == "win32" else "chrome"
@@ -393,13 +525,10 @@ async def browser_specimen():
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
         async with async_playwright() as driver:
-            owner = await open_profile(driver, path, channel, headless=True)
-            try:
+            async with open_profile(driver, path, channel, headless=True) as owner:
                 status = await refresh_once(path, channel, "market")
                 assert status["status"] == "profile_in_use", status["status"]
                 assert not owner.pages[0].is_closed()
-            finally:
-                await owner.close()
         (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
             "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}],
                                       "seeds": [{"id": 71, "name": "Red seed"}], "goods": [{"id": 81, "name": "Pot"}]}}))

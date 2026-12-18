@@ -8,6 +8,18 @@ private func sampleCalendar() throws -> Data {
     return try Data(contentsOf: file)
 }
 
+private struct GiftClues: View {
+    let hints: NeighborGuide.Hints
+
+    var body: some View {
+        Section("Gift clues") {
+            ForEach(hints.lines, id: \.self) { line in Text(line) }
+            Link("PetitPlanet.tools", destination: hints.guide)
+            Link("Petit Planet Wiki", destination: hints.wiki)
+        }
+    }
+}
+
 struct NeighborGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -35,7 +47,7 @@ struct NeighborGuideView: View {
                     ForEach(examples, id: \.neighbor.id) { example in
                         NavigationLink("Try a gift for " + example.neighbor.title) {
                             NeighborGiftView(neighbor: example.neighbor, journal: journal, scope: scope,
-                                             sample: true, example: example)
+                                             sample: true, initialVisit: example)
                         }
                     }
                 } header: { Text("Sample planet") } footer: {
@@ -46,8 +58,9 @@ struct NeighborGuideView: View {
                 TextField("Neighbor name", text: $draft).submitLabel(.search).onSubmit(search)
                 Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
-                Text("Search public gift preferences and birthdays in the Miracle Parade catalogue. Search terms go to Miracle Parade.")
+                Text("Gift clues for covered names are on this device. Find Neighbor searches Miracle Parade for individual gifts and birthdays.")
             }
+            if !sample, let hints = NeighborGuide.giftHints(for: draft) { GiftClues(hints: hints) }
             if loading { ProgressView("Finding Neighbors…") }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if !matches.isEmpty {
@@ -157,7 +170,7 @@ struct ResidentBirthdayView: View {
                         if !sample || example != nil {
                             NavigationLink(title) {
                                 NeighborGiftView(neighbor: day.neighbor, journal: journal, scope: scope,
-                                                 sample: sample, example: example)
+                                                 sample: sample, initialVisit: example)
                             }
                         } else { Text(title) }
                         if let gift = day.gift { Text(gift.packingNote).foregroundStyle(.secondary) }
@@ -201,12 +214,12 @@ struct ResidentBirthdayView: View {
     }
 }
 
-private struct NeighborGiftView: View {
+struct NeighborGiftView: View {
     let neighbor: NeighborGuide.Neighbor
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
-    var example: NeighborGuide.Visit?
+    var initialVisit: NeighborGuide.Visit?
     @State private var selectedGift: String?
     @State private var saving = false
     @State private var saveNotice: String?
@@ -267,11 +280,13 @@ private struct NeighborGiftView: View {
                     }
                 }
                 if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
-                if let hints = visit.hints {
-                    Section("Gift clues") {
-                        ForEach(hints.lines, id: \.self) { line in Text(line) }
-                        Link("PetitPlanet.tools", destination: hints.guide)
-                        Link("Petit Planet Wiki", destination: hints.wiki)
+                NavigationLink("Compare possible gifts") {
+                    NeighborGiftComparisonView(visit: visit, sample: sample)
+                }
+                if let hints = visit.hints { GiftClues(hints: hints) }
+                if !visit.profileFacts.isEmpty {
+                    Section("Neighbor profile · Miracle Parade") {
+                        ForEach(visit.profileFacts, id: \.self) { Text($0) }
                     }
                 }
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
@@ -305,6 +320,7 @@ private struct NeighborGiftView: View {
             } else if let failure {
                 Text(failure)
                 Button("Try again") { attempt += 1 }
+                if !sample, let hints = NeighborGuide.giftHints(for: neighbor.slug) { GiftClues(hints: hints) }
             } else { ProgressView("Reading gift preferences…") }
         }
         .navigationTitle(neighbor.title)
@@ -317,7 +333,7 @@ private struct NeighborGiftView: View {
         .task(id: attempt) {
             failure = nil
             do {
-                if let example { visit = example }
+                if let initialVisit { visit = initialVisit }
                 else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
                 if let visit, scope.role != nil {
                     do {
@@ -330,5 +346,194 @@ private struct NeighborGiftView: View {
                 }
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
+    }
+}
+
+/// An explicit public-item shortlist. Comparing a gift never reserves it or edits the player's bag.
+private struct NeighborGiftComparisonView: View {
+    let visit: NeighborGuide.Visit
+    let sample: Bool
+
+    private struct Choice: Identifiable {
+        let id, name: String
+        let icon: URL?
+        var example: NeighborGuide.Candidate? = nil
+    }
+
+    private struct ComparisonRequest: Hashable {
+        let ids: [String]
+        let attempt: Int
+    }
+
+    @State private var query = ""
+    @State private var searchRequest: String?
+    @State private var matches: [Choice]?
+    @State private var selected: [Choice] = []
+    @State private var candidates: [String: NeighborGuide.Candidate] = [:]
+    @State private var searchError: String?
+    @State private var comparisonError: String?
+    @State private var comparing = false
+    @State private var attempt = 0
+
+    private var practiceChoices: [Choice] {
+        let gifts = visit.gifts.map { gift in
+            Choice(id: gift.id, name: gift.title, icon: nil,
+                   example: .init(id: gift.id, title: gift.title, reaction: gift.reaction, traits: []))
+        }
+        let scarf = NeighborGuide.Candidate(id: "sample.comparison-scarf", title: "Sample scarf", reaction: nil,
+                                           traits: ["Color: Blue", "Material: Natural fibers"])
+        return gifts + [Choice(id: scarf.id, name: scarf.title, icon: nil, example: scarf)]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("For \(visit.neighbor.title)").font(.title2.bold())
+                if sample { Text("Sample planet · fictional gifts and traits").font(.subheadline).foregroundStyle(.secondary) }
+
+                if !selected.isEmpty {
+                    Text("Your comparison").font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], alignment: .leading, spacing: 12) {
+                        ForEach(selected) { choice in candidateCard(choice) }
+                    }
+                    if comparing { ProgressView("Checking catalogue details…") }
+                    if let comparisonError {
+                        Text(comparisonError).font(.footnote).foregroundStyle(.secondary)
+                        Button("Try comparison again") { attempt += 1 }
+                    }
+                }
+
+                if let hints = visit.hints {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Gift clues").font(.headline)
+                        ForEach(hints.lines, id: \.self) { Text($0).font(.subheadline) }
+                        HStack { Link("PetitPlanet.tools", destination: hints.guide); Link("Petit Planet Wiki", destination: hints.wiki) }
+                            .font(.footnote)
+                    }
+                }
+                let broaderPreferences = visit.profileFacts.filter {
+                    $0.lowercased().hasPrefix("also likes:") || $0.lowercased().hasPrefix("also dislikes:")
+                }
+                if !broaderPreferences.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Miracle Parade preferences").font(.headline)
+                        ForEach(broaderPreferences, id: \.self) { Text($0).font(.subheadline) }
+                        Text("Individual gift reactions still need confirmation.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if searchRequest != nil { ProgressView("Searching Miracle Parade…") }
+                if let searchError { Text(searchError).foregroundStyle(.secondary) }
+                if let choices = sample ? (matches ?? practiceChoices) : matches {
+                    Text(sample ? "Try these gifts" : "Search results").font(.headline)
+                    if choices.isEmpty { Text("No matching gifts. Try the in-game item name.").foregroundStyle(.secondary) }
+                    ForEach(choices) { choice in
+                        let added = selected.contains { $0.id == choice.id }
+                        Button {
+                            if !selected.contains(where: { $0.id == choice.id }) { selected.append(choice) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                icon(choice)
+                                Text(choice.name).foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(added)
+                        .accessibilityLabel(added ? "\(choice.name), in comparison" : "Add \(choice.name) to comparison")
+                        .accessibilityIdentifier("compare-gift-" + choice.id)
+                        Divider()
+                    }
+                } else if searchRequest == nil && searchError == nil {
+                    Text("Search for an item's public in-game name. Add any gifts you want to compare.")
+                        .foregroundStyle(.secondary)
+                }
+                Text("An unlisted reaction is unknown. Comparing a gift leaves your counts and visit plan as they were.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if !sample {
+                    Text("Miracle Parade receives the search names and selected public item IDs.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Link("Catalogue details and item pictures from Miracle Parade", destination: URL(string: "https://miracleparade.com/developers")!)
+                        .font(.footnote)
+                }
+            }
+            .padding()
+            .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Compare gifts")
+        .searchable(text: $query, prompt: "Gift name")
+        .onSubmit(of: .search) {
+            let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if sample {
+                matches = practiceChoices.filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) }
+            } else if !text.isEmpty {
+                searchRequest = text
+            }
+        }
+        .task(id: searchRequest) {
+            guard !sample, let request = searchRequest else { return }
+            defer { if !Task.isCancelled && searchRequest == request { searchRequest = nil } }
+            searchError = nil
+            do {
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: 25)
+                try Task.checkCancellation()
+                matches = results.filter(\.canLinkBackpack).map { .init(id: $0.id, name: $0.name, icon: $0.iconURL) }
+            } catch {
+                if !Task.isCancelled { searchError = error.localizedDescription }
+            }
+        }
+        .task(id: ComparisonRequest(ids: selected.map(\.id), attempt: attempt)) {
+            let choices = selected
+            comparisonError = nil
+            if choices.isEmpty { candidates = [:]; comparing = false; return }
+            if sample {
+                candidates = Dictionary(uniqueKeysWithValues: choices.compactMap { choice in choice.example.map { (choice.id, $0) } })
+                return
+            }
+            comparing = true
+            defer { if !Task.isCancelled { comparing = false } }
+            do {
+                let compared = try await NeighborGuide.shared.visit(visit.neighbor.slug, candidateIDs: choices.map(\.id))
+                try Task.checkCancellation()
+                candidates = Dictionary(uniqueKeysWithValues: compared.candidates.map { ($0.id, $0) })
+            } catch {
+                if !Task.isCancelled { comparisonError = error.localizedDescription }
+            }
+        }
+    }
+
+    @ViewBuilder private func icon(_ choice: Choice) -> some View {
+        if let url = choice.icon {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image { image.resizable().scaledToFit() }
+                else { Color.clear }
+            }
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func candidateCard(_ choice: Choice) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { icon(choice); Text(choice.name).font(.headline); Spacer() }
+            if let candidate = candidates[choice.id] {
+                Text(candidate.reaction?.rawValue ?? "Unlisted · reaction unknown")
+                    .font(.subheadline.weight(.semibold))
+                ForEach(Array(candidate.traits.enumerated()), id: \.offset) { _, trait in
+                    Text(trait).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if candidate.traits.isEmpty { Text("No item traits available.").font(.footnote).foregroundStyle(.secondary) }
+            } else { Text(comparing ? "Reading item…" : "Details unavailable").font(.footnote).foregroundStyle(.secondary) }
+            Button("Remove", role: .destructive) { selected.removeAll { $0.id == choice.id } }
+                .font(.footnote)
+                .accessibilityLabel("Remove \(choice.name) from comparison")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 }

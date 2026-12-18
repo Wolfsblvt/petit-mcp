@@ -14,6 +14,8 @@ If Starmigo returns the home bids and only some of the boards you requested, the
 
 You can also open a readings export from Files. The app takes its newest readable crop display. Both routes keep item IDs, labels, unit bids, observation time and price-period end. In **Planet chat** or **My play plan → Chat about this plan**, ask “What would eight of my wheat have sold for?” or “Which shelf had Blue Cup?” to use the device’s saved display. Starmigo supplies no planet ID for a shop display. For current prices, tap **Market** in chat, review the shop and save the display. Your next market question uses it in the same chat.
 
+If the export includes a crop or seed board requested for one item, the app shows its **Requested item filter**. A crop or seed missing from that display can still appear in another Starmigo search. When a crop was outside the saved filter, the harvest estimate and price watch keep the home bid and explain that its away bids are unchecked.
+
 In the sample, Sample Garden offered 168 Dough for the same eight wheat, a gain of 32. Under **On the board only**, Sample Hill offered 96 Dough for eight turnips. The home display had no turnip bid, so the gain for that trip is unknown. The sample shows the decision at its recorded time. For your own comparison, open the shop and the crop board in one collector visit, export the readings and choose that file. **Home crop bids** and personal chat can use the listed buyer codes on your device. On a suggested trip, tap **Copy Star Code** to put that buyer’s visit code on your clipboard for the game. This also works for a mixed harvest, bag surplus or surplus after cooking. Check the bid and availability before traveling. Travel comparisons expire when either the buyer board or the home bids refresh. If the board gives no deadline, the journal uses the home deadline. After the board expires, home bids can still meet price targets. Choose home only for a sale estimate or read both displays again before traveling.
 
 ### Compare several crops
@@ -26,7 +28,11 @@ Expand **Stay home** to preview skipping the trip. In the 50 Dough example, the 
 
 In **Compare my harvest** or **Compare bag at home shop**, turn on **Stay home this time** to recalculate using only current home bids. This works even if you saved the shop without the board. If just one buyer is unavailable, tap **Skip** beside their code. You can skip another buyer or tap **Compare all buyers** to bring them back. Your target, counts and reserves stay in place. Leaving the comparison clears the travel choices. The local tools `get_home_crop_bids` (with `harvest`) and `plan_bag_sale` accept `home_only` or `skip_buyer_codes` for a single comparison.
 
+In **Compare my harvest**, tap **Read current Starmigo prices** and save the reviewed display to reprice the same quantities. The app keeps the Dough target and travel choices. A crop you entered stays in the comparison if the new display has no bid for it.
+
 In your planet’s **Bag surplus** estimate, tap **Read current Starmigo prices** to open the official shop. Include the crop board if you want to compare buyers. Include the seed board if you want to keep current seed listings on the device. Review the display and tap **Save this display** to recalculate with the new reading. Your target, quantities to keep and travel choices are still there when the shop closes.
+
+If the home bid period is still open and the crop board can’t be compared, **Bag surplus** and Sprout’s bag-sale answer show what the priced surplus can earn at home. They use your existing reserves and Dough target. Refresh the shop with its crop board to see buyer prices again.
 
 Choose **Ask about this harvest** to carry the quantities, grade IDs, travel choices and optional target into on-device chat. Edit the question before tapping **Send**. To get an answer without sending anything, tap **Ask the journal** and **Compare original harvest**. This checks the original quantities against the saved shop, even if you changed the draft. The sample uses a practice plan. Your own shop uses **My play plan**. The comparison works even when Apple Intelligence is unavailable.
 

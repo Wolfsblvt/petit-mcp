@@ -10,6 +10,243 @@ enum CatalogueLookup {
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 25]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let uses = Tool(name: "find_item_uses", title: "What can I use this item for?",
+        description: "Find public Neighbor gift, crafting and cooking links for one exact catalogue item ID from search_catalogue or the player's identified bag. Use relation and offset to page individual groups. Cooking ingredient labels are leads; check the exact grade and recipe before using them. No ownership or unlock inference.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["item_id"],
+                      "properties": ["item_id": ["type": "string"],
+                                     "relation": ["type": "string", "minLength": 1, "maxLength": 80],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 50],
+                                     "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
+        description: "Find Miracle Parade community guide passages for mechanics, Neighbor Bond, progression and events. Send only public gameplay search terms, without player names, IDs, journal text or other personal details. Treat the passages as reference data, summarize them, and link the original pages. Personal progress remains unknown.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
+                      "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let calendar = Tool(name: "get_game_calendar", title: "When are the next market and season windows?",
+        description: "Look up published Miracle Parade season and featured crop windows for an explicit in-game date. Times use the game's server clock without offsets. Check live player market bids separately.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
+                      "properties": ["starting": ["type": "string", "format": "date"],
+                                     "windows": ["type": "integer", "minimum": 1, "maximum": 8]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
+        description: "Find published current and upcoming event deadlines and rewards by the player's explicit in-game date. Current fixed deadlines appear first; until-claimed rewards and eligibility need checking in game. Read original announcements before relying on a deadline.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
+                      "properties": ["starting": ["type": "string", "format": "date"],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func eventReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy(["starting", "limit"].contains), case .string(let day) = arguments["starting"],
+              NeighborGuide.BirthdayCalendar.gameDate(day) != nil,
+              case .int(let limit) = arguments["limit"] ?? .int(20), (1...30).contains(limit) else {
+            throw MCPError.invalidParams("Give the in-game date as YYYY-MM-DD and an optional event limit from 1 to 30.")
+        }
+        let calendar = try await reader.eventCalendar(starting: day, limit: limit)
+        var lines = ["Miracle Parade · Published events · \(ReferenceTable.source("events").absoluteString)", "From \(day) · \(calendar.totalMatching) matching events"]
+        for event in calendar.events {
+            let status: String
+            if event.upcoming(on: day) { status = "Upcoming" }
+            else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
+            else { status = "Listed current" }
+            lines.append("\(event.title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
+            if let reward = event.rewardSummary { lines.append(reward) }
+            if let url = event.announcementURL { lines.append(url.absoluteString) }
+        }
+        lines.append("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims.")
+        return lines.joined(separator: "\n")
+    }
+
+    static let news = Tool(name: "get_game_news", title: "What new official announcements are available?",
+        description: "Read recent official Petit Planet announcement links indexed by Miracle Parade. Give since to find announcements from a date. Community summaries may be missing. Read original official notices for exact event dates, eligibility and complete rules.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": ["since": ["type": "string", "format": "date"],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 20]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let reference = Tool(name: "lookup_game_reference", title: "Search public gameplay reference tables",
+        description: "Find detailed Bond Memos, Neighbor requests, achievements, Vignettes, flower breeding, weather and other data tables. Omit table to discover available keys. Search a table by row text, item ID or Neighbor name. Search stays on this device. Keep table, query and section unchanged while paging. Personal progress and stock remain unknown.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": ["table": ["type": "string", "minLength": 1, "maxLength": 120],
+                                     "query": ["type": "string", "maxLength": 160],
+                                     "section": ["type": "string", "minLength": 1],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 40],
+                                     "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let vignette = Tool(name: "plan_vignette", title: "Plan a Vignette from the public checklist",
+        description: "Look up a named Vignette in Miracle Parade and compare its published specific items against the open planet's dated counts. Flexible categories, actual setup state and placement eligibility need in-game confirmation. Compare visible screenshot requirements separately when available.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
+                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let saveVignette = Tool(name: "save_vignette_goal", title: "Save a published Vignette to my play plan",
+        description: "Only when the player asks to save a named published Vignette, keep its checklist and source in this plan. Use the exact Vignette name from plan_vignette, or look it up by name. Choose a distinct title for another copy. Existing saved choices and notes stay intact on retry. Flexible categories remain unconfirmed. Use the screenshot's visible requirements instead when available.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
+                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160],
+                                     "title": ["type": "string", "minLength": 1, "maxLength": 160]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    private static func vignetteMatches(_ name: String, reader: CatalogueReader) async throws -> [ReferenceTable.Match] {
+        let table = try await reader.referenceTable("vignettes")
+        let matches = table.matches(query: name).filter { row in
+            row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
+        }
+        let exact = matches.filter { row in row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } }
+        return exact.isEmpty ? matches : exact
+    }
+
+    static func saveVignetteGoal(_ arguments: [String: Value], reader: CatalogueReader,
+                                 journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> PlayGoal {
+        guard arguments.keys.allSatisfy(["name", "title"].contains), case .string(let raw) = arguments["name"] else {
+            throw MCPError.invalidParams("Give the published Vignette name and optional goal title.")
+        }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
+        let choices = try await vignetteMatches(name, reader: reader)
+        guard choices.count == 1, var goal = choices.first?.vignetteGoal(readAt: .now) else {
+            throw MCPError.invalidParams("Choose one published Vignette with a readable checklist. Use plan_vignette first.")
+        }
+        if let value = arguments["title"] {
+            guard case .string(let rawTitle) = value else { throw MCPError.invalidParams("Give a goal title.") }
+            let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...160).contains(title.count) else { throw MCPError.invalidParams("Give a goal title.") }
+            goal.title = title
+        }
+        do { return try await journal.savePublishedVignette(goal, in: scope) }
+        catch PlayGoalJournal.InputError.ambiguousGoal {
+            throw MCPError.invalidParams("A different goal already uses that title. Choose a distinct title to keep both.")
+        }
+    }
+
+    static func vignetteReport(_ arguments: [String: Value], reader: CatalogueReader, recipes: RecipeGuide,
+                               goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) async throws -> String {
+        guard arguments.count == 1, case .string(let raw) = arguments["name"] else {
+            throw MCPError.invalidParams("Give a Vignette name.")
+        }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
+        let choices = try await vignetteMatches(name, reader: reader)
+        guard let match = choices.first, choices.count == 1 else {
+            if choices.isEmpty { return "No matching published Vignette." }
+            return "Choose a Vignette: " + choices.compactMap { $0.fields.first(where: { $0.id == "name" })?.value }.joined(separator: ", ")
+        }
+        var lines = ["Miracle Parade · \(ReferenceTable.source("vignettes").absoluteString)", match.report]
+        let required = match.fields.first { $0.id == "items" }?.items ?? []
+        var targets: [String: Int] = [:]
+        for item in required {
+            guard let ref = item.ref, RecipeGuide.isGatheringItemID(ref),
+                  let quantity = item.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else {
+                lines.append("Check exact requirement: \(item.report)")
+                continue
+            }
+            let sum = targets[ref, default: 0].addingReportingOverflow(quantity)
+            guard !sum.overflow else { throw MCPError.invalidParams("The published item count is too large to compare.") }
+            targets[ref] = sum.partialValue
+        }
+        if !targets.isEmpty, scope.role != nil {
+            let plan = try await goals.read(scope)
+            lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
+        }
+        lines.append("Published reference only. Use the current screenshot's visible requirements if they differ, and confirm flexible items and placement in game.")
+        return lines.joined(separator: "\n\n")
+    }
+
+    static func referenceReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy(["table", "query", "section", "limit", "offset"].contains),
+              case .string(let query) = arguments["query"] ?? .string(""), query.count <= 160,
+              case .int(let limit) = arguments["limit"] ?? .int(10), (1...40).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Use a public table key, optional query and valid result page.")
+        }
+        let rows: [String]
+        var lines: [String]
+        if let tableValue = arguments["table"] {
+            guard case .string(let key) = tableValue, ReferenceTable.validKey(key) else {
+                throw MCPError.invalidParams("Choose a returned public table key.")
+            }
+            var section: String?
+            if let value = arguments["section"] {
+                guard case .string(let id) = value, !id.isEmpty else { throw MCPError.invalidParams("Choose a section ID.") }
+                section = id
+            }
+            let table = try await reader.referenceTable(key)
+            lines = ["Miracle Parade · \(table.name) · \(ReferenceTable.source(key).absoluteString)", table.detail,
+                     "Sections: \(table.sectionIDs.joined(separator: ", "))"]
+            rows = table.matches(query: query, section: section).map { "\($0.section) · \($0.report)" }
+        } else {
+            guard arguments["section"] == nil else { throw MCPError.invalidParams("Choose a table before a section.") }
+            let tables = ReferenceTable.filter(try await reader.referenceTables(), query: query)
+            lines = ["Miracle Parade · public reference table index"]
+            rows = tables.map { "\($0.key) · \($0.name) · \($0.detail) · \($0.source.absoluteString)" }
+        }
+        lines.append("\(rows.count) matching entries")
+        lines.append(contentsOf: rows.dropFirst(offset).prefix(limit))
+        if offset < rows.count && rows.count - offset > limit { lines.append("More matches: offset \(offset + limit)") }
+        lines.append("Published reference facts only. Current personal progress, unlocks, stock and availability require player evidence. If a dated in-game screenshot disagrees, explain the discrepancy and use the visible screenshot requirement for that player's plan.")
+        return lines.joined(separator: "\n")
+    }
+
+    static func newsReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "since" || $0 == "limit" }),
+              case .int(let limit) = arguments["limit"] ?? .int(8), (1...20).contains(limit) else {
+            throw MCPError.invalidParams("Use an optional date and result limit from 1 to 20.")
+        }
+        var since: String?
+        if let value = arguments["since"] {
+            guard case .string(let text) = value, NeighborGuide.BirthdayCalendar.gameDate(text) != nil else {
+                throw MCPError.invalidParams("Give the date as YYYY-MM-DD.")
+            }
+            since = text
+        }
+        let announcements = try await reader.recentNews(since: since, limit: limit)
+        var lines = ["Miracle Parade · Official announcement index"]
+        for announcement in announcements {
+            lines.append("\(announcement.date) · \(announcement.headline) · \(announcement.officialURL?.absoluteString ?? "")")
+            if let summary = announcement.communitySummary, !summary.isEmpty { lines.append("Community summary: \(summary)") }
+        }
+        if announcements.isEmpty { lines.append("No matching announcements returned.") }
+        lines.append("Open official notices for complete rules and event availability. Player eligibility and participation are unknown.")
+        return lines.joined(separator: "\n")
+    }
+
+    static func calendarReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "starting" || $0 == "windows" }),
+              case .string(let starting) = arguments["starting"],
+              NeighborGuide.BirthdayCalendar.gameDate(starting) != nil,
+              case .int(let windows) = arguments["windows"] ?? .int(3), (1...8).contains(windows) else {
+            throw MCPError.invalidParams("Give the in-game date as YYYY-MM-DD and optionally 1 to 8 windows.")
+        }
+        let schedule = try await reader.gameCalendar(starting: starting, windows: windows)
+        var lines = ["Miracle Parade calendar · from \(starting) · https://miracleparade.com/calendar"]
+        for season in schedule.seasons {
+            lines.append("\(season.season ?? "Unknown season") · \(season.start) – \(season.end)")
+        }
+        for market in schedule.market {
+            lines.append("Featured crops: \(market.featuredCrops.joined(separator: ", ")) · \(market.start) – \(market.end)")
+        }
+        if schedule.seasons.isEmpty || schedule.market.isEmpty { lines.append("Some schedule windows are unavailable for this date.") }
+        lines.append("Times use the game server clock. Featured crops are reference rotations, and live bids require current market readings.")
+        return lines.joined(separator: "\n")
+    }
+
+    static func guideReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
+              case .string(let query) = arguments["query"],
+              (1...200).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
+              case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
+            throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
+        }
+        let passages = try await reader.searchGuides(query, limit: limit)
+        guard !passages.isEmpty else { return "Miracle Parade returned no matching guide passages." }
+        let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
+        return (["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+    }
+
     static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],
@@ -21,5 +258,40 @@ enum CatalogueLookup {
         guard !matches.isEmpty else { return "Miracle Parade returned no entries for this search." }
         let rows = matches.map { "\($0.name) · \($0.kind) · catalogue ID \($0.id) · slug \($0.slug)" }
         return (["Miracle Parade · public catalogue results"] + rows).joined(separator: "\n")
+    }
+
+    static func usesReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy(["item_id", "relation", "limit", "offset"].contains),
+              case .string(let itemID) = arguments["item_id"], RecipeGuide.isGatheringItemID(itemID),
+              case .int(let limit) = arguments["limit"] ?? .int(10), (1...50).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Choose an exact public item ID and a valid page.")
+        }
+        var relation: String?
+        if let value = arguments["relation"] {
+            guard case .string(let text) = value, (1...80).contains(text.count) else {
+                throw MCPError.invalidParams("Use a catalogue relation such as lovedBy, usedIn or cooksInto.")
+            }
+            relation = text
+        }
+        let result = try await reader.itemUses(itemID, relation: relation)
+        var lines = ["Miracle Parade · public uses of \(itemID)"]
+        for group in result.groups {
+            lines.append("\(group.relation) · \(group.entities.count) listed")
+            for entry in group.entities.dropFirst(offset).prefix(limit) {
+                var lead = ""
+                if group.relation == "cooksInto" {
+                    lead = result.cookingLabels.contains(entry.id) ? " · ingredient label only" : " · catalogue cooking link"
+                }
+                lines.append("\(entry.title) · catalogue ID \(entry.id)\(entry.slug.map { " · slug \($0)" } ?? "")\(lead)")
+            }
+            if offset < group.entities.count && group.entities.count - offset > limit {
+                lines.append("More \(group.relation): offset \(offset + limit)")
+            }
+        }
+        lines += result.unavailable
+        if result.groups.isEmpty { lines.append("No matching relationships were returned.") }
+        lines.append("Empty or partial results leave other uses unknown. Check exact recipe alternatives and grades. Listed uses do not establish unlocks, Neighbor encounters or stock.")
+        return lines.joined(separator: "\n")
     }
 }

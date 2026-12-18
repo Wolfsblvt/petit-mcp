@@ -110,6 +110,21 @@ final class CropBagTests: XCTestCase {
         }
     }
 
+    func testSingletonReviewFixtureHasVisibleIconsWithoutInventedQuantities() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-grid", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let image = try XCTUnwrap(BackpackGrid.uprightImage(in: bytes))
+        let slots = await BackpackGrid.slots(in: bytes)
+        XCTAssertEqual(slots.count, 8)
+        let first = try XCTUnwrap(slots.first)
+        let rect = CGRect(x: first.minX * CGFloat(image.width), y: first.minY * CGFloat(image.height),
+                          width: first.width * CGFloat(image.width), height: first.height * CGFloat(image.height))
+        let crop = try XCTUnwrap(image.cropping(to: rect))
+        let reading = try await BackpackSlot.read(crop)
+        XCTAssertNotNil(reading)
+        XCTAssertNil(reading?.quantity)
+    }
+
     func testBackpackSlotImageAppliesCaptureOrientationAtFullResolution() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 256, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -154,16 +169,81 @@ final class CropBagTests: XCTestCase {
         try Data("invalid picture".utf8).write(to: unreadable)
         XCTAssertThrowsError(try inbox.copy(unreadable, to: staging, index: 4))
         try inbox.copy(url, to: staging, index: 2, suggestedName: "1700000000000.jpg")
+        try inbox.copy(url, to: staging, index: 3, suggestedName: "1700000123000.png")
         try inbox.finish(staging)
         let reopened = SharedScreenshots(directory: folder)
         let batch = try XCTUnwrap(reopened.pending().first)
-        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["2.1700000000000", "10"])
-        XCTAssertEqual(SharedScreenshots.albumDate(batch.pictures[0].pathExtension), Date(timeIntervalSince1970: 1700000000))
+        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["2.1700000000000", "3.1700000123000", "10"])
+        XCTAssertEqual(batch.pictures.map { SharedScreenshots.albumDate($0.pathExtension) },
+                       [Date(timeIntervalSince1970: 1700000000), Date(timeIntervalSince1970: 1700000123), nil])
         XCTAssertNil(SharedScreenshots.albumDate("IMG_0030.jpg"))
         XCTAssertEqual(try Data(contentsOf: batch.pictures[0]), try Data(contentsOf: url))
         try reopened.remove(batch)
         XCTAssertTrue(try inbox.pending().isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testShortcutScreenshotUsesTheSamePrivateInbox() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = SharedScreenshots(directory: folder)
+        XCTAssertThrowsError(try inbox.enqueue(Data("invalid image".utf8), suggestedName: "broken.png"))
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        try inbox.enqueue(bytes, suggestedName: "1700000000000.png")
+        let batch = try XCTUnwrap(SharedScreenshots(directory: folder).pending().first)
+        let saved = try XCTUnwrap(batch.pictures.first)
+        XCTAssertEqual(saved.lastPathComponent, "0.1700000000000")
+        XCTAssertEqual(try Data(contentsOf: saved), bytes)
+    }
+
+    func testAlbumScreenshotUsesTheConfirmedDateForAConfidentStack() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "1797336000000", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let reading = try await ScreenshotText.read(bytes)
+        XCTAssertEqual(reading.suggestedSubject, .inventory)
+        XCTAssertEqual(reading.counts.map(\.quantity), [12], "Recognized snippets: \(reading.snippets)")
+        XCTAssertNil(ScreenshotText.captureTime(bytes))
+        let confirmedDate = try XCTUnwrap(SharedScreenshots.albumDate(url.lastPathComponent))
+
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let grade = CropGrade(id: "crop.wheat", itemID: "41", name: "Wheat")
+        let journal = PlayGoalJournal()
+        // Vision can transcribe the right text with different confidence across system versions.
+        let recognized = reading.snippets
+        let confidentReading = ScreenshotText(lines: recognized, confident: recognized)
+        let result = try await journal.applyScreenshot(confidentReading, grades: [grade], takenAt: confirmedDate, in: scope)
+        let update = try XCTUnwrap(result)
+        XCTAssertEqual(update.applied.map(\.quantity), [12])
+        XCTAssertEqual(update.applied.first?.observedAt, Date(timeIntervalSince1970: 1797336000))
+    }
+
+    @MainActor
+    func testShareProviderCopiesAnAvailableImageRepresentationWithoutReencoding() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = SharedScreenshots(directory: folder)
+        let staging = try inbox.begin()
+        let provider = NSItemProvider()
+        provider.suggestedName = "1700000000000.png"
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.heic.identifier, fileOptions: [], visibility: .all) { reply in
+            reply(nil, false, CocoaError(.fileReadNoSuchFile))
+            return nil
+        }
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, fileOptions: [], visibility: .all) { reply in
+            reply(url, false, nil)
+            return nil
+        }
+        let copied = await inbox.copy(provider, to: staging, index: 0)
+        XCTAssertTrue(copied)
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        try inbox.finish(staging)
+        let batch = try XCTUnwrap(inbox.pending().first)
+        XCTAssertEqual(batch.pictures.map(\.lastPathComponent), ["0.1700000000000"])
+        let picture = try XCTUnwrap(batch.pictures.first)
+        XCTAssertEqual(try Data(contentsOf: picture), try Data(contentsOf: url))
     }
 
     func testAutoReadOnlyAppliesUniqueNewerStacksAndUndoRespectsLaterEdits() async throws {
@@ -372,6 +452,35 @@ final class CropBagTests: XCTestCase {
         let empty = try await session.changeBag(action: "forget", itemID: "41")
         XCTAssertTrue(empty.contains("No crop counts"))
         await session.close()
+    }
+
+    func testRecordedSurplusUsesCurrentHomeBidsWhenBuyerBoardCannotBeCompared() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let observed = now.addingTimeInterval(-90)
+        let deadline = now.addingTimeInterval(60)
+        var board = CropBoard(observedAt: observed, rowsSeen: 1, offers: [
+            .init(itemID: "41", code: "OldBuyer", unitPrice: 21, name: "Wheat"),
+        ])
+        board.endsAt = now
+        let plan = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 10, in: scope, now: observed)
+
+        for savedBoard in [board, nil] {
+            let shop = HomeShopReading(observedAt: observed, endsAt: deadline,
+                bids: [.init(itemID: "41", name: "Wheat", unitPrice: 17)], board: savedBoard)
+            let sale = plan.bagSaleAdvice(using: shop, keep: ["41": 4], at: now, targetDough: 40)
+            XCTAssertTrue(sale.text.contains("Only home bids are included"), sale.text)
+            XCTAssertTrue(sale.text.contains("Total: 51 Dough"), sale.text)
+            XCTAssertTrue(sale.text.contains("10 counted · keep 4 · 6 available"), sale.text)
+            XCTAssertTrue(sale.text.contains(deadline.ISO8601Format()), sale.text)
+            XCTAssertNil(sale.visitCode)
+            XCTAssertNil(sale.backupVisitCode)
+            XCTAssertFalse(sale.text.contains("OldBuyer"), sale.text)
+            let expired = plan.bagSaleAdvice(using: shop, keep: ["41": 4], at: deadline, targetDough: 40)
+            XCTAssertTrue(expired.text.contains("Refresh"), expired.text)
+            XCTAssertFalse(expired.text.contains("51 Dough"), expired.text)
+        }
     }
 
     func testReserveAndShopIdentityBoundaries() async throws {

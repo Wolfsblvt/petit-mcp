@@ -8,7 +8,7 @@ final class CropBoardTests: XCTestCase {
     var end: Date { observed.addingTimeInterval(3600) }
 
     func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil,
-                meadowPrice: Int = 21, boardEnd: Date? = nil) throws -> Data {
+                meadowPrice: Int = 21, boardEnd: Date? = nil, filter: String? = nil) throws -> Data {
         let home: [String: Any] = [
             "source": "Starmigo", "kind": "shop", "visit": "joint", "observed_at": observed.ISO8601Format(),
             "facts": ["crop_refresh_end_unix": Int((deadline ?? end).timeIntervalSince1970),
@@ -20,12 +20,14 @@ final class CropBoardTests: XCTestCase {
             row["stale_period"] = stale
             return row
         }
-        var facts: [String: Any] = ["entries": [
+        let entries = [
                 offer("41", 21, "Garden"), offer("41", 80, "Gone", stale: true),
                 offer("41", 42, "Disputed"), offer("41", 29, "Disputed"), offer("41", 50, "Unclear", stale: nil),
                 offer("042", 100, "OtherGrade"), offer("41", 85, " "), offer("41", meadowPrice, "Meadow"),
                 offer("41", 38, "Missing"), offer("41", nil, "Missing")
-        ]]
+        ]
+        var facts: [String: Any] = ["entries": filter.map { id in entries.filter { $0["id"] as? String == id } } ?? entries]
+        if let filter { facts["filter_item_id"] = filter }
         if let boardEnd { facts["board_refresh_end_unix"] = String(Int(boardEnd.timeIntervalSince1970)) }
         let board: [String: Any] = [
             "source": "Starmigo", "kind": "crop_list", "visit": boardVisit, "observed_at": observed.ISO8601Format(),
@@ -133,6 +135,23 @@ final class CropBoardTests: XCTestCase {
         let missed = try await watch(22)
         XCTAssertNil(missed.visitCode)
         XCTAssertNil(missed.backupVisitCode)
+    }
+
+    func testBoardFilterKeepsHomeBidsAndExplainsTheMissingAwayComparison() throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet(filter: "042"))
+        let wheat = try XCTUnwrap(shop.bids.first)
+        let watch = try XCTUnwrap(shop.priceWatch(itemID: "41", minimum: 20)).evaluate(shop, at: observed)
+        XCTAssertFalse(watch.reached)
+        XCTAssertTrue(watch.advice.text.contains("Home below target · 17 Dough per unit"))
+        XCTAssertTrue(watch.advice.text.contains("away bids unchecked"))
+        XCTAssertTrue(shop.boardAdvice(for: wheat, units: 2, at: observed)?.text.contains("away bids unchecked") == true)
+        let sale = shop.harvestAdvice([HarvestStack(crop: "41", quantity: 2)], at: observed)
+        XCTAssertEqual(sale.harvest?.lines.first?.proceeds, 34)
+        XCTAssertTrue(sale.harvest?.warning?.contains("Wheat [41]") == true)
+        let home = shop.harvestAdvice([HarvestStack(crop: "Wheat", quantity: 2)], at: observed,
+                                      travel: .init(homeOnly: true))
+        XCTAssertEqual(home.harvest?.lines.first?.proceeds, 34)
+        XCTAssertNil(home.harvest?.warning)
     }
 
     func testWatchOrderingFollowsTheVisitWithoutSpendingGoalMinutes() async throws {
@@ -503,7 +522,10 @@ final class CropBoardTests: XCTestCase {
         XCTAssertNil(home.visitCode)
         XCTAssertNil(shop.harvestAdvice(stacks, at: end, travel: travel).harvest)
         let paired = try HomeShopJournal.latestDisplay(in: packet())
-        XCTAssertTrue(paired.harvestReport(stacks, at: observed, travel: travel).contains("Choose the grade"))
+        let pairedHome = paired.harvestAdvice(stacks, at: observed, targetDough: 40, travel: travel)
+        XCTAssertEqual(pairedHome.harvest?.total, home.harvest?.total)
+        XCTAssertNil(pairedHome.harvest?.boardTime)
+        XCTAssertNil(pairedHome.visitCode)
     }
 
     func testRecheckPreservesHarvestAndTargetButDropsExpiredBuyer() async throws {
@@ -572,7 +594,10 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(revised.text.contains("Target 40 Dough · 1 unit"), revised.text)
         XCTAssertTrue(original.text.contains("Target 40 Dough · 2 units"), original.text)
         let coverage = try await tools.reply("get_reading_coverage", argumentsJSON: "{}")
-        XCTAssertFalse(coverage.text.contains("Starmigo"), coverage.text)
+        XCTAssertTrue(coverage.text.contains("No saved account readings"), coverage.text)
+        XCTAssertTrue(coverage.text.contains("Starmigo · No planet ID"), coverage.text)
+        XCTAssertTrue(coverage.text.contains("Home crop bids · " + observed.ISO8601Format()), coverage.text)
+        XCTAssertTrue(coverage.observations.isEmpty)
         await session.close()
     }
 }

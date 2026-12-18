@@ -4,6 +4,8 @@
 
 Build an open-source iOS companion that ordinary players can install from the App Store and use with their own planet. The app contains the source integrations, account/session handling, history, game operations, MCP server, agent loop and native interface. Apple’s on-device model is the default chat engine. Players may deliberately choose Apple Private Cloud Compute, OpenAI or Claude without moving the companion’s runtime to a developer-operated backend.
 
+The selected public name is **Dear Little Planet**, with **Dear Planet** on the Home Screen. See [Identity and voice](BRANDING.md); existing development builds and internal names may still say Planet Journal until the visible identity is adopted.
+
 This is the selected product and engineering direction from Wolf’s 12 December 2026 correction, documented by Nyxara. The SwiftUI app already plans visits, compares dated readings and harvest bids, and sets aside ingredients and gifts before pricing a sale. Its local MCP tools run on the device. Direct sign-in and model conversations still need verification on a physical phone. App Store distribution remains in development. [Architecture](ARCHITECTURE.md) describes the current Swift and Python implementations.
 
 > “I want an app, running solely on the phone. One that is public, that we can submit to the app store, and people use.”
@@ -57,6 +59,8 @@ Suggested source placement is a Swift core package plus an iOS application under
 
 The existing Python code is a working specification and an integration reference. Preserve its distinctions, results and failure behavior while implementing native equivalents. Important families include connection/capability reporting, account snapshots, change summaries, Greenmarket listings and sale comparisons, goals and notes, recipes and ingredient allocation, Arbor rewards, Memos, daily tasks, seasonal plans and Neighbor visits.
 
+The native `add_saved_task` tool accepts a screenshot capture time for an individual task the player confirms as open. `save_daily_tasks` can save several confirmed counters from one screenshot when their titles and sets match the guide. The [screenshot importer and saved journal page](planet-journal/README.md#review-a-batch) also open the native checklist review. The app matches visible text locally. New counters keep the capture time or show that it is unknown. Earlier checkmarks and evidence stay with their own counters. The Python planner accepts provenance for a submitted checklist.
+
 Reuse synthetic fixtures and expected domain results where their licenses permit it. Maintain a concrete capability comparison during migration so a missing Swift operation cannot silently become a product decision. Where the source provides only category totals, neither runtime may infer which individual items the player owns.
 
 A native port is additional engineering work. It is selected because the requested product must work independently on the phone. The original advantage of genshin.py remains relevant to the Python distribution; it no longer determines the native execution boundary.
@@ -79,12 +83,23 @@ The app implements separate Planet Card and Starmigo web sessions. Simulator jou
 
 ## A useful native interface
 
+### Opening and window layouts
+
+Orbit is the opening on a normal iPhone. From that first view, the player can reach Today, their journal and other planet information quickly, and open Sprout with their preferred provider. Keep direct, accessible entry points alongside gestures. The planet opening leads into the journal and play tools. [Selected phone direction](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7756090219)
+
+Give iPad a composition of its own. Adapt that wider composition for the open Duo, with a usable phone composition in narrow windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Verify a continuous visit through a size change and back. The exact visual layouts in the [iPad and Duo proposal](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7760482130) are still under design.
+
+The iPad simulator exercised a harvest comparison with quantities and results side by side. On the Duo simulator in its starting pose, a journal search found an original screenshot from words visible in it and opened that picture. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [iPad simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481) · [Duo simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50081101584)
+
+### Play tools
+
 The main views should support actual play:
 
 - **Planet:** current personal observations, changes since the last visit, goals and a suggested next activity with reasons and timestamps.
 - **Market:** comparable crop listings, home versus visiting prices, proceeds for a recorded quantity, reservations for recipes/goals and Star Code copying.
 - **Collections and crafting:** reference entries joined to known personal progress, recipes, substitutions, required materials and shopping/collection plans.
 - **Neighbors and activities:** visits, gift packing, Memos, daily tasks and seasonal plans using the account facts and player records that actually exist.
+  Sprout's `lookup_neighbor_gifts` operation can compare explicit public item IDs, including the catalogue's color, material and dish details alongside dated category hints. The Neighbor guide's comparison view lets players search public names and collect several candidates for inspection, with a fictional offline practice example. Unlisted reactions stay unknown and saved bag counts stay local.
 - **Journal and watches:** goals, notes, explicit inventory reports, watch conditions and the observations behind a notification.
 - **Chat:** a conversation capable of reading and changing the same companion state, with links to those views and structured result cards.
 - **Connections and privacy:** source coverage, session status, selected model, allowed cloud context, export, deletion and diagnostic controls.
@@ -125,6 +140,10 @@ Cancellation, retries and provider changes must not repeat a completed state cha
 ## Model providers and access
 
 The model is replaceable while the companion remains local. The initial implementation uses Apple’s system model and adds the following providers as complete, supported choices. Exact models come from runtime availability or the provider’s supported catalogue, rather than a permanently hard-coded marketing name.
+
+**Home entry.** Opening **Ask Sprout** from the planet opening should use the player’s preferred provider and the journal they select. A fresh install starts on device. Choosing a cloud or API provider should open that provider’s existing setup and consent screen. The preference selects the entry screen. Sending a question and sharing a journal still require the choices shown there. If the preferred provider is unavailable, the player should see why and be able to choose another provider or open the journal’s offline tools.
+
+The current Home entry opens on-device chat. The Apple cloud and API routes are available from there, but Home does not yet remember a preferred provider. The acceptance check is to choose a provider in Settings, return to **Ask Sprout** after relaunch, and verify that it opens the selected route with the chosen journal. Repeat with the on-device choice and with a provider that is unavailable. Opening a route alone should send no question or journal data.
 
 | Provider | Planned access | Where inference runs | Material qualification |
 | --- | --- | --- | --- |

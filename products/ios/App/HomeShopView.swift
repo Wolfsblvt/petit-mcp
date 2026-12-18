@@ -152,6 +152,7 @@ private struct ShopShelvesView: View {
             }
             Section("Seed board") {
                 if let board = reading.seedBoard {
+                    if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                     TextField("Seed name or item ID", text: $query)
                     SeedListings(board: board, query: query)
                 } else {
@@ -166,6 +167,8 @@ private struct ShopShelvesView: View {
 
 struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
+    private let screenshots: ScreenshotButton
+    @Environment(\.scenePhase) private var scenePhase
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -179,8 +182,9 @@ struct HomeShopView: View {
     @State private var reminderEnd: Date?
     @State private var loadingDisplay = true
 
-    init(reminderEnd: Date? = nil) {
+    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton()) {
         _reminderEnd = State(initialValue: reminderEnd)
+        self.screenshots = screenshots
     }
 
     private func receiveReminder() {
@@ -209,7 +213,9 @@ struct HomeShopView: View {
                 let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     NavigationLink("Compare my harvest") {
-                        HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice)
+                        HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice) {
+                            self.reading = $0
+                        }
                     }
                     NavigationLink("Price watches") {
                         PriceWatchesView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
@@ -237,6 +243,7 @@ struct HomeShopView: View {
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
                     if let board = reading.board {
                         LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
+                        if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                         LabeledContent("Board observed", value: board.observedAt.formatted())
                         if let end = board.endsAt { LabeledContent("Board ends", value: end.formatted()) }
                         DisclosureGroup("Listed buyer codes") {
@@ -310,6 +317,7 @@ struct HomeShopView: View {
             }
         }
         .navigationTitle("Home crop bids")
+        .toolbar { if sample == nil { screenshots } }
         .onAppear(perform: receiveReminder)
         .onChange(of: requests.pending) { _ in receiveReminder() }
         .sheet(isPresented: $connecting) {
@@ -320,19 +328,29 @@ struct HomeShopView: View {
                 failure = nil
             }
         }
-        .task {
+        .task(id: scenePhase) {
+            guard scenePhase == .active, sample == nil, !connecting, !opening else { return }
             defer { loadingDisplay = false }
+            let previous = reading
             do {
 #if targetEnvironment(simulator)
                 // Exercise current deadlines without importing a live player's shop into the simulator.
                 if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_HOME_SHOP"] {
-                    reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+                    if loadingDisplay {
+                        reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+                    }
                     return
                 }
 #endif
-                reading = try await journal.read()
+                let saved = try await journal.read()
+                guard !Task.isCancelled, sample == nil, !connecting, !opening, reading == previous else { return }
+                reading = saved
+                failure = nil
             }
-            catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
+            catch {
+                guard !Task.isCancelled, sample == nil, !connecting, !opening, reading == previous else { return }
+                failure = "Couldn’t open the saved display. Choose its source file to recover it."
+            }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
             switch result {
@@ -654,15 +672,18 @@ struct HarvestTarget: View {
 }
 
 private struct HarvestView: View {
-    let reading: HomeShopReading
+    @State var reading: HomeShopReading
     let sample: Bool
     let goals: PlayGoalJournal
+    let updated: (HomeShopReading) -> Void
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
     @State private var travel = SaleTravel()
     @State private var target = ""
+    @State private var readingShop = false
+    @State private var retainedCrops: [HomeShopReading.Bid] = []
     private var validTarget: Bool { target.isEmpty || (Int(target) ?? 0) > 0 }
     @FocusState private var editing: HarvestField?
 
@@ -674,7 +695,7 @@ private struct HarvestView: View {
 
     private var choices: [HomeShopReading.Bid] {
         var seen = Set<String>()
-        return (reading.bids + reading.boardOnlyCrops).filter { bid in
+        return (reading.bids + reading.boardOnlyCrops + retainedCrops).filter { bid in
             guard let key = bid.itemID ?? bid.name, !key.isEmpty else { return false }
             return seen.insert(key).inserted
         }
@@ -696,6 +717,14 @@ private struct HarvestView: View {
             }
         }
         .navigationTitle("Compare my harvest")
+        .sheet(isPresented: $readingShop) {
+            StarmigoShopSheet(previous: reading) { display in
+                let saved = try await HomeShopJournal.appDisplay.save(display)
+                retainedCrops = choices.filter { !(amounts[$0.itemID ?? $0.label] ?? "").isEmpty }
+                reading = saved
+                updated(saved)
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = nil } }
         }
@@ -735,6 +764,13 @@ private struct HarvestView: View {
 
     private var comparison: some View {
         Section("Where to sell") {
+            if !sample {
+                Button("Read current Starmigo prices") {
+                    editing = nil
+                    readingShop = true
+                }
+                LabeledContent("Observed", value: reading.observedAt.formatted())
+            }
             let entries = choices.compactMap { bid -> HarvestStack? in
                 let key = bid.itemID ?? bid.label
                 guard let text = amounts[key], !text.isEmpty else { return nil }

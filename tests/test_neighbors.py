@@ -9,22 +9,72 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_candidates_show_catalogue_traits_without_confirming_reaction(self):
+        entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
+                 "lovedGifts": [{"id": "recipe.1"}], "likedGifts": [], "dislikedGifts": []}
+        candidate = {"id": "furniture.2", "kind": "furniture", "name": {"eng": "Sample Table"},
+                     "extra": [{"label": {"eng": "Color"}, "value": {"eng": "White, Black"}},
+                               {"label": {"eng": "Material"}, "value": {"eng": "Wood"}},
+                               {"label": {"eng": "Quality"}, "value": {"eng": "Rare"}}]}
+        with patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {
+                "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
+        }), patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [candidate]}) as lookup:
+            result = await server.plan_neighbor_visit("heyu", ["furniture.2"])
+            unlisted, = result["gifts"]["unlisted"]
+            self.assertEqual(unlisted["name"], "Sample Table")
+            self.assertEqual(unlisted["catalogue_traits"], {"color": "White, Black", "material": "Wood"})
+            self.assertIsNone(result["suggestion"])
+            lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
+            lookup.reset_mock()
+            self.assertEqual(await server.show_neighbor_gift_comparison("heyu", ["furniture.2"]), result)
+            lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
+            lookup.reset_mock()
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3}], {})
+            self.assertIsNone(journal["suggestion"])
+            lookup.assert_awaited_once_with("/entities", ids="recipe.1", langs="eng")
+
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
-                 "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": []}
+                 "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": [],
+                 "galaxy": {"game": "petit-planet", "value": "sample-galaxy"},
+                 "unlock": {"value": {"eng": "Meet during the sample event"}},
+                 "extra": [{"label": {"eng": "Also likes"}, "value": {"eng": "White"}},
+                           {"label": {"eng": "Voyage skills"}, "value": {"eng": "Expert: Harvesting"}}]}
         with patch("petit_mcp.catalogue.detail", side_effect=lambda *a: {
                 "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
         }), patch("petit_mcp.catalogue.describe_items", return_value={}):
             visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
-            self.assertEqual(visit["category_hints"]["likes"], ["white"])
-            self.assertIn("Food advice varies", visit["category_hints"]["caution"])
+            self.assertEqual(visit["category_hints"]["likes"], ["white", "black", "desserts"])
+            self.assertEqual(visit["category_hints"]["avoids"], ["dishes containing fish", "dishes containing seafood"])
             self.assertEqual(visit["gifts"]["unlisted"], [{"id": "sample.white"}])
+            self.assertEqual(visit["neighbor_profile"], {
+                "galaxy": "sample-galaxy", "encounter": "Meet during the sample event",
+                "facts": {"also likes": "White", "voyage skills": "Expert: Harvesting"}})
             self.assertIsNone(visit["suggestion"])
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
             self.assertEqual(journal["category_hints"], visit["category_hints"])
+            self.assertEqual(journal["neighbor_profile"], visit["neighbor_profile"])
             self.assertIsNone(journal["suggestion"])
             self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
+            itinerary = {"suggestions": [{"name": "Heyu"}]}
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [entry]}):
+                round_plan = await neighbors.pack_round(itinerary, [{"item_id": "sample.white", "quantity": 3}], "eng", {})
+            self.assertEqual(round_plan["suggestions"][0]["category_hints"], visit["category_hints"])
+            self.assertEqual(round_plan["packing_list"], [])
         self.assertIsNone(neighbors.category_hints("unknown"))
+
+    async def test_unavailable_catalogue_keeps_dated_category_hints_without_a_gift_suggestion(self):
+        unavailable = {"status": "source_unavailable", "source": "fixture"}
+        with patch("petit_mcp.catalogue.detail", return_value=unavailable):
+            visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
+            for answer in (visit, journal):
+                self.assertEqual(answer["status"], "source_unavailable")
+                self.assertIn("desserts", answer["category_hints"]["likes"])
+                self.assertTrue(answer["category_hints"]["checked"])
+                self.assertNotIn("suggestion", answer)
+                self.assertNotIn("recorded_choices", answer)
+            self.assertEqual(await server.plan_neighbor_visit("unknown"), unavailable)
 
     async def test_pre_launch_profiles_keep_their_encounter_caution_without_gift_advice(self):
         for slug in ("frostia", "nerina"):
@@ -308,12 +358,17 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(refreshed["packing_list"][0]["id"], "item.1")
 
     async def test_unavailable_catalogue_keeps_the_visit_plan(self):
-        itinerary = {"suggestions": [{"name": "Vale"}], "status": "planned"}
+        itinerary = {"suggestions": [{"name": "Heyu"}, {"name": "Vale"}], "status": "planned"}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "7"}):
             result = await neighbors.pack_round(itinerary, [], "eng", {})
         self.assertEqual(result["gift_status"], "rate_limited")
-        self.assertEqual(result["suggestions"], itinerary["suggestions"])
         self.assertEqual(result["gift_reference"]["retry_after"], "7")
+        heyu, vale = result["suggestions"]
+        self.assertEqual(heyu["name"], "Heyu")
+        self.assertEqual(heyu["category_hints"], neighbors.category_hints("heyu"))
+        self.assertEqual(vale, {"name": "Vale"})
+        self.assertEqual(result["packing_list"], [])
+        self.assertNotIn("gift", heyu)
 
     def test_roster_reading_survives_partial_card_and_is_scoped_to_role(self):
         with TemporaryDirectory() as temp:
