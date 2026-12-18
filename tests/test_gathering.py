@@ -28,8 +28,10 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             tool = next(tool for tool in await server.mcp.list_tools() if tool.name == "plan_setup_requirements")
             self.assertTrue(tool.annotations.readOnlyHint)
             _, result = await server.mcp.call_tool(tool.name, {"uid": "42", "server": "one",
-                "requirements": [row.model_dump() for row in requirements], "captured_at": captured.isoformat()})
+                "requirements": [row.model_dump() for row in requirements], "captured_at": captured.isoformat(),
+                "setup_name": "Pocket Park"})
             self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["setup_name"], "Pocket Park")
             self.assertEqual(result["captured_at"], captured.isoformat())
             bench, planter = result["gathering"]["items"]
             self.assertEqual((bench["name"], bench["recorded"], bench["needed"]), ("Garden Bench", 1, 1))

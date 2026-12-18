@@ -24,9 +24,11 @@ SetupRequirements = Annotated[list[SetupRequirement], Field(min_length=1, max_le
 
 
 async def plan_setup(requirements: SetupRequirements, records: list[dict], language: str,
-                     captured_at: datetime | None = None, *, reports: GiftReports | None = None) -> dict:
+                     captured_at: datetime | None = None, *, setup_name: str | None = None,
+                     reports: GiftReports | None = None) -> dict:
     """Resolve visible setup rows without treating their required quantities as inventory observations."""
     result = {"requirements": [row.model_dump() for row in requirements],
+              "setup_name": setup_name,
               "captured_at": captured_at.isoformat() if captured_at else None,
               "coverage": "Setup requirements are from the supplied screen. Bag counts are dated player reports. "
                           "Unresolved names and unrecorded counts need checking in game."}
