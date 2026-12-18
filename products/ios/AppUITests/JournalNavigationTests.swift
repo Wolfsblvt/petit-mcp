@@ -20,6 +20,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOrbitOpensEachPrimaryRoomIndependently() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         for (button, destination) in [("Today", "First move"), ("Open my journal", "My journal"), ("Market", "Home crop bids")] {
@@ -1430,6 +1431,12 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func goBack(in app: XCUIApplication) {
+        // On Duo, SwiftUI can place Back in a vertical toolbar outside the navigation bar.
+        let separateBack = app.buttons["BackButton"].firstMatch
+        if separateBack.exists && separateBack.isHittable {
+            separateBack.tap()
+            return
+        }
         let back = app.navigationBars.buttons.firstMatch
         if back.exists {
             back.tap()
