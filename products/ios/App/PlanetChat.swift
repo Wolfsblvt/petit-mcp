@@ -11,6 +11,15 @@ extension Array where Element == HarvestStack {
     }
 }
 
+enum SproutEntry: String, CaseIterable, Identifiable {
+    case device = "On device"
+    case appleCloud = "Private Cloud Compute"
+    case openAI = "OpenAI"
+    case claude = "Claude"
+
+    var id: String { rawValue }
+}
+
 struct PlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
@@ -22,9 +31,11 @@ struct PlanetChat: View {
     var harvest: [HarvestStack]?
     var targetDough: Int?
     var travel = SaleTravel()
+    var entry = SproutEntry.device
     @State private var showingQuestions = false
     @State private var showingAnswer = false
-    @State private var showingAPI = false
+    @State private var providerSetup: SproutEntry?
+    @State private var openedEntry = false
     @State private var connectedCards: [PlanetReading]?
     @State private var cardStatus: String?
     @Environment(\.scenePhase) private var phase
@@ -102,7 +113,7 @@ struct PlanetChat: View {
                     Spacer()
                 }
                 if !sample { ReadStarmigoButton(title: "Market").accessibilityLabel("Read current Starmigo prices") }
-                Button("API chat") { showingAPI = true }
+                Button("API chat") { providerSetup = .openAI }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -130,8 +141,35 @@ struct PlanetChat: View {
                 }
             }
         }
-        .sheet(isPresented: $showingAPI) {
-            APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
+        .onAppear {
+            guard !openedEntry else { return }
+            openedEntry = true
+            if entry != .device && !sample { providerSetup = entry }
+        }
+        .sheet(item: $providerSetup) { selected in
+            let sharedCards = currentCards.map(\.withoutProfileNames)
+            switch selected {
+            case .device:
+                EmptyView()
+            case .openAI, .claude:
+                APIChatSetup(scope: scope, cards: sharedCards, goals: goals, sample: sample,
+                             startingWith: selected == .claude ? .claude : .openAI)
+            case .appleCloud:
+                NavigationStack {
+                    Group {
+                        #if canImport(FoundationModels) && compiler(>=6.4)
+                        if #available(iOS 27, *) {
+                            CloudConversation(scope: scope, cards: sharedCards, goals: goals, sample: false)
+                        } else {
+                            Text("Private Cloud Compute needs iOS 27 or later.").padding()
+                        }
+                        #else
+                        Text("Private Cloud Compute is unavailable in this build.").padding()
+                        #endif
+                    }
+                    .toolbar { Button("Done") { providerSetup = nil } }
+                }
+            }
         }
         .sheet(isPresented: $showingAnswer) {
             PlanetQuestions(scope: scope, cards: currentCards, goals: goals, sample: sample, savedGoal: savedGoal, clue: clue, visit: visit,
