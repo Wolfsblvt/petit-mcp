@@ -66,10 +66,10 @@ struct OrbitHomeCover<Actions: View>: View {
             if !landmarks.isEmpty {
                 HStack(spacing: 16) {
                     Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .accessibilityLabel("Turn planet left")
+                        .accessibilityLabel("Turn journal places left")
                     Text("Places from your journal").font(.caption)
                     Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Turn planet right")
+                        .accessibilityLabel("Turn journal places right")
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.9))
@@ -120,16 +120,14 @@ struct OrbitHomeCover<Actions: View>: View {
             let diameter = min(geometry.size.width * 0.76, geometry.size.height * 0.93)
             let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
             ZStack {
+                orbitRing(diameter: diameter, front: false)
+                    .position(center)
                 OrbitLandscape(rotation: bearing + drag)
-                    .frame(width: diameter, height: diameter)
+                    .frame(width: diameter * 1.22, height: diameter * 1.22)
                     .position(center)
                     .accessibilityHidden(true)
-                Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(0.8), lineWidth: 1.5)
-                    .frame(width: diameter * 1.24, height: diameter * 0.38)
-                    .rotationEffect(.degrees(-19))
+                orbitRing(diameter: diameter, front: true)
                     .position(center)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
                 let visible = visiblePlaces(diameter: diameter)
                 ForEach(visible, id: \.landmark.id) { pin in
                     Button { openPlace(scope, name, pin.landmark.name) } label: {
@@ -158,7 +156,19 @@ struct OrbitHomeCover<Actions: View>: View {
                     }
                 })
         }
-        .frame(height: 238)
+        .frame(height: 246)
+    }
+
+    private func orbitRing(diameter: CGFloat, front: Bool) -> some View {
+        let ring = Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(front ? 0.92 : 0.55), lineWidth: 1.5)
+            .frame(width: diameter * 1.28, height: diameter * 0.42)
+        return ring
+            .mask(alignment: front ? .bottom : .top) {
+                Rectangle().frame(height: diameter * 0.21 + 1)
+            }
+            .rotationEffect(.degrees(-19 + (reduceMotion ? 0 : sin(bearing + drag) * 8)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private struct PlacePin {
@@ -190,57 +200,16 @@ struct OrbitHomeCover<Actions: View>: View {
     }
 }
 
-/// Native original illustration, adapted from the product's existing quiet globe and Orbit concept.
+/// Original cover artwork. Turning the orbit moves remembered places, rather than claiming to map game terrain.
 private struct OrbitLandscape: View {
     let rotation: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [Color(red: 0.86, green: 0.94, blue: 0.66),
-                                                  Color(red: 0.28, green: 0.68, blue: 0.52),
-                                                  Color(red: 0.08, green: 0.31, blue: 0.40)],
-                                         center: .init(x: 0.24, y: 0.2), startRadius: 0, endRadius: 210))
-            Canvas { graphics, size in
-                var context = graphics
-                let d = size.width
-                context.clip(to: Path(ellipseIn: CGRect(origin: .zero, size: size)))
-                let shift = CGFloat(sin(rotation)) * d * 0.22
-                let greens = [Color(red: 0.61, green: 0.83, blue: 0.47), Color(red: 0.23, green: 0.56, blue: 0.39),
-                              Color(red: 0.36, green: 0.71, blue: 0.48)]
-                let blobs: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [(0.12,0.25,0.55,0.3), (0.52,0.13,0.55,0.25),
-                    (0.06,0.64,0.52,0.25), (0.48,0.58,0.54,0.30), (0.25,0.83,0.62,0.18)]
-                for (index, blob) in blobs.enumerated() {
-                    let bounds = CGRect(x: blob.0 * d + shift, y: blob.1 * d, width: blob.2 * d, height: blob.3 * d)
-                    context.fill(Path(ellipseIn: bounds), with: .color(greens[index % greens.count].opacity(0.8)))
-                }
-                var river = Path()
-                river.move(to: CGPoint(x: -d * 0.1, y: d * 0.42))
-                river.addCurve(to: CGPoint(x: d * 1.1, y: d * 0.64), control1: CGPoint(x: d * 0.28 + shift, y: d * 0.76),
-                               control2: CGPoint(x: d * 0.65 + shift, y: d * 0.23))
-                context.stroke(river, with: .color(Color(red: 0.17, green: 0.50, blue: 0.54)), style: StrokeStyle(lineWidth: d * 0.097, lineCap: .round))
-                context.stroke(river, with: .color(Color(red: 0.42, green: 0.83, blue: 0.81)), style: StrokeStyle(lineWidth: d * 0.072, lineCap: .round))
-                context.stroke(river, with: .color(.white.opacity(0.43)), lineWidth: d * 0.009)
-                for index in 0..<12 {
-                    let x = d * (0.18 + CGFloat((index * 37) % 61) / 100) + shift * 0.8
-                    let y = d * (index.isMultiple(of: 2) ? 0.27 : 0.71) + CGFloat(index % 3) * d * 0.035
-                    var tree = Path()
-                    tree.move(to: CGPoint(x: x, y: y - d * 0.04))
-                    tree.addLine(to: CGPoint(x: x - d * 0.021, y: y + d * 0.02))
-                    tree.addLine(to: CGPoint(x: x + d * 0.021, y: y + d * 0.02))
-                    tree.closeSubpath()
-                    context.fill(tree, with: .color(Color(red: 0.09, green: 0.36, blue: 0.32)))
-                }
-                let clouds: [(CGFloat, CGFloat, CGFloat)] = [(0.04,0.12,0.42), (0.52,0.28,0.32), (0.27,0.89,0.52)]
-                for (x, y, w) in clouds {
-                    let bounds = CGRect(x: x * d - shift * 0.4, y: y * d, width: w * d, height: d * 0.055)
-                    context.fill(Path(ellipseIn: bounds), with: .color(.white.opacity(0.38)))
-                }
-            }
-            Circle().fill(RadialGradient(colors: [.clear, Color(red: 0.05, green: 0.12, blue: 0.26).opacity(0.8)],
-                                         center: .init(x: 0.28, y: 0.22), startRadius: 65, endRadius: 170))
-            Circle().strokeBorder(Color(red: 0.65, green: 0.94, blue: 0.91).opacity(0.5), lineWidth: 1.5)
-        }
-        .clipShape(Circle())
-        .shadow(color: Color(red: 0.42, green: 0.85, blue: 0.73).opacity(0.3), radius: 24)
+        Image("OrbitWorld")
+            .resizable()
+            .scaledToFit()
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : sin(rotation) * 7), axis: (x: 0, y: 1, z: 0))
+            .shadow(color: Color(red: 0.14, green: 0.57, blue: 0.53).opacity(0.4), radius: 20)
     }
 }
