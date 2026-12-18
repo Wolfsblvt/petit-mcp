@@ -19,6 +19,17 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testOrbitOpensEachPrimaryRoomIndependently() {
+        let app = XCUIApplication()
+        app.launch()
+        for (button, destination) in [("Today", "First move"), ("Open my journal", "My journal"), ("Market", "Home crop bids")] {
+            XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
+            openJournalRow(button, in: app)
+            XCTAssertTrue(app.navigationBars[destination].waitForExistence(timeout: 10), app.debugDescription)
+            goBack(in: app)
+        }
+    }
+
     func testOrbitAlmanacOpensTheNativeRecipeGuide() {
         let app = XCUIApplication()
         app.launch()

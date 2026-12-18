@@ -35,6 +35,7 @@ struct OrbitHomeCover<Actions: View>: View {
     @Binding var bearing: Double
     let loading: Bool
     let readingRevision: Int
+    let openPlace: (PlayGoalScope, String, String) -> Void
     @ViewBuilder let actions: () -> Actions
     private struct ReadingSelection: Hashable {
         let planet: FirstMoveView.Planet?
@@ -52,7 +53,7 @@ struct OrbitHomeCover<Actions: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 4) {
-                Text(name).font(.system(.largeTitle, design: .rounded, weight: .heavy)).multilineTextAlignment(.center)
+                Text(name).font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
                     .accessibilityIdentifier("orbit-planet-name")
                 if let reading {
                     Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
@@ -131,9 +132,7 @@ struct OrbitHomeCover<Actions: View>: View {
                     .accessibilityHidden(true)
                 let visible = visiblePlaces(diameter: diameter)
                 ForEach(visible, id: \.landmark.id) { pin in
-                    NavigationLink {
-                        DatedPages(scope: scope, name: name, startingAt: pin.landmark.name)
-                    } label: {
+                    Button { openPlace(scope, name, pin.landmark.name) } label: {
                         Text(pin.landmark.name).font(.caption.weight(.semibold)).lineLimit(1)
                             .padding(.horizontal, 10).padding(.vertical, 7)
                             .foregroundStyle(Color(red: 0.16, green: 0.12, blue: 0.24))

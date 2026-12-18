@@ -34,10 +34,15 @@ struct PlanetJournalView: View {
     @State private var removing: SharedScreenshots.Batch?
     @State private var orbitBearing = 0.0
     @State private var orbitReadingRevision = 0
+    private enum OrbitDestination {
+        case today, journal, sprout, market
+        case place(PlayGoalScope, String, String)
+    }
+    @State private var orbitDestination: OrbitDestination?
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
-              !clearingSignIn, errorMessage == nil, destination == nil else { return nil }
+              !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil else { return nil }
         return requests.pending
     }
 
@@ -53,7 +58,7 @@ struct PlanetJournalView: View {
                     if wide {
                         HStack(spacing: 0) {
                             ScrollView {
-                                orbitCover(planets: planets, initial: initial, marketScreenshots: marketScreenshots) {
+                                orbitCover(planets: planets, initial: initial) {
                                     scroll.scrollTo("home-almanac", anchor: .top)
                                 }
                                 .padding(24)
@@ -61,16 +66,17 @@ struct PlanetJournalView: View {
                             }
                             .frame(width: min(geometry.size.width * 0.43, 480))
                             .background(OrbitPalette.sky.ignoresSafeArea())
-                            homeList(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                            homeList(planets: planets, initial: initial)
                         }
                     } else {
-                        homeList(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cover: true) {
+                        homeList(planets: planets, initial: initial, cover: true) {
                             scroll.scrollTo("home-almanac", anchor: .top)
                         }
                     }
                 }
             }
             .navigationTitle("Your planet")
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 atHome = true
                 orbitReadingRevision += 1
@@ -91,6 +97,11 @@ struct PlanetJournalView: View {
                 case nil:
                     EmptyView()
                 }
+            }
+            .navigationDestination(isPresented: Binding(get: { orbitDestination != nil }, set: {
+                if !$0 { orbitDestination = nil }
+            })) {
+                orbitPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
             }
             .safeAreaInset(edge: .bottom) {
                 if clearingSignIn {
@@ -212,13 +223,14 @@ struct PlanetJournalView: View {
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                          marketScreenshots: ScreenshotButton, cover: Bool = false,
+                          cover: Bool = false,
                           openAlmanac: @escaping () -> Void = {}) -> some View {
         List {
             if cover {
-                orbitCover(planets: planets, initial: initial, marketScreenshots: marketScreenshots, openAlmanac: openAlmanac)
+                orbitCover(planets: planets, initial: initial, openAlmanac: openAlmanac)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
             if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
                 Section {
@@ -345,14 +357,37 @@ struct PlanetJournalView: View {
         }
     }
 
+    @ViewBuilder
+    private func orbitPage(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                           marketScreenshots: ScreenshotButton) -> some View {
+        switch orbitDestination {
+        case .today:
+            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+        case .journal:
+            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+        case .sprout:
+            if planets.isEmpty { PlanetChat(scope: .personal, cards: [], goals: .device) }
+            else { SproutJournals(planets: planets, files: journal, cards: cardJournal) }
+        case .market:
+            HomeShopView(screenshots: marketScreenshots)
+        case .place(let scope, let name, let place):
+            DatedPages(scope: scope, name: name, startingAt: place)
+        case nil:
+            EmptyView()
+        }
+    }
+
     private func openPlanetCard() {
         websiteReset = .idle
         showingCard = true
     }
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                            marketScreenshots: ScreenshotButton, openAlmanac: @escaping () -> Void) -> some View {
-        OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing, loading: loading, readingRevision: orbitReadingRevision) {
+                            openAlmanac: @escaping () -> Void) -> some View {
+        OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
+                       loading: loading, readingRevision: orbitReadingRevision, openPlace: { scope, name, place in
+                           orbitDestination = .place(scope, name, place)
+                       }) {
             VStack(spacing: 10) {
                 if planets.isEmpty && !loading {
                     Button(action: openPlanetCard) {
@@ -361,10 +396,8 @@ struct PlanetJournalView: View {
                     .buttonStyle(.plain)
                     .disabled(importing || clearingSignIn)
                 }
-                NavigationLink {
-                    if planets.isEmpty { PlanetChat(scope: .personal, cards: [], goals: .device) }
-                    else { SproutJournals(planets: planets, files: journal, cards: cardJournal) }
-                } label: {
+                // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
+                Button { orbitDestination = .sprout } label: {
                     HStack(spacing: 12) {
                         if let sprout = Self.sprout {
                             Image(uiImage: sprout).resizable().scaledToFit().frame(width: 42, height: 42)
@@ -382,17 +415,11 @@ struct PlanetJournalView: View {
                 .disabled(loading || importing)
                 .accessibilityLabel("Ask Sprout")
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-                    NavigationLink {
-                        FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
-                    } label: { OrbitHomeAction(title: "Today", symbol: "sun.max") }
+                    Button { orbitDestination = .today } label: { OrbitHomeAction(title: "Today", symbol: "sun.max") }
                     .buttonStyle(.plain).disabled(loading || importing)
-                    NavigationLink {
-                        MemoryBookView(files: journal, cards: cardJournal, planets: planets)
-                    } label: { OrbitHomeAction(title: "Open my journal", symbol: "book.closed") }
+                    Button { orbitDestination = .journal } label: { OrbitHomeAction(title: "Open my journal", symbol: "book.closed") }
                     .buttonStyle(.plain).disabled(loading || importing)
-                    NavigationLink {
-                        HomeShopView(screenshots: marketScreenshots)
-                    } label: { OrbitHomeAction(title: "Market", symbol: "basket") }
+                    Button { orbitDestination = .market } label: { OrbitHomeAction(title: "Market", symbol: "basket") }
                     .buttonStyle(.plain).disabled(clearingSignIn)
                     Button(action: openAlmanac) { OrbitHomeAction(title: "Almanac", symbol: "text.book.closed") }
                         .buttonStyle(.plain)
