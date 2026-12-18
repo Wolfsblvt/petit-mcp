@@ -713,6 +713,26 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testRestoreDesktopAlbumPacketKeepsEachMomentAndOriginal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "companion-moments", withExtension: "json", subdirectory: "Fixtures"))
+        let book = MemoryBook(directory: directory)
+        let preview = try await book.preview(from: url, in: .personal)
+        XCTAssertEqual(preview.pictureCount, 2)
+        XCTAssertEqual(preview.additions.count, 2)
+        try await book.restore(preview, in: .personal)
+        let pages = try await book.recall("", in: .personal).sorted { $0.date < $1.date }
+        XCTAssertEqual(pages.compactMap(\.happenedAt).map(\.timeIntervalSince1970), [1_797_163_200, 1_797_249_600])
+        for (page, filename) in zip(pages, ["1797163200000", "1797249600000"]) {
+            let original = try XCTUnwrap(Bundle.module.url(forResource: filename, withExtension: "png", subdirectory: "Fixtures"))
+            let key = try XCTUnwrap(page.pictures.first)
+            let bytes = try await book.picture(key, on: page, in: .personal, forAssistant: true)
+            XCTAssertEqual(bytes, try Data(contentsOf: original))
+        }
+    }
+
+    @MainActor
     func testWriteAlongUsesOnlyATrustworthyPhotoCaptureDate() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
