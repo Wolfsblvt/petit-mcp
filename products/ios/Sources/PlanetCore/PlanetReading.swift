@@ -46,7 +46,9 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
 
         public func isPresent(in reading: PlanetReading) -> Bool {
             switch self {
-            case .profile: reading.counters.keys.contains { $0.hasPrefix("profile.") }
+            case .profile:
+                reading.planetName != nil || reading.galaxyName != nil ||
+                    reading.counters.keys.contains { $0.hasPrefix("profile.") }
             case .activity: !reading.activity.isEmpty
             case .record: reading.counters.keys.contains { $0.hasPrefix("record_card.") }
             case .summary:
