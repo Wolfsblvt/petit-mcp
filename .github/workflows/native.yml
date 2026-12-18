@@ -23,6 +23,10 @@ on:
         description: Run specific JournalNavigationTests methods on iPhone, separated by commas
         type: string
         default: ''
+      ipad_test:
+        description: Run specific JournalNavigationTests methods on iPad, separated by commas
+        type: string
+        default: ''
   push:
     branches: [main]
     paths: ['products/ios/**', '.github/workflows/native.yml']
@@ -116,7 +120,8 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi
-          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          # Avoid shared SwiftPM repository-cache entries disappearing during another job.
+          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             "${selection[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
@@ -149,7 +154,13 @@ jobs:
       - name: Exercise the journal on iPad
         if: ${{ !cancelled() && !inputs.swift_only && (inputs.ipad_only || ((github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true'))) }}
         id: tablet
+        env:
+          IPAD_TEST: ${{ inputs.ipad_test }}
         run: |
+          if [[ -n "$IPAD_TEST" && ! "$IPAD_TEST" =~ ^test[A-Za-z0-9_]+(,test[A-Za-z0-9_]+)*$ ]]; then
+            echo "Enter JournalNavigationTests method names separated by commas without spaces"
+            exit 1
+          fi
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
           # A newer device entry can exist even when Xcode cannot install on its runtime.
           chosen=$(xcrun simctl list devices available --json | jq -ec --arg sdk "$sdk" '
@@ -171,8 +182,16 @@ jobs:
               'any(.devices[][]; .udid == $phone and .state == "Shutdown")'
           fi
           xcrun simctl bootstatus "$tablet" -b
-          selection=(-only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer)
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          selection=()
+          if [[ -n "$IPAD_TEST" ]]; then
+            IFS=, read -r -a methods <<< "$IPAD_TEST"
+            for method in "${methods[@]}"; do
+              selection+=("-only-testing:JournalUITests/JournalNavigationTests/$method")
+            done
+          else
+            selection=(-only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer)
+          fi
+          if [[ -z "$IPAD_TEST" && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             selection+=(
               -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
@@ -181,7 +200,7 @@ jobs:
             )
           fi
           set -o pipefail
-          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             -destination "id=$tablet" -parallel-testing-enabled NO \
             "${selection[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
