@@ -41,7 +41,7 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
-from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, register_cards,
+from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue, search_game_guides,
@@ -1240,14 +1240,14 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await gathering.plan(targets, records, language)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
     async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
         """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources. On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)
         result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server})
-        return {**result, "role": {"uid": uid, "server": server}}
+        return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
     @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
     async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,

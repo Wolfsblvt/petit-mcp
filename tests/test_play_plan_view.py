@@ -4740,6 +4740,9 @@ async def setup_browser_specimen(preview: Path | None = None):
             saved_tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_saved_setup_goal")
             assert saved_tool.annotations.readOnlyHint and saved_tool.meta["ui"]["resourceUri"] == uri
             source = (await client.read_resource(uri)).contents[0].text
+            vignette_tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_vignette")
+            assert vignette_tool.annotations.readOnlyHint
+            vignette_source = (await client.read_resource(vignette_tool.meta["ui"]["resourceUri"])).contents[0].text
             async with async_playwright() as pw:
                 context = await pw.chromium.launch_persistent_context(str(Path(state) / "setup-browser"),
                     channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
@@ -4749,11 +4752,12 @@ async def setup_browser_specimen(preview: Path | None = None):
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
-                        <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
-                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        <script>window.calls=[];window.updates=[];window.messages=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},message:{text:{}},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
                         else if(m.method==='ui/notifications/initialized')window.ready=true;
                         else if(m.method==='tools/call')window.calls.push(m);
                         else if(m.method==='ui/update-model-context')window.updates.push(m);
+                        else if(m.method==='ui/message')window.messages.push(m);
                         else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
@@ -4835,6 +4839,50 @@ async def setup_browser_specimen(preview: Path | None = None):
                                    "coverage": result["coverage"]})
                     await frame.get_by_text("5 to check", exact=True).wait_for()
                     assert await frame.locator("meter").count() == 0
+                    await page.set_viewport_size({"width": 390, "height": 844})
+                    await page.evaluate("window.ready=false")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", vignette_source)
+                    await page.wait_for_function("window.ready")
+                    vignette_args = {**role, "name": "Park"}
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", vignette_args)
+                    await deliver({"status": "choose_vignette", "role": role, "requested_name": "Park", "observed_at": stamp,
+                                   "matches": [{"name": "Pocket Park"}, {"name": "Grand Park"}]})
+                    await frame.get_by_role("button", name="Pocket Park").click()
+                    await page.wait_for_function("calls.length===1")
+                    call = await page.evaluate("calls.shift()")
+                    assert call["params"] == {"name": "plan_vignette", "arguments": {**role, "name": "Pocket Park"}}
+                    vignette = {"name": "Pocket Park", "size": "4 x 4", "stars": 2,
+                                "rewards": [{"name": "Footprint", "qty": 300}],
+                                "specific_items": [{"name": "Garden Bench", "qty": 2, "ref": "furniture.1"}],
+                                "other_requirement": "Flower Plant x4"}
+                    vignette_report = {"status": "ok", "requested_name": "Pocket Park", "role": role, "vignette": vignette,
+                                       "observed_at": stamp, "gathering": {"items": [
+                                           row for row in published["gathering"]["items"] if row["item_id"] == "furniture.1"],
+                                           "places": [{"name": "Fixture Isle", "needed_items": ["furniture.1"]}]},
+                                       "setup_draft": {"planet": role, "reference_read_at": stamp, "requirements": [
+                                           {"name": "Garden Bench", "quantity": 2, "item_id": "furniture.1"},
+                                           {"name": "Flower Plant", "quantity": 4, "flexible": True}]}}
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": call["id"],
+                        "result": {"structuredContent": vignette_report}})
+                    await frame.get_by_role("heading", name="Pocket Park").wait_for()
+                    assert await frame.get_by_text("Published area", exact=True).count() == 1
+                    assert await frame.get_by_text("4 x 4", exact=True).count() == 1
+                    assert await frame.get_by_text("300 Footprint", exact=True).count() == 1
+                    assert await frame.get_by_text("1 short", exact=True).count() == 1
+                    assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("vignette-card.png")))
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'dark'}},'*')")
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    await frame.get_by_role("button", name="Add to my play plan").click()
+                    await page.wait_for_function("messages.length===1")
+                    message = await page.evaluate("messages.shift()")
+                    assert "Pocket Park" in message["params"]["content"][0]["text"]
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": message["id"], "result": {"isError": False}})
+                    await frame.get_by_text("Your chat accepted the save request.", exact=True).wait_for()
                     assert not failures, failures
                 finally:
                     await context.close()

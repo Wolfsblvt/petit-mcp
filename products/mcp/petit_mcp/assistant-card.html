@@ -119,6 +119,14 @@
     .setup-check { font-weight: 650; }
     .setup-options { font-size: .85rem; }
     .setup-card #setup-feedback:empty { display: none; }
+    .vignette-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .75rem; margin: .8rem 0; }
+    .vignette-facts dt { color: var(--muted); font-size: .78rem; }
+    .vignette-facts dd { margin: .2rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+    #vignette-action { margin-top: 1rem; }
+    #vignette-save, #vignette-choices button { min-height: 44px; border: 1px solid var(--rule); border-radius: .65rem; padding: .55rem .9rem; font: inherit; font-weight: 650; cursor: pointer; }
+    #vignette-save { width: 100%; background: var(--leaf); color: var(--paper); }
+    #vignette-choices button { background: var(--paper); color: var(--leaf); }
+    #vignette-save:disabled, #vignette-choices button:disabled { opacity: .65; cursor: default; }
     .gift-intro { padding: 1rem; border-radius: 1rem; background: light-dark(#e6eddd, #2e4335); }
     .gift-intro h1 { margin: .2rem 0 .35rem; }
     .gift-intro .source { margin-block: .45rem 0; }

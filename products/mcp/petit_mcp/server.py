@@ -77,6 +77,7 @@ SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 SETUP_VIEW = "ui://petit-planet/setup-v1.html"
+VIGNETTE_VIEW = "ui://petit-planet/vignette-v1.html"
 GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
 CALENDAR_VIEW = "ui://petit-planet/game-calendar-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
@@ -727,7 +728,7 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
 async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
     Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
@@ -735,7 +736,7 @@ async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: La
     book = journal()
     result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
                                   planet={"uid": uid, "server": server})
-    return {**result, "role": {"uid": uid, "server": server}}
+    return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
 
 @mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
@@ -1550,6 +1551,11 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def setup_view() -> str:
         """Compare the supplied setup requirements with dated bag counts and published gathering clues."""
         return _assistant_card("setup.html")
+
+    @app.resource(VIGNETTE_VIEW, title="Vignette plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def vignette_view() -> str:
+        """Compare a named published setup with this planet's dated bag."""
+        return _assistant_card("vignette.html")
 
     @app.resource(DISH_VIEW, title="Dish guide", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def dish_view() -> str:

@@ -1,0 +1,142 @@
+    <section id="card" hidden>
+      <header class="gift-intro">
+        <p class="label">Published Vignette</p>
+        <h1 id="vignette-title"></h1>
+        <dl id="vignette-facts" class="vignette-facts"></dl>
+        <p id="vignette-source" class="source"></p>
+      </header>
+      <section id="vignette-choices" class="options" aria-label="Choose a Vignette" hidden></section>
+      <section id="vignette-checklist" aria-label="Setup requirements"></section>
+      <section id="vignette-flexible" class="gift-clues" hidden></section>
+      <section id="vignette-stops" hidden></section>
+      <section id="vignette-action" hidden>
+        <button id="vignette-save" class="goal-choice" type="button">Add to my play plan</button>
+        <p id="vignette-save-hint" class="source"></p>
+      </section>
+      <p id="vignette-feedback" class="source" role="status"></p>
+      <p id="vignette-coverage" class="source"></p>
+    </section>
+    <script>
+    const toolName = "plan_vignette";
+    const viewName = "Vignette plan";
+
+    function vignetteMatches(report, args) {
+      return args && report && samePlanet(report.role, args) && report.requested_name === args.name;
+    }
+
+    function showVignette(report) {
+      const data = report.vignette;
+      const choosing = report.status === "choose_vignette";
+      byId("vignette-title").textContent = choosing ? "Choose a Vignette" : data.name;
+      const rewards = (data?.rewards ?? []).map(row => [row.qty, row.name].filter(value => value != null).join(" "));
+      const facts = byId("vignette-facts");
+      facts.replaceChildren();
+      for (const [label, value] of [["Published area", data?.size], ["Stars", data?.stars], ["Reward", rewards.join(" · ")]]) {
+        if (value == null || value === "") continue;
+        const fact = element("div", "");
+        fact.append(element("dt", label), element("dd", String(value)));
+        facts.append(fact);
+      }
+      byId("vignette-source").textContent = "Miracle Parade · Read " + seenAt(report.observed_at);
+      byId("vignette-feedback").textContent = "";
+      byId("vignette-coverage").textContent = report.coverage ?? "Published reference. Check the in-game setup before building.";
+
+      const choices = byId("vignette-choices");
+      choices.replaceChildren();
+      if (choosing) for (const match of report.matches ?? []) {
+        const choice = element(hostCapabilities.serverTools ? "button" : "p", match.name, "goal-choice");
+        if (hostCapabilities.serverTools) {
+          choice.type = "button";
+          choice.onclick = () => {
+            const args = {...toolArguments, name: match.name};
+            for (const button of choices.querySelectorAll("button")) button.disabled = true;
+            byId("vignette-feedback").textContent = "Reading this setup…";
+            callCardTool(toolName, args, result => {
+              if (!vignetteMatches(result, args) || result.status !== "ok" || !result.vignette) {
+                byId("vignette-feedback").textContent = "Couldn’t confirm that setup. Choose again.";
+                for (const button of choices.querySelectorAll("button")) button.disabled = false;
+                return;
+              }
+              toolArguments = args;
+              showVignette(result);
+              if (hostCapabilities.updateModelContext?.structuredContent) send({id: nextId++, method: "ui/update-model-context",
+                params: {structuredContent: {vignette: result.vignette, role: result.role, setup_draft: result.setup_draft}}});
+            });
+          };
+        }
+        choices.append(choice);
+      }
+      choices.hidden = !choosing;
+
+      const checklist = byId("vignette-checklist");
+      checklist.replaceChildren();
+      const counts = new Map((report.gathering?.items ?? []).map(row => [row.item_id, row]));
+      for (const item of data?.specific_items ?? []) {
+        const row = element("article", "", "setup-item");
+        const header = element("div", "", "setup-item-header");
+        const count = counts.get(item.ref);
+        const comparable = Boolean(count && Number.isInteger(item.qty) && count.target === item.qty);
+        const covered = comparable && count.needed === 0;
+        const verdict = covered ? "Covered" : comparable && Number.isInteger(count.needed) ? `${count.needed} short` : "Check bag";
+        header.append(element("h2", item.name ?? item.ref ?? "Unnamed requirement"),
+                      element("strong", verdict, covered ? "setup-covered" : "setup-check"));
+        row.append(header, element("p", `${item.qty ?? "Quantity unconfirmed"} required`));
+        if (comparable && Number.isInteger(count.recorded)) {
+          row.append(element("p", `${count.recorded} last counted · ${seenAt(count.observed_at)}`, "source"));
+          if (count.recount) row.append(element("p", "Recount after the recorded gift.", "source"));
+        }
+        checklist.append(row);
+      }
+
+      const flexible = byId("vignette-flexible");
+      flexible.replaceChildren();
+      if (data?.other_requirement) flexible.append(element("h2", "Choose in game"), element("p", data.other_requirement),
+          element("p", "Confirm which items qualify before counting them toward the setup.", "source"));
+      if (data?.placement_rules) flexible.append(element("h2", "Placement"), element("p", data.placement_rules));
+      flexible.hidden = !flexible.childElementCount;
+
+      const stops = byId("vignette-stops");
+      stops.replaceChildren();
+      const places = report.gathering?.places ?? [];
+      if (places.length) {
+        stops.append(element("h2", "Where to look"));
+        for (const place of places) {
+          const block = element("div", "", "comparison");
+          const name = id => counts.get(id)?.name ?? id;
+          block.append(element("h3", place.name ?? place.id));
+          if (place.needed_items?.length) block.append(element("p", place.needed_items.map(name).join(" · ")));
+          if (place.check_bag_first?.length) block.append(element("p", "Check bag first · " + place.check_bag_first.map(name).join(" · "), "source"));
+          stops.append(block);
+        }
+      }
+      stops.hidden = !stops.childElementCount;
+
+      const save = byId("vignette-save");
+      const canSave = Boolean(report.setup_draft && hostCapabilities.message?.text);
+      byId("vignette-action").hidden = !report.setup_draft;
+      save.hidden = !canSave;
+      save.disabled = false;
+      byId("vignette-save-hint").textContent = canSave ? "Send a request to save this checklist in chat." : "Ask your assistant to save this Vignette as a goal.";
+      save.onclick = () => {
+        save.disabled = true;
+        const id = nextId++;
+        byId("vignette-feedback").textContent = "Sending to chat…";
+        setPending({id, onMessage(accepted) {
+          byId("vignette-feedback").textContent = accepted ? "Your chat accepted the save request." : "Couldn’t confirm delivery. Check your chat before trying again.";
+          if (!accepted) save.disabled = false;
+        }});
+        send({id, method: "ui/message", params: {role: "user", content: [{type: "text", text:
+          `Please save the published Vignette ${data.name} as a goal for the planet used in this card. Keep the checklist's original reference date and flexible categories unconfirmed.`}]}});
+      };
+      byId("card").hidden = false;
+      byId("status").hidden = true;
+    }
+
+    function render(result) {
+      const report = result?.structuredContent;
+      if (result?.isError || !vignetteMatches(report, toolArguments)) return status("Couldn’t confirm this Vignette plan. Ask your assistant to reopen it.");
+      if (!(report.status === "ok" && report.vignette) && report.status !== "choose_vignette")
+        return status("No Vignette checklist is available for this name. Try another game name or check the original source.");
+      showVignette(report);
+    }
+    </script>
