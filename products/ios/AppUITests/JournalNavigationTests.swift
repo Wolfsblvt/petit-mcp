@@ -322,7 +322,9 @@ final class JournalNavigationTests: XCTestCase {
         let amount = app.textFields["Dough counted in game"]
         XCTAssertTrue(amount.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(amount.value as? String, "264")
-        openJournalSheetRow("Save count", in: app)
+        let saveCount = app.buttons["Save count"].firstMatch
+        XCTAssertTrue(saveCount.isEnabled, app.debugDescription)
+        saveCount.tap()
         XCTAssertTrue(amount.waitForNonExistence(timeout: 10), app.debugDescription)
         closeScreenshotImport(in: app)
         openJournalRow("Plan this planet visit", in: app)
