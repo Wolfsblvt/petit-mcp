@@ -144,6 +144,8 @@ public struct KeepsakeDraft: Codable, Equatable, Sendable {
 /// One writer for every window. Photos and entries commit together, separate from play plans and readings.
 public actor MemoryBook {
     public static let device = MemoryBook(directory: .applicationSupportDirectory)
+    /// Posted with the affected scope when existing material changes or loses recall permission.
+    public static let recallDidChange = Notification.Name("PlanetJournal.memoryRecallDidChange")
     public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse }
     private let directory: URL
     private var storage: Storage?
@@ -151,6 +153,11 @@ public actor MemoryBook {
 
     /// A live chat should discard context built from pages that have since been changed or removed.
     public func revision(in scope: PlayGoalScope) -> Int { revisions[scope, default: 0] }
+
+    private func invalidateRecall(in scope: PlayGoalScope) {
+        revisions[scope, default: 0] += 1
+        NotificationCenter.default.post(name: Self.recallDidChange, object: scope)
+    }
 
     /// This preference belongs to this installation and book, never to an imported page.
     public func writesAlong(in scope: PlayGoalScope) throws -> Bool {
@@ -409,7 +416,7 @@ public actor MemoryBook {
         current[index].agentNote = trimmed
         current[index].agentName = "Sprout"
         try open().write(current, in: scope)
-        revisions[scope, default: 0] += 1
+        invalidateRecall(in: scope)
         return current[index]
     }
 
@@ -457,7 +464,7 @@ public actor MemoryBook {
         let updated = current[index]
         if updated.date != page.date { current.sort { $0.date > $1.date } }
         try open().write(current, in: scope, removing: Set(removingPictures.map { page.pictures[$0] }))
-        revisions[scope, default: 0] += 1
+        invalidateRecall(in: scope)
         return updated
     }
 
@@ -489,7 +496,7 @@ public actor MemoryBook {
             current[index].formerPlaceNames = history.isEmpty ? nil : history
         }
         try open().write(current, in: scope)
-        revisions[scope, default: 0] += 1
+        invalidateRecall(in: scope)
     }
 
     /// Resolve a one-based picture reference against the current book, including later privacy changes.
@@ -524,7 +531,7 @@ public actor MemoryBook {
         guard let index = current.firstIndex(of: page) else { throw Problem.changed }
         current.remove(at: index)
         try open().write(current, in: scope, removing: Set(page.pictures))
-        revisions[scope, default: 0] += 1
+        invalidateRecall(in: scope)
     }
 
     /// Move the reviewed page and its originals in one transaction. Existing goal links follow the move.
@@ -542,8 +549,8 @@ public actor MemoryBook {
         destinationPages.sort { $0.date > $1.date }
         try open().move(page.id, from: source, sourcePages: sourcePages,
                         to: destination, destinationPages: destinationPages, pictures: pictures)
-        revisions[source, default: 0] += 1
-        revisions[destination, default: 0] += 1
+        invalidateRecall(in: source)
+        invalidateRecall(in: destination)
     }
 
     public struct LinkedPage: Identifiable, Sendable {
@@ -570,7 +577,7 @@ public actor MemoryBook {
     public func clear(_ scope: PlayGoalScope, matching reviewed: [MemoryPage], drafts reviewedDrafts: [MemoryPage] = []) throws {
         guard try pages(in: scope) == reviewed, try drafts(in: scope) == reviewedDrafts else { throw Problem.changed }
         try open().write([], in: scope, removing: Set((reviewed + reviewedDrafts).flatMap(\.pictures)), drafts: [], clearSettings: true)
-        revisions[scope, default: 0] += 1
+        invalidateRecall(in: scope)
     }
 
     private static func preparePictures(_ pictures: [Data]) throws -> ([String], [String: Data]) {

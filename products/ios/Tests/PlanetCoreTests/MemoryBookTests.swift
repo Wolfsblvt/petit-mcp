@@ -144,6 +144,24 @@ final class MemoryBookTests: XCTestCase {
                                         argumentsJSON: #"{"mood":"discover","minutes":3,"reveal_outing":true}"#)
         XCTAssertEqual(clue.sighting, sighting)
         XCTAssertTrue(clue.pageIDs.isEmpty)
+
+        let changed = expectation(forNotification: MemoryBook.recallDidChange, object: nil) {
+            $0.object as? PlayGoalScope == .personal
+        }
+        changed.expectedFulfillmentCount = 2
+        let corrected = try await book.revise(bench, in: .personal, correction: "I moved it out of the glare.",
+                                               allowsRecall: true)
+        let updated = try await tools.reply("suggest_journal_outing",
+                                           argumentsJSON: #"{"mood":"unwind","minutes":5,"reveal_outing":true}"#)
+        XCTAssertTrue(updated.text.contains("out of the glare"))
+        XCTAssertFalse(updated.text.contains("I moved the bench for the view."))
+        _ = try await book.revise(corrected, in: .personal, correction: "Keep it private.", allowsRecall: false)
+        let hidden = try await tools.reply("suggest_journal_outing",
+                                          argumentsJSON: #"{"mood":"unwind","minutes":5,"reveal_outing":true}"#)
+        XCTAssertTrue(hidden.pageIDs.isEmpty)
+        XCTAssertFalse(hidden.text.contains("River bench"))
+        XCTAssertFalse(hidden.text.contains("out of the glare"))
+        await fulfillment(of: [changed], timeout: 1)
         await session.close()
     }
 
