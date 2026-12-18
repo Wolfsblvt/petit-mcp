@@ -1,4 +1,5 @@
 import PlanetCore
+import PlanetTools
 import SwiftUI
 import WebKit
 
@@ -172,11 +173,9 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                 if untilDue > 0 {
                     delay = min(interval, max(1, untilDue))
                 } else if let generation = try await journal.beginAutomaticCardCheck(for: role, interval: interval) {
-                    try Task.checkCancellation()
                     update(.checking)
                     defer { update(.finished) }
-                    let card = try await checkAutomatically(for: role)
-                    if let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation),
+                    if let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
                        !Task.isCancelled {
                         update(.readings(updated))
                     }
@@ -187,6 +186,50 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             }
             do { try await Task.sleep(for: .seconds(delay)) }
             catch { return }
+        }
+    }
+
+    private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID) async throws -> [PlanetReading]? {
+        do {
+            try Task.checkCancellation()
+            let card = try await checkAutomatically(for: role)
+            let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation)
+            await journal.finishAutomaticCardCheck(for: role, generation: generation)
+            return updated
+        } catch {
+            await journal.finishAutomaticCardCheck(for: role, generation: generation)
+            throw error
+        }
+    }
+
+    /// Offer live refresh only for the connected journal, never an imported planet with the same UID.
+    static func refreshAction(in scope: PlayGoalScope, includeNames: Bool) async -> (@Sendable () async -> LocalPlanetSession.CardRefreshResult)? {
+        guard let saved = try? await DeviceJournal.connectedCards.connectedReadings(in: scope), !saved.isEmpty else { return nil }
+        return { await refreshNow(in: scope, includeNames: includeNames) }
+    }
+
+    private static func refreshNow(in scope: PlayGoalScope, includeNames: Bool) async -> LocalPlanetSession.CardRefreshResult {
+        let journal = DeviceJournal.connectedCards
+        guard let role = scope.role, canCheckAutomatically else {
+            return .init(receipt: "Live Card refresh is unavailable in this journal.")
+        }
+        do {
+            guard let saved = try await journal.connectedReadings(in: scope), !saved.isEmpty else {
+                return .init(receipt: "This Card is no longer connected to the selected journal.")
+            }
+            guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60, force: true) else {
+                return .init(receipt: "A Card check is already running or live checks are unavailable. Open HoYoLAB Planet Card to check the connection.")
+            }
+            guard let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
+                  let latest = updated.first else {
+                return .init(receipt: "The Card connection changed during refresh. Use the last saved reading or reconnect.")
+            }
+            return .init(receipt: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.",
+                         readings: includeNames ? updated : updated.map(\.withoutProfileNames))
+        } catch CardError.differentPlanet {
+            return .init(receipt: "The provider shows another planet or region. Open the matching Planet Card to reconnect.")
+        } catch {
+            return .init(receipt: "Couldn’t read this Card right now. Open HoYoLAB Planet Card to check sign-in. The saved readings remain available.")
         }
     }
 
