@@ -81,12 +81,13 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
     """Open the collector's dedicated profile with the browser's normal credential protection."""
     from playwright.async_api import Error
 
-    with reserve_browser_profile(directory):
+    profile = directory / "browser"
+    options = dict(channel=channel, headless=headless, accept_downloads=False, chromium_sandbox=True,
+                   service_workers="block" if block_workers else "allow",
+                   ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+    with reserve_browser_profile(directory), collector_launch_args(profile, channel) as args:
         try:
-            context = await driver.chromium.launch_persistent_context(
-                str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
-                args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
-                ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+            context = await driver.chromium.launch_persistent_context(str(profile), args=args, **options)
         except Error as error:
             # Chromium 21 means PROFILE_IN_USE and 24 means an existing browser received the launch.
             if any(f"<process did exit: exitCode={code}," in str(error) for code in (21, 24)):
@@ -97,6 +98,33 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
             yield context
         finally:
             await context.close()
+
+
+@contextmanager
+def collector_launch_args(profile: Path, channel: str):
+    """Retain Chrome's cookies without restoring old pages before request guards attach."""
+    args = ["--disable-sync"]
+    if not sys.platform.startswith("linux") or channel != "chrome":
+        yield args
+        return
+
+    # Chrome independently restores session cookies and its saved tab session. The collector's
+    # disposable navigation files must be retired while the dedicated profile is reserved and closed.
+    sessions = profile / "Default" / "Sessions"
+    if any(path.is_symlink() for path in (profile, sessions.parent, sessions)):
+        raise CollectorBrowserError("browser_unavailable", "Use the dedicated collector browser profile without symlinks.")
+    require_available_chrome_profile(profile)
+    profile.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="retired-tabs-", dir=profile) as temporary:
+        previous = Path(temporary) / "Sessions"
+        if sessions.is_dir():
+            sessions.rename(previous)
+        try:
+            yield [*args, "--profile-directory=Default", "--restore-last-session"]
+        except BaseException:
+            if previous.exists() and not sessions.exists():
+                previous.rename(sessions)
+            raise
 
 
 def require_available_chrome_profile(profile: Path) -> None:
@@ -129,7 +157,7 @@ def sign_in_browser(directory: Path, executable: Path, pages: list[str]) -> None
         require_available_chrome_profile(profile)
         print("Sign in on the official pages. Close this Chrome window when those pages show your data.", flush=True)
         result = subprocess.run(
-            [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--no-first-run",
+            [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--profile-directory=Default", "--no-first-run",
              "--new-window", *pages],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
         )
