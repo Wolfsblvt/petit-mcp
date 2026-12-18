@@ -6,10 +6,25 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Open my journal"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].exists, app.debugDescription)
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "Orbit opening"
+        opening.lifetime = .keepAlways
+        add(opening)
         openJournalRow("Ask Sprout", in: app)
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
         if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testOrbitAlmanacOpensTheNativeRecipeGuide() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openJournalRow("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testOpenPublicUsesFromARecordedCrop() {
@@ -1226,6 +1241,13 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
         let list = app.collectionViews.firstMatch
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        // A wide Orbit cover is adjacent to the collection rather than inside its first row.
+        let coverRow = app.buttons[name].firstMatch
+        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac"].contains(name),
+           coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
+            coverRow.tap()
+            return
+        }
         let row = list.buttons[name]
         func canTap() -> Bool {
             guard row.isHittable else { return false }
