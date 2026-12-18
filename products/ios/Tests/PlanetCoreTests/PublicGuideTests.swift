@@ -123,6 +123,23 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testConfirmedScreenshotDoughRetainsCaptureTimeAndNewerCount() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let capture = Date(timeIntervalSince1970: 50)
+        let now = Date(timeIntervalSince1970: 100)
+        let first = try await journal.recordDough(154, replacing: nil, in: scope, now: now, screenshotTakenAt: capture)
+        XCTAssertEqual(first.dough?.observedAt, capture)
+        XCTAssertEqual(first.dough?.origin, .screenshot)
+        let newer = try await journal.recordDough(100, replacing: first.dough, in: scope, now: now)
+        do {
+            _ = try await journal.recordDough(154, replacing: newer.dough, in: scope, now: now, screenshotTakenAt: capture)
+            XCTFail("Accepted an older screenshot in place of the current balance")
+        } catch PlayGoalJournal.InputError.supersededCount {}
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.dough, newer.dough)
+    }
+
     func testSeedShortfallLeadsToASurplusSaleWithoutChangingTheBag() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))

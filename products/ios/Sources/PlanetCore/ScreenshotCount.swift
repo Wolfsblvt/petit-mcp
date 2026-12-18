@@ -29,12 +29,31 @@ public struct ScreenshotText: Sendable {
     private let confident: [String]
     public let referenceNote: String?
     public let setupRequirements: [SetupRequirement]
+    /// A number in the backpack's balance position. The player must identify the currency and confirm it.
+    public let backpackBalanceSuggestion: Int?
     init(lines: [String], confident: [String] = [], boxes: [CGRect] = []) {
         self.lines = lines
         self.confident = confident
         let reference = Self.reference(lines: lines, boxes: boxes)
         referenceNote = reference?.note
         setupRequirements = reference?.requirements ?? []
+        backpackBalanceSuggestion = Self.backpackBalance(lines: lines, boxes: boxes)
+    }
+
+    private static func backpackBalance(lines: [String], boxes: [CGRect]) -> Int? {
+        guard lines.count == boxes.count else { return nil }
+        let rows = Array(zip(lines, boxes))
+        guard let heading = rows.first(where: { text, box in
+            let label = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols)).lowercased()
+            return ["consumables", "other"].contains(label) && box.minX > 0.5 && box.midY > 0.9
+        }) else { return nil }
+        let amounts = rows.compactMap { text, box -> Int? in
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard box.minX > heading.1.maxX, abs(box.midY - heading.1.midY) < heading.1.height,
+                  !value.isEmpty, value.allSatisfy(\.isNumber) else { return nil }
+            return Int(value)
+        }
+        return amounts.count == 1 ? amounts.first : nil
     }
 
     /// Indicates whether any text could update the bag after an exact catalogue match.

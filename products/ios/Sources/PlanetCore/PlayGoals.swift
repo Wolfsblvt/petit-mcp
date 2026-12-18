@@ -609,13 +609,14 @@ public actor PlayGoalJournal {
     /// Replace the count the player saw, without overwriting a newer edit in another window.
     @discardableResult
     public func recordDough(_ amount: Int?, replacing previous: BagCrop?, in scope: PlayGoalScope,
-                            now: Date = .now) throws -> PlayGoals {
+                            now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
         guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             guard plan.dough == previous else { throw InputError.supersededCount }
             var bag = plan.ingredientBag.filter { $0.itemID != PlayGoals.doughID }
             if let amount {
-                bag.append(BagCrop(itemID: PlayGoals.doughID, name: "Dough", quantity: amount, observedAt: now))
+                bag.append(try Self.stack(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
+                                          previous: previous, now: now, screenshotTakenAt: screenshotTakenAt))
             }
             plan.reportedIngredients = bag
         }

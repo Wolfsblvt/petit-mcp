@@ -494,6 +494,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var repeatedStacks: [String] = []
     @Published var bag: [BagCrop] = []
     @Published var otherStacks: [BagCrop] = []
+    @Published var dough: BagCrop?
     @Published var ingredients: [RecipeIngredient] = []
     @Published var recognized: [BackpackSlot] = []
     @Published var slots: [CGRect] = []
@@ -605,6 +606,7 @@ private final class ScreenshotItem: ObservableObject {
     func refreshBag(_ plan: PlayGoals) {
         bag = plan.cropBag
         otherStacks = plan.ingredientBag
+        dough = plan.dough
         var seen = Set<String>()
         ingredients = plan.screenshotIngredients.filter { seen.insert($0.id).inserted }
             .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
@@ -830,6 +832,12 @@ private struct ScreenshotCard: View {
 
     @ViewBuilder private var inventoryReview: some View {
         if scope.role != nil, item.subject == .inventory, let data {
+            if let suggested = item.text?.backpackBalanceSuggestion {
+                DoughBalanceRow(journal: .device, scope: scope, count: item.dough,
+                                screenshotAmount: suggested, screenshotTime: bagCountTime) { plan in
+                    item.refreshBag(plan)
+                }
+            }
             if item.needsTime, let text = item.text {
                 DatePicker("Time for bag counts", selection: bagCountTime, in: ...Date.now)
                 if let hint = item.albumHint {
