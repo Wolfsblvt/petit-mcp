@@ -120,7 +120,8 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi
-          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          # Avoid shared SwiftPM repository-cache entries disappearing during another job.
+          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             "${selection[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
@@ -199,7 +200,7 @@ jobs:
             )
           fi
           set -o pipefail
-          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             -destination "id=$tablet" -parallel-testing-enabled NO \
             "${selection[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
