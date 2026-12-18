@@ -74,6 +74,30 @@ final class CropBagTests: XCTestCase {
         XCTAssertTrue(BackpackGrid.locate(width: 1920, height: 1080) { _, _ in 0 }.isEmpty)
     }
 
+    func testBackpackFindsABorderlineIconOnlyAlongsideThreeClearNeighbors() {
+        let width = 3440, height = 1440, edge = 2630
+        var ringPixels: Set<Int> = []
+        for row in 0..<3 {
+            let y = 200 + row * 138
+            for column in 0..<4 {
+                let x = edge + 115 + column * 139
+                let samples = column == 3 ? 11 : (row == 2 && column > 0 ? 0 : 24)
+                for index in 0..<samples {
+                    let angle = Double(index) * .pi / 12
+                    let sx = x + Int(45 * cos(angle))
+                    let sy = y + Int(45 * sin(angle))
+                    ringPixels.insert(sy * width + sx)
+                }
+            }
+        }
+        let slots = BackpackGrid.locate(width: width, height: height) { x, y in
+            x < edge || ringPixels.contains(y * width + x) ? 100 : 0
+        }
+        guard slots.count == 9 else { return XCTFail("Expected nine occupied slots, found \(slots.count).") }
+        XCTAssertEqual(slots[3].midX * Double(width), Double(edge + 115 + 3 * 139), accuracy: 1)
+        XCTAssertEqual(slots[8].midX * Double(width), Double(edge + 115), accuracy: 1)
+    }
+
     func testEncodedBackpackKeepsSlotCoordinatesAfterResizing() async throws {
         for (width, height) in [(1920, 1080), (3440, 1440)] {
             let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
