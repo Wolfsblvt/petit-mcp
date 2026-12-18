@@ -55,6 +55,16 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(repeated["already_saved"], 1)
             self.assertEqual(repeated["files"][0]["entry_id"], str(entry))
             self.assertFalse(repeated["files"][0]["recall"])
+            incomplete_phone = root / "incomplete.json"
+            omitted = pages.export_phone_pages(book, None, [entry], incomplete_phone,
+                                               selected_images={entry: {expected_digests[1]}})
+            self.assertEqual(omitted["status"], "no_pages")
+            self.assertEqual(omitted["omitted"], [str(entry)])
+            self.assertFalse(incomplete_phone.exists())
+            selected_phone = root / "selected.json"
+            result = pages.export_phone_pages(book, None, [entry], selected_phone,
+                                              selected_images={entry: set(expected_digests)})
+            self.assertEqual(result["status"], "exported")
             phone = root / "phone.json"
             pages.export_phone_page(book, None, entry, phone)
             phone_packet = json.loads(phone.read_text())
@@ -96,21 +106,33 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             (source / "nested" / "other.png").write_bytes(base64.b64decode(PNG))
             directory = root / "journal"
             args = ["--state-dir", str(directory), "--moments", str(source), "--use-album-dates", "--private"]
+            phone = root / "phone.json"
             with redirect_stdout(StringIO()) as output, self.assertRaises(SystemExit) as partial:
-                pages.main(args)
+                pages.main([*args, "--phone-packet", str(phone)])
             self.assertEqual(partial.exception.code, 1)
             result = json.loads(output.getvalue())
             self.assertEqual((result["status"], result["saved"], result["unreadable"]), ("partial", 2, 1))
+            self.assertEqual(result["phone_packet"]["status"], "exported")
+            packet = json.loads(phone.read_bytes())
+            index = base64.b64decode(packet["index"])
+            self.assertEqual(sha256(index).hexdigest(), packet["indexSHA256"])
+            phone_pages = json.loads(index)["pages"]
+            self.assertEqual(len(phone_pages), 2)
+            self.assertTrue(all(not page["allowsRecall"] for page in phone_pages))
+            self.assertEqual(set(packet["pictures"].values()), {PNG, GREEN_PNG})
+            self.assertEqual(phone_pages[1]["happenedAt"] - phone_pages[0]["happenedAt"], 86400)
             book = Journal(directory / "companion.sqlite3")
             local = pages.search(book, None, "", "all", None, 10, 0, local_player=True)["pages"]
             self.assertEqual([page["happened_at"] for page in local], [pages.album_date(second).isoformat(), pages.album_date(first).isoformat()])
             self.assertFalse(pages.search(book, None, "", "all", None, 10, 0)["pages"])
             self.assertEqual(pages.open_picture(book, None, UUID(local[0]["entry_id"]),
                                                 local_player=True).to_image_content().data, GREEN_PNG)
+            retry_phone = root / "retry.json"
             with redirect_stdout(StringIO()) as output, self.assertRaises(SystemExit):
-                pages.main([arg for arg in args if arg != "--private"])
+                pages.main([*[arg for arg in args if arg != "--private"], "--phone-packet", str(retry_phone)])
             retry = json.loads(output.getvalue())
             self.assertEqual((retry["saved"], retry["already_saved"]), (0, 2))
+            self.assertEqual(json.loads(retry_phone.read_bytes()), packet)
             self.assertFalse(pages.search(book, None, "", "all", None, 10, 0)["pages"])
             planet = PlanetRole(uid="42", server="fixture")
             with redirect_stdout(StringIO()) as output:

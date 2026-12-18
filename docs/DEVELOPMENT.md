@@ -50,6 +50,8 @@ uv run python -m petit_mcp.pages --state-dir PATH --moments "PhotoAlbum" --use-a
 
 Use `--use-album-dates` only after checking that the game's numeric filenames give the dates you expect. Other filenames leave the capture time unknown. Omit the flag if you want to add dates later, or give `--happened-at` with an offset when all selected pictures share the same capture time. Include `--uid` and `--server` to choose a planet, or omit both for your personal journal. Add `--private` if the entire batch is only for you. Use `--browse` afterwards to find the new page IDs, and ask your connected assistant to recall the saved pages when their visibility allows it.
 
+To take the same selected moments to the phone, add `--phone-packet moments.json` with a new destination filename. The packet contains the saved pages for the selected originals, their individual dates and visibility, and the original pictures. A page already containing several originals is included only when all of those originals are selected. The receipt identifies omitted pages. You can explicitly export a whole page with `--export-page`. If some pictures cannot be read, the receipt reports those files and the packet contains the successful selection. Transfer it privately to Files, then use **Back up or restore pages → Choose a journal backup** in the corresponding phone journal. The file is readable by anyone who has access to it.
+
 ### Move a single page to Planet Journal
 
 Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
