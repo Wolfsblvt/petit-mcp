@@ -1145,6 +1145,13 @@ final class JournalNavigationTests: XCTestCase {
         let added = app.buttons["Mark done Footprints · Orchard"]
         if !added.waitForExistence(timeout: 5) { list.swipeUp() }
         XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
+        goBack(in: app)
+        let saved = app.buttons["Saved checklist"].firstMatch
+        for _ in 0..<4 where !saved.isHittable { list.swipeDown() }
+        guard saved.isHittable else { return XCTFail(app.debugDescription) }
+        saved.tap()
+        if !added.waitForExistence(timeout: 5) { list.swipeUp() }
+        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testCheckAPlotAndPlanAnotherVisit() {
