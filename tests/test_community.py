@@ -493,7 +493,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async def result(token, name, args=None):
             response = await self.call(token, name, args)
             self.assertFalse(response["isError"], response["content"])
-            return response["structuredContent"] or json.loads(response["content"][0]["text"])
+            return response.get("structuredContent") or json.loads(response["content"][0]["text"])
 
         async with self.running():
             request = {"planet": planet, "checklist": tasks}
@@ -688,6 +688,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
                         "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
                     await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
+                    task_board = await answer(writer, "save_task_checklist", {"planet": role, "checklist": {
+                        "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z",
+                        "tasks": [{"board": "mingle", "title": goal, "done": False}]}})
+                    await answer(writer, "set_saved_task_done", {"planet": role, "revision": task_board["board"]["revision"],
+                        "index": 0, "done": True, "confirmed_at": "2026-03-01T11:00:00Z"})
                     workspace = (await answer(reader, "get_workspace"))["workspace_id"]
                     await answer(writer, "share_neighbor_roster", {"expected_workspace": workspace,
                         "roster": {"role": role, "observed_at": "2026-03-01T10:00:00Z", "names": [player + "-neighbor"]}})
@@ -717,6 +722,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([row["name"] for row in itinerary["suggestions"]], ["Rue", "Vale"])
                 self.assertEqual(itinerary["suggestions"][1]["last_reported_visit"]["note"], goal)
                 self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
+                saved = (await answer(reader, "get_saved_task_checklist", {"planet": role}))["board"]
+                self.assertEqual(records["saved_task_boards"], [saved])
+                counter, = saved["checklist"]["tasks"]
+                self.assertEqual((counter["title"], counter["done"]), (goal, True))
                 self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
                 self.assertEqual(records["crop_boards"][0]["listings"][0]["visit_code"], player)
                 self.assertEqual(records["seed_boards"][0]["listings"][0]["visit_code"], player + "-seeds")
