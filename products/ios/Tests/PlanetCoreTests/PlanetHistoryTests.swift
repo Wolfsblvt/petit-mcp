@@ -240,6 +240,8 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertEqual(saved.map(\.planetName), [nil, "Mooncake", "Pebble"])
         XCTAssertEqual(saved.map(\.galaxyName), [nil, nil, "Little Dipper"])
         XCTAssertEqual(saved.first?.counters["profile.level"], 5)
+        XCTAssertTrue(PlanetReading.Section.profile.isPresent(in: saved[1]))
+        XCTAssertFalse(PlanetReading.Section.profile.isPresent(in: saved[1].withoutProfileNames))
         let destination = try PlanetHistory(accountID: UUID(), directory: directory)
         try destination.importProgress(PlanetReading.exportProgress(for: role, in: saved))
         XCTAssertEqual(try destination.readings(for: role), saved)

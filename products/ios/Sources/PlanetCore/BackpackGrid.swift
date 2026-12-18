@@ -61,7 +61,7 @@ public enum BackpackGrid {
                 if Double(run) >= 38 * scale { edge = x + 1 - run; break }
             }
             guard let edge, Double(width - edge) >= 700 * scale else { continue }
-            var found = 0
+            var candidates: [(rect: CGRect, hits: Int)] = []
             for column in 0..<4 {
                 let x = edge + Int(Double(115 + column * 139) * scale)
                 var hits = 0
@@ -71,13 +71,17 @@ public enum BackpackGrid {
                     let sy = y + Int(45 * scale * sin(angle))
                     if distanceFromPaper(sx, sy) > 26 { hits += 1 }
                 }
-                guard hits >= 12 else { continue }
-                found += 1
-                slots.append(CGRect(x: (Double(x) - 65 * scale) / Double(width),
-                                    y: (Double(y) - 65 * scale) / Double(height),
-                                    width: 130 * scale / Double(width), height: 130.0 / 1440))
+                guard hits >= 11 else { continue }
+                let rect = CGRect(x: (Double(x) - 65 * scale) / Double(width),
+                                  y: (Double(y) - 65 * scale) / Double(height),
+                                  width: 130 * scale / Double(width), height: 130.0 / 1440)
+                candidates.append((rect, hits))
             }
-            if found >= 3 { rows += 1 }
+            let strong = candidates.filter { $0.hits >= 12 }.count
+            // Curved paper and lightly colored icons can hide one ring sample in an otherwise complete row.
+            // Require three strong neighbors before checking the borderline slot's identity and count.
+            if strong >= 3 { rows += 1 }
+            slots.append(contentsOf: candidates.filter { $0.hits >= 12 || strong >= 3 }.map(\.rect))
         }
         return rows >= 2 ? slots : []
     }
