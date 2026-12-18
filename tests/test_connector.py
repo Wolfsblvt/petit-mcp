@@ -115,7 +115,7 @@ class BrowserSignInTests(unittest.TestCase):
             root = Path(work).resolve()
             executable = root / "chrome"
             executable.touch(mode=0o700)
-            with patch("petit_mcp.connect.os.access", return_value=True), \
+            with patch.object(sys, "platform", "linux"), patch("petit_mcp.connect.os.access", return_value=True), \
                     patch("petit_mcp.connect.socket.gethostname", return_value="collector"), \
                     patch("petit_mcp.connect.Path.readlink", return_value=Path("collector-42")), \
                     patch("petit_mcp.connect.os.kill", return_value=None), \
@@ -126,7 +126,7 @@ class BrowserSignInTests(unittest.TestCase):
             browser.assert_not_called()
 
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "Regular Chrome reconnect runs on Linux")
+    @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "win32", "requires a native profile lock")
     def test_regular_sign_in_and_collection_use_the_same_reservation(self):
         from subprocess import CompletedProcess
 
@@ -635,6 +635,11 @@ async def session_cookie_specimen(channel: str):
                 await second.wait_for_function("document.body.dataset.done === 'true'")
                 await initial.add_cookies([{"name": "fixture_session", "value": "sample", "url": url},
                     {"name": "fixture_persistent", "value": "sample", "url": url, "expires": 4102444800}])
+                try:
+                    with collector_launch_args(path / "browser", channel):
+                        raise AssertionError("A live browser profile must prevent tab retirement.")
+                except CollectorBrowserError as error:
+                    assert error.status == "profile_in_use"
             before = list(requests)
             async with open_profile(driver, path, channel, headless=True, block_workers=True) as reopened:
                 await asyncio.sleep(0.3)
@@ -653,7 +658,7 @@ async def browser_specimen():
 
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
     channel = "msedge" if sys.platform == "win32" else "chrome"
-    if sys.platform.startswith("linux"):
+    if sys.platform.startswith("linux") or sys.platform == "win32":
         await session_cookie_specimen(channel)
 
     async def fixture(page):
