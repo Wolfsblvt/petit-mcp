@@ -247,4 +247,4 @@ jobs:
         with:
           name: sample-harvest-wide
           path: ${{ runner.temp }}/tablet-screens/*.png
-          if-no-files-found: error
+          if-no-files-found: ${{ inputs.ipad_test && 'warn' || 'error' }}

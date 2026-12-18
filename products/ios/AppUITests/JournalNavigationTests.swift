@@ -810,6 +810,10 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(input.value as? String, words)
             XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = orientation == .landscapeLeft ? "Draft in landscape" : "Draft in portrait"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
         }
         app.buttons["Done"].firstMatch.tap()
         let resume = app.buttons["Resume"].firstMatch
