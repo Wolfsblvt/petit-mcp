@@ -11,10 +11,9 @@ public struct LocalPlanetSession: Sendable {
     public static let collectionPageSize = 5
     private let server: Server
     private let scope: PlayGoalScope
-    // The local client and server share this immutable, sorted selection for the life of the connection.
-    private let readings: [PlanetReading]
-    private static let earlierKey = "planet-journal/earlier-index"
-    private static let latestKey = "planet-journal/latest-index"
+    private let readings: ReadingState
+    private static let earlierKey = "planet-journal/earlier-reading"
+    private static let latestKey = "planet-journal/latest-reading"
     private static let collectionKey = "planet-journal/collection"
     private static let wantedKey = "planet-journal/wanted-category"
     private static let nextOffsetKey = "planet-journal/next-offset"
@@ -24,10 +23,49 @@ public struct LocalPlanetSession: Sendable {
     private static let sightingKey = "planet-journal/sighting"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
-    private static func readingMetadata(_ report: ReadingReport, includePriceChange: Bool = false) -> Metadata? {
+    public struct CardRefreshResult: Sendable {
+        public let receipt: String
+        public let readings: [PlanetReading]?
+        public init(receipt: String, readings: [PlanetReading]? = nil) {
+            self.receipt = receipt
+            self.readings = readings
+        }
+    }
+
+    /// Refresh may prepend a newer observation during a chat. Evidence refers to the exact source and time,
+    /// never to an index that could now point at a different reading.
+    private actor ReadingState {
+        private var selected: [PlanetReading]
+        init(_ selected: [PlanetReading]) { self.selected = selected }
+        func snapshot() -> [PlanetReading] { selected }
+        func replace(_ updated: [PlanetReading], role: PlanetReading.Role) -> Bool {
+            guard !updated.isEmpty, updated.allSatisfy({ $0.role == role }) else { return false }
+            let sorted = updated.sorted(by: LocalPlanetSession.newestFirst)
+            if let current = selected.first, let latest = sorted.first, latest.observedAt < current.observedAt { return false }
+            selected = sorted
+            return true
+        }
+    }
+
+    private static func newestFirst(_ a: PlanetReading, _ b: PlanetReading) -> Bool {
+        a.observedAt == b.observedAt ? a.source < b.source : a.observedAt > b.observedAt
+    }
+
+    private static func readingReference(_ reading: PlanetReading) -> Value {
+        .object(["source": .string(reading.source), "time": .string(String(reading.observedAt.timeIntervalSinceReferenceDate))])
+    }
+
+    private static func findReading(_ value: Value?, in readings: [PlanetReading]) -> PlanetReading? {
+        guard let value, case .object(let fields) = value, case .string(let source) = fields["source"],
+              case .string(let time) = fields["time"] else { return nil }
+        let matches = readings.filter { $0.source == source && String($0.observedAt.timeIntervalSinceReferenceDate) == time }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    private static func readingMetadata(_ report: ReadingReport, readings: [PlanetReading], includePriceChange: Bool = false) -> Metadata? {
         var fields: [String: Value] = [:]
-        if let from = report.earlierIndex { fields[earlierKey] = .int(from) }
-        if let to = report.latestIndex { fields[latestKey] = .int(to) }
+        if let from = report.earlierIndex, readings.indices.contains(from) { fields[earlierKey] = readingReference(readings[from]) }
+        if let to = report.latestIndex, readings.indices.contains(to) { fields[latestKey] = readingReference(readings[to]) }
         if let next = report.nextOffset { fields[nextOffsetKey] = .int(next) }
         if includePriceChange, let priceChange = report.nextPriceChange, let second = priceSecond(priceChange) {
             fields[priceChangeKey] = .int(second)
@@ -379,9 +417,7 @@ public struct LocalPlanetSession: Sendable {
         var pageIDs: [UUID] = []
         var savedSighting: CreatureGuide.Sighting?
         var observations: [ReadingEvidence] = []
-        if name == "latest_planet_reading", let latest = readings.first {
-            observations.append(ReadingEvidence(earlier: nil, latest: latest))
-        }
+        let snapshot = await readings.snapshot()
         if name == CreatureOutingTool.tool.name {
             outing = try CreatureOutingTool.selection(arguments ?? [:])
         }
@@ -417,14 +453,14 @@ public struct LocalPlanetSession: Sendable {
             if case .int(let second) = metadata?[Self.priceChangeKey] {
                 nextPriceChange = Date(timeIntervalSince1970: TimeInterval(second))
             }
-            if name == "get_reading_coverage",
-               case .int(let index) = metadata?[Self.latestKey], readings.indices.contains(index) {
-                observations.append(ReadingEvidence(earlier: nil, latest: readings[index]))
+            if ["get_reading_coverage", "latest_planet_reading", "refresh_planet_card"].contains(name),
+               let latest = Self.findReading(metadata?[Self.latestKey], in: snapshot) {
+                observations.append(ReadingEvidence(earlier: nil, latest: latest))
             }
             if ["compare_planet_readings", ReadingReport.timeline.name, ReadingReport.returning.name].contains(name),
-               case .int(let earlier) = metadata?[Self.earlierKey], readings.indices.contains(earlier),
-               case .int(let latest) = metadata?[Self.latestKey], readings.indices.contains(latest) {
-                observations.append(ReadingEvidence(earlier: readings[earlier], latest: readings[latest]))
+               let earlier = Self.findReading(metadata?[Self.earlierKey], in: snapshot),
+               let latest = Self.findReading(metadata?[Self.latestKey], in: snapshot) {
+                observations.append(ReadingEvidence(earlier: earlier, latest: latest))
             }
             if case .string(let query) = metadata?[Self.outingQueryKey] {
                 outing = CreatureOutingSelection(query: query, conditions: .init())
@@ -531,11 +567,14 @@ public struct LocalPlanetSession: Sendable {
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false,
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
-                            shopJournal: HomeShopJournal? = nil) async throws -> Self {
+                            shopJournal: HomeShopJournal? = nil,
+                            marketRefresh: (@Sendable () async -> String)? = nil,
+                            cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
-                          memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal)
+                          memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal,
+                          marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh)
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
@@ -548,10 +587,10 @@ public struct LocalPlanetSession: Sendable {
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
                                 samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared,
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
-                                shopJournal: HomeShopJournal? = nil) async throws -> Self {
-        let selected = readings.filter { $0.role == scope.role }.sorted {
-            $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
-        }
+                                shopJournal: HomeShopJournal? = nil,
+                                marketRefresh: (@Sendable () async -> String)? = nil,
+                                cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil) async throws -> Self {
+        let readingState = ReadingState(readings.filter { $0.role == scope.role }.sorted(by: Self.newestFirst))
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
         var planProperties = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
@@ -564,8 +603,6 @@ public struct LocalPlanetSession: Sendable {
                 "description": "Override the usual collection focus for this visit."]
         }
         let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": .object(planProperties)]
-        let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
-        let rosterCard = selected.first { $0.roster != nil }
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals.",
@@ -688,12 +725,41 @@ public struct LocalPlanetSession: Sendable {
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
-        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
+        let refresh = Tool(name: "refresh_market", title: "Check current Starmigo prices",
+            description: "Request a fresh Starmigo display when accurate right-now prices or listings matter. Uses the game's existing sign-in and the player's live-check permission, saves the dated reading and reports the outcome. Then use the saved bid or listing tools for the new result. If sign-in or permission is missing, explain the returned next step. Never assume a refresh succeeded.",
+            inputSchema: schema, annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true))
+        let refreshTools = marketRefresh != nil && shopJournal != nil ? [refresh] : []
+        let refreshCard = Tool(name: "refresh_planet_card", title: "Check the current Planet Card",
+            description: "Request a fresh Planet Card for the selected connected planet when the latest profile, collections or resident list matters. Saves the dated Card if the existing connection still matches; subsequent operations in this chat use the new readings. Report any reconnect or failure result honestly. No game actions.",
+            inputSchema: schema, annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true))
+        let cardTools = cardRefresh != nil && scope.role != nil ? [refreshCard] : []
+        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + refreshTools + cardTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
+            if request.name == refresh.name, let marketRefresh {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let receipt = await marketRefresh()
+                return .init(content: [.text(text: receipt, annotations: nil, _meta: nil)])
+            }
+            if request.name == refreshCard.name, let cardRefresh, let role = scope.role {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let result = await cardRefresh()
+                if let updated = result.readings {
+                    guard await readingState.replace(updated, role: role) else {
+                        return .init(content: [.text(text: "Refresh returned no matching planet readings. The previous readings are still available.", annotations: nil, _meta: nil)])
+                    }
+                    let latest = await readingState.snapshot().first
+                    let metadata = latest.map { Metadata(additionalFields: [Self.latestKey: Self.readingReference($0)]) }
+                    return .init(content: [.text(text: result.receipt, annotations: nil, _meta: metadata)])
+                }
+                return .init(content: [.text(text: result.receipt, annotations: nil, _meta: nil)])
+            }
+            let selected = await readingState.snapshot()
+            let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
+            let rosterCard = selected.first { $0.roster != nil }
             if request.name == "search_journal_pages", let memories {
                 let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
                                                                     memories: memories, goals: goals)
@@ -841,7 +907,7 @@ public struct LocalPlanetSession: Sendable {
                     scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable, at: priceTime)
                 let prefix = samplePrices ? "Sample readings.\n" : ""
                 return .init(content: [.text(text: prefix + report.text, annotations: nil,
-                                            _meta: Self.readingMetadata(report, includePriceChange: !samplePrices))])
+                                            _meta: Self.readingMetadata(report, readings: selected, includePriceChange: !samplePrices))])
             }
             if request.name == FarmingLookup.homeBidAssessment.name {
                 guard request.arguments?.isEmpty != false else {
@@ -968,14 +1034,14 @@ public struct LocalPlanetSession: Sendable {
                     reports.append(ReadingReport(text: text))
                 }
                 return .init(content: reports.map { report in
-                    .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report, includePriceChange: !samplePrices))
+                    .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report, readings: selected, includePriceChange: !samplePrices))
                 })
             }
             if ["compare_planet_readings", ReadingReport.timeline.name].contains(request.name) {
                 let reports = try ReadingReport.reports(selected, arguments: request.arguments ?? [:],
                                                        history: request.name == ReadingReport.timeline.name)
                 return .init(content: reports.map { report in
-                    .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report))
+                    .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report, readings: selected))
                 })
             }
             guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
@@ -1247,6 +1313,8 @@ public struct LocalPlanetSession: Sendable {
                 }
             case "latest_planet_reading":
                 answer = Self.describe(selected.first)
+                let metadata = selected.first.map { Metadata(additionalFields: [Self.latestKey: Self.readingReference($0)]) }
+                return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
@@ -1259,7 +1327,7 @@ public struct LocalPlanetSession: Sendable {
         do {
             try await server.start(transport: serverSide)
             _ = try await client.connect(transport: clientSide)
-            return Self(client: client, server: server, scope: scope, readings: selected)
+            return Self(client: client, server: server, scope: scope, readings: readingState)
         } catch {
             await client.disconnect()
             await server.stop()

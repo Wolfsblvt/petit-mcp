@@ -169,6 +169,9 @@ struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
+    @State private var reviewedLiveDisplay = false
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -191,6 +194,11 @@ struct HomeShopView: View {
         guard case .shop(let end?) = requests.pending else { return }
         requests.pending = nil
         reminderEnd = end
+    }
+
+    private var activeAutomaticGrant: String? {
+        guard scenePhase == .active, sample == nil, !connecting, !opening else { return nil }
+        return automaticGrant
     }
 
     var body: some View {
@@ -237,6 +245,17 @@ struct HomeShopView: View {
                             Text(reading.period(at: context.date))
                             ForEach(reading.unavailableBoards ?? [], id: \.self) { board in
                                 Text(board.title + " was unavailable during this read.")
+                            }
+                        }
+                        if automaticGrant != nil || reviewedLiveDisplay {
+                            Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: {
+                                automaticGrant = $0 ? UUID().uuidString : nil
+                            }))
+                            Text("Market checks every 15 minutes or when a saved period ends while open. Sprout can check on demand. Both reuse your Starmigo sign-in and saved board choices.")
+                                .font(.footnote)
+                            if automaticGrant != nil {
+                                if foregroundMarket.checking { ProgressView("Checking prices…") }
+                                else if let message = foregroundMarket.message { Text(message).font(.footnote) }
                             }
                         }
                     }
@@ -323,10 +342,18 @@ struct HomeShopView: View {
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet(previous: reading) { display in
                 reading = try await journal.save(display)
+                reviewedLiveDisplay = true
                 sample = nil
                 quantity = ""
                 failure = nil
             }
+        }
+        .task(id: activeAutomaticGrant) {
+            if let grant = activeAutomaticGrant { await foregroundMarket.keepCurrent(grant: grant) }
+        }
+        .onChange(of: foregroundMarket.saved) { saved in
+            guard activeAutomaticGrant != nil, let saved, let reading, saved.observedAt > reading.observedAt else { return }
+            self.reading = saved
         }
         .task(id: scenePhase) {
             guard scenePhase == .active, sample == nil, !connecting, !opening else { return }
@@ -361,6 +388,7 @@ struct HomeShopView: View {
                     defer { opening = false }
                     do {
                         reading = try await journal.importFile(url)
+                        reviewedLiveDisplay = false
                         sample = nil
                         quantity = ""
                     }
@@ -381,6 +409,7 @@ struct HomeShopView: View {
                 reading = try await journal.clearHistory(of: saved, keepSelected: keepSelected)
                 if !keepSelected {
                     ShopPeriodReminderView.cancelReminder()
+                    reviewedLiveDisplay = false
                     quantity = ""
                 }
                 failure = nil

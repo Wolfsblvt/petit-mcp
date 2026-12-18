@@ -105,7 +105,7 @@ private struct ProviderSetup: View {
                 Text("\(provider.rawValue) receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Each request can incur API charges, including follow-ups after a tool runs.")
                 Toggle("Include this journal", isOn: $includeJournal)
                 if includeJournal {
-                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. Changes you request are saved in this plan.")
+                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. The assistant can check the connected Planet Card and, if enabled in Market, current prices when needed for your question. Changes you request are saved in this plan.")
                 } else {
                     Text("Public guides only. The model can’t read or change your saved journal.")
                 }
@@ -297,9 +297,17 @@ private struct APIConversation: View {
                 let opened: LocalPlanetSession
                 if includeJournal {
                     let shop = sample ? try HomeShopReading.bundledSample() : nil
-                    opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals,
+                    let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
+                    let cardRefresh = await PlanetCardBrowser.refreshAction(in: scope, includeNames: false, sample: sample)
+                    var current = cards
+                    if !sample, let connected = try? await DeviceJournal.connectedCards.connectedReadings(in: scope) {
+                        current = connected.map(\.withoutProfileNames)
+                    }
+                    opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals,
                                                                homeShop: shop, samplePrices: sample, checkIn: .device,
-                                                               shopJournal: sample ? nil : .appDisplay)
+                                                               shopJournal: sample ? nil : .appDisplay,
+                                                               marketRefresh: marketRefresh,
+                                                               cardRefresh: cardRefresh)
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }

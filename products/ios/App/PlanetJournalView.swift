@@ -256,6 +256,7 @@ struct PlanetJournalView: View {
                 Button("Clear sign-in", role: .destructive) {
                     websiteReset = .clearing
                     Task { @MainActor in
+                        UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
                         await cardJournal.stopAutomaticCardChecks()
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                         do { try await WebCheckInJournal.device.clear() }
