@@ -38,6 +38,9 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
         case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3"]):
             body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"sample.2","name":{"eng":"Wooden Bench"}}]"#
             code = 200
+        case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3,furniture.1"]):
+            body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"furniture.1","name":{"eng":"Sample Table"},"extra":[{"label":{"eng":"Color"},"value":{"eng":"White, Black"}},{"label":{"eng":"Material"},"value":{"eng":"Wood"}}]}]"#
+            code = 200
         case ("/v1/neighbor/quiet", ["langs": "eng"]):
             body = #"{"id":"neighbor.2","kind":"neighbor","slug":"quiet","lovedGifts":[]}"#
             code = 200
@@ -52,6 +55,22 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testCandidateTraitsReachTheAssistantWithoutPromotingUnlistedGifts() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let visit = try await guide.visit("orchard-friend", candidateIDs: ["furniture.1"])
+        XCTAssertEqual(visit.candidates.first?.title, "Sample Table")
+        XCTAssertNil(visit.candidates.first?.reaction)
+        XCTAssertFalse(visit.gifts.contains { $0.id == "furniture.1" })
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), neighbors: guide)
+        let report = try await session.lookupNeighbor(slug: "orchard-friend", candidateIDs: ["furniture.1"])
+        XCTAssertTrue(report.contains("Sample Table [furniture.1] · Unlisted (reaction unknown)"), report)
+        XCTAssertTrue(report.contains("Color: White, Black"), report)
+        XCTAssertTrue(report.contains("Material: Wood"), report)
+        await session.close()
+    }
+
     func testCommunityHintsStayOutOfIndividualReactionsAndSampleVisits() throws {
         var visit = NeighborGuide.Visit(neighbor: .init(id: "neighbor.1019", slug: "heyu", name: nil),
                                         birthday: nil, gifts: [], namesUnavailable: false, marketIDs: nil)

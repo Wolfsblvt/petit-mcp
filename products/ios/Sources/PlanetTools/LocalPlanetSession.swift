@@ -323,10 +323,11 @@ public struct LocalPlanetSession: Sendable {
         try await call(CropGradeLookup.tool.name, arguments: ["query": .string(query)])
     }
 
-    public func lookupNeighbor(query: String? = nil, slug: String? = nil) async throws -> String {
+    public func lookupNeighbor(query: String? = nil, slug: String? = nil, candidateIDs: [String]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["query"] = query.map(Value.string)
         arguments["slug"] = slug.map(Value.string)
+        arguments["candidate_ids"] = candidateIDs.map { .array($0.map(Value.string)) }
         return try await call(NeighborLookup.tool.name, arguments: arguments)
     }
 
