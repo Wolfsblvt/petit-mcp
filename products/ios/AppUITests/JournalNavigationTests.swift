@@ -2595,6 +2595,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Compare my harvest"].tap()
         let wheat = app.textFields["Units of Wheat"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        let opening = XCTAttachment(screenshot: app.screenshot())
+        opening.name = "Harvest before entering quantities"
+        opening.lifetime = .keepAlways
+        add(opening)
         wheat.tap()
         wheat.typeText("2")
         app.buttons["Done"].tap()
@@ -2609,6 +2613,12 @@ final class JournalNavigationTests: XCTestCase {
         let copy = app.buttons["Copy Star Code"]
         for _ in 0..<3 where !copy.isHittable { app.swipeUp() }
         XCTAssertEqual(copy.value as? String, "Sample Hill")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "Sample harvest on iPhone"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
         if UIDevice.current.userInterfaceIdiom == .pad {
             for (crop, amount) in [("Wheat", "34 Dough"), ("Turnip", "96 Dough")] {
                 let row = app.descendants(matching: .any).matching(NSPredicate(
@@ -2682,6 +2692,26 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(draft.waitForExistence(timeout: 5))
         }
         #endif
+    }
+
+    func testRemoveAnExtraCropFromHarvest() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Market", in: app)
+        app.buttons["Explore a sample shop"].tap()
+        app.buttons["Compare my harvest"].tap()
+        let add = app.buttons["Add another crop"]
+        XCTAssertTrue(add.waitForExistence(timeout: 8))
+        for _ in 0..<3 where !add.isHittable { app.swipeUp() }
+        add.tap()
+        let crop = app.textFields["Crop name or item ID"]
+        XCTAssertTrue(crop.waitForExistence(timeout: 8))
+        let remove = app.buttons["Remove crop"]
+        for _ in 0..<3 where !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        XCTAssertFalse(crop.exists)
+        XCTAssertTrue(app.textFields["Units of Wheat"].exists)
     }
 
     func testCheckWebRewardOrderWithoutSigningIn() {
