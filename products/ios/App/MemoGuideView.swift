@@ -109,6 +109,11 @@ struct GameGuidesView: View {
                     } label: {
                         Label("Latest game announcements", systemImage: "newspaper")
                     }
+                    NavigationLink {
+                        ReferenceTablesView()
+                    } label: {
+                        Label("Gameplay reference tables", systemImage: "books.vertical")
+                    }
                 }
                 if loading { ProgressView("Finding guide passages…") }
                 if let failure {
@@ -316,6 +321,105 @@ struct GameNewsView: View {
         } catch {
             guard !Task.isCancelled else { return }
             failure = error.localizedDescription
+        }
+    }
+}
+
+/// The same public data index available to Sprout is browsable without a model.
+struct ReferenceTablesView: View {
+    @State private var listings: [ReferenceTable.Listing]?
+    @State private var query = ""
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            if let listings {
+                let results = ReferenceTable.filter(listings, query: query)
+                if results.isEmpty { Text("No matching reference tables.").foregroundStyle(.secondary) }
+                ForEach(results) { listing in
+                    NavigationLink {
+                        ReferenceRowsView(listing: listing)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(listing.name).font(.headline)
+                            if !listing.detail.isEmpty { Text(listing.detail).font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                        .padding(.vertical, 5)
+                    }
+                }
+            } else if let failure {
+                Text(failure).foregroundStyle(.secondary)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Opening public reference tables…") }
+        }
+        .navigationTitle("Reference tables")
+        .searchable(text: $query, prompt: "Find a table")
+        .task(id: attempt) {
+            failure = nil
+            do { listings = try await CatalogueReader.shared.referenceTables() }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+}
+
+private struct ReferenceRowsView: View {
+    let listing: ReferenceTable.Listing
+    @State private var table: ReferenceTable?
+    @State private var query = ""
+    @State private var section: String?
+    @State private var visible = 12
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                if let table {
+                    if !table.detail.isEmpty { Text(table.detail).foregroundStyle(.secondary) }
+                    if table.sectionIDs.count > 1 {
+                        Picker("Table section", selection: $section) {
+                            Text("All sections").tag(nil as String?)
+                            ForEach(table.sectionIDs, id: \.self) { id in Text(id.replacingOccurrences(of: "-", with: " ").capitalized).tag(Optional(id)) }
+                        }
+                    }
+                    let matches = table.matches(query: query, section: section)
+                    Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
+                    ForEach(matches.prefix(visible)) { match in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
+                            ForEach(match.fields) { field in
+                                if field.id == match.fields.first?.id {
+                                    Text(field.value).font(.headline)
+                                } else {
+                                    Text("\(field.label): \(field.value)").font(.subheadline)
+                                }
+                            }
+                        }
+                        .textSelection(.enabled)
+                        Divider()
+                    }
+                    if matches.count > visible {
+                        Button("Show more entries") { visible += 12 }
+                    }
+                    Link("Read the full table on Miracle Parade", destination: listing.source)
+                } else if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { attempt += 1 }
+                } else { ProgressView("Reading \(listing.name)…") }
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(listing.name)
+        .searchable(text: $query, prompt: "Search this table")
+        .onChange(of: query) { _, _ in visible = 12 }
+        .onChange(of: section) { _, _ in visible = 12 }
+        .task(id: attempt) {
+            failure = nil
+            do { table = try await CatalogueReader.shared.referenceTable(listing.key) }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
 }

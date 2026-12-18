@@ -222,6 +222,8 @@ For future crop rotations or seasons, open **Seasons and crop calendar** from Ga
 
 Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
 
+Open **Gameplay reference tables** to browse the public tables for detailed progression, achievements, Neighbor requests, weather, Vignettes and other game facts. Choose a table and filter its rows by a name or keyword. Where a table has sections, choose one to narrow the results. The phone fetches the public table; your filter stays on-device. Sprout can use the same reference lookup.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.

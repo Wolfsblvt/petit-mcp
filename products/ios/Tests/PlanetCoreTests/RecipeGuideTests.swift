@@ -70,6 +70,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/news", fields == ["langs": "eng", "limit": "8", "since": "2026-12-04"] {
             body = #"[{"date":"2026-12-04","officialId":"123","officialTitles":{"eng":"Sample event"},"summary":{"eng":"Sample community summary"}}]"#
             status = 200
+        } else if url.path == "/v1/datasets", fields == ["langs": "eng"] {
+            body = #"[{"key":"bond-levels","title":{"eng":"Bond Levels"},"intro":{"eng":"Neighbor requirements"}}]"#
+            status = 200
+        } else if url.path == "/v1/datasets/bond-levels", fields == ["langs": "eng"] {
+            body = #"{"title":{"eng":"Bond Levels"},"sections":[{"id":"bond-memos","columns":[{"key":"neighbor","label":{"eng":"Neighbor"}},{"key":"level","label":{"eng":"Reaches Bond level"}},{"key":"memo","label":{"eng":"What to complete"}}],"rows":[{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":3,"memo":{"eng":"Sample Memo"}},{"neighbor":[{"ref":"neighbor.2","name":{"eng":"Other Friend"}}],"level":4,"memo":{"eng":"Other Memo"}},{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":5,"memo":{"eng":"Next Memo"}}]}]}"#
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -239,6 +245,15 @@ final class RecipeGuideTests: XCTestCase {
         let news = try await tools.perform("get_game_news", argumentsJSON: #"{"since":"2026-12-04"}"#)
         XCTAssertTrue(news.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), news)
         XCTAssertTrue(news.contains("Community summary: Sample community summary"), news)
+        let tableIndex = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"query":"bond"}"#)
+        XCTAssertTrue(tableIndex.contains("bond-levels · Bond Levels"), tableIndex)
+        let table = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1}"#)
+        XCTAssertTrue(table.contains("Sample Friend [neighbor.1]"), table)
+        XCTAssertTrue(table.contains("Reaches Bond level: 3"), table)
+        XCTAssertFalse(table.contains("Other Friend"), table)
+        XCTAssertTrue(table.contains("More matches: offset 1"), table)
+        let next = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1,"offset":1}"#)
+        XCTAssertTrue(next.contains("Next Memo"), next)
         let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
         let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)

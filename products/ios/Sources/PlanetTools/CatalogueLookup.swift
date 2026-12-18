@@ -40,6 +40,51 @@ enum CatalogueLookup {
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 20]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let reference = Tool(name: "lookup_game_reference", title: "Search public gameplay reference tables",
+        description: "Find detailed Bond Memos, Neighbor requests, achievements, Vignettes, flower breeding, weather and other data tables. Omit table to discover available keys. Search a table by row text, item ID or Neighbor name. Search stays on this device. Keep table, query and section unchanged while paging. Personal progress and stock remain unknown.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": ["table": ["type": "string", "minLength": 1, "maxLength": 120],
+                                     "query": ["type": "string", "maxLength": 160],
+                                     "section": ["type": "string", "minLength": 1],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 40],
+                                     "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func referenceReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy(["table", "query", "section", "limit", "offset"].contains),
+              case .string(let query) = arguments["query"] ?? .string(""), query.count <= 160,
+              case .int(let limit) = arguments["limit"] ?? .int(10), (1...40).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Use a public table key, optional query and valid result page.")
+        }
+        let rows: [String]
+        var lines: [String]
+        if let tableValue = arguments["table"] {
+            guard case .string(let key) = tableValue, ReferenceTable.validKey(key) else {
+                throw MCPError.invalidParams("Choose a returned public table key.")
+            }
+            var section: String?
+            if let value = arguments["section"] {
+                guard case .string(let id) = value, !id.isEmpty else { throw MCPError.invalidParams("Choose a section ID.") }
+                section = id
+            }
+            let table = try await reader.referenceTable(key)
+            lines = ["Miracle Parade · \(table.name) · \(ReferenceTable.source(key).absoluteString)", table.detail,
+                     "Sections: \(table.sectionIDs.joined(separator: ", "))"]
+            rows = table.matches(query: query, section: section).map { "\($0.section) · \($0.report)" }
+        } else {
+            guard arguments["section"] == nil else { throw MCPError.invalidParams("Choose a table before a section.") }
+            let tables = ReferenceTable.filter(try await reader.referenceTables(), query: query)
+            lines = ["Miracle Parade · public reference table index"]
+            rows = tables.map { "\($0.key) · \($0.name) · \($0.detail) · \($0.source.absoluteString)" }
+        }
+        lines.append("\(rows.count) matching entries")
+        lines.append(contentsOf: rows.dropFirst(offset).prefix(limit))
+        if offset < rows.count && rows.count - offset > limit { lines.append("More matches: offset \(offset + limit)") }
+        lines.append("Published reference facts only. Current personal progress, unlocks, stock and availability require player evidence.")
+        return lines.joined(separator: "\n")
+    }
+
     static func newsReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "since" || $0 == "limit" }),
               case .int(let limit) = arguments["limit"] ?? .int(8), (1...20).contains(limit) else {
