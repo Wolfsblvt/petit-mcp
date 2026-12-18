@@ -1308,7 +1308,7 @@ private struct SlotEditor: View {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
                     TextField("My name for this item", text: $name)
-                    NavigationLink("Find the item in Miracle Parade") { BackpackItemPicker { catalogueItem = $0 } }
+                    NavigationLink("Find the item in Miracle Parade") { BackpackItemPicker(reference: icon) { catalogueItem = $0 } }
                     NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
                     if !ingredients.isEmpty {
                         Menu("Choose an item from a saved goal") {
@@ -1370,6 +1370,7 @@ private struct SlotEditor: View {
 
 struct BackpackItemPicker: View {
     let choose: (CatalogueReader.BackpackItem) -> Void
+    private let reference: CGImage?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var request: String?
@@ -1377,25 +1378,47 @@ struct BackpackItemPicker: View {
     @State private var selection: CatalogueReader.SearchMatch?
     @State private var error: String?
 
-    init(initialQuery: String = "", choose: @escaping (CatalogueReader.BackpackItem) -> Void) {
+    init(initialQuery: String = "", reference: CGImage? = nil, choose: @escaping (CatalogueReader.BackpackItem) -> Void) {
         self.choose = choose
+        self.reference = reference
         _query = State(initialValue: initialQuery)
     }
 
     var body: some View {
         List {
+            if let reference {
+                Section("In your screenshot") {
+                    Image(decorative: reference, scale: 1).resizable().scaledToFit()
+                        .frame(maxWidth: 104, maxHeight: 104)
+                        .accessibilityLabel("Selected backpack icon")
+                }
+            }
             if request != nil { ProgressView("Searching Miracle Parade…") }
             if let error { Text(error) }
             if let matches {
                 if matches.isEmpty { Text("No matching backpack items. Try the in-game name.") }
                 ForEach(matches, id: \.id) { item in
                     Button { selection = item } label: {
-                        VStack(alignment: .leading) {
-                            Text(item.name)
-                            Text(item.id).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            if let address = item.iconURL {
+                                AsyncImage(url: address) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFit() }
+                                    else { Color.clear }
+                                }
+                                .frame(width: 48, height: 48)
+                                .accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading) {
+                                Text(item.name)
+                                Text(item.id).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .disabled(selection != nil)
+                }
+                if matches.contains(where: { $0.iconURL != nil }) {
+                    Link("Item pictures from Miracle Parade", destination: URL(string: "https://miracleparade.com/developers")!)
+                        .font(.footnote)
                 }
             } else if request == nil && error == nil {
                 Text("Search by the item’s public in-game name. Miracle Parade receives the name you enter.")

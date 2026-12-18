@@ -4,6 +4,23 @@ import XCTest
 import PlanetTools
 
 final class ScreenshotReferenceTests: XCTestCase {
+    func testBackpackSearchOnlyProvidesPublicCatalogueIconLinks() throws {
+        let valid = "https://cdn.miracleparade.com/icons/example.webp"
+        for (link, expected) in [(valid, valid), ("https://another.example/icons/example.webp", nil),
+                                 ("http://cdn.miracleparade.com/icons/example.webp", nil),
+                                 ("https://cdn.miracleparade.com/private/example.webp", nil)] {
+            let payload = try JSONSerialization.data(withJSONObject: ["id": "furniture.1", "kind": "furniture",
+                "slug": "fixture-bench", "name": "Bench", "icon": link])
+            let match = try JSONDecoder().decode(CatalogueReader.SearchMatch.self, from: payload)
+            XCTAssertEqual(match.iconURL?.absoluteString, expected)
+            XCTAssertTrue(match.canLinkBackpack)
+        }
+        let noIcon = try JSONDecoder().decode(CatalogueReader.SearchMatch.self, from:
+            Data(#"{"id":"furniture.1","kind":"furniture","slug":"fixture-bench","name":"Bench"}"#.utf8))
+        XCTAssertNil(noIcon.iconURL)
+        XCTAssertTrue(noIcon.canLinkBackpack)
+    }
+
     private func reading(_ values: [(String, CGFloat, CGFloat)]) -> ScreenshotText {
         ScreenshotText(lines: values.map { $0.0 }, boxes: values.map {
             CGRect(x: $0.1, y: $0.2, width: 0.1, height: 0.02)
