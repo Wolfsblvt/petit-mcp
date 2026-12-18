@@ -2,17 +2,68 @@
 
 import re
 from collections import Counter
+from datetime import datetime
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from . import catalogue
+from .collection import Name
+from .visits import GiftReports
 
 Target = Annotated[int, Field(gt=0, le=2**63 - 1, strict=True)]
 Targets = Annotated[dict[str, Target], Field(min_length=1, max_length=50)]
 
 
-async def plan(targets: dict[str, int], records: list[dict], language: str) -> dict:
+class SetupRequirement(BaseModel):
+    name: Name
+    quantity: Target
+
+
+SetupRequirements = Annotated[list[SetupRequirement], Field(min_length=1, max_length=50)]
+
+
+async def plan_setup(requirements: SetupRequirements, records: list[dict], language: str,
+                     captured_at: datetime | None = None, *, reports: GiftReports | None = None) -> dict:
+    """Resolve visible setup rows without treating their required quantities as inventory observations."""
+    result = {"requirements": [row.model_dump() for row in requirements],
+              "captured_at": captured_at.isoformat() if captured_at else None,
+              "coverage": "Setup requirements are from the supplied screen. Bag counts are dated player reports. "
+                          "Unresolved names and unrecorded counts need checking in game."}
+    reference = await catalogue.match_names([row.name for row in requirements], language, inventory_only=True)
+    if reference["status"] != "ok":
+        return {**result, "status": "catalogue_unavailable", "name_resolution": reference}
+
+    matched = reference.pop("matched")
+    unresolved = reference.pop("unresolved")
+    occurrences = Counter(matched[row.name]["id"] for row in requirements if row.name in matched)
+    targets = {}
+    names = {}
+    for row in requirements:
+        item = matched.get(row.name)
+        if not item:
+            continue
+        item_id = item["id"]
+        if occurrences[item_id] != 1:
+            unresolved.append({"name": row.name, "reason": "repeated_item", "candidates": [item]})
+            continue
+        targets[item_id] = row.quantity
+        names[item_id] = {**item, "displayed_name": row.name}
+
+    selected_records = [{**row, "name": names[row["item_id"]]["name"]} for row in records if row["item_id"] in names]
+    comparison = await plan(targets, selected_records, language, reports=reports) if targets else None
+    if comparison:
+        for item in comparison["items"]:
+            item["name"] = item.get("name") or names[item["item_id"]]["name"]
+        status = "partial" if unresolved else comparison["status"]
+    else:
+        status = "unresolved"
+    return {**result, "status": status,
+            "name_resolution": {**reference, "matched": list(names.values()), "unresolved": unresolved},
+            "gathering": comparison}
+
+
+async def plan(targets: dict[str, int], records: list[dict], language: str, *, reports: GiftReports | None = None) -> dict:
     """Group outstanding targets by listed location while keeping unchecked stacks uncertain."""
     if any(not catalogue.PUBLIC_ITEM.fullmatch(key) for key in targets):
         raise ValueError("Choose public catalogue item IDs for the gathering list.")
@@ -22,8 +73,13 @@ async def plan(targets: dict[str, int], records: list[dict], language: str) -> d
     for key, target in targets.items():
         count = counts.get(key)
         missing = max(0, target - count["quantity"]) if count else None
+        gifted = reports.after_count(key, count.get("name"), count["observed_at"]) if reports and count and count["quantity"] else None
+        if gifted:
+            missing = None
         items[key] = {"item_id": key, "target": target, "recorded": count["quantity"] if count else None,
                       "observed_at": count["observed_at"] if count else None, "needed": missing}
+        if gifted:
+            items[key]["recount"] = {"gifted_at": gifted, "action": "A reported gift after this count may have used this item. Check what is left."}
         if count and count.get("source") == "screenshot":
             items[key]["count_source"] = count["source"]
         if missing != 0:

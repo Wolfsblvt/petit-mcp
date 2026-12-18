@@ -1,6 +1,7 @@
 """Gathering suggestions combine catalogue locations with just the selected planet's dated counts."""
 
 import unittest
+from datetime import datetime
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -8,6 +9,44 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_requirements_resolve_public_names_without_writing_bag_counts(self):
+        index = [{"id": "furniture.1", "name": "Garden Bench"},
+                 {"id": "furniture.2", "name": "Planter"},
+                 {"id": "furniture.3", "name": "Tree", "alt": "Trees"},
+                 {"id": "furniture.4", "name": "Lantern"}, {"id": "furniture.5", "name": "Lantern"}]
+        requirements = [gathering.SetupRequirement(name=name, quantity=quantity) for name, quantity in
+                        [("Garden Bench", 2), ("Planter", 3), ("Flower Plant", 4),
+                         ("Tree", 1), ("Trees", 1), ("Lantern", 2)]]
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        captured = datetime.fromisoformat("2026-12-17T10:00:00+00:00")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                    {"status": "ok", "data": [{"id": "furniture.1", "name": "Garden Bench"},
+                                                {"id": "furniture.2", "name": "Planter"}]}]) as public:
+            server.record_bag_counts("42", "one", {"furniture.1": 1}, stamp)
+            before = server.list_ingredient_counts("42", "one")
+            tool = next(tool for tool in await server.mcp.list_tools() if tool.name == "plan_setup_requirements")
+            self.assertTrue(tool.annotations.readOnlyHint)
+            _, result = await server.mcp.call_tool(tool.name, {"uid": "42", "server": "one",
+                "requirements": [row.model_dump() for row in requirements], "captured_at": captured.isoformat()})
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["captured_at"], captured.isoformat())
+            bench, planter = result["gathering"]["items"]
+            self.assertEqual((bench["name"], bench["recorded"], bench["needed"]), ("Garden Bench", 1, 1))
+            self.assertIsNone(planter["needed"])
+            self.assertEqual({r["reason"] for r in result["name_resolution"]["unresolved"]},
+                             {"no_exact_match", "repeated_item", "ambiguous"})
+            self.assertEqual(server.list_ingredient_counts("42", "one"), before)
+            self.assertEqual(public.await_args_list[0].kwargs, {"lang": "eng"})
+            self.assertEqual(public.await_args_list[1].kwargs, {"ids": "furniture.1,furniture.2", "langs": "eng"})
+            server.record_neighbor_visit("42", "one", "Fixture neighbor", captured, gift="Garden Bench")
+            public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
+            after_gift = await server.plan_setup_requirements("42", "one", requirements)
+            bench_after = after_gift["gathering"]["items"][0]
+            self.assertIsNone(bench_after["needed"])
+            self.assertEqual(bench_after["recorded"], 1)
+            self.assertEqual(bench_after["recount"]["gifted_at"], captured.isoformat())
+
     async def test_shop_estimate_combines_slots_without_choosing_substitutes_or_using_sell_prices(self):
         egg = {"id": "forage.1", "name": {"eng": "Egg", "deu": "Ei"}, "sellPrice": 55, "extra": [
             {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 10 Dough", "deu": "Hofladen"}}]}

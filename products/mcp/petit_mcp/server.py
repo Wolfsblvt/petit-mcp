@@ -663,6 +663,17 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+                                  captured_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
+    """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
+    Compare exact catalogue names with this planet's dated bag counts and published gathering locations. Supply the screenshot
+    capture time with offset when known. Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
+    book = journal()
+    return await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at,
+                                      reports=visits.GiftReports(book.gift_times(uid, server)))
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None,
                       source: BagSource = "player_report") -> dict[str, Any]:
