@@ -218,35 +218,57 @@ def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
               page.corrected_at.isoformat() if page.corrected_at else None, page.recall))
 
 
-def export_phone_page(book: Journal, planet: PlanetRole | None, entry_id: UUID, destination: Path) -> dict:
-    """Copy one local page into the phone's restore preview, without signing in or sharing a whole book."""
-    with book.open() as db:
-        row = db.execute("SELECT * FROM journal_pages WHERE scope=? AND id=?",
-                         (scope(planet), str(entry_id))).fetchone()
-    if not row:
-        raise ValueError("No such page in this journal.")
-    pictures = {}
-    if row["image"]:
-        digest = sha256(row["image"]).hexdigest()
-        if digest != row["image_sha256"]:
-            raise ValueError("Picture differs from its original bytes.")
-        pictures[digest] = base64.b64encode(row["image"]).decode("ascii")
-
+def export_phone_pages(book: Journal, planet: PlanetRole | None, entry_ids: list[UUID], destination: Path,
+                       *, selected_images: dict[UUID, set[str]] | None = None) -> dict:
+    """Copy selected pages into one native restore packet. When importing an album, include only selected originals."""
     def apple_date(stamp: str) -> float:
         # Swift Codable's deferred Date uses seconds since 2001-01-01 UTC.
         return (datetime.fromisoformat(stamp) - datetime(2001, 1, 1, tzinfo=UTC)).total_seconds()
 
-    page = {"id": str(entry_id).upper(), "title": row["title"], "playerText": row["player_text"],
-            "agentNote": row["agent_note"], "agentName": "MCP assistant" if row["agent_note"] else None,
-            "correction": row["correction"], "pictures": list(pictures), "allowsRecall": bool(row["recall"]),
-            "recordedAt": apple_date(row["recorded_at"]),
-            "happenedAt": apple_date(row["happened_at"]) if row["happened_at"] else None}
-    index = json.dumps({"role": planet.model_dump() if planet else None, "pages": [page]},
+    records = []
+    pictures = {}
+    omitted = []
+    with book.open() as db:
+        db.execute("BEGIN")
+        for entry_id in dict.fromkeys(entry_ids):
+            row = db.execute("SELECT * FROM journal_pages WHERE scope=? AND id=?",
+                             (scope(planet), str(entry_id))).fetchone()
+            if not row:
+                if selected_images is None:
+                    raise ValueError("No such page in this journal.")
+                omitted.append(str(entry_id))
+                continue
+            originals = {}
+            if row["image"]:
+                digest = sha256(row["image"]).hexdigest()
+                if digest != row["image_sha256"]:
+                    raise ValueError("Picture differs from its original bytes.")
+                originals[digest] = base64.b64encode(row["image"]).decode("ascii")
+            if selected_images is not None and set(originals) != selected_images[entry_id]:
+                omitted.append(str(entry_id))
+                continue
+            pictures.update(originals)
+            records.append({"id": str(entry_id).upper(), "title": row["title"], "playerText": row["player_text"],
+                            "agentNote": row["agent_note"], "agentName": "MCP assistant" if row["agent_note"] else None,
+                            "correction": row["correction"], "pictures": list(originals), "allowsRecall": bool(row["recall"]),
+                            "recordedAt": apple_date(row["recorded_at"]),
+                            "happenedAt": apple_date(row["happened_at"]) if row["happened_at"] else None})
+    if not records:
+        return {"status": "no_pages", "pages": [], "pictures": 0, "omitted": omitted}
+    index = json.dumps({"role": planet.model_dump() if planet else None, "pages": records},
                        ensure_ascii=False).encode("utf-8")
     packet = {"format": "petit-journal-v1", "index": base64.b64encode(index).decode("ascii"),
               "indexSHA256": sha256(index).hexdigest(), "pictures": pictures}
     write_private(destination, json.dumps(packet).encode("utf-8"))
-    return {"status": "exported", "entry_id": str(entry_id), "pictures": len(pictures), "recall": bool(row["recall"])}
+    return {"status": "partial" if omitted else "exported", "pictures": len(pictures), "omitted": omitted,
+            "pages": [{"entry_id": record["id"].lower(), "recall": record["allowsRecall"],
+                       "pictures": len(record["pictures"])} for record in records]}
+
+
+def export_phone_page(book: Journal, planet: PlanetRole | None, entry_id: UUID, destination: Path) -> dict:
+    """Copy one local page without sharing an entire book."""
+    result = export_phone_pages(book, planet, [entry_id], destination)
+    return {"status": result["status"], **result["pages"][0]}
 
 
 def album_date(path: Path) -> datetime | None:
@@ -281,7 +303,8 @@ def import_moments(book: Journal, planet: PlanetRole | None, selections: list[Pa
             existing = db.execute("SELECT id,recall FROM journal_pages WHERE scope=? AND image_sha256=? ORDER BY recorded_at,id LIMIT 1",
                                   (scope(planet), digest)).fetchone()
         if existing:
-            receipts.append({"file": path.name, "status": "already_saved", "entry_id": existing["id"], "recall": bool(existing["recall"])})
+            receipts.append({"file": path.name, "status": "already_saved", "entry_id": existing["id"],
+                             "image_sha256": digest, "recall": bool(existing["recall"])})
             continue
         try:
             captured = album_date(path) if use_album_dates else happened_at
@@ -310,6 +333,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--image", type=Path, help="PNG or JPEG to copy with its original metadata")
     parser.add_argument("--moments", type=Path, nargs="+", help="Save separate pages from selected PNG or JPEG files or one level of an album folder")
     parser.add_argument("--use-album-dates", action="store_true", help="Confirm timestamp filenames as capture dates for the selected moments")
+    parser.add_argument("--phone-packet", type=Path, help="Copy the selected moments to one private Planet Journal restore file")
     parser.add_argument("--text", default="", help="Your own words")
     parser.add_argument("--title", default="")
     parser.add_argument("--happened-at", type=datetime.fromisoformat, help="ISO date and time with offset")
@@ -338,6 +362,8 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("Import moments separately from a single-page save.")
     if args.use_album_dates and (not args.moments or args.happened_at):
         parser.error("Use album dates only for a batch without a supplied capture time.")
+    if args.phone_packet and (not args.moments or args.phone_packet.exists()):
+        parser.error("Choose a new phone packet filename with --moments.")
     if args.happened_at and args.happened_at.utcoffset() is None:
         parser.error("Include a timezone offset or leave the event time unknown.")
     if (args.uid is None) != (args.server is None):
@@ -361,6 +387,13 @@ def main(argv: list[str] | None = None) -> None:
             receipt = import_moments(book, role, args.moments, use_album_dates=args.use_album_dates,
                                      happened_at=args.happened_at, title=args.title, player_text=args.text,
                                      recall=not args.private)
+            if args.phone_packet:
+                selected = {}
+                for row in receipt["files"]:
+                    if row["status"] in {"saved", "already_saved"}:
+                        selected.setdefault(UUID(row["entry_id"]), set()).add(row["image_sha256"])
+                receipt["phone_packet"] = export_phone_pages(book, role, list(selected), args.phone_packet,
+                                                            selected_images=selected)
         else:
             image = base64.b64encode(args.image.read_bytes()).decode() if args.image else None
             receipt = save(book, role, args.entry_id or uuid4(), args.title, args.text, "", args.happened_at,
@@ -368,7 +401,8 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, sqlite3.Error, ValueError) as error:
         parser.exit(1, f"Journal operation failed ({type(error).__name__}). Check the page ID, planet, file and destination.\n")
     print(json.dumps(receipt))
-    if args.moments and receipt["status"] != "complete":
+    if args.moments and (receipt["status"] != "complete" or
+                         (args.phone_packet and receipt["phone_packet"]["status"] != "exported")):
         parser.exit(1)
 
 
