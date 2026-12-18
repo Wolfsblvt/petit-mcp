@@ -1075,7 +1075,8 @@ private struct ApplePlanetChat: View {
                                                        memories: provider.isCloud || sample ? nil : .device,
                                                        shopJournal: sample ? nil : .appDisplay,
                                                        marketRefresh: marketRefresh,
-                                                       cardRefresh: cardRefresh)
+                                                       cardRefresh: cardRefresh,
+                                                       checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
         }
         let discovered: LocalPlanetSession.Catalogue
         do {

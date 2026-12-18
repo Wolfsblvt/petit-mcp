@@ -569,12 +569,14 @@ public struct LocalPlanetSession: Sendable {
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
                             shopJournal: HomeShopJournal? = nil,
                             marketRefresh: (@Sendable () async -> String)? = nil,
-                            cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil) async throws -> Self {
+                            cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
+                            checkInRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
                           memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal,
-                          marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh)
+                          marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh,
+                          checkInRefresh: scope == .personal && !samplePrices && checkIn != nil ? checkInRefresh : nil)
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
@@ -589,7 +591,8 @@ public struct LocalPlanetSession: Sendable {
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
                                 shopJournal: HomeShopJournal? = nil,
                                 marketRefresh: (@Sendable () async -> String)? = nil,
-                                cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil) async throws -> Self {
+                                cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
+                                checkInRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
         let readingState = ReadingState(readings.filter { $0.role == scope.role }.sorted(by: Self.newestFirst))
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
@@ -662,7 +665,8 @@ public struct LocalPlanetSession: Sendable {
                       CatalogueLookup.tool, CatalogueLookup.uses, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
-                 description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. For a fresh reading open Web check-in rewards on the device.",
+                 description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. " +
+                    (checkInRefresh == nil ? "For a fresh reading open Web check-in rewards on the device." : "Use check_web_check_in_now when current status matters."),
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
@@ -733,7 +737,11 @@ public struct LocalPlanetSession: Sendable {
             description: "Request a fresh Planet Card for the selected connected planet when the latest profile, collections or resident list matters. Saves the dated Card if the existing connection still matches; subsequent operations in this chat use the new readings. Report any reconnect or failure result honestly. No game actions.",
             inputSchema: schema, annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true))
         let cardTools = cardRefresh != nil && scope.role != nil ? [refreshCard] : []
-        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + refreshTools + cardTools + (scope.role == nil ? [] : planetTools + bagTools)
+        let refreshCheckIn = Tool(name: "check_web_check_in_now", title: "Check today's HoYoLAB web status",
+            description: "Read the current HoYoLAB web check-in status and claimed count using the existing signed-in website session. Use when the player asks whether they checked in today or wants the current reward count. This is account-level, with no planet ID. It does not claim rewards or replace the last reviewed saved reading. Pass the current count explicitly to get_web_check_in_calendar for a reward estimate. Report reconnect or failure honestly.",
+            inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: true))
+        let checkInTools = checkInRefresh != nil && checkIn != nil ? [refreshCheckIn] : []
+        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + refreshTools + cardTools + checkInTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
@@ -743,6 +751,10 @@ public struct LocalPlanetSession: Sendable {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
                 let receipt = await marketRefresh()
                 return .init(content: [.text(text: receipt, annotations: nil, _meta: nil)])
+            }
+            if request.name == refreshCheckIn.name, let checkInRefresh {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                return .init(content: [.text(text: await checkInRefresh(), annotations: nil, _meta: nil)])
             }
             if request.name == refreshCard.name, let cardRefresh, let role = scope.role {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }

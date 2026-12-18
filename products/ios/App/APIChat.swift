@@ -316,7 +316,8 @@ private struct APIConversation: View {
                                                                homeShop: shop, samplePrices: sample, checkIn: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
                                                                marketRefresh: marketRefresh,
-                                                               cardRefresh: cardRefresh)
+                                                               cardRefresh: cardRefresh,
+                                                               checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }

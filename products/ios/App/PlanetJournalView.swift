@@ -1831,7 +1831,7 @@ struct JournalAnswerLinks: View {
                 SnowfallView(journal: goals, scope: scope, sample: sample)
             }
         }
-        if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in"]) {
+        if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in", "check_web_check_in_now"]) {
             NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
