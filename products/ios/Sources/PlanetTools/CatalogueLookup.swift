@@ -49,7 +49,11 @@ enum CatalogueLookup {
         let calendar = try await reader.eventCalendar(starting: day, limit: limit)
         var lines = ["Miracle Parade · Published events · \(ReferenceTable.source("events").absoluteString)", "From \(day) · \(calendar.totalMatching) matching events"]
         for event in calendar.events {
-            lines.append("\(event.title) · \(event.upcoming(on: day) ? "Upcoming" : "Listed current") · Starts \(event.start) · Ends \(event.endingLabel)")
+            let status: String
+            if event.upcoming(on: day) { status = "Upcoming" }
+            else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
+            else { status = "Listed current" }
+            lines.append("\(event.title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
             if let reward = event.rewardSummary { lines.append(reward) }
             if let url = event.announcementURL { lines.append(url.absoluteString) }
         }
