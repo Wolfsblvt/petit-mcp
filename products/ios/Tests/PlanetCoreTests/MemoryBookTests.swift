@@ -948,6 +948,30 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testRecallVisibleQuestRowsFromTheOriginalPicture() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-visible-quest-list", withExtension: "png", subdirectory: "Fixtures"))
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot", pictures: [Data(contentsOf: image)])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let request = #"{"entry_id":"\#(page.id)","reference_picture":1}"#
+        let reply = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(reply.pageIDs, [page.id])
+        XCTAssertTrue(reply.text.contains("Tracked quest · The warm spring"), reply.text)
+        XCTAssertTrue(reply.text.contains("Travel via the bridge"), reply.text)
+        XCTAssertTrue(reply.text.contains("Collect water jars · Planet Outdoors"), reply.text)
+        XCTAssertTrue(reply.text.contains("Plant a seed · Planet Outdoors"), reply.text)
+        XCTAssertFalse(reply.text.contains("Garden chapter · Planet Outdoors"), reply.text)
+        try await book.revise(page, in: .personal, correction: "", allowsRecall: false)
+        let hidden = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertTrue(hidden.pageIDs.isEmpty)
+        XCTAssertFalse(hidden.text.contains("Collect water jars"), hidden.text)
+        await session.close()
+    }
+
+    @MainActor
     func testReadChecklistFromSavedScreenshotWithoutSavingRecognizedText() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
