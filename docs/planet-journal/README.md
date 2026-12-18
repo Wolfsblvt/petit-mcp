@@ -14,6 +14,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+
 ## Take a little outing
 
 Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.

@@ -2367,6 +2367,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
     }
 
+    func testReadingStatusOpensTheSourcesWithoutSigningIn() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Reading status", in: app)
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Open HoYoLAB Planet Card"].waitForExistence(timeout: 8))
+        let market = app.buttons["Open Starmigo market"]
+        XCTAssertTrue(market.waitForExistence(timeout: 8))
+        if !market.isHittable { app.swipeUp() }
+        market.tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
+        let check = app.buttons["Check saved readings"]
+        if !check.isHittable { app.swipeUp() }
+        XCTAssertTrue(check.waitForExistence(timeout: 8))
+        check.tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].exists)
+    }
+
     func testPlayerCanOpenGameGuidesBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
