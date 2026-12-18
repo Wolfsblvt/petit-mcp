@@ -1,6 +1,7 @@
 """Gathering suggestions combine catalogue locations with just the selected planet's dated counts."""
 
 import unittest
+from datetime import datetime
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -8,6 +9,109 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_setup_goal_recompares_only_its_planet_and_retains_choices(self):
+        index = [{"id": "furniture.10", "name": "Bluebell pot"}]
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        setup = {"planet": {"uid": "42", "server": "one"}, "name": "Pocket park",
+                 "captured_at": stamp.isoformat(), "journal_page_id": "4db41ded-fc55-4a5b-88cb-962b59ff96b1",
+                 "requirements": [{"name": "Flower Plant", "quantity": 4, "item_id": "furniture.10"}]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}):
+            await server.mcp.call_tool("save_goal", {"id": "park", "title": "Build the park", "setup": setup})
+            server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
+            server.record_bag_counts("43", "one", {"furniture.10": 99}, stamp)
+            _, result = await server.mcp.call_tool("plan_saved_setup_goal", {"goal_id": "park"})
+            self.assertEqual(result["goal_id"], "park")
+            self.assertEqual(result["role"], setup["planet"])
+            self.assertEqual(result["journal_page_id"], setup["journal_page_id"])
+            self.assertEqual(result["captured_at"], stamp.isoformat())
+            self.assertEqual(result["gathering"]["items"][0]["needed"], 2)
+            goal, = server.list_goals("flower plant")["goals"]
+            self.assertEqual(goal["setup"]["requirements"], setup["requirements"])
+            wrong_planet = await server.what_should_i_do_next(uid="43", server="one")
+            self.assertEqual(wrong_planet["open_goals"], 0)
+            plan = await server.what_should_i_do_next(uid="42", server="one")
+            self.assertEqual(plan["saved_goal_setups"], {"park": goal["setup"]})
+            await server.mcp.call_tool("edit_goal", {"id": "park", "changes": {"setup": None}})
+            self.assertEqual((await server.plan_saved_setup_goal("park"))["status"], "not_found")
+
+    async def test_setup_requirements_resolve_public_names_without_writing_bag_counts(self):
+        index = [{"id": "furniture.1", "name": "Garden Bench"},
+                 {"id": "furniture.2", "name": "Planter"},
+                 {"id": "furniture.3", "name": "Tree", "alt": "Trees"},
+                 {"id": "furniture.4", "name": "Lantern"}, {"id": "furniture.5", "name": "Lantern"}]
+        requirements = [gathering.SetupRequirement(name=name, quantity=quantity) for name, quantity in
+                        [("Garden Bench", 2), ("Planter", 3), ("Flower Plant", 4),
+                         ("Tree", 1), ("Trees", 1), ("Lantern", 2)]]
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        captured = datetime.fromisoformat("2026-12-17T10:00:00+00:00")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                    {"status": "ok", "data": [{"id": "furniture.1", "name": "Garden Bench"},
+                                                {"id": "furniture.2", "name": "Planter"}]}]) as public:
+            server.record_bag_counts("42", "one", {"furniture.1": 1, "furniture.4": 2}, stamp)
+            before = server.list_ingredient_counts("42", "one")
+            tool = next(tool for tool in await server.mcp.list_tools() if tool.name == "plan_setup_requirements")
+            self.assertTrue(tool.annotations.readOnlyHint)
+            _, result = await server.mcp.call_tool(tool.name, {"uid": "42", "server": "one",
+                "requirements": [row.model_dump() for row in requirements], "captured_at": captured.isoformat(),
+                "setup_name": "Pocket Park"})
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["setup_name"], "Pocket Park")
+            self.assertEqual(result["role"], {"uid": "42", "server": "one"})
+            self.assertEqual(result["captured_at"], captured.isoformat())
+            bench, planter = result["gathering"]["items"]
+            self.assertEqual((bench["name"], bench["recorded"], bench["needed"]), ("Garden Bench", 1, 1))
+            self.assertIsNone(planter["needed"])
+            self.assertEqual({r["reason"] for r in result["name_resolution"]["unresolved"]},
+                             {"no_exact_match", "repeated_item", "ambiguous"})
+            self.assertEqual(server.list_ingredient_counts("42", "one"), before)
+            self.assertEqual(public.await_args_list[0].kwargs, {"lang": "eng"})
+            self.assertEqual(public.await_args_list[1].kwargs, {"ids": "furniture.1,furniture.2", "langs": "eng"})
+            server.record_neighbor_visit("42", "one", "Fixture neighbor", captured, gift="Garden Bench")
+            public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
+            after_gift = await server.plan_setup_requirements("42", "one", requirements)
+            bench_after = after_gift["gathering"]["items"][0]
+            self.assertIsNone(bench_after["needed"])
+            self.assertEqual(bench_after["recorded"], 1)
+            self.assertEqual(bench_after["recount"]["gifted_at"], captured.isoformat())
+            selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row
+                        for row in requirements]
+            public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
+            chosen = await server.plan_setup_requirements("42", "one", selected)
+            lantern = next(row for row in chosen["gathering"]["items"] if row["item_id"] == "furniture.4")
+            self.assertEqual((lantern["recorded"], lantern["needed"]), (2, 0))
+            self.assertNotIn("ambiguous", {row["reason"] for row in chosen["name_resolution"]["unresolved"]})
+            selected[-1] = selected[-1].model_copy(update={"item_id": "furniture.999"})
+            public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
+            refused = await server.plan_setup_requirements("42", "one", selected)
+            self.assertIn("selection_unavailable", {row["reason"] for row in refused["name_resolution"]["unresolved"]})
+            self.assertNotIn("furniture.999", [row["item_id"] for row in refused["gathering"]["items"]])
+
+    async def test_unmatched_setup_category_accepts_only_a_confirmed_public_item(self):
+        index = [{"id": "furniture.10", "name": "Bluebell pot"},
+                 {"id": "furniture.11", "name": "Garden Bench"}]
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: {"status": "ok", "data": index}) as public:
+            server.record_bag_counts("42", "one", {"furniture.10": 4}, stamp)
+            before = server.list_ingredient_counts("42", "one")
+            chosen = gathering.SetupRequirement(name="Flower Plant", quantity=4, item_id="furniture.10")
+            result = await server.plan_setup_requirements("42", "one", [chosen])
+            self.assertEqual(result["status"], "covered_by_recorded_counts")
+            match = result["name_resolution"]["matched"][0]
+            self.assertEqual((match["displayed_name"], match["name"], match["match_basis"]),
+                             ("Flower Plant", "Bluebell pot", "player_selected_for_unmatched_requirement"))
+            self.assertEqual(result["gathering"]["items"][0]["recorded"], 4)
+            self.assertEqual(public.await_args.kwargs, {"lang": "eng"})
+            invalid = chosen.model_copy(update={"item_id": "furniture.999"})
+            unavailable = await server.plan_setup_requirements("42", "one", [invalid])
+            self.assertEqual(unavailable["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
+            conflict = chosen.model_copy(update={"name": "Garden Bench"})
+            refused = await server.plan_setup_requirements("42", "one", [conflict])
+            self.assertEqual(refused["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
+            self.assertEqual(server.list_ingredient_counts("42", "one"), before)
+
     async def test_shop_estimate_combines_slots_without_choosing_substitutes_or_using_sell_prices(self):
         egg = {"id": "forage.1", "name": {"eng": "Egg", "deu": "Ei"}, "sellPrice": 55, "extra": [
             {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 10 Dough", "deu": "Hofladen"}}]}

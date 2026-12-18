@@ -53,9 +53,28 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         var goal = PlayGoal(title: heading)
         goal.journalPageID = id
         let detail = useWords ? lines.dropFirst().joined(separator: "\n") : words
-        if !detail.isEmpty {
+        if reference || title.hasSuffix(" · Screenshot") {
+            let capture = happenedAt.map { "Screenshot captured " + $0.formatted(date: .abbreviated, time: .shortened) }
+                ?? "Screenshot capture time unknown"
+            goal.setNote([capture, detail].filter { !$0.isEmpty }.joined(separator: "\n"))
+        } else if !detail.isEmpty {
             goal.setNote("Journal · " + date.formatted(date: .abbreviated, time: .omitted) + "\n" + detail)
         }
+        return goal
+    }
+
+    /// The player chooses a visible row to follow up on. Its screenshot cannot establish current quest progress.
+    public func goalDraft(for quest: ScreenshotText.QuestEntry) -> PlayGoal {
+        guard allowsRecall else { return PlayGoal(title: "") }
+        let selected = goalDraft()
+        if selected.title == "Tracked quest · " + quest.title || selected.title == "Quest · " + quest.title {
+            return selected
+        }
+        var goal = PlayGoal(title: quest.title)
+        goal.journalPageID = id
+        let capture = happenedAt.map { "Screenshot captured " + $0.formatted(date: .abbreviated, time: .shortened) }
+            ?? "Screenshot capture time unknown"
+        goal.setNote([capture, "Visible quest · " + quest.area, "Check the current objective in game."].joined(separator: "\n"))
         return goal
     }
 
@@ -222,12 +241,18 @@ public actor MemoryBook {
                         happenedAt: ScreenshotText.captureTime(picture))
     }
 
-    /// A shared screenshot may already be on a private page. Never make another searchable copy automatically.
+    /// Capture the journal revision only when this original is eligible for automatic scene filing.
+    public func sceneFilingRevision(for picture: Data, in scope: PlayGoalScope) throws -> Int? {
+        guard try writesAlong(in: scope), try !containsOriginal(picture, in: scope) else { return nil }
+        return revisions[scope, default: 0]
+    }
+
+    /// Recheck after image analysis, since Write along or the journal may have changed.
     public func keepScene(_ picture: Data, in scope: PlayGoalScope, revision: Int,
                           observation: String, captured: Date?, place: String? = nil) throws -> MemoryPage? {
-        guard revisions[scope, default: 0] == revision, try writesAlong(in: scope),
+        guard revisions[scope, default: 0] == revision,
               !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              try !containsOriginal(picture, in: scope) else { return nil }
+              try sceneFilingRevision(for: picture, in: scope) == revision else { return nil }
         return try save(id: UUID(), in: scope, agentNote: observation, pictures: [picture], happenedAt: captured, place: place)
     }
 

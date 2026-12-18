@@ -1,30 +1,171 @@
 import Foundation
 
+/// A saved checklist keeps screenshot quantities separate from public item choices and current inventory.
+public struct SavedSetup: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
+        public let name: String
+        public let quantity: Int
+        public private(set) var selectedID: String?
+        public private(set) var selectedName: String?
+        private var marketID: String?
+
+        public init(requirement: ScreenshotText.SetupRequirement, selected: CatalogueReader.BackpackItem?) {
+            name = requirement.name
+            quantity = requirement.quantity
+            selectedID = selected?.id
+            selectedName = selected?.name
+            marketID = selected?.marketGrade?.itemID
+        }
+
+        public var label: String {
+            let identity = selectedID.map { " · \(selectedName ?? $0) [\($0)]" } ?? " · exact item unconfirmed"
+            return "\(name) × \(quantity) required" + identity
+        }
+
+        public func comparison(in plan: PlayGoals) -> String {
+            let requirement = ScreenshotText.SetupRequirement(name: name, quantity: quantity)
+            return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID)
+        }
+
+        public mutating func choose(_ item: CatalogueReader.BackpackItem?) {
+            selectedID = item?.id
+            selectedName = item?.name
+            marketID = item?.marketGrade?.itemID
+        }
+    }
+
+    public let capturedAt: Date?
+    public var items: [Item]
+
+    public init(capturedAt: Date?, items: [Item]) {
+        self.capturedAt = capturedAt
+        self.items = items
+    }
+
+    public var valid: Bool {
+        let ids = items.compactMap(\.selectedID)
+        return !items.isEmpty && Set(ids).count == ids.count && items.allSatisfy {
+            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.quantity > 0 &&
+                ($0.selectedID.map(RecipeGuide.isGatheringItemID) ?? true) &&
+                (($0.selectedID == nil) == ($0.selectedName == nil))
+        }
+    }
+
+    public var gatheringTargets: [String: Int] {
+        guard valid else { return [:] }
+        return Dictionary(uniqueKeysWithValues: items.compactMap { item in
+            item.selectedID.map { ($0, item.quantity) }
+        })
+    }
+
+    /// Apply saved choices only to the same observed checklist, including its quantities.
+    public func matches(_ requirements: [ScreenshotText.SetupRequirement]) -> Bool {
+        items.count == requirements.count && zip(items, requirements).allSatisfy { item, requirement in
+            item.quantity == requirement.quantity && item.name == requirement.name
+        }
+    }
+
+    public var report: String {
+        let capture = capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
+        return (["Saved setup checklist · " + capture] + items.map(\.label)).joined(separator: "\n")
+    }
+
+    public func comparisonReport(in plan: PlayGoals) -> String {
+        (["Current saved bag comparison"] + items.map {
+            $0.label + " · " + $0.comparison(in: plan)
+        }).joined(separator: "\n")
+    }
+}
+
+extension ScreenshotText.SetupRequirement {
+    public var label: String { "\(name) × \(quantity) required" }
+
+    /// A setup label can refer to a category or variant. A selected public item uses its exact ID, otherwise compare names.
+    public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil) -> String {
+        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID)
+    }
+
+    fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String? = nil) -> String {
+        let stack: BagCrop
+        let identity: String
+        if let selectedID {
+            let ingredient = RecipeIngredient(id: selectedID, name: name)
+            let recordedMarket = plan.cropBag.first { $0.catalogueItemID == selectedID }?.itemID
+            guard let count = plan.count(for: ingredient, marketID: marketID ?? recordedMarket) else {
+                return "No count saved for the selected item. Check this item in game."
+            }
+            stack = count
+            identity = selectedID
+        } else {
+            let matches = (plan.cropBag + plan.ingredientBag).filter {
+                $0.label.localizedCaseInsensitiveCompare(name) == .orderedSame
+            }
+            guard !matches.isEmpty else { return "No matching count saved. Check this item in game." }
+            let identified = matches.filter { !$0.isPersonalItem }
+            guard identified.count == 1, let match = identified.first else {
+                return "\(identified.isEmpty ? "Personal label only" : "Several identified stacks match"). Confirm the exact item in game."
+            }
+            stack = match
+            identity = stack.catalogueItemID ?? stack.itemID
+        }
+        let date = stack.observedAt.ISO8601Format()
+        let saved = "\(stack.quantity) counted on \(date) · \(stack.sourceLabel) · ID \(identity)"
+        guard !plan.needsRecount(stack, ingredientID: identity) else {
+            return saved + " · Recount after a completed recipe or gift."
+        }
+        let shortfall = max(0, quantity - stack.quantity)
+        let estimate = shortfall == 0 ? "Recorded count covers this number" : "Recorded count is \(shortfall) short"
+        return saved + " · " + estimate + ". Verify item and current count in game."
+    }
+}
+
 extension ScreenshotText {
     /// Vision rectangles use a bottom-left origin. Leave the suggested text editable.
-    static func reference(lines: [String], boxes: [CGRect]) -> String? {
+    static func reference(lines: [String], boxes: [CGRect]) -> (note: String?, requirements: [SetupRequirement], quests: [QuestEntry])? {
         guard boxes.count == lines.count else { return nil }
         let rows = zip(lines, boxes).map { ReferenceLine(text: $0.0, box: $0.1) }
             .filter { !$0.key.isEmpty && !$0.key.hasPrefix("uid") }
             .sorted { $0.box.midY > $1.box.midY }
         if let checklist = rows.first(where: { $0.key == "setup checklist" }) {
-            return setupNote(rows, heading: checklist)
+            return setupNote(rows, heading: checklist).map { ($0.note, $0.requirements, []) }
         }
         let isTracked = rows.contains { $0.key == "stop tracking" }
         let hasStory = rows.contains { $0.key == "story" }
-        guard isTracked || hasStory else { return overlayNote(rows) }
+        guard isTracked || hasStory else { return overlayNote(rows).map { ($0, [], []) } }
         guard let area = rows.first(where: { $0.key == "current area" }) else { return nil }
+        let quests = visibleQuestRows(rows, detail: area)
         let panel = rows.filter { area.aligned($0) }
         let objectives = panel.drop(while: { $0.box.midY >= area.box.minY })
         guard let title = panel.last(where: { $0.box.midY > area.box.maxY }),
               let step = objectives.first,
-              !step.isTrackingControl, area.box.midY - step.box.midY < 5 * area.box.height else { return nil }
+              !step.isTrackingControl, area.box.midY - step.box.midY < 5 * area.box.height else {
+            return quests.isEmpty ? nil : (nil, [], quests)
+        }
         var note = [(isTracked ? "Tracked quest · " : "Quest · ") + title.text,
                     wrappedObjective(step, continuingWith: objectives.dropFirst())]
         if let timer = panel.first(where: { $0.key.hasPrefix("time remaining") }) {
             note.append("At capture · " + timer.text)
         }
-        return note.joined(separator: "\n")
+        return (note.joined(separator: "\n"), [], quests)
+    }
+
+    /// The quest list places the area's smaller label immediately under an individual quest title.
+    /// Only the observed Planet Outdoors label establishes this row shape today.
+    private static func visibleQuestRows(_ rows: [ReferenceLine], detail: ReferenceLine) -> [QuestEntry] {
+        let left = rows.filter { $0.box.maxX < detail.box.minX }
+        guard left.contains(where: { $0.key == "story" || $0.key == "life" }) else { return [] }
+        var seen = Set<String>()
+        return left.indices.compactMap { index in
+            let location = left[index]
+            guard location.key == "planet outdoors", index > 0 else { return nil }
+            let title = left[index - 1]
+            let gap = title.box.midY - location.box.midY
+            guard gap > 0, gap <= 2.5 * max(title.box.height, location.box.height),
+                  abs(title.box.minX - location.box.minX) <= location.box.height * 2,
+                  !["story", "life", "main", "neighbor", "planet outdoors"].contains(title.key),
+                  title.text.contains(where: \.isLetter), seen.insert(title.key).inserted else { return nil }
+            return QuestEntry(title: title.text, area: location.text)
+        }
     }
 
     /// The same tracked objective can appear over a photo. Keep the scene as the primary subject.
@@ -61,23 +202,27 @@ extension ScreenshotText {
         return step.joined(separator: " ")
     }
 
-    private static func setupNote(_ rows: [ReferenceLine], heading: ReferenceLine) -> String? {
+    private static func setupNote(_ rows: [ReferenceLine], heading: ReferenceLine) -> (note: String, requirements: [SetupRequirement])? {
         let panel = rows.filter { heading.aligned($0) }
         guard let title = panel.last(where: { $0.box.midY > heading.box.maxY }),
               let end = panel.first(where: { $0.key == "requirements" && $0.box.midY < heading.box.minY })
         else { return nil }
         let items = rows.filter { $0.box.midY < heading.box.minY && $0.box.midY > end.box.maxY }
         var list: [String] = []
+        var requirements: [SetupRequirement] = []
         for item in items where heading.aligned(item) && !item.isMultiplier {
             if let count = ScreenshotCount.candidate(item.text), let name = ScreenshotText.name(item.text) {
                 list.append("\(name) × \(count.quantity)")
+                if count.quantity > 0 { requirements.append(SetupRequirement(name: name, quantity: count.quantity)) }
                 continue
             }
             guard item.text.contains(where: \.isLetter) else { continue }
             let amounts = items.filter { $0.isMultiplier && $0.box.minX > item.box.maxX &&
                 abs($0.box.midY - item.box.midY) < item.box.height / 2 }
-            guard amounts.count == 1, let amount = amounts.first else { continue }
+            guard amounts.count == 1, let amount = amounts.first,
+                  let count = ScreenshotCount.candidate(amount.text) else { continue }
             list.append(item.text + " " + amount.text)
+            if count.quantity > 0 { requirements.append(SetupRequirement(name: item.text, quantity: count.quantity)) }
         }
         guard !list.isEmpty else { return nil }
         var note = ["Setup checklist · " + title.text] + list
@@ -85,7 +230,7 @@ extension ScreenshotText {
             note.append(size.text)
         }
         if rows.contains(where: { $0.key == "not set up" }) { note.append("Not set up at capture") }
-        return note.joined(separator: "\n")
+        return (note.joined(separator: "\n"), requirements)
     }
 }
 

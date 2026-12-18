@@ -594,7 +594,10 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(revised.text.contains("Target 40 Dough · 1 unit"), revised.text)
         XCTAssertTrue(original.text.contains("Target 40 Dough · 2 units"), original.text)
         let coverage = try await tools.reply("get_reading_coverage", argumentsJSON: "{}")
-        XCTAssertFalse(coverage.text.contains("Starmigo"), coverage.text)
+        XCTAssertTrue(coverage.text.contains("No saved account readings"), coverage.text)
+        XCTAssertTrue(coverage.text.contains("Starmigo · No planet ID"), coverage.text)
+        XCTAssertTrue(coverage.text.contains("Home crop bids · " + observed.ISO8601Format()), coverage.text)
+        XCTAssertTrue(coverage.observations.isEmpty)
         await session.close()
     }
 }

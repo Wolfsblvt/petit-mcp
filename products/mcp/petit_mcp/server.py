@@ -16,11 +16,11 @@ from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, saved_tasks, seed_shopping, snowfall, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
                                 request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -31,7 +31,7 @@ from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, Pl
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -44,6 +44,7 @@ instructions = (
     "Report the saved reading dates and refresh options, including missing observations. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
     "Mention refresh_warnings when relying on affected data. If a refresh requires sign-in, explain how to reconnect before retrying. "
@@ -68,6 +69,7 @@ SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
+SETUP_VIEW = "ui://petit-planet/setup-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
@@ -80,6 +82,30 @@ def private_dir() -> Path:
 
 def journal() -> Journal:
     return Journal(private_dir() / "companion.sqlite3")
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_saved_task_checklist(planet: PlanetRole | None = None) -> dict[str, Any]:
+    """Read the player's persistent task board, its revision and dated counters. Omit planet for the personal plan.
+    Counter indices are zero-based in checklist.tasks. Verify older reports in game before using them."""
+    return saved_tasks.receipt(saved_tasks.read(journal(), planet))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def save_task_checklist(checklist: daily_tasks.Checklist, planet: PlanetRole | None = None,
+                        expected_revision: UUID | None = None) -> dict[str, Any]:
+    """On request, keep this board for future chats. For a screenshot include its capture time when known and omit done for unreadable checkmarks.
+    For a replacement read get_saved_task_checklist and pass its current revision. Omit planet for the personal plan.
+    Only replace the board the player asked to save or clear (empty tasks). Nothing changes in game."""
+    return saved_tasks.save(journal(), planet, checklist, expected_revision)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict=True)], done: StrictBool,
+                        planet: PlanetRole | None = None, confirmed_at: AwareDatetime | None = None) -> dict[str, Any]:
+    """On request, mark one saved counter done or confirm it open after the player checks in game. Read get_saved_task_checklist
+    for its revision and zero-based index. Include the time with offset when known. Other counters and the capture date stay as saved."""
+    return saved_tasks.check(journal(), planet, revision, index, done, confirmed_at)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -150,7 +176,8 @@ def get_connection_status() -> dict:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
     complete_planet_card_at separately for the complete Card. Check the home crop and crop board deadlines separately.
-    Check collector_refresh and local_refresh before retrying."""
+    Check collector_refresh and local_refresh before retrying. When reconnect_actions is present, use its grouped
+    instructions for the affected sources on that collector. Verify saved timestamps after reconnecting."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
     return connection_status(private_dir())
@@ -196,9 +223,9 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.
-    With partial market results, skip missing_boards. For an unconfirmed refresh, finished_at marks a completed
-    collector visit without a verified new reading. If previous_attempt_at is present, check get_connection_status
-    for new timestamps before retrying. If sign-in is required, reconnect first.
+    With partial market results, skip missing_boards. For an unconfirmed refresh, check get_connection_status for
+    new timestamps before retrying. The collector may still be working unless finished_at marks a completed visit.
+    If sign-in is required, explain how to reconnect and check saved timestamps once the player has signed in.
     Never claim a reward. Reuse fresh readings for follow-up questions."""
     directory = private_dir()
     key = directory, source
@@ -329,8 +356,13 @@ def get_launch_reward_rules() -> dict:
 async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
                                  completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                  available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
-                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
-    """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget."""
+                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
+                                 use_saved_checklist: bool = False, planet: PlanetRole | None = None) -> snowfall.KeepsakePlan:
+    """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget.
+    Use use_saved_checklist=true to include current confirmed counters from the saved plan (omit planet for personal)."""
+    if use_saved_checklist and checklist is None:
+        if board := saved_tasks.read(journal(), planet):
+            checklist = board.for_plan()
     return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
                                has_travel_pass, language, checklist)
 
@@ -636,6 +668,21 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
+@mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
+async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+                                  captured_at: AwareDatetime | None = None, language: Language = "eng",
+                                  setup_name: Name | None = None) -> dict[str, Any]:
+    """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
+    Compare exact catalogue names with this planet's dated bag counts and published gathering locations. Supply the screenshot
+    capture time with offset and setup name when known. For an ambiguous row, pass item_id only after the player identifies a candidate.
+    For an unmatched category such as Flower Plant, search the public catalogue and pass an item_id only after the player confirms it qualifies in game.
+    Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
+    book = journal()
+    result = await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
+                                        reports=visits.GiftReports(book.gift_times(uid, server)))
+    return {**result, "role": {"uid": uid, "server": server}}
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None,
                       source: BagSource = "player_report") -> dict[str, Any]:
@@ -700,18 +747,36 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
-              bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
-    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. A paused goal stays paused unless finished. Use edit_goal for partial changes."""
+              bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
+              setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
+    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them.
+    Use setup for the visible requirements of a saved setup screenshot on one planet, including confirmed item IDs.
+    A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
+
+
+@mcp.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
+async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
+    """Recompare the exact saved setup goal with the dated backpack of its own planet. See list_goals for its ID.
+    The result retains unresolved names, confirmed items and the optional source page ID. It does not change the goal or bag."""
+    book = journal()
+    goal = next((goal for goal in book.list_goals() if goal["id"] == goal_id), None)
+    if goal is None or not goal.get("setup"):
+        return {"status": "not_found", "goal_id": goal_id}
+    setup = gathering.SavedSetup.model_validate(goal["setup"])
+    role = setup.planet.model_dump()
+    return await gathering.compare_saved_setup(goal_id, setup, book.ingredient_counts(**role), language,
+                                               visits.GiftReports(book.gift_times(**role)))
 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks, story entries or recipe slugs, newest bookmarks first.
+    """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes or setup requirements, newest bookmarks first.
     Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
+    Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
     return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(), query, goal_id)}
 
@@ -725,7 +790,7 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
+    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts or setup. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
     return journal().edit_goal(id, changes)
 
 
@@ -1116,9 +1181,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                reserve_goal_ids: list[GoalId] | None = None,
                                pack_round_gifts: bool = False,
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
-                               lowest_favor_first: bool = False) -> PrivatePlayPlan:
+                               lowest_favor_first: bool = False, use_saved_checklist: bool = True) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
+    For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+    An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
+    or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.
+    Set done only when the checkmark or open state is clear. Verify current counters before acting.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
     Use refresh_player_data for market if the player needs to trade now and the period is expired or unverified.
@@ -1164,16 +1233,30 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                 omnidex_rewards.session_priority(prioritize_reward, subgroup_counts))
     prioritize_reward = settings["prioritize_reward"]
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
-    active = [g for g in book.list_goals() if is_open_goal(g)]
+    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
+             (server is None or server == role["server"])]
+    active = goals_for_planet(book.list_goals(), uid, server, roles)
     suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
     batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or crop or harvest is not None or pricing_bag else {}
-    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
-             (server is None or server == role["server"])]
+    saved_board = None
+    if checklist is None and use_saved_checklist:
+        if len(roles) == 1:
+            saved_board = saved_tasks.read(book, PlanetRole.model_validate(roles[0]))
+        elif uid is not None and server is not None:
+            saved_board = saved_tasks.read(book, PlanetRole(uid=uid, server=server))
+        if saved_board is None and uid is None and server is None:
+            saved_board = saved_tasks.read(book, None)
+        if saved_board is not None and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
+            checklist = saved_board.for_plan()
     include_price_watches(suggestions, (watch_result(watch, shop, board, travel) for watch in watches), minutes)
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
+    if daily is not None and saved_board is not None:
+        daily["player_report"] = checklist.player_report()
+        daily["saved_board"] = {"planet": saved_board.planet.model_dump() if saved_board.planet else None,
+                                "revision": str(saved_board.revision), "saved_at": saved_board.saved_at.isoformat()}
     comparison = buyer_comparison(shop, board, crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
     offer = comparison.get("best_with_visit_code")
@@ -1383,6 +1466,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(SETUP_VIEW, title="Setup checklist", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def setup_view() -> str:
+        """Compare the supplied setup requirements with dated bag counts and published gathering clues."""
+        return _assistant_card("setup.html")
+
     @app.resource(DISH_VIEW, title="Dish guide", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def dish_view() -> str:
         """Browse discoveries and compare dishes with the selected planet’s recorded ingredients."""

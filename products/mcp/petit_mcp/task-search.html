@@ -107,6 +107,8 @@
       addTasks.onclick = () => appendTasks(chosen(), feedback);
     }
     function appendTasks(additions, feedback, report = toolArguments.checklist ?? {}) {
+      // A player adding an open task supplies the checkmark a screenshot may have obscured.
+      if (report.source === "screenshot") additions = additions.map(task => ({...task, done: false}));
       const tasks = [...(report.tasks ?? []), ...additions];
       if (tasks.length > 100) {
         feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";

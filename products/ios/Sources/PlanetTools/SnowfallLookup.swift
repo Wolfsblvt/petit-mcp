@@ -77,7 +77,11 @@ enum SnowfallLookup {
             let plan = try await journal.read(scope)
             if let board = plan.checklist {
                 if let notice = board.offlineNotice { evidence.append(notice) }
-                footprints = Snowfall.Footprints(board.open, savedAt: board.savedAt)
+                let now = Date.now
+                footprints = Snowfall.Footprints(board.currentOpen(at: now), savedAt: board.savedAt)
+                if board.entries.contains(where: { $0.archiboos != nil && board.needsRecheck($0, at: now) }) {
+                    evidence.append("Recheck older Footprints in game before counting their possible rewards.")
+                }
                 if footprints == nil {
                     evidence.append("No unchecked Archiboo rewards on the checklist saved \(board.savedAt.ISO8601Format()).")
                 }

@@ -93,6 +93,22 @@
     .comparison h2 { margin: 0; }
     .comparison .source { margin: .15rem 0 .35rem; }
     .comparison details { margin: .4rem 0 0; padding: 0; border: 0; }
+    .setup-item { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
+    .setup-item-header { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .35rem .75rem; }
+    .setup-item h2 { font-size: 1.1rem; margin: 0; }
+    .setup-item-header strong { font-variant-numeric: tabular-nums; }
+    .setup-item meter { display: block; width: 100%; height: .65rem; margin: .4rem 0; accent-color: var(--leaf); }
+    .setup-item meter::-webkit-meter-bar { background: var(--rule); border: 0; border-radius: .35rem; }
+    .setup-item meter::-webkit-meter-optimum-value { background: var(--leaf); border-radius: .35rem; }
+    .setup-covered { color: var(--leaf); font-weight: 650; }
+    .setup-check { font-weight: 650; }
+    .setup-options { font-size: .85rem; }
+    .setup-card #setup-feedback:empty { display: none; }
+    @media (min-width: 700px) {
+      .setup-card:not([hidden]):has(#setup-stops:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 1.6rem; }
+      .setup-card > header, .setup-card > #setup-coverage { grid-column: 1 / -1; }
+      .setup-card #setup-stops { align-self: start; margin-top: 1rem; }
+    }
     [hidden] { display: none; }
   </style>
 </head>
@@ -109,6 +125,15 @@
       node.textContent = value;
       if (style) node.className = style;
       return node;
+    }
+    function checklistSource(observation) {
+      const screenshot = observation?.source === "screenshot";
+      const capturedAt = observation?.observed_at;
+      if (!screenshot && !capturedAt) return null;
+      const date = capturedAt && new Date(capturedAt).toLocaleString(undefined,
+        {dateStyle: "medium", timeStyle: "short"});
+      return (screenshot ? "Screenshot" : "Player report") + " · " + (date || "Capture date unknown") +
+        ". Check the current counters in game.";
     }
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
     function visitCode(code, prefix = "Visit code: ", suffix = "") {

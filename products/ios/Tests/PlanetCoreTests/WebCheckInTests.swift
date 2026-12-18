@@ -172,8 +172,11 @@ final class WebCheckInTests: XCTestCase {
     }
 
     func testSampleAndPlanetPlansHaveNoAccountTool() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let journal = WebCheckInJournal(file: file)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = WebCheckInJournal(file: directory.appendingPathComponent("check-in.json"))
+        let checkInTime = try XCTUnwrap(PlanetReading.instant("2026-03-10T11:15:00Z"))
+        try await journal.save(.init(checkedIn: true, daysClaimed: 3, observedAt: checkInTime))
         let role = PlanetReading.Role(uid: "7", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         for (plan, sample) in [(scope, false), (PlayGoalScope.personal, true)] {
@@ -182,8 +185,8 @@ final class WebCheckInTests: XCTestCase {
             let catalogue = try await session.catalogue()
             XCTAssertFalse(catalogue.contains("get_saved_web_check_in"))
             let dates = try await session.answer("get_reading_coverage")
-            XCTAssertFalse(dates.contains("account reading"))
-            XCTAssertFalse(dates.contains("HoYoLAB web check-in"))
+            XCTAssertFalse(dates.contains(checkInTime.ISO8601Format()), dates)
+            XCTAssertFalse(dates.contains("HoYoLAB web check-in"), dates)
             await session.close()
         }
     }

@@ -1131,6 +1131,11 @@ struct NeighborRoundView: View {
                         }
                         if let next = round.next {
                             Text("Next visit: \(next.name)").font(.headline)
+                            if !sample, let hints = next.giftClues {
+                                ForEach(hints.lines, id: \.self) { line in
+                                    Text(line).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
                             NavigationLink("Gift guide for " + next.name) {
                                 NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name)
                             }

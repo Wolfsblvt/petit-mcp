@@ -102,6 +102,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("plan_memo", tools)
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
+                self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
                 self.assertIn("search_daily_tasks", tools)
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("edit_goal" in tools, writable)
@@ -455,7 +456,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(tools["find_goals_by_ingredient"].meta["securitySchemes"],
                                      [{"type": "oauth2", "scopes": [READ]}])
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
-                                 "plan_seed_shopping", "get_web_check_in_calendar"):
+                                 "plan_seed_shopping", "get_web_check_in_calendar", "plan_setup_requirements"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]
@@ -1371,6 +1372,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     theirs = await answer(bob, "plan_gathering_trip", target)
                 self.assertIsNone(mine["items"][0]["needed"])
                 self.assertEqual(theirs["items"][0]["needed"], 3)
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {
+                        "status": "ok", "data": [{"id": "forage.1", "name": "Fixture reeds"}]
+                        if path == "/search-index" else []}):
+                    setup = {**role, "requirements": [{"name": "Fixture reeds", "quantity": 3}]}
+                    mine = await answer(reader, "plan_setup_requirements", setup)
+                    theirs = await answer(bob, "plan_setup_requirements", setup)
+                self.assertIsNone(mine["gathering"]["items"][0]["needed"])
+                self.assertEqual(theirs["gathering"]["items"][0]["needed"], 3)
                 await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
                 def gift_reference(*_):
                     return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
@@ -1715,6 +1724,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((entry["kind"], entry["text"]), ("guess", "Maybe a lost boot."))
                 self.assertNotIn("story_entries", (await answer(bob, "list_goals", {"goal_id": "garden"}))["goals"][0])
                 self.assertEqual((await answer(bob, "list_goals", {"query": "lost boot"}))["goals"], [])
+                setup = {"planet": {"uid": "42", "server": "one"}, "name": "Pocket park",
+                         "requirements": [{"name": "Flower Plant", "quantity": 4, "item_id": "furniture.10"}]}
+                await answer(alice, "edit_goal", {"id": "garden", "changes": {"setup": setup}})
+                self.assertEqual((await answer(alice, "list_goals", {"query": "flower plant"}))["goals"][0]["setup"], setup)
+                self.assertNotIn("setup", (await answer(bob, "list_goals", {"goal_id": "garden"}))["goals"][0])
+                self.assertEqual((await answer(bob, "plan_saved_setup_goal", {"goal_id": "garden"}))["status"], "not_found")
+                wrong_planet = await answer(alice, "what_should_i_do_next", {"uid": "43", "server": "one"})
+                self.assertEqual(wrong_planet["open_goals"], 0)
+                selected = await answer(alice, "what_should_i_do_next", {"uid": "42", "server": "one"})
+                self.assertEqual(selected["saved_goal_setups"], {"garden": setup})
+                await answer(alice, "edit_goal", {"id": "garden", "changes": {"setup": None}})
+                self.assertNotIn("setup", (await answer(alice, "list_goals"))["goals"][0])
                 await answer(alice, "delete_goal", {"id": "garden"})
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")

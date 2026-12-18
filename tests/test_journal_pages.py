@@ -15,7 +15,8 @@ from uuid import uuid4
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import pages, transfer
+from petit_mcp import daily_tasks, pages, saved_tasks, transfer
+from petit_mcp.gathering import SavedSetup
 from petit_mcp.journal import Journal
 from petit_mcp.ingredients import PlanetRole
 
@@ -55,12 +56,19 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             index = json.loads(base64.b64decode(phone_packet["index"]))
             self.assertEqual(index["pages"][0]["pictures"], expected_digests)
             self.assertFalse(index["pages"][0]["allowsRecall"])
+            planet = PlanetRole(uid="42", server="fixture")
+            setup = SavedSetup(planet=planet, requirements=[{"name": "Bench", "quantity": 2}])
+            book.save_goal("river-park", "Build the park", 3, 10, False, setup=setup)
+            checklist = daily_tasks.Checklist(tasks=[daily_tasks.VisibleTask(board="footprints", title="Wheel")])
+            board = saved_tasks.save(book, planet, checklist, None)["board"]
             packet = root / "private.json"
             transfer.export_player(root, packet)
-            self.assertEqual(json.loads(packet.read_text())["format"], "petit-player-v18")
+            self.assertEqual(json.loads(packet.read_text())["format"], "petit-player-v20")
             restored = root / "restored"
             transfer.restore_player(packet, restored)
             restored_book = Journal(restored / "companion.sqlite3")
+            self.assertEqual(restored_book.list_goals(), book.list_goals())
+            self.assertEqual(saved_tasks.read(restored_book, planet).payload(), board)
             self.assertEqual(pages.open_picture(restored_book, None, entry, picture_number=2,
                                                local_player=True).to_image_content().data, GREEN_PNG)
             pages.forget(restored_book, None, entry, local_player=True)

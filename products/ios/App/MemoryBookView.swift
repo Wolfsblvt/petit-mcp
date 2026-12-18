@@ -153,7 +153,22 @@ struct DatedPages: View {
                 && matchesPlace($0) && $0.matches(query, voice: voice)
         }
         let visibleDrafts = draftsForPlace
+        let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         List {
+            if searchingPages && !failure && !pages.isEmpty {
+                if matches.isEmpty { noMatchingPages }
+                ForEach(matches) { page in
+                    Button { editing = page } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(page.title.isEmpty ? "Journal page" : page.title).font(.headline)
+                            Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                            if let place = page.place { Text(place).foregroundStyle(.secondary) }
+                            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+                        }
+                    }
+                    .accessibilityIdentifier("journal-search-result")
+                }
+            }
             Picker("By", selection: $voice) {
                 ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -234,25 +249,22 @@ struct DatedPages: View {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
             } else if pages.isEmpty {
                 Text("Keep a view you love, a plan for winter or a few words about today.").foregroundStyle(.secondary)
-            } else if matches.isEmpty {
-                Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
-                Button("Show all pages") {
-                    month = nil
-                    place = nil
-                    gallery = false
-                    query = ""
-                    voice = .all
-                }
-            } else if gallery {
-                PictureGallery(scope: scope, pages: matches, editing: $editing)
-            }
-            ForEach(gallery ? [] : matches) { page in
-                Section {
-                    PageContent(scope: scope, page: page, voice: voice)
-                    Button("Open page") { editing = page }
+            } else if !searchingPages {
+                if matches.isEmpty {
+                    noMatchingPages
+                } else if gallery {
+                    PictureGallery(scope: scope, pages: matches, editing: $editing)
+                } else {
+                    ForEach(matches) { page in
+                        Section {
+                            PageContent(scope: scope, page: page, voice: voice)
+                            Button("Open page") { editing = page }
+                        }
+                    }
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .searchable(text: $query, prompt: "Search page words and places")
         .toolbar { ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } } }
         .alert("Rename this place", isPresented: $renamingPlace) {
@@ -322,6 +334,17 @@ struct DatedPages: View {
             NavigationStack {
                 ReviewMemoryPage(scope: scope, page: page, moveDestinations: moveDestinations, didMove: didMove)
             }
+        }
+    }
+
+    @ViewBuilder private var noMatchingPages: some View {
+        Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
+        Button("Show all pages") {
+            month = nil
+            place = nil
+            gallery = false
+            query = ""
+            voice = .all
         }
     }
 
@@ -1619,9 +1642,18 @@ struct JournalPageGoalAction: View {
     let page: MemoryPage
     @State private var draft: PlayGoal?
     @State private var savedGoal: String?
+    @State private var visibleQuests: [ScreenshotText.QuestEntry] = []
+    @State private var questReadFailed = false
+
+    private var questPicture: String? {
+        let index = page.referencePictureIndex ?? 0
+        guard page.allowsRecall, page.title == ScreenshotText.Subject.quest.journalTitle,
+              page.pictures.indices.contains(index) else { return nil }
+        return page.pictures[index]
+    }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 8) {
             if let savedGoal {
                 Text("Added to plan · " + savedGoal)
                     .accessibilityIdentifier("page-goal-saved")
@@ -1629,6 +1661,20 @@ struct JournalPageGoalAction: View {
                 Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
                     draft = page.goalDraft()
                 }
+                .buttonStyle(.borderless)
+            }
+            if !visibleQuests.isEmpty, page.allowsRecall {
+                Menu("Plan a visible quest") {
+                    ForEach(visibleQuests.indices, id: \.self) { index in
+                        Button(visibleQuests[index].title) {
+                            draft = page.goalDraft(for: visibleQuests[index])
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            } else if questReadFailed, page.allowsRecall {
+                Text("Couldn’t read the quest list. You can still plan from this page.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .sheet(item: $draft) { goal in
@@ -1637,6 +1683,21 @@ struct JournalPageGoalAction: View {
                                try await PlayGoalJournal.device.save(edited, in: scope)
                                savedGoal = edited.title
                            }, delete: {})
+        }
+        .task(id: questPicture) {
+            visibleQuests = []
+            questReadFailed = false
+            guard let questPicture else { return }
+            do {
+                let original = try await MemoryBook.device.picture(questPicture, on: page, in: scope, forAssistant: false)
+                let text = try await ScreenshotText.read(original)
+                try Task.checkCancellation()
+                visibleQuests = text.visibleQuests
+            } catch is CancellationError {
+                return
+            } catch {
+                questReadFailed = true
+            }
         }
     }
 }
@@ -1678,6 +1739,8 @@ struct ReviewMemoryPage: View {
         let page = currentPage
         Form {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
+            DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
+            SetupBagReviewButton(scope: scope, page: page).disabled(hasChanges)
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)

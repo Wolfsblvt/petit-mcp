@@ -36,13 +36,18 @@ const icon = await getImage({ src: sprout, width: 96, format: "png" });
         <p class="lead">Get help with the Dear Little Planet development app on iPhone and iPad.</p>
         <dl class="help">
           <div>
+            <dt>I don’t see a sign-in prompt</dt>
+            <dd>On the app’s home screen, choose <strong>Open HoYoLAB Planet Card</strong>. Sign in on the game page if prompted, open your planet and choose <strong>Review this card → Save to this device</strong>.</dd>
+            <dd><a href={guide + "saved-data.md#if-sign-in-stops"}>Get help with sign-in</a></dd>
+          </div>
+          <div>
             <dt>My planet or prices look old</dt>
             <dd>Check the source and date beside the reading. For crop bids, also check whether the displayed price period is still open.</dd>
             <dd><a href={guide + "saved-data.md#connect-a-planet-or-import-readings"}>Read a new Planet Card</a> · <a href={guide + "crops-and-bids.md#compare-prices-and-plan-a-sale"}>Check crop bids</a></dd>
           </div>
           <div>
             <dt>Dear Little Planet is missing from Share</dt>
-            <dd>Open <strong>Add screenshots</strong> in the app and choose the pictures from Photos or Files. That works even if your development build lacks the Share extension.</dd>
+            <dd>Look for <strong>Dear Little Planet</strong> or <strong>Planet Journal</strong> in Share. You can also open <strong>Add screenshots</strong> in the app and choose the pictures from Photos or Files. That works even if your development build lacks the Share extension.</dd>
             <dd><a href={guide + "README.md#add-a-game-screenshot"}>Add a game screenshot</a></dd>
           </div>
           <div>
@@ -53,7 +58,7 @@ const icon = await getImage({ src: sprout, width: 96, format: "png" });
         </dl>
         <section id="contact" class="contact" aria-labelledby="contact-title">
           <h2 id="contact-title">Get in touch</h2>
-          <p>Include your device, OS version, and app version from <strong>About Dear Little Planet</strong>. Tell us what you tapped and what happened. Use sample data or remove account information before sharing a screenshot.</p>
+          <p>Include your device, OS version, and app version from <strong>About Dear Little Planet</strong> or <strong>About Planet Journal</strong>. Tell us what you tapped and what happened. Use sample data or remove account information before sharing a screenshot.</p>
           <div class="actions">
             <a class="button" href="https://contact.wolfsblvt.works/">Contact Wolfsblvt Works</a>
             <a class="quiet-link" href={source + "/issues"}>Report a public issue</a>

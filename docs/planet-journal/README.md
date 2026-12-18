@@ -45,7 +45,7 @@ Use **Personal journal** for pictures you want to keep before sign-in. Choose th
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
 
-Pictures are read on the device. If a shared batch contains an image the app can’t open, the Share sheet tells you how many copies it kept. Open the batch to use those pictures or try sharing the missing one by itself. Swipe the batch to remove the inbox copies once you’ve finished. Your filed pages, saved counts and Photos originals stay separate.
+Pictures are read on the device. On a recognized backpack screen with a possible coin balance, tap **Review screenshot balance**, verify that it is Dough, and confirm the amount and capture time. An older screenshot cannot replace a newer saved balance. If a shared batch contains an image the app can’t open, the Share sheet tells you how many copies it kept. Open the batch to use those pictures or try sharing the missing one by itself. Swipe the batch to remove the inbox copies once you’ve finished. Your filed pages, saved counts and Photos originals stay separate.
 
 ### Try a mixed batch
 
@@ -55,17 +55,25 @@ Open your saved planet and import a photo with a friend, a backpack screenshot, 
 2. Check the backpack picture’s capture time and review the counts it matched. If it’s an icon grid and the app hasn’t learned an item yet, tap its slot and identify the item before saving the count.
 3. Add the useful lines from the setup or quest screenshot to your note and tap **Save reference**. Choose **Plan from this page** if it’s something you want to do next.
 
+If the quest menu shows several quests with the **Planet Outdoors** area label, **Plan a visible quest** lets you choose an individual row and save it as a goal linked to the screenshot. The selected quest can retain its visible objective. Sprout can also read the list directly from the picture when you ask. Check progress and the current objective in game before acting.
+
 Then ask on-device Sprout, “What did the garden setup need? Compare it with the dated counts in this planet’s bag, and tell me what I should check in game.” A stack you haven’t captured is still unknown. If you only want to go back to the evening with your friend, ask Sprout to find the photo using the words you saved.
+
+For a saved **Setup checklist** screenshot in a planet journal, tap **Compare with my bag** to see the visible item requirements beside matching dated counts, without needing a model or network connection. A unique identified backpack name gives an estimate of the recorded shortfall. Similar names, unlinked personal labels and unrecorded stacks remain uncertain. Use **Choose exact item** to search the public catalogue when you can identify the game item. The name is sent only when you submit the search. The selection checks the exact item’s saved count. **Find stops for selected items** looks up possible gathering locations for those choices, and clearing a choice returns to the earlier comparison. Tap **Save as setup goal** to keep the checklist, confirmed item choices and unresolved requirements in your play plan. Reopen the goal for a comparison with your latest saved counts, or ask Sprout to find the goal and explain what is still missing. The source page and bag stay unchanged. Pages kept to yourself can still be compared locally.
 
 ### Review a batch
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
+
+When a batch contains several unsaved moments, tap **Keep selected moments**. Choose the pictures you want or select all the suggested moments. If their filenames contain album dates, check those dates and switch on **Use the shown album dates**. Each selected picture gets its own page, even on devices without scene analysis. Open the resulting pages to add your words or undo a save.
 
 Automatic count updates wait until the whole batch has been read. When several pictures have the same capture time, a stack seen in more than one of those pictures stays for individual review. The rows name the repeated stacks beside each matching picture. For pictures that need a timestamp, choose **Review capture times**. Supply one time for pictures taken together, or choose **Use individual album dates**, check the suggested dates and select the pictures they match. Filenames suggest dates and only update counts after you confirm them. Open a picture to undo the counts it updated.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. For uncertain counts, use **Time for bag counts** and **Review crop counts**. You can still review the bag after saving the picture as a journal page. The app leaves unseen stacks alone.
 
 For an English quest log or vignette setup screen, look for a suggested objective or materials list below the picture. A quest objective can span several lines. Tap **Add to my note**, check it against the picture and edit any misread or missing details before **Save reference**. This records what you saw at the time. It leaves tasks and inventory unchanged.
+
+On a development build with task-board review, choose **Keep as → Daily task board → Save reference**, then tap **Review open tasks**. Select the counters you can confirm are open. If the guide misses a title, tap **Add by name**. Open **Saved checklist** to check what was added. Previous checkmarks stay in place. You can also reopen the review from the saved page while it still has the original picture and allows recall.
 
 A gameplay photo can stay a **Moment** even with the quest tracker on screen. When the journal recognizes the English game shortcuts and the objective at the upper left, you can add that text to your note or simply keep the view. If Sprout already filed the picture, tap **Review journal page** to add the objective beside Sprout’s words.
 
@@ -295,11 +303,11 @@ Choose **Try a different time** beside a goal to test a duration for this visit.
 
 ## Ask the journal
 
-Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
+Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use the planet you opened for progress, residents and collections.
 
 Use **Find a journal question** to search the available questions by title or topic. Clear the search to see the full list and any shortcuts for your current visit, goal or harvest.
 
-Choose **How fresh are my planet readings?** to see the last source and date for each section. For example, the sample planet’s latest Chronicle has a resident count. Its Neighbor list comes from an earlier Planet Card. Tap the link for that card to open the roster. A section with no saved data stays unknown. This answer reads the journal without checking your current sign-in or refreshing the game.
+Choose **How fresh are my planet readings?** to see the last source and date for each section. For example, the sample planet’s latest Chronicle has a resident count. Its Neighbor list comes from an earlier Planet Card. Tap the link for that card to open the roster. The answer also shows the saved Starmigo display’s dates and deadlines when available. That display belongs to the device and has no planet ID. A section with no saved data stays unknown. This answer reads the journal without checking your current sign-in or refreshing the game.
 
 In a new on-device chat, tap **Plan my next move offline** for an immediate recommendation. When you arrive from a visit or harvest, **Check this visit offline** or **Compare this harvest offline** uses the original choices and leaves your draft unsent. Choose **Ask the journal** in the toolbar for the full list of direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. When the offline visit suggests a known Omnidex category, open the matching guide or notes directly below the answer. To compare planet readings, resident lists or shop shelves from a particular visit, turn on **Compare from a date** and select a local time. Each shop shelf uses its own saved comparison date. On the device plan, enter a quantity to price at each recorded home bid.
 

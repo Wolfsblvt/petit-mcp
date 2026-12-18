@@ -12,7 +12,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
+from petit_mcp import daily_tasks, farming, gathering, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall, visits
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
@@ -1310,9 +1310,11 @@ async def browser_specimen():
                             {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved", "counted_quantity": 1,
                              "counted_at": "2026-03-01T07:42:00Z"}, "last_reported_visit": {"note": "Private clue"}},
                             {"name": "Rue", "gift_status": "recorded_stock_allocated_to_other_visits",
-                             "check_bag_for": [{"name": "Pear"}]}]}})
+                             "check_bag_for": [{"name": "Pear"}], "category_hints": {
+                                 "checked": "2026-12-17", "likes": ["desserts"]}}]}})
                     await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
                     assert "Bring one Wheat (loved)." in await panel.inner_text()
+                    assert "Community guides checked 2026-12-17. May like desserts." in await panel.inner_text()
                     assert "1 counted" in await panel.inner_text()
                     assert "Private clue" not in await panel.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
@@ -1330,6 +1332,14 @@ async def browser_specimen():
                     await deliver(id=await page.evaluate("requests[6].id"), error={"code": -32603, "message": "offline"})
                     await panel.get_by_text("Couldn’t check gifts. Try again.").wait_for()
                     assert await page.evaluate("requests.slice(4).map(r => r.method)") == ["tools/call"] * 3
+                    await check.click()
+                    await page.wait_for_function("requests.length === 8")
+                    await deliver(id=await page.evaluate("requests[7].id"), result={"structuredContent": {
+                        "gift_status": "rate_limited", "suggestions": [{"name": "Vale", "category_hints": {
+                            "checked": "2026-12-17", "likes": ["desserts"], "avoids": ["fish"]}}, {"name": "Rue"}]}})
+                    await panel.get_by_text("Item preferences are unavailable. Check individual gifts in game.").wait_for()
+                    assert "Community guides checked 2026-12-17. May like desserts. May dislike fish." in await panel.inner_text()
+                    assert not await pack.count()
                     await page.evaluate("requests.splice(4)")
                     await check.click()
                     await page.wait_for_function("requests.length === 5")
@@ -2822,13 +2832,18 @@ async def browser_specimen():
                             {"task": {"eng": "Garden"}, "goal": {"eng": "Water trees"},
                              "reward": [{"name": {"eng": "Snowspring Archiboo"}, "qty": 2}]}]}]}}
                     report = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Garden"}])
+                    dated_report = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T18:20:00+01:00", tasks=[
+                        {"board": "footprints", "title": "Garden", "done": False},
+                        {"board": "footprints", "title": "Pond"}])
+                    simulation_time = datetime.fromisoformat("2026-12-12T18:30:00+01:00")
                     keepsake = {"neighbor": "Gale", "completed_stage": 0, "remaining_for_next_stage": 5,
-                                "available_archiboos": 2, "has_travel_pass": False, "checklist": report.model_dump()}
+                                "available_archiboos": 2, "has_travel_pass": False,
+                                "checklist": dated_report.model_dump(mode="json", exclude_unset=True)}
                     await deliver(method="ui/notifications/tool-input", params={"arguments": keepsake})
                     with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
                             "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
-                        clock.now.return_value = snowfall.START
-                        plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", report)
+                        clock.now.return_value = simulation_time
+                        plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", dated_report)
                         partial = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng")
                         uncertain = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng", report)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
@@ -2842,6 +2857,10 @@ async def browser_specimen():
                     assert "1 more to earn" in estimate and "Extra copy" not in estimate
                     await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
                     await frame.get_by_text("Garden · 2").wait_for()
+                    evidence = frame.locator("#footprints").get_by_text("Screenshot ·", exact=False)
+                    assert "2026" in await evidence.inner_text()
+                    assert "Check the current counters" in await evidence.inner_text()
+                    await frame.get_by_text("The estimate uses tasks with a known open counter", exact=False).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_text("Update your estimate").click()
                     stage_number = frame.get_by_label("Last completed stage")
@@ -2870,7 +2889,7 @@ async def browser_specimen():
                     retry = await page.evaluate("requests[1]")
                     with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
                             "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
-                        clock.now.return_value = snowfall.START
+                        clock.now.return_value = simulation_time
                         # The browser uses packaged HTML from stdio. Keep the synthetic catalogue in this process.
                         progress = retry["params"]["arguments"]
                         progress["checklist"] = daily_tasks.Checklist.model_validate(progress["checklist"])
@@ -4439,19 +4458,28 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     request = await page.evaluate("requests[0]")
                     assert request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
+                    before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector."}})
+                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector.",
+                        "finished_at": before, "observed_at": {"shop": before}}})
                     await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 1
+                    check = frame.get_by_role("button", name="Check for new readings")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    assert request["params"] == {"name": "get_connection_status", "arguments": {}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "market_views": {"shop": {"observed_at": before}}}})
+                    await frame.get_by_text("No newer reading yet. Sign in again on the collector.", exact=True).wait_for()
+                    await page.evaluate("requests.splice(1)")
                     await refresh.click()
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
-                    before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
                         "source": "market", "status": "refresh_unconfirmed", "observed_at": {"shop": before},
                         "previous_attempt_at": before}})
                     await frame.get_by_text("The collector may still be working.", exact=False).wait_for()
-                    check = frame.get_by_role("button", name="Check for new readings")
                     await check.click()
                     await page.wait_for_function("requests.length === 3")
                     request = await page.evaluate("requests[2]")
@@ -4487,6 +4515,25 @@ async def browser_specimen():
                     await check.wait_for(state="hidden")
                     await page.wait_for_function("requests[6]?.method === 'ui/update-model-context'")
                     assert await page.evaluate("requests.filter(r => r.params?.name === 'refresh_player_data').length") == 2
+
+                    await page.evaluate("requests.length = 0")
+                    await refresh.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "market", "status": "refresh_unconfirmed", "finished_at": after,
+                        "observed_at": {"shop": before}}})
+                    finished_message = "The collector finished. No newer reading is available here yet."
+                    await frame.get_by_text(finished_message, exact=True).wait_for()
+                    await check.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    assert request["params"] == {"name": "get_connection_status", "arguments": {}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "market_views": {"shop": {"observed_at": before}},
+                        "collector_refresh": {"market": {"status": "refreshed", "finished_at": after}}}})
+                    await frame.get_by_text(finished_message, exact=True).wait_for()
+                    assert await page.evaluate("requests.length") == 2
 
                     await page.evaluate("requests.length = 0")
                     await refresh.click()
@@ -4551,9 +4598,218 @@ async def browser_specimen():
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": card_args}
                     await deliver(id=replan["id"], result={"structuredContent": card_plan})
                     await frame.get_by_text("Planet Card refreshed.", exact=True).wait_for()
+
+                    screenshot_report = {"source": "screenshot", "observed_at": "2026-03-03T08:00:00Z",
+                                         "tasks": [{"board": "footprints", "title": "Wheel"}]}
+                    screenshot = daily_tasks.Checklist(**screenshot_report)
+                    with patch("petit_mcp.catalogue.fetch", side_effect=[
+                            {"status": "ok", "data": table}, {"status": "source_unavailable"}]):
+                        with_guide = await daily_tasks.plan(screenshot, "eng")
+                        without_guide = await daily_tasks.plan(screenshot, "eng")
+                    arguments = {"checklist": screenshot_report}
+                    next_move = [{"action": "Check the orchard."}]
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": arguments})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": next_move, "daily_plan": with_guide}})
+                    details = frame.locator("#checklist details")
+                    await details.locator("summary").wait_for()
+                    if not await details.evaluate("details => details.open"):
+                        await details.locator("summary").click()
+                    await details.get_by_text("Status unknown on Footprints.", exact=True).wait_for()
+                    assert await details.get_by_text("No matching objective", exact=False).count() == 0
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": next_move, "daily_plan": without_guide}})
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    source_label = details.get_by_text("Screenshot ·", exact=False)
+                    assert "2026" in await source_label.inner_text()
+                    assert "Check the current counters" in await source_label.inner_text()
+                    await page.evaluate("requests.length = 0")
+                    await details.get_by_role("button", name="Confirm open · Footprints · Wheel").click()
+                    await page.wait_for_function("requests.length === 1")
+                    updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    confirmation = await page.evaluate("new Date().getTime()")
+                    confirmed_at = datetime.fromisoformat(updated["tasks"][0].pop("confirmed_at"))
+                    assert abs(confirmed_at.timestamp() * 1000 - confirmation) < 5000
+                    assert updated == {**screenshot_report, "tasks": [{**screenshot_report["tasks"][0], "done": False}]}
+
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": arguments})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": next_move, "daily_plan": with_guide}})
+                    await frame.get_by_text("Find tasks for this visit").click()
+                    await frame.get_by_text("Add a task by name").click()
+                    form = frame.locator("#task-entry")
+                    await form.get_by_label("Board", exact=True).select_option("footprints")
+                    await form.get_by_label("Task title in game").fill("Garden")
+                    await page.evaluate("requests.length = 0")
+                    await form.get_by_role("button", name="Add this task").click()
+                    await page.wait_for_function("requests.length === 1")
+                    updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    assert updated == {**screenshot_report, "tasks": [
+                        *screenshot_report["tasks"], {"board": "footprints", "title": "Garden", "done": False}]}
+
+                    # A saved screenshot counter should survive the card and the next tool call.
+                    await page.clock.set_fixed_time(datetime.now(UTC))
+                    planet = {"uid": "42", "server": "garden"}
+                    saved_report = {**screenshot_report, "skip_guide": True, "tasks": [
+                        {"board": "footprints", "title": "Wheel", "done": False},
+                        {"board": "footprints", "title": "Pond"}]}
+                    stored = await client.call_tool("save_task_checklist", {"planet": planet, "checklist": saved_report})
+                    assert not stored.isError, stored.content
+                    args = {**planet, "minutes": 15}
+                    read = await client.call_tool("what_should_i_do_next", args)
+                    assert not read.isError, read.content
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": read.structuredContent})
+                    await details.get_by_text("Changes update your saved checklist.", exact=False).wait_for()
+                    await page.evaluate("requests.length = 0")
+                    await details.get_by_role("button", name="Confirm open · Footprints · Wheel").click()
+                    await page.wait_for_function("requests.length === 1")
+                    call = await page.evaluate("requests.shift()")
+                    assert call["params"]["name"] == "save_task_checklist"
+                    assert call["params"]["arguments"]["expected_revision"] == stored.structuredContent["board"]["revision"]
+                    updated = await client.call_tool("save_task_checklist", call["params"]["arguments"])
+                    assert not updated.isError, updated.content
+                    await deliver(id=call["id"], result={"structuredContent": updated.structuredContent})
+                    await answer_tool("what_should_i_do_next", {**args, "checklist": None})
+                    await details.get_by_text("Open · Wheel", exact=False).wait_for()
+                    await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
+                    saved_again = await client.call_tool("get_saved_task_checklist", {"planet": planet})
+                    assert saved_again.structuredContent["board"] == updated.structuredContent["board"]
+                    assert saved_again.structuredContent["board"]["checklist"]["observed_at"] == saved_report["observed_at"]
+                finally:
+                    await context.close()
+
+
+async def setup_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    stamp = "2026-03-01T10:00:00Z"
+    requirements = [gathering.SetupRequirement(name=name, quantity=quantity) for name, quantity in
+                    [("Garden Bench", 2), ("Planter", 1), ("Flower Plant", 4), ("Lantern", 2), ("Reeds", 3)]]
+    index = [{"id": "furniture.1", "name": "Garden Bench"}, {"id": "furniture.2", "name": "Planter"},
+             {"id": "furniture.3", "name": "Lantern"}, {"id": "furniture.4", "name": "Lantern"},
+             {"id": "forage.5", "name": "Reeds"}, {"id": "furniture.6", "name": "Bluebell pot"}]
+    records = [{"item_id": item, "quantity": quantity, "observed_at": stamp} for item, quantity in
+               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2), ("furniture.6", 4)]]
+    place = {"id": "planetoid.fixture", "kind": "planetoid"}
+    entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
+                {"id": "forage.5", "name": "Reeds", "locations": [place]}]
+    role = {"uid": "42", "server": "fixture"}
+    async def fixture_plan(rows):
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
+            plan = await gathering.plan_setup(rows, records, "eng", datetime.fromisoformat(stamp), setup_name="Pocket Park",
+                reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
+            return {**plan, "role": role}
+
+    result = await fixture_plan(requirements)
+    selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row for row in requirements]
+    selected_result = await fixture_plan(selected)
+    category_rows = [row.model_copy(update={"item_id": "furniture.6"}) if row.name == "Flower Plant" else row for row in requirements]
+    category_result = await fixture_plan(category_rows)
+    request = {**role, "requirements": result["requirements"], "setup_name": "Pocket Park", "captured_at": stamp}
+
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_setup_requirements")
+            assert tool.annotations.readOnlyHint
+            uri = tool.meta["ui"]["resourceUri"]
+            assert uri == "ui://petit-planet/setup-v1.html"
+            saved_tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_saved_setup_goal")
+            assert saved_tool.annotations.readOnlyHint and saved_tool.meta["ui"]["resourceUri"] == uri
+            source = (await client.read_resource(uri)).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "setup-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                        <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')window.calls.push(m);
+                        else if(m.method==='ui/update-model-context')window.updates.push(m);
+                        else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    async def deliver(data):
+                        await iframe.evaluate("(f,data)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent:data}},'*')", data)
+
+                    frame = page.frame_locator("iframe")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", request)
+                    await deliver(result)
+                    await frame.get_by_role("heading", name="Pocket Park").wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    assert await frame.get_by_text("1 short", exact=True).count() == 1
+                    assert await frame.get_by_text("Recount this item", exact=False).count() == 1
+                    assert await frame.get_by_text("No exact catalogue match", exact=False).count() == 1
+                    assert await frame.get_by_text("Several catalogue items match", exact=False).count() == 1
+                    assert await frame.get_by_role("heading", name="Fixture Isle").count() == 1
+                    assert await frame.locator("meter").count() == 2
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().top >= document.querySelector('#setup-items').getBoundingClientRect().bottom")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'dark'}},'*')")
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().left >= document.querySelector('#setup-items').getBoundingClientRect().right")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    async def choose_and_reply(label, response, expected):
+                        await frame.get_by_role("button", name=label, exact=True).click()
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": "plan_setup_requirements", "arguments": expected}, call
+                        await iframe.evaluate("(f,message)=>f.contentWindow.postMessage(message,'*')",
+                            {"jsonrpc": "2.0", "id": call["id"], "result": {"structuredContent": response}})
+
+                    selected_args = {**request, "requirements": selected_result["requirements"]}
+                    await choose_and_reply("Choose Lantern furniture.4", {**selected_result, "role": {"uid": "43", "server": "fixture"}}, selected_args)
+                    await frame.get_by_text("Couldn’t confirm that comparison", exact=False).wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result, selected_args)
+                    await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.setup_requirements")) == selected_result["requirements"]
+                    assert await frame.locator("meter").count() == 3
+                    await choose_and_reply("Clear item choice", result, request)
+                    await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).wait_for()
+                    await deliver(category_result)
+                    await frame.get_by_text("Selected item · Bluebell pot · furniture.6", exact=True).wait_for()
+                    assert await frame.get_by_text("Player-selected item for this requirement. Confirm it qualifies in game.", exact=True).count() == 1
+                    assert await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).count() == 1
+                    await page.evaluate("updates.length=0")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
+                        {"goal_id": "park"})
+                    await deliver({**result, "goal_id": "different"})
+                    await frame.get_by_text("Couldn’t confirm this saved setup. Ask your assistant to reopen it.").wait_for()
+                    await deliver({**result, "goal_id": "park"})
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result,
+                                           {**selected_args, "language": "eng", "captured_at": result["captured_at"]})
+                    await frame.get_by_text("Comparison updated. Save the revised choices to the goal through chat.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    saved_context = await page.evaluate("updates.shift().params.structuredContent")
+                    assert saved_context["setup_goal_id"] == "park"
+                    assert saved_context["setup_requirements"] == selected_result["requirements"]
+                    await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
+                                   "coverage": result["coverage"]})
+                    await frame.get_by_text("5 to check", exact=True).wait_for()
+                    assert await frame.locator("meter").count() == 0
+                    assert not failures, failures
                 finally:
                     await context.close()
 
 
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
+    asyncio.run(setup_browser_specimen())

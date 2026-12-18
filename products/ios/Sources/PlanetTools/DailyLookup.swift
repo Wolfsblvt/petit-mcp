@@ -51,11 +51,30 @@ enum DailyLookup {
         return lines.joined(separator: "\n")
     }
 
-    static let taskSchema: Value = ["type": "object", "additionalProperties": false,
-        "required": ["board", "title"], "properties": [
+    static func taskSchema(additional: [String: Value] = [:]) -> Value {
+        let fields: [String: Value] = [
             "board": boardSchema,
-            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]
-    static let openTasks: Value = ["type": "array", "items": taskSchema]
+            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]
+        return ["type": "object", "additionalProperties": false, "required": ["board", "title"],
+                "properties": .object(fields.merging(additional) { _, extra in extra })]
+    }
+    static let openTasks: Value = ["type": "array", "items": taskSchema()]
+
+    static let screenshotSchema: Value = ["type": "object", "additionalProperties": false,
+        "description": "The screenshot supplied by the player. Use an empty object if its capture time is unknown.",
+        "properties": ["captured_at": ["type": "string", "format": "date-time"]]]
+
+    static func screenshotEvidence(_ screenshot: Value?) throws -> String? {
+        guard let screenshot else { return nil }
+        guard case .object(let fields) = screenshot, fields.keys.allSatisfy({ $0 == "captured_at" }) else {
+            throw MCPError.invalidParams("Supply the screenshot capture time or an empty screenshot object.")
+        }
+        guard let capture = fields["captured_at"] else { return "Screenshot capture time unknown." }
+        guard case .string(let timestamp) = capture, let date = PlanetReading.instant(timestamp) else {
+            throw MCPError.invalidParams("Use an ISO date and time with a time zone for captured_at.")
+        }
+        return "Screenshot captured \(date.ISO8601Format())."
+    }
 
     static func parseTask(_ task: Value) throws -> (DailyGuide.Board, String, Int?) {
         guard case .object(let fields) = task, fields.keys.allSatisfy({ ["board", "title", "set"].contains($0) }),
@@ -103,16 +122,19 @@ enum DailyLookup {
     }
 
     static let save = Tool(name: "save_daily_tasks", title: "Add guide tasks to this checklist",
-        description: "When asked to save confirmed open tasks from the daily guide, give each board, exact English title or objective and set if known. Adds missing counters with listed rewards. Keeps earlier tasks and checkmarks. If any match is unclear, nothing is saved. Never changes the game.",
+        description: "When asked, save confirmed open tasks that match the daily guide. Give each board, exact English title or objective and set if known. For one screenshot use screenshot with its capture time when known. Confirm the tasks are still open and omit unreadable rows. Adds missing counters with listed rewards. Keeps earlier tasks and checkmarks. If any submitted match is unclear, nothing is saved. Never changes the game.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["open"],
-                      "properties": ["open": ["type": "array", "minItems": 1, "items": taskSchema]]],
+                      "properties": ["open": ["type": "array", "minItems": 1, "items": taskSchema()],
+                                     "screenshot": screenshotSchema]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static func saveTasks(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
                           scope: PlayGoalScope) async throws -> String {
-        guard args.count == 1, case .array(let tasks) = args["open"], !tasks.isEmpty else {
+        guard args.keys.allSatisfy({ $0 == "open" || $0 == "screenshot" }),
+              case .array(let tasks) = args["open"], !tasks.isEmpty else {
             throw MCPError.invalidParams("Give the open tasks to add by board and title.")
         }
+        let evidence = try screenshotEvidence(args["screenshot"])
         let guide = try await DailyGuide.load(using: reader)
         let selection = try select(tasks, in: guide)
         let source = "Miracle Parade · \(DailyGuide.source.absoluteString)"
@@ -121,8 +143,8 @@ enum DailyLookup {
                     [guide.offlineNotice, source].compactMap { $0 }).joined(separator: "\n")
         }
         let previous = try await journal.read(scope).checklist
-        let next = previous?.addingMissing(from: guide, openIDs: selection.ids)
-            ?? DailyGuide.Checklist(guide: guide, openIDs: selection.ids)
+        let next = previous?.addingMissing(from: guide, openIDs: selection.ids, evidence: evidence)
+            ?? DailyGuide.Checklist(guide: guide, openIDs: selection.ids, evidence: evidence)
         let added = next.entries.count - (previous?.entries.count ?? 0)
         if added > 0 {
             do {
