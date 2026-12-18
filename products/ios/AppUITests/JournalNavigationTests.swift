@@ -2891,6 +2891,18 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testScreenshotShortcutQueuesAnOriginalForReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_SHARE_INBOX"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_QUEUE_SCREENSHOT"] = "1"
+        app.launch()
+        let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review 1 picture")).firstMatch
+        guard review.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testPutAnIdeaAwayAndBringBackItsBookmark() {
         executionTimeAllowance = 240
         continueAfterFailure = false

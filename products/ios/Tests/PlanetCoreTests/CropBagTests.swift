@@ -183,6 +183,21 @@ final class CropBagTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
+    func testShortcutScreenshotUsesTheSamePrivateInbox() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = SharedScreenshots(directory: folder)
+        XCTAssertThrowsError(try inbox.enqueue(Data("invalid image".utf8), suggestedName: "broken.png"))
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        try inbox.enqueue(bytes, suggestedName: "1700000000000.png")
+        let batch = try XCTUnwrap(SharedScreenshots(directory: folder).pending().first)
+        let saved = try XCTUnwrap(batch.pictures.first)
+        XCTAssertEqual(saved.lastPathComponent, "0.1700000000000")
+        XCTAssertEqual(try Data(contentsOf: saved), bytes)
+    }
+
     func testAlbumScreenshotUsesTheConfirmedDateForAConfidentStack() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "1797336000000", withExtension: "png", subdirectory: "Fixtures"))
         let bytes = try Data(contentsOf: url)

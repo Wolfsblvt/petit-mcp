@@ -1,4 +1,5 @@
 import SwiftUI
+import AppIntents
 import UIKit
 import UniformTypeIdentifiers
 import PlanetCore
@@ -274,6 +275,13 @@ struct PlanetJournalView: View {
             .task {
                 do {
                     #if targetEnvironment(simulator)
+                    if loading, ProcessInfo.processInfo.environment["JOURNAL_TEST_QUEUE_SCREENSHOT"] == "1",
+                       let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
+                        var intent = QueuePlanetScreenshotIntent()
+                        intent.picture = IntentFile(data: try Data(contentsOf: url), filename: "sample-crop-bag.png", type: .png)
+                        _ = try await intent.perform()
+                        reloadPictures()
+                    }
                     if loading, let time = ProcessInfo.processInfo.environment["JOURNAL_TEST_FIRST_MOVE"] {
                         var intent = PlanFirstMoveIntent()
                         intent.minutes = Int(time)
