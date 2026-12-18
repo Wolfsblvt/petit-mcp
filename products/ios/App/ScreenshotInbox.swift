@@ -947,7 +947,7 @@ private struct ScreenshotCard: View {
         if scope.role != nil, item.subject == .inventory, let data {
             if let suggested = item.text?.backpackBalanceSuggestion {
                 DoughBalanceRow(journal: .device, scope: scope, count: item.dough,
-                                screenshotAmount: suggested, screenshotTime: bagCountTime) { plan in
+                                screenshotAmount: suggested, screenshotTime: bagCountTime.wrappedValue) { plan in
                     item.refreshBag(plan)
                 }
             }

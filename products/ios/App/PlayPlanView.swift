@@ -844,18 +844,12 @@ struct DoughBalanceRow: View {
     let scope: PlayGoalScope
     let count: BagCrop?
     var screenshotAmount: Int? = nil
-    var screenshotTime: Binding<Date>? = nil
+    var screenshotTime: Date? = nil
     let updated: (PlayGoals) -> Void
     @State private var editing = false
-    @State private var amount = ""
-    @State private var saving = false
-    @State private var failure: String?
-    @State private var forgetting = false
 
     var body: some View {
         Button {
-            amount = screenshotAmount.map(String.init) ?? ""
-            failure = nil
             editing = true
         } label: {
             VStack(alignment: .leading) {
@@ -868,40 +862,70 @@ struct DoughBalanceRow: View {
         }
         .accessibilityIdentifier("planet-dough")
         .sheet(isPresented: $editing) {
-            NavigationStack {
-                Form {
-                    Section {
-                        if let count {
-                            Text("\(count.quantity) Dough · \(count.observedAt.formatted())")
-                        }
-                        TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
-                        if let screenshotTime {
-                            DatePicker("Screenshot taken", selection: screenshotTime, in: ...Date.now)
-                        }
-                    } footer: {
-                        Text(screenshotTime == nil ? "Enter the amount you see in game, including zero. Only this planet’s count will change." :
-                             "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet.")
+            DoughBalanceEditor(journal: journal, scope: scope, count: count, screenshotAmount: screenshotAmount,
+                               screenshotTime: screenshotTime, updated: updated)
+        }
+    }
+}
+
+private struct DoughBalanceEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let updated: (PlayGoals) -> Void
+    let isScreenshot: Bool
+    @State private var count: BagCrop?
+    @State private var amount: String
+    @State private var capturedAt: Date
+    @State private var saving = false
+    @State private var failure: String?
+    @State private var forgetting = false
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, count: BagCrop?, screenshotAmount: Int?,
+         screenshotTime: Date?, updated: @escaping (PlayGoals) -> Void) {
+        self.journal = journal
+        self.scope = scope
+        self.updated = updated
+        isScreenshot = screenshotTime != nil
+        _count = State(initialValue: count)
+        _amount = State(initialValue: screenshotAmount.map(String.init) ?? "")
+        _capturedAt = State(initialValue: screenshotTime ?? .now)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let count {
+                        Text("\(count.quantity) Dough · \(count.observedAt.formatted())")
                     }
-                    if count != nil && screenshotTime == nil {
-                        Button("Forget this count", role: .destructive) { forgetting = true }
-                            .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
-                                Button("Forget", role: .destructive) { save(nil) }
-                                Button("Cancel", role: .cancel) {}
-                            }
+                    TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
+                    if isScreenshot {
+                        DatePicker("Screenshot taken", selection: $capturedAt, in: ...Date.now)
                     }
-                    if let failure { Text(failure) }
+                } footer: {
+                    Text(!isScreenshot ? "Enter the amount you see in game, including zero. Only this planet’s count will change." :
+                         "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet.")
                 }
-                .navigationTitle("Dough balance").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save count") { if let value = Int(amount) { save(value) } }
-                            .disabled((Int(amount) ?? -1) < 0)
-                    }
+                if count != nil && !isScreenshot {
+                    Button("Forget this count", role: .destructive) { forgetting = true }
+                        .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
+                            Button("Forget", role: .destructive) { save(nil) }
+                            Button("Cancel", role: .cancel) {}
+                        }
                 }
-                .disabled(saving)
-                .interactiveDismissDisabled(saving)
+                if let failure { Text(failure) }
             }
+            .navigationTitle("Dough balance").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save count") { if let value = Int(amount) { save(value) } }
+                        .disabled(saving || (Int(amount) ?? -1) < 0)
+                }
+            }
+            .disabled(saving)
+            .interactiveDismissDisabled(saving)
         }
     }
 
@@ -910,17 +934,19 @@ struct DoughBalanceRow: View {
         Task { @MainActor in
             defer { saving = false }
             do {
-                updated(try await journal.recordDough(value, replacing: count, in: scope, screenshotTakenAt: screenshotTime?.wrappedValue))
-                editing = false
+                updated(try await journal.recordDough(value, replacing: count, in: scope,
+                                                     screenshotTakenAt: isScreenshot ? capturedAt : nil))
+                dismiss()
             } catch PlayGoalJournal.InputError.supersededCount {
                 do {
                     let latest = try await journal.read(scope)
                     updated(latest)
-                    if latest.dough == count, screenshotTime != nil {
+                    if latest.dough == count, isScreenshot {
                         failure = "A newer balance is already saved. Check the screenshot's capture time."
                     } else {
                         failure = "The saved count changed. Check the latest balance before trying again."
                     }
+                    count = latest.dough
                 } catch { failure = "Couldn’t reload your balance. Reopen this plan and try again." }
             } catch { failure = "Couldn’t save your balance. Try again." }
         }
