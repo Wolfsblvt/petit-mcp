@@ -1,0 +1,215 @@
+import SwiftUI
+import PlanetCore
+
+struct OrbitHomeAction: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        let label = Label(title, systemImage: symbol)
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 8)
+            .foregroundStyle(.white)
+        if #available(iOS 26, *) {
+            label.glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+        } else {
+            label.background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+enum OrbitPalette {
+    static var sky: LinearGradient {
+        LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.29),
+                                Color(red: 0.16, green: 0.22, blue: 0.44),
+                                Color(red: 0.08, green: 0.34, blue: 0.39)], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
+struct OrbitHomeCover<Actions: View>: View {
+    let initial: FirstMoveView.Planet?
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    @Binding var bearing: Double
+    let loading: Bool
+    let readingRevision: Int
+    let openPlace: (PlayGoalScope, String, String) -> Void
+    @ViewBuilder let actions: () -> Actions
+    private struct ReadingSelection: Hashable {
+        let planet: FirstMoveView.Planet?
+        let revision: Int
+    }
+
+    @State private var scope = PlayGoalScope.personal
+    @State private var reading: PlanetReading?
+    @State private var landmarks: [JournalLandmark] = []
+    @GestureState private var drag = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var name: String { reading?.planetName ?? (initial.map { "Planet \($0.role.uid)" } ?? "Dear Little Planet") }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Text(name).font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("orbit-planet-name")
+                if let reading {
+                    Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                } else if !loading {
+                    Text(initial == nil ? "Personal journal" : "No saved reading available").font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            planet
+            if !landmarks.isEmpty {
+                HStack(spacing: 16) {
+                    Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .accessibilityLabel("Turn journal places left")
+                    Text("Places from your journal").font(.caption)
+                    Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Turn journal places right")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.9))
+            }
+            actions()
+        }
+        .padding(20)
+        .foregroundStyle(.white)
+        .background {
+            OrbitPalette.sky
+                .overlay(alignment: .topLeading) {
+                    RadialGradient(colors: [Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6), .clear],
+                                   center: .topLeading, startRadius: 0, endRadius: 240)
+                }
+                .overlay {
+                    Canvas { context, size in
+                        for index in 0..<23 {
+                            let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
+                            let y = size.height * (0.03 + Double((index * 23) % 53) / 100)
+                            let radius = index.isMultiple(of: 7) ? 1.7 : 0.8
+                            context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
+                                         with: .color(.white.opacity(index.isMultiple(of: 7) ? 0.65 : 0.26)))
+                        }
+                    }.allowsHitTesting(false).accessibilityHidden(true)
+                }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .task(id: ReadingSelection(planet: initial, revision: readingRevision)) {
+            let chosenScope: PlayGoalScope
+            var chosenReading: PlanetReading?
+            if let initial {
+                let journal = initial.origin == .planetCard ? cards : files
+                guard let id = try? await journal.journalID() else { return }
+                chosenScope = .init(journalID: id, role: initial.role)
+                chosenReading = try? await journal.latest(for: initial.role)
+            } else { chosenScope = .personal }
+            let selectedPlaces = (try? await MemoryBook.device.landmarks(in: chosenScope)) ?? []
+            guard !Task.isCancelled else { return }
+            scope = chosenScope
+            reading = chosenReading
+            landmarks = selectedPlaces
+        }
+    }
+
+    private var planet: some View {
+        GeometryReader { geometry in
+            let diameter = min(geometry.size.width * 0.76, geometry.size.height * 0.93)
+            let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            ZStack {
+                orbitRing(diameter: diameter, front: false)
+                    .position(center)
+                OrbitLandscape(rotation: bearing + drag)
+                    .frame(width: diameter * 1.22, height: diameter * 1.22)
+                    .position(center)
+                    .accessibilityHidden(true)
+                orbitRing(diameter: diameter, front: true)
+                    .position(center)
+                let visible = visiblePlaces(diameter: diameter)
+                ForEach(visible, id: \.landmark.id) { pin in
+                    Button { openPlace(scope, name, pin.landmark.name) } label: {
+                        Text(pin.landmark.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .foregroundStyle(Color(red: 0.16, green: 0.12, blue: 0.24))
+                            .background(Color(red: 1, green: 0.91, blue: 0.69), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .position(x: center.x + pin.x, y: center.y + pin.y)
+                    .accessibilityLabel("Open \(pin.landmark.name)")
+                }
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 14)
+                .updating($drag) { value, state, _ in
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        state = Double(value.translation.width / max(100, diameter)) * .pi
+                    }
+                }
+                .onEnded { value in
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+                            bearing += Double(value.translation.width / max(100, diameter)) * .pi
+                        }
+                    }
+                })
+        }
+        .frame(height: 246)
+    }
+
+    private func orbitRing(diameter: CGFloat, front: Bool) -> some View {
+        let ring = Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(front ? 0.92 : 0.55), lineWidth: 1.5)
+            .frame(width: diameter * 1.28, height: diameter * 0.42)
+        return ring
+            .mask(alignment: front ? .bottom : .top) {
+                Rectangle().frame(height: diameter * 0.21 + 1)
+            }
+            .rotationEffect(.degrees(-19 + (reduceMotion ? 0 : sin(bearing + drag) * 8)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private struct PlacePin {
+        let landmark: JournalLandmark
+        let x: CGFloat
+        let y: CGFloat
+    }
+
+    private func visiblePlaces(diameter: CGFloat) -> [PlacePin] {
+        guard !landmarks.isEmpty else { return [] }
+        var visible: [PlacePin] = []
+        for (index, landmark) in landmarks.enumerated() {
+            let angle = 2 * Double.pi * Double(index) / Double(landmarks.count) + bearing + drag
+            guard cos(angle) > 0 else { continue }
+            let candidate = PlacePin(landmark: landmark, x: CGFloat(sin(angle)) * diameter * 0.36,
+                                     y: CGFloat(index % 3 - 1) * diameter * 0.18)
+            if !visible.contains(where: { hypot($0.x - candidate.x, $0.y - candidate.y) < 76 }) {
+                visible.append(candidate)
+            }
+            if visible.count == 3 { break }
+        }
+        return visible
+    }
+
+    private func turn(_ direction: Double) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+            bearing += direction * 2 * .pi / Double(max(landmarks.count, 1))
+        }
+    }
+}
+
+/// Original cover artwork. Turning the orbit moves remembered places, rather than claiming to map game terrain.
+private struct OrbitLandscape: View {
+    let rotation: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image("OrbitWorld")
+            .resizable()
+            .scaledToFit()
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : sin(rotation) * 7), axis: (x: 0, y: 1, z: 0))
+            .shadow(color: Color(red: 0.14, green: 0.57, blue: 0.53).opacity(0.4), radius: 20)
+    }
+}

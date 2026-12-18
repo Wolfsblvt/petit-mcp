@@ -6,10 +6,36 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Open my journal"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].exists, app.debugDescription)
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "Orbit opening"
+        opening.lifetime = .keepAlways
+        add(opening)
         openJournalRow("Ask Sprout", in: app)
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
         if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testOrbitOpensEachPrimaryRoomIndependently() {
+        let app = XCUIApplication()
+        app.launch()
+        for (button, destination) in [("Today", "First move"), ("Open my journal", "My journal"), ("Market", "Home crop bids")] {
+            XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
+            openJournalRow(button, in: app)
+            XCTAssertTrue(app.navigationBars[destination].waitForExistence(timeout: 10), app.debugDescription)
+            goBack(in: app)
+        }
+    }
+
+    func testOrbitAlmanacOpensTheNativeRecipeGuide() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openJournalRow("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testOpenPublicUsesFromARecordedCrop() {
@@ -1307,6 +1333,13 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
         let list = app.collectionViews.firstMatch
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        // A wide Orbit cover is adjacent to the collection rather than inside its first row.
+        let coverRow = app.buttons[name].firstMatch
+        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card"].contains(name),
+           coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
+            coverRow.tap()
+            return
+        }
         let row = list.buttons[name]
         func canTap() -> Bool {
             guard row.isHittable else { return false }
@@ -2504,6 +2537,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPlayerCanOpenGameGuidesBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
+        openJournalRow("Almanac", in: app)
         openJournalRow("Game guides", in: app)
         XCTAssertTrue(app.navigationBars["Game guides"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Raise Neighbor Bond"].waitForExistence(timeout: 5))
@@ -4583,7 +4617,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000091"
         let server = "test_region"
-        let savedCard = "saved-card-\(uid)-\(server)"
+        let savedCard = "Open saved Planet Card"
 
         func launchCard(name: String, region: String, instant: String, dishes: Int) throws {
             app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
@@ -4596,6 +4630,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        let orbitName = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(orbitName.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(orbitName.label, "Quiet Landing")
         app.terminate()
 
         try launchCard(name: "Wrong Region", region: "other_region", instant: "2026-12-02T10:00:00Z", dishes: 6)
@@ -4628,6 +4665,12 @@ final class JournalNavigationTests: XCTestCase {
         let difference = app.staticTexts["Since the previous reading"]
         for _ in 0..<4 where !difference.isHittable { app.swipeUp() }
         XCTAssertTrue(difference.isHittable, app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !orbitName.isHittable { app.swipeDown() }
+        let renamed = NSPredicate(format: "label == %@", "Lantern Landing")
+        expectation(for: renamed, evaluatedWith: orbitName)
+        waitForExpectations(timeout: 8)
     }
 
     func testClosePlanetCardWithoutSavingAReading() {

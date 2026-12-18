@@ -529,7 +529,7 @@ Select **Run the Swift package tests on macOS and skip iPhone and iPad simulator
 
 Select **Build and run the focused iPad journeys without starting an iPhone simulator** to exercise harvest comparison, screenshot search, and journal recovery on a fresh iPad simulator independently.
 
-Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result.
+Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result. Set `ipad_test` with the same method-name syntax to choose specific iPad journeys, together with `ipad_only` or `include_ipad`. Leave it blank to run the established iPad checks.
 
 Select **Run the iPhone journeys on an iPhone Duo simulator** for a fresh Duo device on a compatible installed runtime. Use the same `phone_test` option for focused checks. For a fold or unfold test, use the Duo controls in Xcode’s Device Hub and keep a picture comparison, journal draft or Sprout conversation open while moving between displays. The automated run exercises the chosen device in its starting pose. [Apple’s iPhone Duo simulator guide](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)
 
