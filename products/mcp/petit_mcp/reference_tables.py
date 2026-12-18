@@ -88,4 +88,4 @@ async def browse(table: str | None, query: str | None, section: str | None,
     return {**result, "table": table, "title": catalogue.localized(raw.get("title"), language),
             "description": catalogue.localized(raw.get("intro"), language), "url": catalogue.SOURCE + "/data/" + table,
             "sections": sections, **page(records, limit, offset),
-            "coverage": "Community reference rows with their published columns. Empty cells are unknown or unlisted. Search stays local. A listed task, item or event does not establish personal progress, availability or ownership."}
+            "coverage": "Community reference rows with their published columns. Empty cells are unknown or unlisted. Search stays local. A listed task, item or event does not establish personal progress, availability or ownership. If a dated in-game screenshot disagrees with the table, explain the discrepancy and use the screenshot's visible requirement for that player's plan."}

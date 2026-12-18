@@ -81,7 +81,7 @@ enum CatalogueLookup {
         lines.append("\(rows.count) matching entries")
         lines.append(contentsOf: rows.dropFirst(offset).prefix(limit))
         if offset < rows.count && rows.count - offset > limit { lines.append("More matches: offset \(offset + limit)") }
-        lines.append("Published reference facts only. Current personal progress, unlocks, stock and availability require player evidence.")
+        lines.append("Published reference facts only. Current personal progress, unlocks, stock and availability require player evidence. If a dated in-game screenshot disagrees, explain the discrepancy and use the visible screenshot requirement for that player's plan.")
         return lines.joined(separator: "\n")
     }
 
