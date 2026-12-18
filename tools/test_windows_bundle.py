@@ -142,4 +142,6 @@ if __name__ == "__main__":
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         raise SystemExit(1)
     asyncio.run(runpy.run_path(str(tests / "test_connector.py"))["browser_specimen"]())
-    asyncio.run(runpy.run_path(str(tests / "test_play_plan_view.py"))["browser_specimen"]())
+    cards = runpy.run_path(str(tests / "test_play_plan_view.py"))
+    asyncio.run(cards["browser_specimen"]())
+    asyncio.run(cards["gift_browser_specimen"]())
