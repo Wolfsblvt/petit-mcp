@@ -16,3 +16,4 @@ This map points to the durable product and engineering decisions behind the play
 - [Source coverage](source-coverage.md) explains what account, market and catalogue answers mean.
 - [Private origin](private-origin.md) describes the single-player remote MCP deployment contract.
 - [Community planning origin](community-origin.md) covers the separate PostgreSQL and OAuth development server.
+- [Logging and operational evidence](LOGGING.md) covers the community origin's events and public operating requirements.
