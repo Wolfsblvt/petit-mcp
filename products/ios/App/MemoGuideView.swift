@@ -104,6 +104,11 @@ struct GameGuidesView: View {
                     } label: {
                         Label("Seasons and crop calendar", systemImage: "calendar")
                     }
+                    NavigationLink {
+                        GameNewsView()
+                    } label: {
+                        Label("Latest game announcements", systemImage: "newspaper")
+                    }
                 }
                 if loading { ProgressView("Finding guide passages…") }
                 if let failure {
@@ -247,5 +252,70 @@ struct GameCalendarView: View {
         let start = window.start.replacingOccurrences(of: "T", with: " ")
         let end = window.end.replacingOccurrences(of: "T", with: " ")
         return Text("\(start) – \(end)").font(.subheadline).foregroundStyle(.secondary)
+    }
+}
+
+/// Source-linked announcements are available without a game sign-in.
+struct GameNewsView: View {
+    @State private var announcements: [CatalogueReader.Announcement]?
+    @State private var failure: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("From the Starsea").font(.largeTitle.bold())
+                Text("Recent official notices, indexed by Miracle Parade.")
+                    .foregroundStyle(.secondary)
+                if let announcements {
+                    if announcements.isEmpty { Text("No announcements available right now.") }
+                    ForEach(announcements) { announcement in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(announcement.date + (announcement.category.map { " · " + $0.capitalized } ?? ""))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let url = announcement.officialURL {
+                                Link(destination: url) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(announcement.headline).font(.title3.weight(.semibold))
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right").font(.footnote)
+                                    }
+                                }
+                            }
+                            if let summary = announcement.communitySummary, !summary.isEmpty {
+                                Text(summary).font(.subheadline)
+                                Text("Community summary").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Divider()
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { Task { await refresh() } }
+                } else if announcements == nil {
+                    ProgressView("Reading recent announcements…")
+                }
+                Link("Official Petit Planet news", destination: URL(string: "https://planet.hoyoverse.com/en-us/news")!)
+                    .font(.footnote)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Game news")
+        .task { await refresh() }
+        .refreshable { await refresh() }
+    }
+
+    private func refresh() async {
+        failure = nil
+        do {
+            let latest = try await CatalogueReader.shared.recentNews(limit: 20)
+            try Task.checkCancellation()
+            announcements = latest
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
     }
 }

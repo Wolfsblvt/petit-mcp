@@ -174,6 +174,40 @@ async def game_calendar(starting: date, windows: int, language: str) -> dict:
             "coverage": "Community reference schedule, including windows that overlap the requested game date. Times are game server wall times without offsets. Verify the in-game clock. Featured crops are not bid prices, stocks or guaranteed future prices."}
 
 
+async def recent_news(since: date | None, limit: int, language: str) -> dict:
+    """Read the community index of official announcements with direct official links."""
+    params = {"limit": limit}
+    if since is not None:
+        params["since"] = since.isoformat()
+    result = await fetch("/news", **params)
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    if not isinstance(raw, list):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    announcements = []
+    for row in raw:
+        if not isinstance(row, dict):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        official_id = row.get("officialId")
+        title = localized(row.get("officialTitles"), language) or localized(row.get("title"), language)
+        try:
+            published = date.fromisoformat(row["date"])
+        except (KeyError, TypeError, ValueError):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if not isinstance(official_id, str) or not re.fullmatch(r"[0-9]+", official_id) or not isinstance(title, str):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if since is not None and published < since:
+            continue
+        item = {"date": published.isoformat(), "title": title, "category": row.get("category"),
+                "official_url": "https://planet.hoyoverse.com/en-us/news?detail=" + official_id}
+        if summary := localized(row.get("summary"), language):
+            item["community_summary"] = summary
+        announcements.append(item)
+    return {**result, "announcements": sorted(announcements, key=lambda item: item["date"], reverse=True)[:limit],
+            "coverage": "Official announcement links indexed by Miracle Parade. Community summaries may be missing. Read the original official notice for event dates, eligibility and complete rules. Player progress and participation are unknown."}
+
+
 async def detail(kind: str, slug: str, language: str) -> dict:
     if not SEGMENT.fullmatch(kind) or not SEGMENT.fullmatch(slug):
         raise ValueError("Use the kind and slug returned by catalogue search.")

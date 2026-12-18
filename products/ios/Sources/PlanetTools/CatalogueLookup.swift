@@ -33,6 +33,36 @@ enum CatalogueLookup {
                                      "windows": ["type": "integer", "minimum": 1, "maximum": 8]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let news = Tool(name: "get_game_news", title: "What new official announcements are available?",
+        description: "Read recent official Petit Planet announcement links indexed by Miracle Parade. Give since to find announcements from a date. Community summaries may be missing. Read original official notices for exact event dates, eligibility and complete rules.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": ["since": ["type": "string", "format": "date"],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 20]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func newsReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "since" || $0 == "limit" }),
+              case .int(let limit) = arguments["limit"] ?? .int(8), (1...20).contains(limit) else {
+            throw MCPError.invalidParams("Use an optional date and result limit from 1 to 20.")
+        }
+        var since: String?
+        if let value = arguments["since"] {
+            guard case .string(let text) = value, NeighborGuide.BirthdayCalendar.gameDate(text) != nil else {
+                throw MCPError.invalidParams("Give the date as YYYY-MM-DD.")
+            }
+            since = text
+        }
+        let announcements = try await reader.recentNews(since: since, limit: limit)
+        var lines = ["Miracle Parade · Official announcement index"]
+        for announcement in announcements {
+            lines.append("\(announcement.date) · \(announcement.headline) · \(announcement.officialURL?.absoluteString ?? "")")
+            if let summary = announcement.communitySummary, !summary.isEmpty { lines.append("Community summary: \(summary)") }
+        }
+        if announcements.isEmpty { lines.append("No matching announcements returned.") }
+        lines.append("Open official notices for complete rules and event availability. Player eligibility and participation are unknown.")
+        return lines.joined(separator: "\n")
+    }
+
     static func calendarReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "starting" || $0 == "windows" }),
               case .string(let starting) = arguments["starting"],

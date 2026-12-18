@@ -220,6 +220,8 @@ Open **Game guides**, choose a suggested question or submit a public gameplay se
 
 For future crop rotations or seasons, open **Seasons and crop calendar** from Game guides or **Upcoming crop rotations** under Crop care. Choose the in-game date. The calendar shows the windows that overlap that day and the following rotations. Times are game-server times. Check the actual Greenmarket bids before selling.
 
+Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.

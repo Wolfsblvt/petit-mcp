@@ -11,6 +11,21 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_news_preserves_official_links_and_marks_community_summaries(self):
+        from petit_mcp.server import get_game_news
+
+        raw = [{"date": "2026-12-04", "officialId": "123", "officialTitles": {"eng": "Sample event"},
+                "category": "event", "summary": {"eng": "Sample community summary"}},
+               {"date": "2026-12-05", "officialId": "456", "title": {"eng": "Sample notice"}, "summary": {}},
+               {"date": "2026-12-01", "officialId": "789", "title": {"eng": "Previous notice"}}]
+        with patch.object(catalogue, "fetch", side_effect=lambda *args, **kwargs: {"status": "ok", "data": raw}) as lookup:
+            result = await get_game_news(date(2026, 12, 4))
+            lookup.assert_awaited_once_with("/news", limit=8, since="2026-12-04")
+            newest, event = result["announcements"]
+            self.assertNotIn("community_summary", newest)
+            self.assertEqual(event["community_summary"], "Sample community summary")
+            self.assertEqual(event["official_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
+
     async def test_game_calendar_overlapping_windows_and_featured_crops(self):
         from petit_mcp.server import get_game_calendar
 

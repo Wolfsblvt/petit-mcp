@@ -67,6 +67,9 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
             status = 200
+        } else if url.path == "/v1/news", fields == ["langs": "eng", "limit": "8", "since": "2026-12-04"] {
+            body = #"[{"date":"2026-12-04","officialId":"123","officialTitles":{"eng":"Sample event"},"summary":{"eng":"Sample community summary"}}]"#
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -233,6 +236,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(calendar.contains("Featured crops: Wheat"), calendar)
         XCTAssertTrue(calendar.contains("Featured crops: Rice"), calendar)
         XCTAssertTrue(calendar.contains("2026-12-15T05:59:59"), calendar)
+        let news = try await tools.perform("get_game_news", argumentsJSON: #"{"since":"2026-12-04"}"#)
+        XCTAssertTrue(news.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), news)
+        XCTAssertTrue(news.contains("Community summary: Sample community summary"), news)
         let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
         let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)

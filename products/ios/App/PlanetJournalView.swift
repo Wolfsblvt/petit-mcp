@@ -1711,6 +1711,9 @@ struct JournalAnswerLinks: View {
         if used.contains("get_game_calendar") {
             NavigationLink("Open game calendar") { GameCalendarView() }
         }
+        if used.contains("get_game_news") {
+            NavigationLink("Open game news") { GameNewsView() }
+        }
         if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake"]) {
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: goals, scope: scope, sample: sample)

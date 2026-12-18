@@ -129,6 +129,34 @@ public actor CatalogueReader {
         return GameCalendar(seasons: try upcoming(response.seasons), market: try upcoming(response.market))
     }
 
+    /// Official notice identity and community-provided index text are kept together with their source.
+    public struct Announcement: Decodable, Sendable, Identifiable {
+        public let date: String
+        private let officialId: String
+        private let officialTitles, title, summary: LocalText?
+        public let category: String?
+        public var id: String { officialId }
+        public var headline: String { officialTitles?.eng ?? title?.eng ?? "" }
+        public var communitySummary: String? { summary?.eng }
+        public var officialURL: URL? {
+            guard officialId.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil else { return nil }
+            return URL(string: "https://planet.hoyoverse.com/en-us/news?detail=" + officialId)
+        }
+    }
+
+    public func recentNews(since: String? = nil, limit: Int = 8) async throws -> [Announcement] {
+        guard (1...20).contains(limit), since.map({ NeighborGuide.BirthdayCalendar.gameDate($0) != nil }) ?? true else {
+            throw Failure.invalidQuery
+        }
+        var params = [URLQueryItem(name: "limit", value: String(limit))]
+        if let since { params.append(.init(name: "since", value: since)) }
+        let rows = try await read([Announcement].self, path: "news", route: "news", params: params)
+        guard rows.allSatisfy({ $0.officialURL != nil && !$0.headline.isEmpty && NeighborGuide.BirthdayCalendar.gameDate($0.date) != nil }) else {
+            throw Failure.unavailable
+        }
+        return Array(rows.filter { row in since.map { row.date >= $0 } ?? true }.sorted { $0.date > $1.date }.prefix(limit))
+    }
+
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
