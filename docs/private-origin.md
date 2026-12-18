@@ -4,6 +4,12 @@
 
 The private HTTP origin is a single-player MCP server for an operator who controls both the host and a Cloudflare Access application. This is a development deployment contract. The community service will need its own account linking, user isolation and support.
 
+## Check connection and freshness
+
+Ask “Are my planet and market readings current?” The **Reading status** card shows the last complete Planet Card, newer partial snapshots, the saved date of each planet section, home market shelves, visiting boards and web reward status separately. It also shows the most recent recorded refresh attempt and whether a market period has expired.
+
+When the collector offers a refresh action, choose the source you need. The card checks saved reading dates afterward and reports whether new readings were actually confirmed. **Check saved readings** checks the dates without requesting another refresh. If sign-in is required, follow the collector's reconnect instructions and check again after signing in.
+
 ## Remember an attached screenshot
 
 If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. The save receipt identifies the connected server's single-player journal and the saved page ID. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.
@@ -18,7 +24,20 @@ Ask “How many web check-ins until I get more Stone?” The **Web check-in** ca
 
 Enter **Claims this month** and choose **Find a reward**. If the reward appears several times, the card finds the next occurrence after that count. Clear the count to see the first occurrence. Trying another number stays in the card and leaves your account status unchanged. Check HoYoLAB for availability today.
 
+## Compare gifts
+
+Ask “Compare these possible gifts for Heyu” and name the items. The assistant can open **Compare gifts for a Neighbor** with those catalogue choices. Each tile shows the individual published reaction and available item traits. The dated gift clues remain visible beside them. **Find item** lets you add another public catalogue item and **Remove** narrows the comparison. In a compatible host the updated selection is available to your assistant. An unlisted gift remains unknown, even when one of its traits matches a general clue. This comparison leaves the saved bag and visit records alone. Ask for a bag-based gift plan separately when you want to use the counts you recorded.
+
+## Plan a Vignette
+
+Ask “What do I need to build Omni Garden?” The Vignette card shows the published area and reward, exact required items, dated bag comparisons and gathering clues. Flexible categories stay open until you confirm suitable items in game. **Add to my play plan** sends a save request to your assistant in a compatible host. Check the actual setup screen for current requirements, which can differ from the community reference.
+
+## Check event deadlines
+
+Ask “Which events end soon?” and give the date in your game. The calendar card shows listed closing dates first, then ongoing and upcoming events with their published reward descriptions. Change the date to check another day. In a compatible host, **Read announcement** opens the index’s supplied link when you choose it. A date-only ending does not specify an exact cutoff; personal reward eligibility and claims need an in-game check.
+
 ## Choose a dish
+
 
 Ask “What new dish could I try with Egg on this planet?” In a client that supports MCP Apps, the **Discover a dish** card lets you change the ingredient, Chef Level and cookware. Choose **Compare with my bag** to include dishes you already know and check each one against the same recorded stacks. **Show discovery ideas** works even with an empty bag.
 
@@ -29,6 +48,8 @@ To keep a picnic in mind as you browse, choose **Include saved goals** in the co
 Open a dish, enter how many times you want to make it and choose **Check my bag**. A recipe that names fruit might allow several substitutes. The result shows the stacks used in this estimate, their dates and any unfilled quantities. An uncounted stack could still cover a gap. Choose **Find gathering stops** to see where substitutes might be available. If two places offer fruit for the same tart, you only need to fill that gap once. The comparison leaves your counts and discoveries alone.
 
 ## Read a play plan
+
+See the first suggested move and the remaining route at a glance. Tap an upcoming move to open its details without asking the assistant to rebuild the plan. Known time estimates appear beside each move. When a saved offer expires, the route changes locally and keeps the remaining actions available.
 
 Ask “I saw a small shadow in the river at 10 pm in the rain. Give me a hint.” To keep the observation, say “Save those clues as Look near the bridge.” In **What did I see?** you can also choose **Keep these clues**, enter a title and choose **Save as a goal**. Saving requires write access and creates a goal across your planets. To find it again, open **Find saved goals** in the play plan, type “bridge” and choose **Show goals**. Choose **Check saved clues** to see how many creatures could fit. You can also do this in the visit preview in **What changed?**. The check needs tool access and leaves your journal alone. Choose **Show possible names** when you want them.
 

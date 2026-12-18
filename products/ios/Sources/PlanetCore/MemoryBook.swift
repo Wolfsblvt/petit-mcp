@@ -63,6 +63,21 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         return goal
     }
 
+    /// The player chooses a visible row to follow up on. Its screenshot cannot establish current quest progress.
+    public func goalDraft(for quest: ScreenshotText.QuestEntry) -> PlayGoal {
+        guard allowsRecall else { return PlayGoal(title: "") }
+        let selected = goalDraft()
+        if selected.title == "Tracked quest · " + quest.title || selected.title == "Quest · " + quest.title {
+            return selected
+        }
+        var goal = PlayGoal(title: quest.title)
+        goal.journalPageID = id
+        let capture = happenedAt.map { "Screenshot captured " + $0.formatted(date: .abbreviated, time: .shortened) }
+            ?? "Screenshot capture time unknown"
+        goal.setNote([capture, "Visible quest · " + quest.area, "Check the current objective in game."].joined(separator: "\n"))
+        return goal
+    }
+
     public var month: Date {
         Calendar.current.dateInterval(of: .month, for: date)?.start ?? date
     }

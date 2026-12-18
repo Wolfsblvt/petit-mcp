@@ -408,7 +408,7 @@ def main():
             return
         if args.status:
             from .connection_status import connection_status
-            result = connection_status(directory)
+            result = connection_status(directory, include_section_dates=True)
             # A console receipt needs the reading times and sections, without account identifiers.
             cards = [{"observed_at": card["snapshot_observed_at"],
                       "complete_planet_card_at": card["complete_planet_card_at"],

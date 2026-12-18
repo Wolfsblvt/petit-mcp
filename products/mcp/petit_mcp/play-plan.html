@@ -5,7 +5,10 @@
         <p id="time" hidden></p>
       </div>
       <div id="first-choice"></div>
-      <details class="visit-following" id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+      <div class="visit-route">
+        <details class="visit-following" id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+        <ol class="visit-preview" id="visit-preview" start="2" aria-label="Next suggested moves" hidden></ol>
+      </div>
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
@@ -2222,8 +2225,11 @@
       const drafts = element("div", "");
       first.replaceChildren(primary);
       const later = byId("later");
+      const preview = byId("visit-preview");
+      const rest = byId("rest");
       const outing = byId("outing-result");
       later.replaceChildren();
+      preview.replaceChildren();
       outing.replaceChildren();
       const cards = new Map();
       const dishes = dishSuggestion(rows);
@@ -2233,18 +2239,46 @@
         const card = recommendation(row, sale, plan, skipped, keepDraft ? drafts : null);
         if (row === dishes) dishVisit(row, plan, card);
         const slot = row.creature_outing ? outing : element("li", "");
-        if (slot !== outing) later.append(slot);
-        cards.set(row, {card, slot});
+        const shortcut = slot === outing ? null : element("li", "");
+        if (shortcut) {
+          later.append(slot);
+          const button = element("button", "", "visit-preview-move");
+          button.type = "button";
+          button.append(element("span", row.action));
+          if (Number.isInteger(row.estimated_minutes)) {
+            button.append(element("small", row.estimated_minutes + " min"));
+          }
+          const arrow = element("span", "›", "visit-preview-arrow");
+          arrow.setAttribute("aria-hidden", "true");
+          button.append(arrow);
+          button.onclick = () => {
+            rest.open = true;
+            const heading = slot.querySelector("h2");
+            if (heading) {
+              heading.tabIndex = -1;
+              heading.focus({preventScroll: true});
+              heading.scrollIntoView({block: "nearest"});
+            }
+          };
+          shortcut.append(button);
+        }
+        cards.set(row, {card, slot, shortcut});
       }
       appendVisitTiming(first, rows, plan.session_plan?.available_minutes, (lead, live) => {
         // Reuse the original controls so a change of buyer never resets a draft.
         const active = new Set(live);
         let count = 0;
-        for (const [row, {card, slot}] of cards) {
+        const nextShortcuts = [];
+        let movedFocus = false;
+        for (const [row, {card, slot, shortcut}] of cards) {
           if (!active.has(row)) {
             card.querySelector("[data-bid-end]")?.remove();
             if (card.childElementCount) drafts.append(card);
             if (slot !== outing) slot.remove();
+            if (shortcut) {
+              movedFocus ||= shortcut.contains(document.activeElement);
+              shortcut.remove();
+            }
             cards.delete(row);
             continue;
           }
@@ -2255,15 +2289,34 @@
           if (card.parentNode !== target) target.replaceChildren(card);
           if (slot !== outing) {
             slot.hidden = row === lead;
+            if (shortcut && slot.hidden) {
+              movedFocus ||= shortcut.contains(document.activeElement);
+              shortcut.remove();
+            } else if (shortcut) {
+              nextShortcuts.push(shortcut);
+            }
             if (!slot.hidden) count++;
           }
         }
+        nextShortcuts.forEach((shortcut, index) => {
+          if (preview.children[index] !== shortcut) {
+            preview.insertBefore(shortcut, preview.children[index] ?? null);
+          }
+        });
         if (!lead) primary.replaceChildren();
         byId("visit-first-label").hidden = !lead;
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
-        byId("rest").hidden = !count;
+        rest.hidden = !count;
+        preview.hidden = !count;
         byId("rest-title").textContent = lead?.gift_matches?.length
           ? "Check the sale and next steps" : "More in this plan (" + count + ")";
+        if (movedFocus) {
+          const next = count ? byId("rest-title") : primary.querySelector("h1");
+          if (next) {
+            if (!count) next.tabIndex = -1;
+            next.focus({preventScroll: true});
+          }
+        }
       });
       first.append(ended, drafts);
     }

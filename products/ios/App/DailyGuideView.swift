@@ -101,7 +101,7 @@ struct DailyGuideView: View {
                         }
                     }
                     TaskByNameButton(journal: journal, scope: scope, checklist: checklist,
-                                     evidence: screenshot?.evidence) { checklist = $0 }
+                                     evidence: screenshot?.evidence) { checklist = $0.checklist }
                         .disabled(saving)
                 }
             }
@@ -358,7 +358,7 @@ private struct TaskByNameButton: View {
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
     var evidence: String? = nil
-    let updated: (DailyGuide.Checklist) -> Void
+    let updated: (PlayGoals) -> Void
     @State private var adding = false
 
     var body: some View {
@@ -374,7 +374,7 @@ private struct TaskByNameForm: View {
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
     let evidence: String?
-    let updated: (DailyGuide.Checklist) -> Void
+    let updated: (PlayGoals) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var board = DailyGuide.Board.footprints
     @State private var title = ""
@@ -422,8 +422,8 @@ private struct TaskByNameForm: View {
                 if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
                 let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist,
                                                     evidence: evidence)
-                try await journal.saveChecklist(next, replacing: checklist, in: scope)
-                updated(next)
+                let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
+                updated(plan)
                 dismiss()
             } catch let error as DailyGuide.Checklist.ReportError {
                 failure = error.localizedDescription
@@ -552,7 +552,10 @@ struct SavedChecklistView: View {
         .disabled(saving)
         .navigationTitle("Saved checklist")
         .toolbar {
-            TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { checklist = $0 }
+            TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { plan in
+                if let next = plan.checklist { checklist = next }
+                updated(plan)
+            }
                 .disabled(saving)
         }
         .alert("Couldn’t update these tasks", isPresented: $failed) {
@@ -575,6 +578,10 @@ struct SavedChecklistView: View {
                 }
             } else {
                 if done { Text(entry.action).foregroundStyle(.secondary) }
+                if checklist.lastReported(entry) != checklist.savedAt {
+                    Text("Confirmed \(checklist.lastReported(entry).formatted())")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 checkButton(done ? "Reopen" : "Mark done", entry: entry, done: !done)
             }
         }

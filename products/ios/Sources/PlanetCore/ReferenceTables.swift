@@ -1,0 +1,158 @@
+import Foundation
+
+/// Discover public reference tables and filter their rows on the device.
+public struct ReferenceTable: Decodable, Sendable {
+    public struct Listing: Decodable, Identifiable, Sendable {
+        public let key: String
+        private let title, intro: [String: String]?
+        public var id: String { key }
+        public var name: String { title?["eng"] ?? key }
+        public var detail: String { intro?["eng"] ?? "" }
+        public var source: URL { ReferenceTable.source(key) }
+    }
+
+    public struct Field: Identifiable, Sendable {
+        public let id, label, value: String
+        public var items: [ItemReference] = []
+    }
+
+    public struct ItemReference: Decodable, Sendable {
+        private let name: [String: String]?
+        public let ref: String?
+        public let qty: Double?
+
+        public var title: String { name?["eng"] ?? ref ?? "Unnamed item" }
+        public var report: String {
+            let quantity = qty.map { "\($0.formatted(.number.grouping(.never))) × " } ?? ""
+            let identity = ref.map { " [\($0)]" } ?? ""
+            return quantity + title + identity
+        }
+    }
+
+    public struct Match: Identifiable, Sendable {
+        public let id, section, sectionTitle: String
+        public let fields: [Field]
+        public var report: String { fields.map { "\($0.label): \($0.value)" }.joined(separator: " · ") }
+
+        /// Build a draft from a named Vignette row while retaining source and unresolved categories.
+        public func vignetteGoal(readAt: Date) -> PlayGoal? {
+            guard let name = fields.first(where: { $0.id == "name" })?.value else { return nil }
+            let published = fields.first(where: { $0.id == "items" })?.items ?? []
+            var items: [SavedSetup.Item] = []
+            for reference in published {
+                guard let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { return nil }
+                items.append(.init(reference: reference, quantity: quantity))
+            }
+            if let flexible = fields.first(where: { $0.id == "other" })?.value {
+                for part in flexible.split(separator: ";") {
+                    let text = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard text.range(of: #"^[^,;/\n]+\s[xX×]\s*[0-9]+$"#, options: .regularExpression) != nil,
+                          let count = ScreenshotCount.candidate(text), count.quantity > 0,
+                          let label = ScreenshotText.name(text) else { return nil }
+                    items.append(.init(requirement: .init(name: label, quantity: count.quantity), selected: nil, requiresChoice: true))
+                }
+            }
+            guard !items.isEmpty else { return nil }
+            let setup = SavedSetup(capturedAt: nil, items: items, referenceURL: ReferenceTable.source("vignettes"), referenceReadAt: readAt, referenceName: name)
+            guard setup.valid else { return nil }
+            var goal = PlayGoal(title: name)
+            goal.setup = setup
+            let notes = fields.filter { $0.id != "name" }.map { "\($0.label): \($0.value)" }
+            goal.setNote((notes + ["Published reference. Check the actual setup checklist and confirm flexible or unresolved requirements before building."]).joined(separator: "\n"))
+            return goal
+        }
+    }
+
+    private struct Section: Decodable, Sendable {
+        struct Column: Decodable, Sendable {
+            let key: String
+            let label: [String: String]?
+        }
+        let id: String
+        let title: [String: String]?
+        let columns: [Column]
+        let rows: [[String: Cell]]
+    }
+
+    private enum Cell: Decodable, Sendable {
+        case text(String), items([ItemReference]), empty, unrecognized
+
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            if value.decodeNil() { self = .empty }
+            else if let string = try? value.decode(String.self) { self = .text(string) }
+            else if let flag = try? value.decode(Bool.self) { self = .text(flag ? "Yes" : "No") }
+            else if let number = try? value.decode(Double.self) {
+                self = .text(number.formatted(.number.grouping(.never)))
+            } else if let words = try? value.decode([String: String].self), let english = words["eng"] {
+                self = .text(english)
+            } else if let items = try? value.decode([ItemReference].self) { self = .items(items) }
+            else { self = .unrecognized }
+        }
+
+        var report: String? {
+            switch self {
+            case .text(let text): return text.isEmpty ? nil : text
+            case .items(let items): return items.isEmpty ? nil : items.map(\.report).joined(separator: ", ")
+            case .empty: return nil
+            case .unrecognized: return "Unrecognized source value"
+            }
+        }
+
+        var itemReferences: [ItemReference] {
+            if case .items(let items) = self { return items }
+            return []
+        }
+    }
+
+    private let title, intro: [String: String]?
+    private let sections: [Section]
+    public var name: String { title?["eng"] ?? "Reference table" }
+    public var detail: String { intro?["eng"] ?? "" }
+    public var sectionIDs: [String] { sections.map(\.id) }
+
+    public func matches(query: String = "", section: String? = nil) -> [Match] {
+        sections.filter { section == nil || $0.id == section }.flatMap { group in
+            group.rows.enumerated().compactMap { index, row in
+                var fields = group.columns.filter { $0.key != "quip" }.compactMap { column -> Field? in
+                    guard let cell = row[column.key], let value = cell.report else { return nil }
+                    return Field(id: column.key, label: column.label?["eng"] ?? column.key, value: value, items: cell.itemReferences)
+                }
+                for key in ["start", "end", "href", "id", "untilClaimed"] where !fields.contains(where: { $0.id == key }) {
+                    if let value = row[key]?.report { fields.append(Field(id: key, label: key.capitalized, value: value)) }
+                }
+                guard !fields.isEmpty, Self.contains(query, in: fields.map { "\($0.id) \($0.label) \($0.value)" }.joined(separator: " ")) else { return nil }
+                return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id, fields: fields)
+            }
+        }
+    }
+
+    public static func filter(_ listings: [Listing], query: String) -> [Listing] {
+        listings.filter { contains(query, in: "\($0.key) \($0.name) \($0.detail)") }
+    }
+
+    private static func contains(_ query: String, in value: String) -> Bool {
+        query.split(whereSeparator: \.isWhitespace).allSatisfy { value.localizedStandardContains(String($0)) }
+    }
+
+    public static func source(_ key: String) -> URL {
+        URL(string: "https://miracleparade.com/data")!.appendingPathComponent(key)
+    }
+
+    public static func validKey(_ key: String) -> Bool {
+        key.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil
+    }
+}
+
+extension CatalogueReader {
+    public func referenceTables() async throws -> [ReferenceTable.Listing] {
+        let listings = try await read([ReferenceTable.Listing].self, path: "datasets", route: "datasets", params: [])
+        guard listings.allSatisfy({ ReferenceTable.validKey($0.key) }) else { throw Failure.unavailable }
+        return listings
+    }
+
+    public func referenceTable(_ key: String) async throws -> ReferenceTable {
+        guard ReferenceTable.validKey(key) else { throw Failure.invalidSlug }
+        return try await read(ReferenceTable.self, path: "datasets/" + key, route: "datasets", params: [])
+    }
+}

@@ -35,6 +35,28 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     public private(set) var planetName: String?
     public private(set) var galaxyName: String?
 
+    /// Coverage describes the data present in an observation, including an explicitly empty collection list.
+    public enum Section: String, CaseIterable, Hashable, Sendable {
+        case profile = "Profile"
+        case activity = "Account activity"
+        case record = "Record card"
+        case summary = "Omnidex summary"
+        case categories = "Omnidex categories"
+        case neighbors = "Neighbor list"
+
+        public func isPresent(in reading: PlanetReading) -> Bool {
+            switch self {
+            case .profile: reading.counters.keys.contains { $0.hasPrefix("profile.") }
+            case .activity: !reading.activity.isEmpty
+            case .record: reading.counters.keys.contains { $0.hasPrefix("record_card.") }
+            case .summary:
+                reading.counters.keys.contains { $0.hasPrefix("omnidex.") && !$0.hasPrefix("omnidex.categories.") }
+            case .categories: reading.hasCategoryList
+            case .neighbors: reading.roster != nil
+            }
+        }
+    }
+
     /// Keep personal display names out of the tools offered to cloud conversations.
     public var withoutProfileNames: Self {
         var copy = self

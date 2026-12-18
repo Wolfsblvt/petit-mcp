@@ -30,8 +30,17 @@ public actor CatalogueReader {
         public let kind: String
         public let slug: String
         public let name: String
+        private let icon: String?
 
         public var canLinkBackpack: Bool { RecipeGuide.isGatheringItemID(id) && !name.isEmpty }
+
+        /// A public item thumbnail supplied by the catalogue, never a URL copied from a player screenshot.
+        public var iconURL: URL? {
+            guard let icon, let address = URLComponents(string: icon), address.scheme == "https",
+                  address.host == "cdn.miracleparade.com", address.user == nil, address.password == nil,
+                  address.port == nil, address.path.hasPrefix("/icons/") else { return nil }
+            return address.url
+        }
     }
 
     /// An exact public item selected for a screenshot, including its market grade when confirmed.
@@ -63,6 +72,151 @@ public actor CatalogueReader {
         let groups: [Group]
     }
 
+    /// A passage returned by the public guide search, with its source page.
+    public struct GuidePassage: Decodable, Sendable {
+        public let title, text: String
+        private let path: String
+
+        public var sourceURL: URL? {
+            guard !path.hasPrefix("//"), path.range(of: #"^/[a-zA-Z0-9_/-]+$"#, options: .regularExpression) != nil else { return nil }
+            return URL(string: "https://miracleparade.com" + path)
+        }
+    }
+
+    private struct GuideResponse: Decodable, Sendable { let chunks: [GuidePassage] }
+
+    /// Search community gameplay guides using public terms only.
+    public func searchGuides(_ query: String, limit: Int = 4) async throws -> [GuidePassage] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...200).contains(text.count), (1...8).contains(limit) else { throw Failure.invalidQuery }
+        let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
+            .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
+        ])
+        let passages = Array(reply.chunks.prefix(limit))
+        guard passages.allSatisfy({ $0.sourceURL != nil }) else { throw Failure.unavailable }
+        return passages
+    }
+
+    /// Published rotations use game-server wall times independent of the player's local clock.
+    public struct GameCalendar: Decodable, Sendable {
+        public struct Window: Decodable, Sendable {
+            public let start, end: String
+            public let season: String?
+            private let groups: [CropGroup]?
+            private struct CropGroup: Decodable, Sendable { let crops: [LocalText] }
+
+            public var featuredCrops: [String] {
+                var seen = Set<String>()
+                return (groups ?? []).flatMap(\.crops).compactMap(\.eng).filter { seen.insert($0).inserted }
+            }
+        }
+        public let seasons, market: [Window]
+    }
+
+    /// Return windows overlapping or following an explicit game date, no device timezone conversion.
+    public func gameCalendar(starting: String, windows: Int = 3) async throws -> GameCalendar {
+        guard NeighborGuide.BirthdayCalendar.gameDate(starting) != nil, (1...8).contains(windows) else {
+            throw Failure.invalidQuery
+        }
+        let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
+        func upcoming(_ rows: [GameCalendar.Window]) throws -> [GameCalendar.Window] {
+            guard rows.allSatisfy({ row in
+                row.start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil &&
+                row.end.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil && row.start <= row.end
+            }) else { throw Failure.unavailable }
+            return Array(rows.filter { String($0.end.prefix(10)) >= starting }.sorted { $0.start < $1.start }.prefix(windows))
+        }
+        return GameCalendar(seasons: try upcoming(response.seasons), market: try upcoming(response.market))
+    }
+
+    public struct EventWindow: Decodable, Identifiable, Sendable {
+        public let id, start: String
+        public let end: String?
+        private let name, when, rewards: LocalText?
+        private let href, untilClaimed: String?
+        public var title: String { name?.eng ?? "" }
+        public var timing: String? { when?.eng }
+        public var rewardSummary: String? { rewards?.eng }
+        public var continuesUntilClaimed: Bool { untilClaimed == "yes" }
+        public var announcementURL: URL? {
+            guard let href, let url = URL(string: href), url.scheme == "https", url.user == nil, url.password == nil,
+                  url.port == nil, ["planet.hoyoverse.com", "www.instagram.com"].contains(url.host ?? "") else { return nil }
+            return url
+        }
+        public func upcoming(on day: String) -> Bool { String(start.prefix(10)) > day }
+        public var endingLabel: String {
+            if let end { return end.replacingOccurrences(of: "T", with: " ") }
+            return continuesUntilClaimed ? "Until claimed · check eligibility" : "End date unknown"
+        }
+    }
+
+    public struct EventCalendar: Sendable {
+        public let events: [EventWindow]
+        public let totalMatching: Int
+    }
+
+    private struct EventTable: Decodable {
+        struct Section: Decodable { let rows: [EventWindow] }
+        let sections: [Section]
+    }
+
+    /// Keep the source's date and timezone. Current fixed deadlines precede ongoing and future events.
+    public func eventCalendar(starting: String, limit: Int = 20) async throws -> EventCalendar {
+        guard NeighborGuide.BirthdayCalendar.gameDate(starting) != nil, (1...30).contains(limit) else { throw Failure.invalidQuery }
+        let raw = try await read(EventTable.self, path: "datasets/events", route: "datasets", params: [])
+        let rows = raw.sections.flatMap(\.rows)
+        func eventDate(_ value: String) -> String? {
+            let day = String(value.prefix(10))
+            guard NeighborGuide.BirthdayCalendar.gameDate(day) != nil else { return nil }
+            if value.count == 10 { return day }
+            guard ISO8601DateFormatter().date(from: value) != nil else { return nil }
+            return day
+        }
+        var ranked: [(priority: Int, day: String, event: EventWindow)] = []
+        for row in rows {
+            guard !row.title.isEmpty, let start = eventDate(row.start) else { throw Failure.unavailable }
+            let end: String?
+            if let rawEnd = row.end {
+                guard let day = eventDate(rawEnd), day >= start else { throw Failure.unavailable }
+                end = day
+            } else { end = nil }
+            if let end, end < starting { continue }
+            if start > starting { ranked.append((2, start, row)) }
+            else if let end { ranked.append((0, end, row)) }
+            else { ranked.append((1, start, row)) }
+        }
+        let ordered = ranked.sorted { ($0.priority, $0.day) < ($1.priority, $1.day) }
+        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count)
+    }
+
+    /// Official notice identity and community-provided index text are kept together with their source.
+    public struct Announcement: Decodable, Sendable, Identifiable {
+        public let date: String
+        private let officialId: String
+        private let officialTitles, title, summary: LocalText?
+        public let category: String?
+        public var id: String { officialId }
+        public var headline: String { officialTitles?.eng ?? title?.eng ?? "" }
+        public var communitySummary: String? { summary?.eng }
+        public var officialURL: URL? {
+            guard officialId.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil else { return nil }
+            return URL(string: "https://planet.hoyoverse.com/en-us/news?detail=" + officialId)
+        }
+    }
+
+    public func recentNews(since: String? = nil, limit: Int = 8) async throws -> [Announcement] {
+        guard (1...20).contains(limit), since.map({ NeighborGuide.BirthdayCalendar.gameDate($0) != nil }) ?? true else {
+            throw Failure.invalidQuery
+        }
+        var params = [URLQueryItem(name: "limit", value: String(limit))]
+        if let since { params.append(.init(name: "since", value: since)) }
+        let rows = try await read([Announcement].self, path: "news", route: "news", params: params)
+        guard rows.allSatisfy({ $0.officialURL != nil && !$0.headline.isEmpty && NeighborGuide.BirthdayCalendar.gameDate($0.date) != nil }) else {
+            throw Failure.unavailable
+        }
+        return Array(rows.filter { row in since.map { row.date >= $0 } ?? true }.sorted { $0.date > $1.date }.prefix(limit))
+    }
+
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -78,6 +232,94 @@ public actor CatalogueReader {
             else { related.append(match) }
         }
         return Array((exact + related).prefix(limit))
+    }
+
+    /// Reverse catalogue links describe possible uses, independently of a player's unlocks or bag.
+    public struct ItemUses: Sendable {
+        public struct Entry: Decodable, Sendable {
+            public let id: String
+            public let slug: String?
+            private let name: LocalText?
+            private let extra: [Fact]?
+            private struct Fact: Decodable, Sendable { let label, value: LocalText? }
+            public var title: String { name?.eng ?? slug ?? id }
+            fileprivate var ingredients: Set<String> {
+                let text = extra?.first { $0.label?.eng == "Ingredients" }?.value?.eng ?? ""
+                return Set(text.split(separator: "+").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+            }
+        }
+
+        public struct Group: Decodable, Sendable {
+            public let relation: String
+            public let entities: [Entry]
+        }
+
+        public let groups: [Group]
+        public let cookingLabels: Set<String>
+        public let unavailable: [String]
+    }
+
+    private struct LocalText: Decodable, Sendable { let eng: String? }
+
+    private struct IngredientEntry: Decodable, Sendable {
+        struct Reference: Decodable, Sendable { let name: LocalText? }
+        let id: String
+        let name: LocalText?
+        let countsAs: [Reference]?
+        let cooksInto: [ItemUses.Entry]?
+    }
+
+    public func itemUses(_ id: String, relation: String? = nil) async throws -> ItemUses {
+        guard RecipeGuide.isGatheringItemID(id), let kind = id.split(separator: ".").first else { throw Failure.invalidQuery }
+        let cooking = kind == "forage" && (relation == nil || relation == "cooksInto")
+        var groups: [ItemUses.Group] = []
+        var unavailable: [String] = []
+        var cookingLabels = Set<String>()
+        if !cooking || relation == nil {
+            do {
+                let links = try await read([ItemUses.Group].self, path: "\(kind)/\(id)/backlinks", route: "backlinks", params: [])
+                groups = links.filter { group in
+                    (!cooking || group.relation != "cooksInto") && (relation == nil || group.relation == relation)
+                }
+            } catch {
+                try Task.checkCancellation()
+                guard cooking else { throw error }
+                unavailable.append("Catalogue backlinks: \(error.localizedDescription)")
+            }
+        }
+        if cooking {
+            do {
+                let entries = try await read([IngredientEntry].self, path: "entities", route: "entities", params: [.init(name: "ids", value: id)])
+                guard let ingredient = entries.first(where: { $0.id == id }) else { throw Failure.missing }
+                var known = Set<String>()
+                var recipes = (ingredient.cooksInto ?? []).filter {
+                    $0.id.hasPrefix("recipe.") && known.insert($0.id).inserted
+                }
+                let names = [ingredient.name?.eng] + (ingredient.countsAs ?? []).map { $0.name?.eng }
+                let labels = Set(names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+                do {
+                    let index = try await read([ItemUses.Entry].self, path: "recipe", route: "recipe-list", params: [])
+                    guard !index.isEmpty else { throw Failure.unavailable }
+                    let detailed = Dictionary(grouping: index, by: \.id)
+                    recipes = recipes.map { detailed[$0.id]?.first ?? $0 }
+                    for row in index where row.id.hasPrefix("recipe.") && !labels.isDisjoint(with: row.ingredients) {
+                        guard known.insert(row.id).inserted else { continue }
+                        recipes.append(row)
+                        cookingLabels.insert(row.id)
+                    }
+                } catch {
+                    try Task.checkCancellation()
+                    guard !recipes.isEmpty else { throw error }
+                    unavailable.append("Recipe index: \(error.localizedDescription)")
+                }
+                groups.append(.init(relation: "cooksInto", entities: recipes))
+            } catch {
+                try Task.checkCancellation()
+                guard !groups.isEmpty else { throw error }
+                unavailable.append("Cooking links: \(error.localizedDescription)")
+            }
+        }
+        return ItemUses(groups: groups, cookingLabels: cookingLabels, unavailable: unavailable)
     }
 
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem]) async throws -> T {

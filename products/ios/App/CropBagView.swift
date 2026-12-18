@@ -74,15 +74,15 @@ struct CropBagView: View {
                 if !ingredients.isEmpty {
                     Section("Ingredients and gifts") {
                         ForEach(ingredients) { stack in
-                            VStack(alignment: .leading) {
-                                LabeledContent(stack.label, value: "\(stack.quantity) units")
-                                if plan.needsRecount(stack, ingredientID: stack.itemID) {
-                                    Text("Counted before a recipe or gift was finished. Check how much is left.")
-                                        .font(.footnote)
-                                }
-                                Text("\(stack.itemID) · \(stack.sourceLabel) · \(stack.observedAt.formatted())")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }.swipeActions(allowsFullSwipe: false) { forgetIconAction(stack) }
+                            if !sample && RecipeGuide.isGatheringItemID(stack.itemID) {
+                                NavigationLink {
+                                    ItemUsesView(stack: stack, isCrop: false, journal: journal, scope: scope)
+                                } label: { ingredientRow(stack, in: plan) }
+                                .swipeActions(allowsFullSwipe: false) { forgetIconAction(stack) }
+                            } else {
+                                ingredientRow(stack, in: plan)
+                                    .swipeActions(allowsFullSwipe: false) { forgetIconAction(stack) }
+                            }
                         }
                     }
                 }
@@ -133,7 +133,7 @@ struct CropBagView: View {
             catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
         }
         .sheet(item: $editor) { [shop] draft in
-            CropEditor(draft: draft, shop: shop, sample: sample) { value, forget in
+            CropEditor(draft: draft, shop: shop, sample: sample, journal: journal, scope: scope) { value, forget in
                 if forget { plan = try await journal.forgetCrop(itemID: value.itemID, in: scope) }
                 else {
                     guard let count = Int(value.units) else { throw PlayGoalJournal.InputError.invalidBagCount }
@@ -144,6 +144,17 @@ struct CropBagView: View {
         }
     }
 
+    private func ingredientRow(_ stack: BagCrop, in plan: PlayGoals) -> some View {
+        VStack(alignment: .leading) {
+            LabeledContent(stack.label, value: "\(stack.quantity) units")
+            if plan.needsRecount(stack, ingredientID: stack.itemID) {
+                Text("Counted before a recipe or gift was finished. Check how much is left.").font(.footnote)
+            }
+            Text("\(stack.itemID) · \(stack.sourceLabel) · \(stack.observedAt.formatted())")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     @ViewBuilder private func forgetIconAction(_ stack: BagCrop) -> some View {
         if stack.iconSample != nil {
             Button("Forget icon") {
@@ -151,6 +162,142 @@ struct CropBagView: View {
                     do { self.plan = try await journal.forgetBackpackIcon(stack, in: scope) }
                     catch { self.error = "Couldn’t remove the icon match. Reopen the bag to check the latest count." }
                 }
+            }
+        }
+    }
+}
+
+/// Public links for a confirmed bag item. Neither the count nor the selected planet leaves the phone.
+private struct ItemUsesView: View {
+    let stack: BagCrop
+    let isCrop: Bool
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var report: CatalogueReader.ItemUses?
+    @State private var failure: String?
+    @State private var attempt = 0
+    @State private var shown: [Int: Int] = [:]
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Last count", value: "\(stack.quantity)")
+                    .accessibilityIdentifier("item-uses-last-count")
+                Text(stack.observedAt.formatted()).font(.caption).foregroundStyle(.secondary)
+            }
+            if let report {
+                if report.groups.allSatisfy({ $0.entities.isEmpty }) {
+                    Text("No uses found in the catalogue. Other uses may exist.")
+                }
+                ForEach(Array(report.groups.enumerated()), id: \.offset) { index, group in
+                    if !group.entities.isEmpty {
+                        Section(relationTitle(group.relation)) {
+                            let count = shown[index, default: 12]
+                            ForEach(Array(group.entities.prefix(count).enumerated()), id: \.offset) { _, entry in
+                                destination(entry, labelOnly: group.relation == "cooksInto" && report.cookingLabels.contains(entry.id))
+                            }
+                            if group.entities.count > count {
+                                Button("Show more (\(group.entities.count - count))") { shown[index] = count + 12 }
+                            }
+                        }
+                    }
+                }
+                if !report.unavailable.isEmpty || failure != nil {
+                    Section {
+                        ForEach(Array(report.unavailable.enumerated()), id: \.offset) { _, warning in Text(warning) }
+                        if let failure { Text(failure) }
+                        Button("Try again") { attempt += 1 }
+                    }
+                }
+                Section {
+                    Link("Miracle Parade", destination: URL(string: "https://miracleparade.com")!)
+                } footer: { Text("These are public catalogue links. Check the game for unlocks, gift availability and exact ingredient grades.") }
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Looking up uses…") }
+        }
+        .navigationTitle(stack.label)
+        .task(id: attempt) {
+            failure = nil
+            do {
+                let id: String
+                if !isCrop { id = stack.itemID }
+                else if let linked = stack.catalogueItemID { id = linked }
+                else {
+                    let matches = try await CatalogueReader.shared.cropGrades().filter { $0.itemID == stack.itemID }
+                    guard matches.count == 1, let grade = matches.first else {
+                        if !Task.isCancelled { failure = "This crop grade has no unique catalogue match. Check the grade in game." }
+                        return
+                    }
+                    id = grade.id
+                }
+                let result = try await CatalogueReader.shared.itemUses(id)
+                try Task.checkCancellation()
+                report = result
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    @ViewBuilder private func destination(_ entry: CatalogueReader.ItemUses.Entry, labelOnly: Bool) -> some View {
+        let label = VStack(alignment: .leading, spacing: 4) {
+            Text(entry.title)
+            if labelOnly { Text("Ingredient label only · check grade").font(.caption).foregroundStyle(.secondary) }
+        }
+        if let slug = entry.slug, entry.id.hasPrefix("recipe.") {
+            NavigationLink {
+                CatalogueRecipeView(recipeID: entry.id, slug: slug, journal: journal, scope: scope)
+            } label: { label }
+        } else if let slug = entry.slug, entry.id.hasPrefix("neighbor.") {
+            NavigationLink {
+                ItemUseNeighborView(id: entry.id, slug: slug, journal: journal, scope: scope)
+            } label: { label }
+        } else { label }
+    }
+
+    private func relationTitle(_ relation: String) -> String {
+        switch relation {
+        case "lovedBy": "Loved by"
+        case "likedBy": "Liked by"
+        case "usedIn": "Crafting and other uses"
+        case "cooksInto": "Cooking ideas"
+        default: relation
+        }
+    }
+}
+
+private struct ItemUseNeighborView: View {
+    let id: String
+    let slug: String
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var visit: NeighborGuide.Visit?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let visit {
+                NeighborGiftView(neighbor: visit.neighbor, journal: journal, scope: scope, sample: false, initialVisit: visit)
+            } else if let failure {
+                VStack(spacing: 12) {
+                    Text(failure)
+                    Button("Try again") { attempt += 1 }
+                }
+            } else { ProgressView("Opening gift guide…") }
+        }
+        .task(id: attempt) {
+            guard visit == nil else { return }
+            failure = nil
+            do {
+                let result = try await NeighborGuide.shared.visit(slug)
+                guard result.neighbor.id == id else { throw CatalogueReader.Failure.missing }
+                try Task.checkCancellation()
+                visit = result
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
     }
@@ -175,6 +322,8 @@ private struct CropEditor: View {
     @State var draft: CropDraft
     let shop: HomeShopReading?
     let sample: Bool
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
     let save: (CropDraft, Bool) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
@@ -207,6 +356,11 @@ private struct CropEditor: View {
                 BagCountFields(sample: sample, units: $draft.units, screenshotTakenAt: $draft.screenshotTakenAt, error: $error)
                 if let existing = draft.existing {
                     Text("Last counted \(existing.observedAt.formatted())").font(.footnote)
+                    if !sample {
+                        NavigationLink("What can I use this for?") {
+                            ItemUsesView(stack: existing, isCrop: true, journal: journal, scope: scope)
+                        }
+                    }
                     Button("Forget this count", role: .destructive) { forgetting = true }
                 }
                 if let error { Text(error) }

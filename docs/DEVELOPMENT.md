@@ -40,6 +40,18 @@ Ask the assistant to “remember this” for a direct save. The `remember_journa
 
 Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` with pages uses `petit-player-v16` and includes pictures and corrections. Restore into a fresh directory. Readings-only exports exclude the pages.
 
+### Keep several moments from the desktop album
+
+Select individual screenshot files, or an album folder containing the pictures you want to keep. The local command imports its immediate PNG and JPEG files, each as its own page. It keeps the original bytes and skips pictures already saved in the same journal. An unreadable file is reported beside the successful saves. Retrying the selection preserves existing pages and their visibility.
+
+```sh
+uv run python -m petit_mcp.pages --state-dir PATH --moments "PhotoAlbum" --use-album-dates
+```
+
+Use `--use-album-dates` only after checking that the game's numeric filenames give the dates you expect. Other filenames leave the capture time unknown. Omit the flag if you want to add dates later, or give `--happened-at` with an offset when all selected pictures share the same capture time. Include `--uid` and `--server` to choose a planet, or omit both for your personal journal. Add `--private` if the entire batch is only for you. Use `--browse` afterwards to find the new page IDs, and ask your connected assistant to recall the saved pages when their visibility allows it.
+
+To take the same selected moments to the phone, add `--phone-packet moments.json` with a new destination filename. The packet contains the saved pages for the selected originals, their individual dates and visibility, and the original pictures. If some pictures cannot be read, the receipt reports those files and the packet contains the successful selection. Transfer it privately to Files, then use **Back up or restore pages → Choose a journal backup** in the corresponding phone journal. The file is readable by anyone who has access to it.
+
 ### Move a single page to Planet Journal
 
 Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
@@ -117,7 +129,9 @@ When you see **Resume** in the interactive planner, type `resume` to try your la
 
 Type `pause corner` in the interactive planner, choose a goal by number and use `unpause corner` to bring it back. You can also use `uv run --locked petit-plan goal edit garden --pause` and `--reopen`. The time and recipe reservations for that goal become available again, so check the updated surplus before selling. Saved recipes, counts and bookmarks stay intact. For just one visit, use `skip` or `skip keep`.
 
-The Python journal shares goals across your planets. Your assistant can use `list_goals(query="lamp")` to find words in titles, notes, bookmarks, story entries and recipe slugs, including completed goals. Newest bookmarks come first. The visit planner still follows your chosen order, priorities and time. `edit_goal` accepts a `story_entry` with `kind` set to `attempt` or `guess` and `text` containing the player’s words. Full backups with saved task boards use `petit-player-v18`. Story entries use v17, journal pages v16, put-away goals v15, recipes v14, bookmarks v13 and goal notes v12. Readings-only exports leave goals and saved checklists in the journal.
+The Python journal shares general goals across your planets. A saved setup belongs to the planet identified in that setup. Your assistant can use `list_goals(query="lamp")` to find words in titles, notes, bookmarks, story entries, recipe slugs and setup requirements, including completed goals. Newest bookmarks come first. The visit planner still follows your chosen order, priorities and time. `edit_goal` accepts a `story_entry` with `kind` set to `attempt` or `guess` and `text` containing the player’s words. Full backups with saved setups use `petit-player-v19`. Saved task boards use v18, story entries v17, journal pages v16, put-away goals v15, recipes v14, bookmarks v13 and goal notes v12. Readings-only exports leave goals and saved checklists in the journal.
+
+To keep a pictured setup in the Python journal, use `save_goal` with its `setup` field. Supply `planet` (UID and server), `requirements` (visible names and quantities, plus exact `item_id` choices the player confirmed), and optionally `name`, `captured_at`, and `journal_page_id`. A later `plan_saved_setup_goal(goal_id="garden")` checks the current dated bag for that planet. Changing the setup through `edit_goal` affects the saved checklist without applying any counts. Select the planet when planning a visit with multiple saved planets.
 
 To remember a recipe with a goal, use `uv run --locked petit-plan goal edit picnic --craft "Gingerbread Cookie" 2` after creating the picnic goal. Use the catalogue slug to save offline or an English name for a catalogue lookup. Repeat `--craft` in the same command for more recipes. The new list replaces the old one. Omit the option to keep the list, or use `goal edit picnic --clear-crafts` to remove it. Only slugs and batch counts are saved. The catalogue supplies the ingredients when you check the recipes or plan a sale.
 
@@ -219,7 +233,7 @@ When the Greenmarket Board opens, crop and seed listings can arrive in either or
 
 To keep Starmigo and Planet Card fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It reads Starmigo and Planet Card, waits 30 minutes after the pass finishes, and repeats until you press Ctrl+C. Omit the interval for a single pass. To collect web check-in too, use [the scheduled collector below](#keep-a-private-server-current), which runs the web check-in read separately. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
 
-Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. Empty history means no attempt was recorded here.
+Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. `section_readings` gives the latest date and source for each planet section, including older roster and collection readings. Missing sections are `null`. Both the tool and `petit-connect --status` include these dates. Empty history means no attempt was recorded here.
 
 An interactive reconnect updates each source’s status as soon as its page closes with a saved reading. If you finish the shop and close the Planet Card early, the shop success stands. Web check-in needs its own successful read. On a separate server, check again after the next transfer.
 

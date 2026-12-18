@@ -24,6 +24,9 @@ struct CropCareView: View {
 
     var body: some View {
         List {
+            if !sample {
+                NavigationLink("Upcoming crop rotations") { GameCalendarView() }
+            }
             if let guide {
                 let plan = guide.plan(grade: grade, skill: level, watered: watered, pests: pests)
                 Section {

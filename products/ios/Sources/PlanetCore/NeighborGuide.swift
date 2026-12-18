@@ -20,6 +20,24 @@ public struct NeighborGuide: Sendable {
         public let reaction: Reaction
     }
 
+    /// Public candidate facts can support a category clue without establishing an individual reaction.
+    public struct Candidate: Sendable {
+        public let id, title: String
+        public let reaction: Reaction?
+        public let traits: [String]
+
+        public init(id: String, title: String, reaction: Reaction?, traits: [String]) {
+            self.id = id
+            self.title = title
+            self.reaction = reaction
+            self.traits = traits
+        }
+
+        var report: String {
+            (["\(title) [\(id)] · \(reaction?.rawValue ?? "Unlisted (reaction unknown)")"] + traits).joined(separator: " · ")
+        }
+    }
+
     /// One listed favorite compared to a single planet's dated player counts.
     public struct Favorite: Identifiable, Sendable {
         public let gift: Gift
@@ -87,6 +105,8 @@ public struct NeighborGuide: Sendable {
         public let namesUnavailable: Bool
         let marketIDs: [String: String]?
         var syntheticExample = false
+        public var candidates: [Candidate] = []
+        public var profileFacts: [String] = []
         public var hints: Hints? {
             syntheticExample ? nil : NeighborGuide.giftHints(for: neighbor.slug)
         }
@@ -116,6 +136,10 @@ public struct NeighborGuide: Sendable {
         public var report: String {
             var lines = [neighbor.title]
             if let birthday { lines.append("Birthday: " + birthday) }
+            if !profileFacts.isEmpty {
+                lines.append("Miracle Parade public profile:")
+                lines += profileFacts
+            }
             for reaction in Reaction.allCases {
                 let choices = gifts.filter { $0.reaction == reaction }.map { gift in
                     gift.title == gift.id ? gift.id : "\(gift.title) [\(gift.id)]"
@@ -126,6 +150,10 @@ public struct NeighborGuide: Sendable {
             if namesUnavailable { lines.append("Some gift names are unavailable. Their catalogue IDs are shown.") }
             lines.append("Source: " + (source?.absoluteString ?? "Sample planet"))
             if let hints { lines.append(hints.report) }
+            if !candidates.isEmpty {
+                lines.append("Compared public candidates:")
+                lines += candidates.map(\.report)
+            }
             lines.append("An unlisted gift has an unknown reaction. Check your bag and today's gift availability.")
             return lines.joined(separator: "\n")
         }
@@ -141,8 +169,67 @@ public struct NeighborGuide: Sendable {
         let name: [String: String]?
         let lovedGifts, likedGifts, dislikedGifts: [Reference]?
         let birthday: Birthday?
+        private struct Galaxy: Decodable { let value: String? }
+        private struct Unlock: Decodable { let value: [String: String]? }
+        let profileFacts: [String]
+
+        private enum CodingKeys: String, CodingKey {
+            case id, kind, slug, name, lovedGifts, likedGifts, dislikedGifts, birthday, galaxy, unlock, extra
+        }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(String.self, forKey: .id)
+            kind = try fields.decode(String.self, forKey: .kind)
+            slug = try fields.decode(String.self, forKey: .slug)
+            name = try fields.decodeIfPresent([String: String].self, forKey: .name)
+            lovedGifts = try fields.decodeIfPresent([Reference].self, forKey: .lovedGifts)
+            likedGifts = try fields.decodeIfPresent([Reference].self, forKey: .likedGifts)
+            dislikedGifts = try fields.decodeIfPresent([Reference].self, forKey: .dislikedGifts)
+            birthday = try fields.decodeIfPresent(Birthday.self, forKey: .birthday)
+            var facts: [String] = []
+            if let galaxy = try? fields.decode(Galaxy.self, forKey: .galaxy), let value = galaxy.value {
+                facts.append("Galaxy: \(value)")
+            }
+            if let unlock = try? fields.decode(Unlock.self, forKey: .unlock), let value = unlock.value?["eng"] {
+                facts.append("Encounter: \(value)")
+            }
+            let relevant = Set(["role", "also likes", "also dislikes", "bff outfit", "secret recipe",
+                                "voyage skills", "luca fruit", "seasonal neighbor", "favorite home style"])
+            let extra = (try? fields.decode([Entity.Fact].self, forKey: .extra)) ?? []
+            for fact in extra {
+                if let label = fact.label?["eng"], relevant.contains(label.lowercased()),
+                   let value = fact.value?["eng"], !value.isEmpty {
+                    facts.append("\(label): \(value)")
+                }
+            }
+            profileFacts = facts
+        }
     }
-    private struct Entity: Decodable { let id: String; let name: [String: String]? }
+    private struct Entity: Decodable {
+        struct Fact: Decodable { let label, value: [String: String]? }
+        let id: String
+        let name: [String: String]?
+        let extra: [Fact]?
+
+        private enum CodingKeys: String, CodingKey { case id, name, extra }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(String.self, forKey: .id)
+            name = try fields.decodeIfPresent([String: String].self, forKey: .name)
+            extra = try? fields.decode([Fact].self, forKey: .extra)
+        }
+
+        var giftTraits: [String] {
+            let relevant = Set(["Color", "Material", "Type", "Style", "Dish type", "Ingredients"])
+            return (extra ?? []).compactMap { fact in
+                guard let label = fact.label?["eng"], relevant.contains(label),
+                      let value = fact.value?["eng"], !value.isEmpty else { return nil }
+                return "\(label): \(value)"
+            }
+        }
+    }
 
     /// Load fictional preferences only from the bundled practice calendar.
     public static func sampleVisits(from data: Data) throws -> [Visit] {
@@ -263,10 +350,11 @@ public struct NeighborGuide: Sendable {
         return try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: params)
     }
 
-    public func visit(_ slug: String) async throws -> Visit {
+    public func visit(_ slug: String, candidateIDs: [String] = []) async throws -> Visit {
         guard slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil else {
             throw CatalogueReader.Failure.invalidSlug
         }
+        guard candidateIDs.allSatisfy(RecipeGuide.isGatheringItemID) else { throw CatalogueReader.Failure.invalidQuery }
         let entry = try await reader.read(Detail.self, path: "neighbor/" + slug, route: "neighbor-detail", params: [])
         guard entry.kind == "neighbor", entry.slug == slug else { throw CatalogueReader.Failure.unavailable }
         let neighbor = Neighbor(id: entry.id, slug: entry.slug, name: entry.name)
@@ -283,12 +371,19 @@ public struct NeighborGuide: Sendable {
                 }
             }
         }
+        var seen = Set<String>()
+        let candidates = candidateIDs.filter { seen.insert($0).inserted }
+        let lookupIDs = ids + candidates.filter { reactions[$0] == nil }
         var names: [String: String] = [:]
-        if !ids.isEmpty {
-            let params = [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
+        var traits: [String: [String]] = [:]
+        if !lookupIDs.isEmpty {
+            let params = [URLQueryItem(name: "ids", value: lookupIDs.joined(separator: ","))]
             // The Neighbor record still establishes reactions if the separate name lookup fails.
             if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params) {
-                for item in items { names[item.id] = item.name?["eng"] }
+                for item in items {
+                    names[item.id] = item.name?["eng"]
+                    if candidates.contains(item.id) { traits[item.id] = item.giftTraits }
+                }
             }
             try Task.checkCancellation()
         }
@@ -296,6 +391,9 @@ public struct NeighborGuide: Sendable {
         let date = entry.birthday?.value
         return Visit(neighbor: neighbor, birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) },
                      gifts: gifts, namesUnavailable: ids.contains { names[$0] == nil },
-                     marketIDs: try await reader.marketIDs(for: Set(ids)))
+                     marketIDs: try await reader.marketIDs(for: Set(ids)),
+                     candidates: candidates.map { id in
+                         Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
+                     }, profileFacts: entry.profileFacts)
     }
 }

@@ -20,6 +20,8 @@ Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward*
 
 Ask “What should I do first in 15 minutes?” or “What changed since Friday?” In assistants that support MCP Apps, the plan and visit summary open as cards. When a comparison needs a choice, pick a planet by UID and server and a shop by label. The card keeps your original time budget or comparison date. A market label alone cannot identify your planet. In a text-only client, tell the assistant which entries to use.
 
+For a named Vignette, ask what its setup needs. The published checklist card compares specific item requirements with the selected planet’s dated bag counts, shows the listed area and reward, and keeps flexible categories open for in-game confirmation. A write connection can save the source-linked checklist as a goal. See [Vignette planning](private-origin.md#plan-a-vignette) for the interaction.
+
 The visit summary compares shared planet counters, home crop bids and shelves on their own dates. Only the latest shared Neighbor list is available, so the workspace cannot compare past rosters.
 
 Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track, stage cost or personal shortfall, pass requirement and any listed extra-copy price. During the season, **Find open Footprints** lets you select tasks and compare their possible earnings against a reward. Remove tasks from the estimate without changing your reported balance. Browsing the returned matches stays inside the card.

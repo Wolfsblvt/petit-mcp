@@ -17,6 +17,7 @@ from .journal import Journal, utc_instant
 from .private_files import write_private
 from .collection import CollectionEntry, Note
 from .goal_edits import SavedGoalStoryEntry
+from .gathering import SavedSetup
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
 from .planning import PlayPreferences
@@ -24,7 +25,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 19))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 20))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -123,8 +124,9 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     has_crafts = any("crafts" in goal for goal in goals)
     has_pauses = any(goal.get("paused") for goal in goals)
     has_stories = any("story_entries" in goal for goal in goals)
+    has_setups = any("setup" in goal for goal in goals)
     if (memories or visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes
-            or has_bookmarks or has_crafts or has_pauses or has_stories or task_boards):
+            or has_bookmarks or has_crafts or has_pauses or has_stories or task_boards or has_setups):
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
@@ -145,6 +147,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v17", journal_pages=memories)
         if task_boards:
             backup.update(format="petit-player-v18", journal_pages=memories, saved_task_boards=task_boards)
+        if has_setups:
+            backup.update(format="petit-player-v19", journal_pages=memories, saved_task_boards=task_boards)
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -354,6 +358,10 @@ def restore_player(source: Path, directory: Path) -> dict:
                 if version >= 14 and "crafts" in goal:
                     crafts = TypeAdapter(CraftingList).validate_python(goal["crafts"])
                     db.execute("INSERT INTO goal_crafts VALUES (?,?)", (goal["id"], json.dumps(crafts)))
+                if "setup" in goal:
+                    if version < 19:
+                        raise ValueError("Saved setups require a v19 backup.")
+                    Journal._write_setup(db, goal["id"], SavedSetup.model_validate(goal["setup"]))
                 if "story_entries" in goal:
                     if version < 17:
                         raise ValueError("Goal stories require a v17 backup.")

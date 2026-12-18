@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp.journal import Journal
+from petit_mcp.gathering import SavedSetup
 from petit_mcp.connection_status import refresh_warnings
 from petit_mcp import checkin
 from petit_mcp.market import latest_market
@@ -15,6 +16,24 @@ from petit_mcp.transfer import export_player, ingest_readings, main, restore_pla
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_saved_setup_round_trips_in_full_backup_and_is_removed_with_goal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            setup = SavedSetup.model_validate({"planet": {"uid": "42", "server": "one"},
+                "captured_at": "2026-12-17T09:00:00+00:00", "requirements": [{"name": "Bench", "quantity": 2}]})
+            book.save_goal("park", "Build the park", 3, 15, False, setup=setup)
+            book.save_goal("park", "Finish the park", 4, 10, False)
+            file = root / "backup.json"
+            export_player(book.path.parent, file)
+            self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["format"], "petit-player-v19")
+            restore_player(file, root / "restored")
+            restored = Journal(root / "restored" / "companion.sqlite3")
+            self.assertEqual(restored.list_goals(), book.list_goals())
+            restored.delete_goal("park")
+            restored.save_goal("park", "Another park", 3, None, False)
+            self.assertNotIn("setup", restored.list_goals()[0])
+
     def test_goal_stories_survive_backup_and_follow_only_the_original_goal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
+from petit_mcp import daily_tasks, farming, gathering, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall, visits
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
@@ -2479,6 +2479,19 @@ async def browser_specimen():
                     await first_move.get_by_role("heading", level=1, name="Check your price watch for Mint.").wait_for()
                     assert "Wheat" not in await frame.locator("#card").text_content()
                     assert await frame.locator("#rest-title").inner_text() == "More in this plan (2)"
+                    # Keep the user's expanded state across new results. Explicitly close the route for the preview.
+                    if await frame.locator("#rest").evaluate("el => el.open"):
+                        await frame.locator("#rest-title").click()
+                    itinerary = frame.get_by_role("list", name="Next suggested moves")
+                    assert await itinerary.get_by_role("button", name="Water 3 min").is_visible(), await frame.locator("#visit-preview").aria_snapshot()
+                    fishing_shortcut = itinerary.get_by_role("button", name="Go fishing 10 min")
+                    assert await fishing_shortcut.is_visible()
+                    await fishing_shortcut.click()
+                    fishing_heading = frame.locator("#later").get_by_role("heading", name="Go fishing", exact=True)
+                    assert await fishing_heading.evaluate("el => document.activeElement === el")
+                    assert not await itinerary.is_visible()
+                    await frame.locator("#rest-title").click()
+                    assert await fishing_shortcut.is_visible()
                     await frame.locator("#minutes").fill("24")
                     await page.clock.fast_forward(480_000)
                     await first_move.get_by_role("heading", level=1, name="Water", exact=True).wait_for(timeout=3000)
@@ -2486,6 +2499,8 @@ async def browser_specimen():
                     assert not await first_goal.count()
                     assert await frame.locator("#minutes").input_value() == "24"
                     assert await frame.locator("#rest-title").inner_text() == "More in this plan (1)"
+                    assert not await itinerary.get_by_role("button", name="Water 3 min").is_visible()
+                    assert await fishing_shortcut.is_visible()
                     assert await frame.get_by_role("button", name="Recheck saved bids").count() == 1
                     assert await first_move.get_by_role("button", name="Skip goal for now").is_visible()
                     assert await page.evaluate("requests.length === 0")
@@ -4680,5 +4695,504 @@ async def browser_specimen():
                     await context.close()
 
 
+async def setup_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    stamp = "2026-03-01T10:00:00Z"
+    requirements = [gathering.SetupRequirement(name=name, quantity=quantity) for name, quantity in
+                    [("Garden Bench", 2), ("Planter", 1), ("Flower Plant", 4), ("Lantern", 2), ("Reeds", 3)]]
+    index = [{"id": "furniture.1", "name": "Garden Bench"}, {"id": "furniture.2", "name": "Planter"},
+             {"id": "furniture.3", "name": "Lantern"}, {"id": "furniture.4", "name": "Lantern"},
+             {"id": "forage.5", "name": "Reeds"}, {"id": "furniture.6", "name": "Bluebell pot"}]
+    records = [{"item_id": item, "quantity": quantity, "observed_at": stamp} for item, quantity in
+               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2), ("furniture.6", 4)]]
+    place = {"id": "planetoid.fixture", "kind": "planetoid"}
+    entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
+                {"id": "forage.5", "name": "Reeds", "locations": [place]}]
+    role = {"uid": "42", "server": "fixture"}
+    async def fixture_plan(rows, published=False):
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
+            plan = await gathering.plan_setup(rows, records, "eng", None if published else datetime.fromisoformat(stamp), setup_name="Pocket Park",
+                reference_read_at=datetime.fromisoformat(stamp) if published else None,
+                reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
+            return {**plan, "role": role}
+
+    result = await fixture_plan(requirements)
+    selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row for row in requirements]
+    selected_result = await fixture_plan(selected)
+    category_rows = [row.model_copy(update={"item_id": "furniture.6"}) if row.name == "Flower Plant" else row for row in requirements]
+    category_result = await fixture_plan(category_rows)
+    published = await fixture_plan(requirements, published=True)
+    published_selected = await fixture_plan(selected, published=True)
+    request = {**role, "requirements": result["requirements"], "setup_name": "Pocket Park", "captured_at": stamp}
+
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_setup_requirements")
+            assert tool.annotations.readOnlyHint
+            uri = tool.meta["ui"]["resourceUri"]
+            assert uri == "ui://petit-planet/setup-v1.html"
+            saved_tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_saved_setup_goal")
+            assert saved_tool.annotations.readOnlyHint and saved_tool.meta["ui"]["resourceUri"] == uri
+            source = (await client.read_resource(uri)).contents[0].text
+            vignette_tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_vignette")
+            assert vignette_tool.annotations.readOnlyHint
+            vignette_source = (await client.read_resource(vignette_tool.meta["ui"]["resourceUri"])).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "setup-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                        <script>window.calls=[];window.updates=[];window.messages=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},message:{text:{}},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')window.calls.push(m);
+                        else if(m.method==='ui/update-model-context')window.updates.push(m);
+                        else if(m.method==='ui/message')window.messages.push(m);
+                        else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    async def deliver(data):
+                        await iframe.evaluate("(f,data)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent:data}},'*')", data)
+
+                    frame = page.frame_locator("iframe")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", request)
+                    await deliver(result)
+                    await frame.get_by_role("heading", name="Pocket Park").wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    assert await frame.get_by_text("1 short", exact=True).count() == 1
+                    assert await frame.get_by_text("Recount this item", exact=False).count() == 1
+                    assert await frame.get_by_text("No exact catalogue match", exact=False).count() == 1
+                    assert await frame.get_by_text("Several catalogue items match", exact=False).count() == 1
+                    assert await frame.get_by_role("heading", name="Fixture Isle").count() == 1
+                    assert await frame.locator("meter").count() == 2
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().top >= document.querySelector('#setup-items').getBoundingClientRect().bottom")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'dark'}},'*')")
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().left >= document.querySelector('#setup-items').getBoundingClientRect().right")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    async def choose_and_reply(label, response, expected):
+                        await frame.get_by_role("button", name=label, exact=True).click()
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": "plan_setup_requirements", "arguments": expected}, call
+                        await iframe.evaluate("(f,message)=>f.contentWindow.postMessage(message,'*')",
+                            {"jsonrpc": "2.0", "id": call["id"], "result": {"structuredContent": response}})
+
+                    selected_args = {**request, "requirements": selected_result["requirements"]}
+                    await choose_and_reply("Choose Lantern furniture.4", {**selected_result, "role": {"uid": "43", "server": "fixture"}}, selected_args)
+                    await frame.get_by_text("Couldn’t confirm that comparison", exact=False).wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result, selected_args)
+                    await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.setup_requirements")) == selected_result["requirements"]
+                    assert await frame.locator("meter").count() == 3
+                    await choose_and_reply("Clear item choice", result, request)
+                    await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).wait_for()
+                    await deliver(category_result)
+                    await frame.get_by_text("Selected item · Bluebell pot · furniture.6", exact=True).wait_for()
+                    assert await frame.get_by_text("Player-selected item for this requirement. Confirm it qualifies in game.", exact=True).count() == 1
+                    assert await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).count() == 1
+                    await page.evaluate("updates.length=0")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
+                        {"goal_id": "park"})
+                    await deliver({**result, "goal_id": "different"})
+                    await frame.get_by_text("Couldn’t confirm this saved setup. Ask your assistant to reopen it.").wait_for()
+                    await deliver({**result, "goal_id": "park"})
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result,
+                                           {**selected_args, "language": "eng", "captured_at": result["captured_at"]})
+                    await frame.get_by_text("Comparison updated. Save the revised choices to the goal through chat.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    saved_context = await page.evaluate("updates.shift().params.structuredContent")
+                    assert saved_context["setup_goal_id"] == "park"
+                    assert saved_context["setup_requirements"] == selected_result["requirements"]
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
+                        {"goal_id": "published-park"})
+                    await deliver({**published, "goal_id": "published-park"})
+                    await frame.get_by_text("Miracle Parade · Published checklist · Read", exact=False).wait_for()
+                    await choose_and_reply("Choose Lantern furniture.4", published_selected,
+                        {**role, "requirements": published_selected["requirements"], "language": "eng", "setup_name": "Pocket Park",
+                         "reference_read_at": published["reference_read_at"]})
+                    await frame.get_by_text("Comparison updated. Save the revised choices to the goal through chat.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    context_record = await page.evaluate("updates.shift().params.structuredContent")
+                    assert context_record["setup_reference_read_at"] == published["reference_read_at"]
+                    assert context_record["setup_goal_id"] == "published-park"
+                    await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
+                                   "coverage": result["coverage"]})
+                    await frame.get_by_text("5 to check", exact=True).wait_for()
+                    assert await frame.locator("meter").count() == 0
+                    await page.set_viewport_size({"width": 390, "height": 844})
+                    await page.evaluate("window.ready=false")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", vignette_source)
+                    await page.wait_for_function("window.ready")
+                    vignette_args = {**role, "name": "Park"}
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", vignette_args)
+                    await deliver({"status": "choose_vignette", "role": role, "requested_name": "Park", "observed_at": stamp,
+                                   "matches": [{"name": "Pocket Park"}, {"name": "Grand Park"}]})
+                    await frame.get_by_role("button", name="Pocket Park").click()
+                    await page.wait_for_function("calls.length===1")
+                    call = await page.evaluate("calls.shift()")
+                    assert call["params"] == {"name": "plan_vignette", "arguments": {**role, "name": "Pocket Park"}}
+                    vignette = {"name": "Pocket Park", "size": "4 x 4", "stars": 2,
+                                "rewards": [{"name": "Footprint", "qty": 300}],
+                                "specific_items": [{"name": "Garden Bench", "qty": 2, "ref": "furniture.1"}],
+                                "other_requirement": "Flower Plant x4"}
+                    vignette_report = {"status": "ok", "requested_name": "Pocket Park", "role": role, "vignette": vignette,
+                                       "observed_at": stamp, "gathering": {"items": [
+                                           row for row in published["gathering"]["items"] if row["item_id"] == "furniture.1"],
+                                           "places": [{"name": "Fixture Isle", "needed_items": ["furniture.1"]}]},
+                                       "setup_draft": {"planet": role, "reference_read_at": stamp, "requirements": [
+                                           {"name": "Garden Bench", "quantity": 2, "item_id": "furniture.1"},
+                                           {"name": "Flower Plant", "quantity": 4, "flexible": True}]}}
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": call["id"],
+                        "result": {"structuredContent": vignette_report}})
+                    await frame.get_by_role("heading", name="Pocket Park").wait_for()
+                    assert await frame.get_by_text("Published area", exact=True).count() == 1
+                    assert await frame.get_by_text("4 x 4", exact=True).count() == 1
+                    assert await frame.get_by_text("300 Footprint", exact=True).count() == 1
+                    assert await frame.get_by_text("1 short", exact=True).count() == 1
+                    assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("vignette-card.png")))
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'dark'}},'*')")
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    await frame.get_by_role("button", name="Add to my play plan").click()
+                    await page.wait_for_function("messages.length===1")
+                    message = await page.evaluate("messages.shift()")
+                    assert "Pocket Park" in message["params"]["content"][0]["text"]
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": message["id"], "result": {"isError": False}})
+                    await frame.get_by_text("Your chat accepted the save request.", exact=True).wait_for()
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
+async def gift_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
+    loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
+    unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"}}
+    lantern = {"id": "furniture.3", "name": "Blue Lantern", "catalogue_traits": {"color": "Blue"}}
+    result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-01T10:00:00Z",
+              "neighbor": {"id": "sample.neighbor", "slug": request["slug"], "name": "Cove"}, "suggestion": loved,
+              "gifts": {"loved": [loved], "liked": [], "disliked": [], "unlisted": [unknown], "conflicting": []},
+              "category_hints": {"likes": ["Desserts", "White"], "avoids": ["Fish"], "checked": "2026-02-28"}}
+    compared = {**result, "gifts": {**result["gifts"], "unlisted": [unknown, lantern]}}
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            tool = tools["show_neighbor_gift_comparison"]
+            assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/neighbor-gifts-v1.html"
+            assert not tools["plan_neighbor_visit"].meta
+            source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "gift-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')calls.push(m);
+                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+
+                    async def deliver(message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def reply(name, arguments, report):
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": name, "arguments": arguments}, call
+                        await deliver({"id": call["id"], "result": {"structuredContent": report}})
+
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_role("heading", name="Gifts for Cove").wait_for()
+                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
+                    assert await frame.get_by_text("material: Wood").count() == 1
+                    assert await frame.get_by_text("May like Desserts, White.").count() == 1
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_role("searchbox", name="Public item name").fill("Lantern")
+                    await frame.get_by_role("button", name="Find item").click()
+                    await reply("search_catalogue", {"query": "Lantern", "language": "eng", "limit": 20},
+                                {"status": "ok", "matches": [lantern, {"id": "neighbor.9", "name": "Not an item"}]})
+                    add = frame.get_by_role("button", name="Add Blue Lantern furniture.3 to comparison")
+                    await add.wait_for()
+                    assert not await frame.get_by_role("button", name="Add Not an item", exact=False).count()
+                    more = {**request, "candidates": [*request["candidates"], "furniture.3"]}
+                    await add.click()
+                    await reply("plan_neighbor_visit", more, {**compared, "neighbor": {"slug": "different"}})
+                    await frame.get_by_text("Couldn’t confirm that comparison.", exact=False).wait_for()
+                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
+                    await add.click()
+                    await reply("plan_neighbor_visit", more, compared)
+                    await frame.get_by_role("heading", name="Blue Lantern").wait_for()
+                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 2
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.neighbor_gift_comparison.candidates")) == more["candidates"]
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    await frame.get_by_role("button", name="Remove Blue Lantern").click()
+                    await reply("plan_neighbor_visit", request, result)
+                    await frame.get_by_role("heading", name="Blue Lantern").wait_for(state="detached")
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                        "status": "source_unavailable", "category_hints": result["category_hints"]}}})
+                    await frame.get_by_text("The catalogue could not confirm individual reactions right now.").wait_for()
+                    assert await frame.get_by_text("May like Desserts, White.").count() == 1
+                    await frame.get_by_role("button", name="Check catalogue again").click()
+                    await reply("plan_neighbor_visit", request, result)
+                    await frame.get_by_role("heading", name="Gifts for Cove").wait_for()
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
+async def calendar_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    request = {"starting": "2026-03-08", "language": "eng", "windows": 3}
+    result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-08T10:00:00Z",
+              "starting": request["starting"], "market": [
+                  {"start": "2026-03-08T06:00:00", "end": "2026-03-15T05:59:59", "featured_crops": ["Pear", "Wheat"]},
+                  {"start": "2026-03-15T06:00:00", "end": "2026-03-22T05:59:59", "featured_crops": ["Rice"]}],
+              "seasons": [{"start": "2026-03-01T06:00:00", "end": "2026-05-31T05:59:59", "season": "spring"}]}
+    new_request = {**request, "starting": "2026-03-16"}
+    updated = {**result, "starting": new_request["starting"], "market": result["market"][1:]}
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            tool = tools["show_game_calendar"]
+            assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/game-calendar-v1.html"
+            event_tool = tools["get_event_calendar"]
+            assert event_tool.annotations.readOnlyHint and event_tool.meta["ui"]["resourceUri"] == tool.meta["ui"]["resourceUri"]
+            source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "calendar-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                      <script>window.calls=[];window.updates=[];window.links=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')calls.push(m);
+                        else if(m.method==='ui/open-link')links.push(m);
+                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+
+                    async def deliver(message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def reply(report):
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": "get_game_calendar", "arguments": new_request}, call
+                        await deliver({"id": call["id"], "result": {"structuredContent": report}})
+
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_role("heading", name="Pear · Wheat").wait_for()
+                    assert await frame.locator("#calendar-market li[data-overlap=true]").count() == 1
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_label("In-game date").fill(new_request["starting"])
+                    await frame.get_by_role("button", name="Show date").click()
+                    await reply(result)  # A stale reply cannot replace the requested date.
+                    await frame.get_by_text("Couldn’t confirm the selected date. Previous windows are still shown.").wait_for()
+                    assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 1
+                    await frame.get_by_role("button", name="Show date").click()
+                    await reply(updated)
+                    await frame.get_by_text("From 2026-03-16").wait_for()
+                    assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 0
+                    await page.wait_for_function("updates.length===1")
+                    assert await page.evaluate("updates.shift().params.structuredContent.game_calendar.starting") == new_request["starting"]
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    event_request = {"starting": "2026-03-08", "limit": 20, "language": "eng"}
+                    event_report = {"status": "ok", "starting": event_request["starting"], "observed_at": result["observed_at"],
+                                    "coverage": "Check the original notice and personal eligibility.", "events": [
+                        {"name": "Sample reward week", "starts": "2026-03-04", "ends": "2026-03-10T05:59:59+08:00", "window": "listed_current",
+                         "rewards": "Sample gifts", "announcement_url": "https://planet.hoyoverse.com/en-us/news?detail=123"},
+                        {"name": "Ongoing reward", "starts": "2026-03-04", "end": None, "window": "listed_current", "until_claimed": True}]}
+                    await page.set_viewport_size({"width": 390, "height": 844})
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": event_request}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": event_report}})
+                    await frame.get_by_role("heading", name="Event deadlines").wait_for()
+                    assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
+                    assert not await frame.locator("#calendar-rotations").is_visible()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("event-calendar-card.png")))
+                    await frame.get_by_role("button", name="Read announcement").click()
+                    await page.wait_for_function("links.length===1")
+                    call = await page.evaluate("links.shift()")
+                    assert call["params"]["url"] == event_report["events"][0]["announcement_url"]
+                    await deliver({"id": call["id"], "result": {"isError": False}})
+                    await frame.get_by_label("In-game date").fill("2026-03-12")
+                    await frame.get_by_role("button", name="Show date").click()
+                    await page.wait_for_function("calls.length===1")
+                    call = await page.evaluate("calls.shift()")
+                    assert call["params"] == {"name": "get_event_calendar", "arguments": {**event_request, "starting": "2026-03-12"}}
+                    await deliver({"id": call["id"], "result": {"structuredContent": {**event_report, "starting": "2026-03-12", "events": event_report["events"][1:]}}})
+                    await frame.get_by_text("From 2026-03-12").wait_for()
+                    assert await frame.get_by_role("heading", name="Sample reward week").count() == 0
+                    await page.wait_for_function("updates.length===1")
+                    assert await page.evaluate("updates.shift().params.structuredContent.event_calendar.starting") == "2026-03-12"
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
+async def connection_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    old = "2026-03-08T10:00:00Z"
+    new = "2026-03-08T11:00:00Z"
+    before = {"status": "has_observations", "planet_cards": [{"uid": "42", "server": "fixture",
+        "complete_planet_card_at": old, "snapshot_observed_at": new, "source": "HoYoLAB Battle Chronicle",
+        "section_readings": {"profile": {"observed_at": new, "source": "HoYoLAB Battle Chronicle"},
+                             "neighbors": {"observed_at": old, "source": "HoYoLAB Planet Card"}}}], "market_views": {
+            "shop": {"observed_at": old, "crops": {"period_expired": True}, "goods": {"period_expired": True},
+                     "seeds": {"period_expired": False}},
+            "crop_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": True},
+            "seed_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": False}},
+        "web_check_in_observed_at": old, "local_refresh": {}, "collector_refresh": {
+            "planet_card": {"status": "sign_in_required", "finished_at": new, "action": "Sign back in on the collector."}},
+        "refresh_options": {source: [{"tool": "refresh_player_data", "arguments": {"source": source}}]
+                            for source in ("planet_card", "market", "web_check_in")},
+        "coverage": "Saved readings do not establish a current login."}
+    partial = {**before, "market_views": {**before["market_views"],
+        "shop": {"observed_at": new, "crops": {"period_expired": False}},
+        "crop_list": {"observed_at": new, "period_expired": False, "same_visit_as_shop": True}}}
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tool = next(t for t in (await client.list_tools()).tools if t.name == "get_connection_status")
+            assert tool.annotations.readOnlyHint
+            resource = tool.meta["ui"]["resourceUri"]
+            assert resource == "ui://petit-planet/connection-status-v1.html"
+            html = (await client.read_resource(resource)).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "connection-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True, viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                      jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                      else if(m.method==='ui/notifications/initialized')window.ready=true;
+                      else if(m.method==='tools/call')calls.push(m);else if(m.method==='ui/update-model-context')updates.push(m);
+                      else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}
+                      </script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", html)
+                    await page.wait_for_function("window.ready")
+
+                    async def deliver(message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def reply(name, arguments, result):
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": name, "arguments": arguments}, call
+                        await deliver({"id": call["id"], "result": {"structuredContent": result}})
+
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {}}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": before}})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_role("heading", name="Reading status").wait_for()
+                    await frame.get_by_text("Last attempt needed sign-in", exact=True).wait_for()
+                    neighbor = frame.locator(".connection-record").filter(has_text="Neighbor list")
+                    await neighbor.get_by_text("HoYoLAB Planet Card", exact=True).wait_for()
+                    await frame.get_by_text("Different visit from shop", exact=False).wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_role("button", name="Refresh Starmigo market").click()
+                    await reply("refresh_player_data", {"source": "market"}, {"source": "market", "status": "partial", "updated": ["shop", "crop_list"]})
+                    await reply("get_connection_status", {}, partial)
+                    await frame.get_by_text("New home reading confirmed. Some boards are still missing or from an earlier visit.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.connection_status.market_views.shop.observed_at")) == new
+                    await frame.get_by_role("button", name="Refresh Planet Card").click()
+                    await reply("refresh_player_data", {"source": "planet_card"}, {"source": "planet_card", "status": "sign_in_required"})
+                    await reply("get_connection_status", {}, partial)
+                    await frame.get_by_text("Sign-in required. No new complete reading confirmed.").wait_for()
+                    await frame.get_by_role("button", name="Check saved readings").click()
+                    await reply("get_connection_status", {}, partial)
+                    await frame.get_by_text("Saved reading dates checked.").wait_for()
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
+    asyncio.run(setup_browser_specimen())
+    asyncio.run(gift_browser_specimen())
+    asyncio.run(calendar_browser_specimen())
+    asyncio.run(connection_browser_specimen())

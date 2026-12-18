@@ -123,6 +123,23 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testConfirmedScreenshotDoughRetainsCaptureTimeAndNewerCount() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let capture = Date(timeIntervalSince1970: 50)
+        let now = Date(timeIntervalSince1970: 100)
+        let first = try await journal.recordDough(154, replacing: nil, in: scope, now: now, screenshotTakenAt: capture)
+        XCTAssertEqual(first.dough?.observedAt, capture)
+        XCTAssertEqual(first.dough?.origin, .screenshot)
+        let newer = try await journal.recordDough(100, replacing: first.dough, in: scope, now: now)
+        do {
+            _ = try await journal.recordDough(154, replacing: newer.dough, in: scope, now: now, screenshotTakenAt: capture)
+            XCTFail("Accepted an older screenshot in place of the current balance")
+        } catch PlayGoalJournal.InputError.supersededCount {}
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.dough, newer.dough)
+    }
+
     func testSeedShortfallLeadsToASurplusSaleWithoutChangingTheBag() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
@@ -486,6 +503,7 @@ final class PublicGuideTests: XCTestCase {
         let answer = try await session.answer("list_saved_tasks")
         XCTAssertTrue(answer.contains("1970-01-01"))
         XCTAssertTrue(answer.contains("Recheck in game"))
+        XCTAssertTrue(answer.contains("0 checked off · 0 open · 2 to recheck"))
         XCTAssertFalse(answer.contains("Unchecked Footprints list"))
         let tools = try await session.catalogue()
         let budget = #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"use_saved_checklist":true}"#
@@ -496,8 +514,11 @@ final class PublicGuideTests: XCTestCase {
         let id = board.taskID(for: footprint)
         let confirmation = try await tools.perform("set_saved_task_done", argumentsJSON: #"{"task_id":"\#(id)","done":false}"#)
         XCTAssertTrue(confirmation.contains("Unchecked Footprints list 2 Archiboos."))
+        XCTAssertTrue(confirmation.contains("0 checked off · 1 open · 1 to recheck"))
         let refreshed = try await journal.read(scope)
         let checked = try XCTUnwrap(refreshed.checklist)
+        let confirmedFootprint = try XCTUnwrap(checked.entries.first { $0.id == footprint.id })
+        XCTAssertTrue(confirmation.contains("Confirmed open " + checked.lastReported(confirmedFootprint).ISO8601Format()))
         XCTAssertEqual(checked.savedAt, board.savedAt)
         XCTAssertEqual(checked.currentOpen().flatMap(\.tasks).map(\.id), [footprint.id])
         XCTAssertEqual(checked.entries.filter { checked.needsRecheck($0) }.map(\.board), [.mingle])
@@ -507,6 +528,9 @@ final class PublicGuideTests: XCTestCase {
         try await journal.saveChecklist(marked, replacing: checked, in: scope)
         let changed = try await session.answer("list_saved_tasks")
         XCTAssertTrue(changed.contains("Checked off · Footprints · Garden day · Set 1"))
+        XCTAssertTrue(changed.contains("1 checked off · 0 open · 1 to recheck"))
+        let markedFootprint = try XCTUnwrap(marked.entries.first { $0.id == footprint.id })
+        XCTAssertTrue(changed.contains("Confirmed done " + marked.lastReported(markedFootprint).ISO8601Format()))
         XCTAssertTrue(changed.contains("Mingle · Water the pear trees"))
         XCTAssertFalse(changed.contains("Archiboos"))
         try await journal.saveChecklist(nil, replacing: marked, in: scope)
@@ -629,9 +653,14 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(stored.lastReported(storedFootprint), board.savedAt)
         let restored = try await tools.perform("set_saved_task_done", argumentsJSON: reopen)
         XCTAssertTrue(restored.contains("Unchecked Footprints list 2 Archiboos."))
+        let reopenedPlan = try await journal.read(.personal)
+        let reopenedBoard = try XCTUnwrap(reopenedPlan.checklist)
+        let reopenedFootprint = try XCTUnwrap(reopenedBoard.entries.first { $0.id == footprint.id })
+        XCTAssertTrue(reopenedBoard.completed.isEmpty)
+        XCTAssertGreaterThanOrEqual(reopenedBoard.lastReported(reopenedFootprint), stored.lastReported(storedFootprint))
 
         let replacement = DailyGuide.Checklist(guide: guide, openIDs: [0], at: board.savedAt.addingTimeInterval(1))
-        try await journal.saveChecklist(replacement, replacing: board, in: .personal)
+        try await journal.saveChecklist(replacement, replacing: reopenedBoard, in: .personal)
         for arguments in [check, #"{"task_id":"\#(replacement.taskID(for: footprint))","done":"false"}"#] {
             do {
                 _ = try await tools.perform("set_saved_task_done", argumentsJSON: arguments)

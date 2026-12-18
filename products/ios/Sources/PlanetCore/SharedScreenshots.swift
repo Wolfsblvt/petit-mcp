@@ -2,12 +2,18 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// The Share extension can leave pictures here. It never opens a journal or guesses an account.
+/// The Share extension and Shortcuts can leave pictures here without choosing a journal or account.
 public struct SharedScreenshots: Sendable {
     private let directory: URL
 
     public static var device: Self? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.wolfsblvt.petitplanet.journal")
+        #if targetEnvironment(simulator)
+        if let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_SHARE_INBOX"], let journey = UUID(uuidString: value) {
+            return Self(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PlanetJournalUITests", isDirectory: true)
+                .appendingPathComponent(journey.uuidString, isDirectory: true).appendingPathComponent("shared-screenshots", isDirectory: true))
+        }
+        #endif
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.wolfsblvt.petitplanet.journal")
             .map { Self(directory: $0.appendingPathComponent("Screenshots", isDirectory: true)) }
     }
 
@@ -29,6 +35,26 @@ public struct SharedScreenshots: Sendable {
         let staging = folder.appendingPathComponent("." + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
         return staging
+    }
+
+    /// Preserve a selected image delivered as bytes by a Shortcut. The batch becomes visible only after the original is complete.
+    public func enqueue(_ data: Data, suggestedName: String) throws {
+        guard let image = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(image) == .statusComplete, CGImageSourceGetCount(image) > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let staging = try begin()
+        do {
+            let target = staging.appendingPathComponent(Self.filename(index: 0, suggested: Self.albumDate(suggestedName)))
+            try data.write(to: target, options: .atomic)
+            #if os(iOS)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
+            #endif
+            try finish(staging)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
     }
 
     /// Ask for the provider's registered image formats before requesting the generic image representation.
@@ -64,8 +90,7 @@ public struct SharedScreenshots: Sendable {
             throw CocoaError(.fileReadCorruptFile)
         }
         let suggested = Self.albumDate(suggestedName ?? "") ?? Self.albumDate(source.lastPathComponent)
-        let stamp = suggested.map { ".\(Int64(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? ""
-        let filename = String(index) + stamp
+        let filename = Self.filename(index: index, suggested: suggested)
         let target = staging.appendingPathComponent(filename)
         let temporary = staging.appendingPathComponent("." + filename)
         let files = FileManager.default
@@ -75,6 +100,11 @@ public struct SharedScreenshots: Sendable {
         try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
         #endif
         try files.moveItem(at: temporary, to: target)
+    }
+
+    private static func filename(index: Int, suggested: Date?) -> String {
+        let stamp = suggested.map { ".\(Int64(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? ""
+        return String(index) + stamp
     }
 
     /// PC album names look like Unix milliseconds. Offer this as a hint only, never automatic count evidence.

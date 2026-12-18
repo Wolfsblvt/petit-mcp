@@ -110,6 +110,21 @@ final class CropBagTests: XCTestCase {
         }
     }
 
+    func testSingletonReviewFixtureHasVisibleIconsWithoutInventedQuantities() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-grid", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let image = try XCTUnwrap(BackpackGrid.uprightImage(in: bytes))
+        let slots = await BackpackGrid.slots(in: bytes)
+        XCTAssertEqual(slots.count, 8)
+        let first = try XCTUnwrap(slots.first)
+        let rect = CGRect(x: first.minX * CGFloat(image.width), y: first.minY * CGFloat(image.height),
+                          width: first.width * CGFloat(image.width), height: first.height * CGFloat(image.height))
+        let crop = try XCTUnwrap(image.cropping(to: rect))
+        let reading = try await BackpackSlot.read(crop)
+        XCTAssertNotNil(reading)
+        XCTAssertNil(reading?.quantity)
+    }
+
     func testBackpackSlotImageAppliesCaptureOrientationAtFullResolution() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 256, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -166,6 +181,21 @@ final class CropBagTests: XCTestCase {
         try reopened.remove(batch)
         XCTAssertTrue(try inbox.pending().isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testShortcutScreenshotUsesTheSamePrivateInbox() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = SharedScreenshots(directory: folder)
+        XCTAssertThrowsError(try inbox.enqueue(Data("invalid image".utf8), suggestedName: "broken.png"))
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        try inbox.enqueue(bytes, suggestedName: "1700000000000.png")
+        let batch = try XCTUnwrap(SharedScreenshots(directory: folder).pending().first)
+        let saved = try XCTUnwrap(batch.pictures.first)
+        XCTAssertEqual(saved.lastPathComponent, "0.1700000000000")
+        XCTAssertEqual(try Data(contentsOf: saved), bytes)
     }
 
     func testAlbumScreenshotUsesTheConfirmedDateForAConfidentStack() async throws {

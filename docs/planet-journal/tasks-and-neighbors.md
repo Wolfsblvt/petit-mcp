@@ -22,7 +22,7 @@ If you lose connectivity or Miracle Parade asks the phone to wait, **Daily tasks
 
 Choose **Save checklist** to keep the selected tasks in this plan. Open **Saved checklist** from the plan even offline. In **What should I do first?** or on the planet, use **Mark done** for each board that actually counted the activity. Undo the last check there, or reopen a counter in **Saved checklist**. These buttons leave your goals and available minutes alone. Unsaved selections and the entered First Bazaar total disappear when you leave Daily tasks.
 
-On another device calendar day, older counters appear under **Check in game**. After checking the game, tap **Confirm open** or **Mark done** for the counter you saw. The planner can use that counter immediately while the other rows keep their original observation dates. The app uses the device’s calendar day and leaves the game’s actual reset time for you to verify. Clear the checklist or confirm a replacement to start fresh.
+On another device calendar day, older counters appear under **Check in game**. After checking the game, tap **Confirm open** or **Mark done** for the counter you saw. The planner can use that counter immediately while the other rows keep their original observation dates. A counter confirmed since the list was created shows its own confirmation time. The app uses the device’s calendar day and leaves the game’s actual reset time for you to verify. Clear the checklist or confirm a replacement to start fresh.
 
 ### Ask about tasks in chat
 
@@ -32,7 +32,7 @@ To keep guide rewards, ask the assistant to save the matching tasks once you’v
 
 Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. On your own plan, a task or visit answer links to **Open Daily tasks**. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. Set `shared_only` to `true` to find shared objectives with or without a search word.
 
-Ask **What’s left on my checklist?** for the saved date, unchecked objectives, completed counters and rows to recheck. In chat, name the board and counter you confirmed in game. The assistant can use `list_saved_tasks` and `set_saved_task_done` to record its status. Replacing the list gives its counters fresh IDs, even when the same objective appears again. Ask what a Keepsake would cost after the rewards from your current open Footprints. **Compare unchecked Footprints** opens the same estimate from the saved checklist. Older and completed counters stay outside the estimate, and your balance changes only when you enter it.
+Ask **What’s left on my checklist?** for the saved date, unchecked objectives, completed counters, individual confirmation times and rows to recheck. In chat, name the board and counter you confirmed in game. The assistant can use `list_saved_tasks` and `set_saved_task_done` to record its status. Replacing the list gives its counters fresh IDs, even when the same objective appears again. Ask what a Keepsake would cost after the rewards from your current open Footprints. **Compare unchecked Footprints** opens the same estimate from the saved checklist. Older and completed counters stay outside the estimate, and your balance changes only when you enter it.
 
 The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
 
@@ -53,6 +53,8 @@ Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchar
 **Gift clues** shows broad tastes for ten Neighbors, along with two community sources and the date they were compared. Try asking the assistant about Heyu’s favorite colors. A clue can give you an idea to try in game. Only individually listed favorites qualify for automatic bag suggestions. [How the guides are compared](../source-coverage.md#gift-categories)
 
 Type an exact name such as **Heyu** in **Neighbor gift guide** to see the bundled clues before searching. They work offline. Tap **Find Neighbor** to look up that Neighbor’s birthday and individual gifts when the catalogue is available.
+
+Open the Neighbor and choose **Compare possible gifts**. Search for a public item name, then add the items you want to compare. Their individual reactions and any catalogue traits, such as color, material or ingredients, appear together with the dated gift clues. Remove an item when you are done. An unlisted reaction stays unknown. Comparing does not change your bag or saved visit. On the sample planet, try Wheat and the fictional Sample scarf to see both outcomes offline.
 
 On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names.
 

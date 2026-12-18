@@ -438,6 +438,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                         savedClue(for: agenda.selected[index], scope: saved.scope)
+                        if agenda.selected[index].setup != nil {
+                            Button("Check setup and backpack") {
+                                editing = saved.plan.goals.first { $0.id == agenda.selected[index].id }
+                            }
+                            .disabled(updating)
+                        }
                         if agenda.selected[index].id == firstPackingID {
                             RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) { updated in
                                 self.saved?.plan = updated
@@ -498,6 +504,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
                     }
+                    NavigationLink("Check event deadlines") { GameEventCalendarView() }
                     if let longer = agenda.longerVisit {
                         Button("Try \(longer.minutes) minutes") { visitMinutes = String(longer.minutes) }
                             .accessibilityHint("Replan this visit. Your usual budget stays the same.")

@@ -298,6 +298,15 @@ public struct DailyGuide: Decodable, Sendable {
             DailyGuide.group(entries.filter { !completed.contains($0.id) && !needsRecheck($0, at: date) })
         }
 
+        /// Separate previous-day counters from confirmed completion and open work.
+        public func statusSummary(at date: Date = .now) -> String {
+            let current = entries.filter { !needsRecheck($0, at: date) }
+            let done = current.filter { completed.contains($0.id) }.count
+            let old = entries.count - current.count
+            if old == 0 { return "\(done) of \(entries.count) checked off" }
+            return "\(done) checked off · \(current.count - done) open · \(old) to recheck"
+        }
+
         /// The row number alone can refer to an unrelated counter after the player replaces the list.
         public func taskID(for entry: Entry) -> String {
             if let reportID = entry.reportID { return reportID.uuidString }
@@ -307,13 +316,15 @@ public struct DailyGuide: Decodable, Sendable {
         /// Describe the saved snapshot even if today's catalogue or the player's boards have changed.
         public var report: String {
             let now = Date.now
-            var lines = ["Checklist saved \(savedAt.ISO8601Format()) · \(completed.count) of \(entries.count) checked off.",
+            var lines = ["Checklist saved \(savedAt.ISO8601Format()) · \(statusSummary(at: now)).",
                          "Player checkmarks only. Verify these counters in game after a reset."]
             if let offlineNotice { lines.append(offlineNotice) }
             let remaining = currentOpen(at: now)
             for activity in remaining {
                 lines.append("Unchecked · \(activity.action)")
-                lines += activity.tasks.map { "\($0.details)\nTask ID \(taskID(for: $0))" }
+                lines += activity.tasks.map {
+                    "\($0.details)\nConfirmed open \(lastReported($0).ISO8601Format())\nTask ID \(taskID(for: $0))"
+                }
             }
             if remaining.isEmpty, entries.allSatisfy({ completed.contains($0.id) && !needsRecheck($0, at: now) }) {
                 lines.append("All selected tasks are checked off.")
@@ -323,7 +334,7 @@ public struct DailyGuide: Decodable, Sendable {
                     let previous = completed.contains(entry.id) ? "checked off" : "open"
                     lines.append("Recheck in game · previously \(previous) at \(lastReported(entry).ISO8601Format())\n\(entry.details)\nTask ID \(taskID(for: entry))")
                 } else if completed.contains(entry.id) {
-                    lines.append("Checked off · \(entry.label) · \(entry.action)\nTask ID \(taskID(for: entry))")
+                    lines.append("Checked off · \(entry.label) · \(entry.action)\nConfirmed done \(lastReported(entry).ISO8601Format())\nTask ID \(taskID(for: entry))")
                 }
             }
             if let rewards = Snowfall.Footprints(remaining, savedAt: savedAt) {
