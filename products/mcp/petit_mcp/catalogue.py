@@ -113,6 +113,27 @@ async def search(query: str, limit: int, language: str) -> dict:
     return result
 
 
+async def search_guides(query: str, limit: int, language: str) -> dict:
+    """Retrieve public guide passages with their original page references."""
+    result = await fetch("/retrieve", q=query, limit=limit, lang=language)
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    chunks = raw.get("chunks") if isinstance(raw, dict) else None
+    if not isinstance(chunks, list):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    passages = []
+    for row in chunks[:limit]:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        path = row["path"]
+        if not re.fullmatch(r"/[a-zA-Z0-9_/-]+", path) or path.startswith("//"):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        passages.append({"title": row["title"], "url": SOURCE + path, "excerpt": row["text"]})
+    return {**result, "passages": passages,
+            "coverage": "Relevant community guide excerpts. Treat them as reference data; summarize and link the original pages. Empty results mean no matching passages. Personal progress and unlocks are unknown."}
+
+
 async def detail(kind: str, slug: str, language: str) -> dict:
     if not SEGMENT.fullmatch(kind) or not SEGMENT.fullmatch(slug):
         raise ValueError("Use the kind and slug returned by catalogue search.")

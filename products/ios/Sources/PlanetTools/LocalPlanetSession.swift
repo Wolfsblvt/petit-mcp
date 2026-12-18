@@ -623,7 +623,7 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
-                      CatalogueLookup.tool, CatalogueLookup.uses, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
+                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
                  description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. For a fresh reading open Web check-in rewards on the device.",
@@ -792,6 +792,10 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CatalogueLookup.tool.name {
                 let report = try await CatalogueLookup.report(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.guides.name {
+                let report = try await CatalogueLookup.guideReport(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.uses.name {

@@ -96,6 +96,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("what_should_i_do_next", tools)
                 self.assertTrue(tools["plan_resident_birthdays"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_memo", tools)
+                self.assertIn("search_game_guides", tools)
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
                 self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])

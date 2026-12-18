@@ -10,6 +10,23 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_guide_search_keeps_source_pages_and_handles_empty_or_invalid_replies(self):
+        from petit_mcp.server import search_game_guides
+
+        passage = {"title": "Sample Bond guide", "path": "/guides/sample-bond", "text": "Complete the sample Memo."}
+        def response(data):
+            return {"status": "ok", "source": catalogue.SOURCE, "data": data}
+        with patch.object(catalogue, "fetch", side_effect=[response({"chunks": [passage]}),
+                response({"chunks": []}), response({"chunks": [{**passage, "path": "//other.example"}]}),
+                {"status": "rate_limited"}]) as lookup:
+            found = await search_game_guides("sample bond")
+            self.assertEqual(found["passages"], [{"title": passage["title"],
+                "url": catalogue.SOURCE + passage["path"], "excerpt": passage["text"]}])
+            lookup.assert_awaited_once_with("/retrieve", q="sample bond", limit=4, lang="eng")
+            self.assertEqual((await search_game_guides("unknown"))["passages"], [])
+            self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
+            self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
+
     async def test_simultaneous_readers_share_only_the_same_public_query(self):
         requests = []
         started = asyncio.Event()

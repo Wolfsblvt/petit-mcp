@@ -72,6 +72,31 @@ public actor CatalogueReader {
         let groups: [Group]
     }
 
+    /// A passage returned by the public guide search, with its source page.
+    public struct GuidePassage: Decodable, Sendable {
+        public let title, text: String
+        private let path: String
+
+        public var sourceURL: URL? {
+            guard !path.hasPrefix("//"), path.range(of: #"^/[a-zA-Z0-9_/-]+$"#, options: .regularExpression) != nil else { return nil }
+            return URL(string: "https://miracleparade.com" + path)
+        }
+    }
+
+    private struct GuideResponse: Decodable, Sendable { let chunks: [GuidePassage] }
+
+    /// Search community gameplay guides using public terms only.
+    public func searchGuides(_ query: String, limit: Int = 4) async throws -> [GuidePassage] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...200).contains(text.count), (1...8).contains(limit) else { throw Failure.invalidQuery }
+        let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
+            .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
+        ])
+        let passages = Array(reply.chunks.prefix(limit))
+        guard passages.allSatisfy({ $0.sourceURL != nil }) else { throw Failure.unavailable }
+        return passages
+    }
+
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -61,6 +61,9 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Reeds", "limit": "8"] {
             body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
             status = 200
+        } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "sample bond", "limit": "4"] {
+            body = #"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."}]}"#
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -220,6 +223,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(matches.contains("Pear · crop · catalogue ID crop.001"), matches)
         XCTAssertTrue(matches.contains("Pear · forage · catalogue ID forage.77"), matches)
         XCTAssertFalse(matches.contains("Pear Tart"), matches)
+        let passages = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"sample bond"}"#)
+        XCTAssertTrue(passages.contains("https://miracleparade.com/guides/sample-bond"), passages)
+        XCTAssertTrue(passages.contains("Complete the sample Memo."), passages)
         let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
         let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)
