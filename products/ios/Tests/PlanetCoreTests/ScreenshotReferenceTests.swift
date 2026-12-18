@@ -76,6 +76,7 @@ final class ScreenshotReferenceTests: XCTestCase {
             ("300", 0.05, 0.1), ("Not Set Up", 0.47, 0.1)
         ])
         XCTAssertEqual(photo.referenceNote, "Setup checklist · Pocket park\nBench x2\nTrees × 3\nSize up to 3 × 3\nNot set up at capture")
+        XCTAssertEqual(photo.setupRequirements, [.init(name: "Bench", quantity: 2), .init(name: "Trees", quantity: 3)])
         XCTAssertTrue(photo.automaticStacks().isEmpty)
     }
 

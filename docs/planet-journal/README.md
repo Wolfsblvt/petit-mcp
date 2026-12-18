@@ -57,6 +57,8 @@ Open your saved planet and import a photo with a friend, a backpack screenshot, 
 
 Then ask on-device Sprout, “What did the garden setup need? Compare it with the dated counts in this planet’s bag, and tell me what I should check in game.” A stack you haven’t captured is still unknown. If you only want to go back to the evening with your friend, ask Sprout to find the photo using the words you saved.
 
+For a saved **Setup checklist** screenshot in a planet journal, tap **Compare with my bag** to see the visible item requirements beside matching dated counts, without needing a model or network connection. A unique identified backpack name gives an estimate of the recorded shortfall. Similar names, unlinked personal labels and unrecorded stacks remain uncertain. Open the original picture and check the exact game item before planning the setup. Sprout can request the same comparison when it reads a setup screenshot from your journal.
+
 ### Review a batch
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.

@@ -20,13 +20,21 @@ public struct ScreenshotCount: Equatable, Sendable {
 
 /// Temporary suggestions for a player-selected screenshot. Only the player identifies the item.
 public struct ScreenshotText: Sendable {
+    public struct SetupRequirement: Equatable, Sendable {
+        public let name: String
+        public let quantity: Int
+    }
+
     private let lines: [String]
     private let confident: [String]
     public let referenceNote: String?
+    public let setupRequirements: [SetupRequirement]
     init(lines: [String], confident: [String] = [], boxes: [CGRect] = []) {
         self.lines = lines
         self.confident = confident
-        referenceNote = Self.reference(lines: lines, boxes: boxes)
+        let reference = Self.reference(lines: lines, boxes: boxes)
+        referenceNote = reference?.note
+        setupRequirements = reference?.requirements ?? []
     }
 
     /// Indicates whether any text could update the bag after an exact catalogue match.

@@ -163,7 +163,8 @@ struct ScreenshotInbox: View {
                             Text("Or drop pictures here").foregroundStyle(.secondary)
                             #if targetEnvironment(simulator)
                             if ProcessInfo.processInfo.arguments.contains("-ImportScreenshot"),
-                               let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
+                               let url = Bundle.main.url(forResource: ProcessInfo.processInfo.arguments.contains("-ImportSetup")
+                                                         ? "sample-setup-checklist" : "sample-crop-bag", withExtension: "png") {
                                 Button("Use sample screenshot") {
                                     accept([.document(url)])
                                 }
@@ -716,6 +717,7 @@ private struct ScreenshotCard: View {
                         JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
                     }
                     DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
+                    SetupBagReviewButton(scope: scope, page: saved)
                     Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
                 } else if !busy, let data {
@@ -938,6 +940,77 @@ struct ScreenshotNoteSuggestion: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(note).font(.callout).textSelection(.enabled)
                 Button("Add to my note") { words += (words.isEmpty ? "" : "\n") + note }
+            }
+        }
+    }
+}
+
+/// Read a filed setup screenshot and compare its visible requirements with this planet's dated reports.
+struct SetupBagReviewButton: View {
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    @State private var showing = false
+    @State private var rows: [(String, String)]?
+    @State private var failed = false
+
+    var body: some View {
+        let pictureIndex = page.referencePictureIndex ?? 0
+        if scope.role != nil, page.title == ScreenshotText.Subject.setup.journalTitle,
+           page.pictures.indices.contains(pictureIndex) {
+            let key = page.pictures[pictureIndex]
+            Button("Compare with my bag") {
+                rows = nil
+                failed = false
+                showing = true
+            }
+            .sheet(isPresented: $showing) {
+                NavigationStack {
+                    Group {
+                        if let rows {
+                            List {
+                                Section {
+                                    if let date = page.happenedAt {
+                                        Text("Setup captured \(date.formatted())")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    if page.pictures.count > 1 { Text("Picture \(pictureIndex + 1)") }
+                                    if let correction = page.correction { Text(correction) }
+                                    if rows.isEmpty {
+                                        Text("No readable item requirements. Check the original screenshot.")
+                                    }
+                                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(row.0).font(.headline)
+                                            Text(row.1).font(.subheadline).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                } footer: {
+                                    Text("Compare approximate screenshot requirements with saved counts. Check the exact items and current quantities in game.")
+                                }
+                            }
+                        } else if failed {
+                            Text("Couldn’t read the setup. Return to the journal page and check its original picture.")
+                                .padding()
+                        } else {
+                            ProgressView("Reading the setup and your bag…")
+                        }
+                    }
+                    .navigationTitle("Setup and backpack")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showing = false } } }
+                }
+                .task {
+                    do {
+                        let data = try await MemoryBook.device.picture(key, on: page, in: scope, forAssistant: false)
+                        let text = try await ScreenshotText.read(data)
+                        let plan = try await PlayGoalJournal.device.read(scope)
+                        try Task.checkCancellation()
+                        rows = text.setupRequirements.map { ($0.label, $0.backpackComparison(in: plan)) }
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        failed = true
+                    }
+                }
             }
         }
     }
