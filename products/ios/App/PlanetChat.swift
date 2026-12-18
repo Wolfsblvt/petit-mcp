@@ -841,7 +841,7 @@ private struct CloudConversation: View {
                         Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
                         Toggle("Include this journal", isOn: $includeJournal)
                         if includeJournal {
-                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. Changes you request are saved in the same journal on this phone.")
+                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. If live price checks are enabled in Market, Sprout can refresh prices when needed for your question. Changes you request are saved in the same journal on this phone.")
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }
@@ -1019,7 +1019,8 @@ private struct ApplePlanetChat: View {
             opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals, homeShop: shop,
                                                        samplePrices: sample, checkIn: .device,
                                                        memories: provider.isCloud || sample ? nil : .device,
-                                                       shopJournal: sample ? nil : .appDisplay)
+                                                       shopJournal: sample ? nil : .appDisplay,
+                                                       marketRefresh: sample ? nil : { await ForegroundMarket.shared.refreshNow() })
         }
         let discovered: LocalPlanetSession.Catalogue
         do {
@@ -1078,7 +1079,7 @@ private struct ApplePlanetChat: View {
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
             Cite sources and dates. Category totals cannot identify missing items. The home shop has no planet ID.
-            Recheck bids before recommending a sale. Earlier buyer codes can go out of date.
+            Recheck bids before recommending a sale. Earlier buyer codes can go out of date. Use refresh_market when available and current prices matter. If it fails, identify the saved display's date and limits.
             For options missing from a specialized tool, discover its full schema and use perform_journal_tool.
             Additional selected operations and their MCP input schemas:
             \(schemas)
@@ -1147,7 +1148,8 @@ private struct ApplePlanetChat: View {
                 }
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.
-                    For a saved recipe find its goal ID first. Only select a change when the player asks to make it.
+                    For a saved recipe find its goal ID first. Only select a player-record change when the player asks to make it.
+                    For a time-sensitive market question, select refresh_market when available so the answer can use a newly checked display.
                     \(catalogue.index)
                     """)
                 let screen = guidesOnly ? "Public guides only" : (scope.role == nil ? "Personal play plan" : "Selected planet")

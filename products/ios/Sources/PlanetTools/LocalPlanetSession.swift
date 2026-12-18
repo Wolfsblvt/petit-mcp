@@ -531,11 +531,13 @@ public struct LocalPlanetSession: Sendable {
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false,
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
-                            shopJournal: HomeShopJournal? = nil) async throws -> Self {
+                            shopJournal: HomeShopJournal? = nil,
+                            marketRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
-                          memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal)
+                          memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal,
+                          marketRefresh: samplePrices ? nil : marketRefresh)
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
@@ -548,7 +550,8 @@ public struct LocalPlanetSession: Sendable {
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
                                 samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared,
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
-                                shopJournal: HomeShopJournal? = nil) async throws -> Self {
+                                shopJournal: HomeShopJournal? = nil,
+                                marketRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -688,12 +691,21 @@ public struct LocalPlanetSession: Sendable {
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
-        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
+        let refresh = Tool(name: "refresh_market", title: "Check current Starmigo prices",
+            description: "Request a fresh Starmigo display when accurate right-now prices or listings matter. Uses the game's existing sign-in and the player's live-check permission, saves the dated reading and reports the outcome. Then use the saved bid or listing tools for the new result. If sign-in or permission is missing, explain the returned next step. Never assume a refresh succeeded.",
+            inputSchema: schema, annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true))
+        let refreshTools = marketRefresh != nil && shopJournal != nil ? [refresh] : []
+        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + refreshTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
+            if request.name == refresh.name, let marketRefresh {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let receipt = await marketRefresh()
+                return .init(content: [.text(text: receipt, annotations: nil, _meta: nil)])
+            }
             if request.name == "search_journal_pages", let memories {
                 let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
                                                                     memories: memories, goals: goals)

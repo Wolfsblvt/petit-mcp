@@ -97,6 +97,38 @@ final class HomeShopTests: XCTestCase {
         XCTAssertNil(empty)
     }
 
+    func testChatMarketRefreshUsesTheSameSavedDisplayForTheNextOperation() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = HomeShopJournal(file: folder.appendingPathComponent("shop.json"))
+        let original = try HomeShopJournal.latestDisplay(in: packet(shop(5, crops: [])))
+        let newer = try HomeShopJournal.latestDisplay(in: packet(shop(6, crops: [])))
+        try await journal.save(original)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+            shopJournal: journal, marketRefresh: {
+                do { try await journal.save(newer); return "Fresh fixture display saved" }
+                catch { return "Fixture refresh failed" }
+            })
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("refresh_market"))
+        let before = try await session.reply("get_home_crop_bids")
+        XCTAssertTrue(before.text.contains(original.observedAt.ISO8601Format()), before.text)
+        let receipt = try await tools.perform("refresh_market", argumentsJSON: "{}")
+        XCTAssertEqual(receipt, "Fresh fixture display saved")
+        let after = try await session.reply("get_home_crop_bids")
+        XCTAssertTrue(after.text.contains(newer.observedAt.ISO8601Format()), after.text)
+        await session.close()
+
+        let offline = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), shopJournal: journal)
+        let offlineTools = try await offline.catalogue()
+        XCTAssertFalse(offlineTools.contains("refresh_market"))
+        await offline.close()
+        let publicGuides = try await LocalPlanetSession.openGuides()
+        let publicTools = try await publicGuides.catalogue()
+        XCTAssertFalse(publicTools.contains("refresh_market"))
+        await publicGuides.close()
+    }
+
     func testReadingsExportShowsTheRequestedFilterWithoutDiscardingTheBoard() throws {
         var current = shop(2, crops: [])
         current["visit"] = "market visit"

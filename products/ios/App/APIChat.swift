@@ -105,7 +105,7 @@ private struct ProviderSetup: View {
                 Text("\(provider.rawValue) receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Each request can incur API charges, including follow-ups after a tool runs.")
                 Toggle("Include this journal", isOn: $includeJournal)
                 if includeJournal {
-                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. Changes you request are saved in this plan.")
+                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. If live price checks are enabled in Market, the assistant can refresh prices when needed for your question. Changes you request are saved in this plan.")
                 } else {
                     Text("Public guides only. The model can’t read or change your saved journal.")
                 }
@@ -299,7 +299,8 @@ private struct APIConversation: View {
                     let shop = sample ? try HomeShopReading.bundledSample() : nil
                     opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals,
                                                                homeShop: shop, samplePrices: sample, checkIn: .device,
-                                                               shopJournal: sample ? nil : .appDisplay)
+                                                               shopJournal: sample ? nil : .appDisplay,
+                                                               marketRefresh: sample ? nil : { await ForegroundMarket.shared.refreshNow() })
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }

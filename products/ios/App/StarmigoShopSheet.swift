@@ -88,6 +88,38 @@ import WebKit
     private let interval: TimeInterval = 15 * 60
     private var nextRequest: Date = .distantPast
     private var lastGrant: String?
+    private var checkingGrant: String?
+    private var waiting: [CheckedContinuation<String, Never>] = []
+
+    /// A chat request uses the same live session, selected boards and commit boundary as Market.
+    func refreshNow() async -> String {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") { return "Live checks are unavailable for the sample display." }
+        #endif
+        guard let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else {
+            return "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available."
+        }
+        if checking {
+            guard checkingGrant == grant else { return "The price-check permission changed. Try again after the current check finishes." }
+            return await withCheckedContinuation { waiting.append($0) }
+        }
+        do {
+            guard let previous = try await HomeShopJournal.appDisplay.read() else {
+                return "No saved Starmigo display. Open Market to review one first."
+            }
+            try Task.checkCancellation()
+            guard UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else {
+                return "Live price-check permission changed. Open Market to check it."
+            }
+            if checking {
+                guard checkingGrant == grant else { return "The price-check permission changed. Try again after the current check finishes." }
+                return await withCheckedContinuation { waiting.append($0) }
+            }
+            return await performCheck(previous, grant: grant)
+        } catch {
+            return "Couldn’t open the saved display. Open Market to check it."
+        }
+    }
 
     func keepCurrent(grant: String) async {
         #if targetEnvironment(simulator)
@@ -101,12 +133,12 @@ import WebKit
     }
 
     private func checkIfDue(grant: String) async -> TimeInterval {
+        guard !checking else { return interval }
         if lastGrant != grant {
             nextRequest = .distantPast
             lastGrant = grant
             message = nil
         }
-        guard !checking else { return interval }
         do {
             let journal = HomeShopJournal.appDisplay
             guard let previous = try await journal.read(), !Task.isCancelled else { return interval }
@@ -118,27 +150,54 @@ import WebKit
             let delay = due.timeIntervalSinceNow
             guard delay <= 0 else { return max(1, delay) }
             guard !checking, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return interval }
-            checking = true
-            message = nil
-            nextRequest = .now.addingTimeInterval(interval)
-            defer { checking = false }
-            let read = try await readAutomatically(previous)
-            if let updated = try await journal.saveAutomatic(read, replacing: previous, grant: grant) {
-                saved = updated
-                nextRequest = .distantPast
-                return 1
-            }
-        } catch StarmigoShop.Failure.signIn {
-            if !Task.isCancelled { message = "Automatic check needs sign-in. Open Starmigo to reconnect." }
-        } catch StarmigoShop.Failure.wrongPage {
-            if !Task.isCancelled { message = "The shop couldn’t open directly. Open Starmigo to check your session." }
+            _ = await performCheck(previous, grant: grant)
+            if nextRequest == .distantPast { return 1 }
         } catch {
-            if !Task.isCancelled { message = "Couldn’t read current prices. The saved display is still available." }
+            if !Task.isCancelled { message = "Couldn’t open the saved display." }
         }
         return interval
     }
 
+    private func performCheck(_ previous: HomeShopReading, grant: String) async -> String {
+        checking = true
+        checkingGrant = grant
+        lastGrant = grant
+        nextRequest = .now.addingTimeInterval(interval)
+        message = nil
+        let result: String
+        do {
+            let reading = try await readAutomatically(previous)
+            let journal = HomeShopJournal.appDisplay
+            if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant) {
+                saved = updated
+                nextRequest = .distantPast
+                let unavailable = (updated.unavailableBoards ?? []).map(\.title)
+                result = "Saved a fresh Starmigo display at \(updated.observedAt.ISO8601Format()). " + updated.period(at: .now)
+                    + (unavailable.isEmpty ? "" : ". Unavailable: " + unavailable.joined(separator: ", "))
+                    + ". Read current saved bids or seed listings for the updated results."
+            } else {
+                result = "The display or live-check permission changed during refresh. Read the latest saved display."
+            }
+        } catch StarmigoShop.Failure.signIn {
+            result = "Live check needs sign-in. Open Starmigo to reconnect. Your saved display is still available."
+        } catch StarmigoShop.Failure.wrongPage {
+            result = "The shop couldn’t open directly. Open Starmigo to check your session."
+        } catch {
+            result = "Couldn’t read current prices. The saved display is still available."
+        }
+        if !Task.isCancelled, nextRequest != .distantPast { message = result }
+        checking = false
+        checkingGrant = nil
+        let recipients = waiting
+        waiting.removeAll()
+        let receipt = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+            ? result : "Live price-check permission changed. Open Market to check it."
+        for recipient in recipients { recipient.resume(returning: receipt) }
+        return receipt
+    }
+
     private func readAutomatically(_ previous: HomeShopReading) async throws -> HomeShopReading {
+        try Task.checkCancellation()
         let browser = ShopBrowser(interactive: false)
         defer { browser.view.stopLoading() }
         let timeout = ContinuousClock.now.advanced(by: .seconds(15))

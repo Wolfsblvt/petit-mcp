@@ -248,10 +248,10 @@ struct HomeShopView: View {
                             }
                         }
                         if automaticGrant != nil || reviewedLiveDisplay {
-                            Toggle("Check prices while Market is open", isOn: Binding(get: { automaticGrant != nil }, set: {
+                            Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: {
                                 automaticGrant = $0 ? UUID().uuidString : nil
                             }))
-                            Text("Reuses your Starmigo sign-in and the board choices from your saved display.")
+                            Text("Market checks every 15 minutes or when a saved period ends while open. Sprout can check on demand. Both reuse your Starmigo sign-in and saved board choices.")
                                 .font(.footnote)
                             if automaticGrant != nil {
                                 if foregroundMarket.checking { ProgressView("Checking prices…") }
