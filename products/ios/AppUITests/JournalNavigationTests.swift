@@ -1243,7 +1243,7 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         // A wide Orbit cover is adjacent to the collection rather than inside its first row.
         let coverRow = app.buttons[name].firstMatch
-        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac"].contains(name),
+        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card"].contains(name),
            coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
             coverRow.tap()
             return
@@ -4259,6 +4259,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        let orbitName = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(orbitName.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(orbitName.label, "Quiet Landing")
         app.terminate()
 
         try launchCard(name: "Wrong Region", region: "other_region", instant: "2026-12-02T10:00:00Z", dishes: 6)
@@ -4291,6 +4294,12 @@ final class JournalNavigationTests: XCTestCase {
         let difference = app.staticTexts["Since the previous reading"]
         for _ in 0..<4 where !difference.isHittable { app.swipeUp() }
         XCTAssertTrue(difference.isHittable, app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !orbitName.isHittable { app.swipeDown() }
+        let renamed = NSPredicate(format: "label == %@", "Lantern Landing")
+        expectation(for: renamed, evaluatedWith: orbitName)
+        waitForExpectations(timeout: 8)
     }
 
     func testClosePlanetCardWithoutSavingAReading() {

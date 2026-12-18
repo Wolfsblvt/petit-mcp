@@ -34,7 +34,13 @@ struct OrbitHomeCover<Actions: View>: View {
     let cards: DeviceJournal
     @Binding var bearing: Double
     let loading: Bool
+    let readingRevision: Int
     @ViewBuilder let actions: () -> Actions
+    private struct ReadingSelection: Hashable {
+        let planet: FirstMoveView.Planet?
+        let revision: Int
+    }
+
     @State private var scope = PlayGoalScope.personal
     @State private var reading: PlanetReading?
     @State private var landmarks: [JournalLandmark] = []
@@ -47,6 +53,7 @@ struct OrbitHomeCover<Actions: View>: View {
         VStack(spacing: 12) {
             VStack(spacing: 4) {
                 Text(name).font(.system(.largeTitle, design: .rounded, weight: .heavy)).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("orbit-planet-name")
                 if let reading {
                     Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85))
@@ -90,7 +97,7 @@ struct OrbitHomeCover<Actions: View>: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .environment(\.colorScheme, .dark)
-        .task(id: initial) {
+        .task(id: ReadingSelection(planet: initial, revision: readingRevision)) {
             let chosenScope: PlayGoalScope
             var chosenReading: PlanetReading?
             if let initial {

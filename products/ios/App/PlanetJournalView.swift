@@ -33,6 +33,7 @@ struct PlanetJournalView: View {
     @State private var sharedPicturesUnavailable = false
     @State private var removing: SharedScreenshots.Batch?
     @State private var orbitBearing = 0.0
+    @State private var orbitReadingRevision = 0
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
@@ -72,6 +73,7 @@ struct PlanetJournalView: View {
             .navigationTitle("Your planet")
             .onAppear {
                 atHome = true
+                orbitReadingRevision += 1
                 reloadPictures()
             }
             .navigationDestination(isPresented: Binding(get: { destination != nil }, set: {
@@ -148,10 +150,12 @@ struct PlanetJournalView: View {
                 PlanetCardSheet { card in
                     savedCards = try await cardJournal.save(card)
                     recentPlanet = .init(origin: .planetCard, role: card.role)
+                    orbitReadingRevision += 1
                 }
             }
             .navigationDestination(for: PlanetReading.Role.self) { role in
                 SavedPlanetView(role: role, journal: journal)
+                    .onAppear { recentPlanet = .init(origin: .files, role: role) }
             }
             .task {
                 do {
@@ -186,7 +190,12 @@ struct PlanetJournalView: View {
             requests.pending = nil
             destination = request
         }
-        .task(id: phase) { if phase == .active { reloadPictures() } }
+        .task(id: phase) {
+            if phase == .active {
+                orbitReadingRevision += 1
+                reloadPictures()
+            }
+        }
         .confirmationDialog("Remove these shared copies?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
         ), presenting: removing) { batch in
@@ -270,14 +279,14 @@ struct PlanetJournalView: View {
             }
             .disabled(loading || importing)
             Section {
-                Button("Open HoYoLAB Planet Card") {
-                    websiteReset = .idle
-                    showingCard = true
+                if !planets.isEmpty {
+                    Button("Open HoYoLAB Planet Card", action: openPlanetCard)
+                        .disabled(loading || importing || clearingSignIn)
                 }
-                .disabled(loading || importing || clearingSignIn)
                 ForEach(savedCards, id: \.self) { role in
                     NavigationLink {
                         SavedPlanetView(role: role, journal: cardJournal)
+                            .onAppear { recentPlanet = .init(origin: .planetCard, role: role) }
                     } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
                     .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
                 }
@@ -336,10 +345,22 @@ struct PlanetJournalView: View {
         }
     }
 
+    private func openPlanetCard() {
+        websiteReset = .idle
+        showingCard = true
+    }
+
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                             marketScreenshots: ScreenshotButton, openAlmanac: @escaping () -> Void) -> some View {
-        OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing, loading: loading) {
+        OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing, loading: loading, readingRevision: orbitReadingRevision) {
             VStack(spacing: 10) {
+                if planets.isEmpty && !loading {
+                    Button(action: openPlanetCard) {
+                        OrbitHomeAction(title: "Open HoYoLAB Planet Card", symbol: "link")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(importing || clearingSignIn)
+                }
                 NavigationLink {
                     if planets.isEmpty { PlanetChat(scope: .personal, cards: [], goals: .device) }
                     else { SproutJournals(planets: planets, files: journal, cards: cardJournal) }
@@ -426,6 +447,7 @@ struct PlanetJournalView: View {
                 roles = receipt.all
                 recentPlanet = receipt.imported.count == 1
                     ? receipt.imported.first.map { .init(origin: .files, role: $0) } : nil
+                orbitReadingRevision += 1
             }
             catch {
                 if (error as NSError).code != NSUserCancelledError {
