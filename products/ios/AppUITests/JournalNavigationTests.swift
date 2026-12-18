@@ -3644,6 +3644,38 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
     }
 
+    func testCompareSampleGiftsWithoutChangingTheVisitPlan() {
+        executionTimeAllowance = 240
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Resident roster", in: app)
+        openJournalRow("Plan Neighbor visits", in: app)
+        openJournalRow("Gift guide for Cove Friend", in: app)
+        openJournalRow("Try a gift for Cove Friend", in: app)
+        openJournalRow("Compare possible gifts", in: app)
+        let scarf = app.buttons["compare-gift-sample.comparison-scarf"]
+        XCTAssertTrue(scarf.waitForExistence(timeout: 8), app.debugDescription)
+        scarf.tap()
+        let unknown = app.staticTexts["Unlisted · reaction unknown"]
+        XCTAssertTrue(unknown.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Color: Blue"].exists, app.debugDescription)
+        let wheat = app.buttons["compare-gift-crop.1"]
+        for _ in 0..<4 where !wheat.isHittable { app.swipeUp() }
+        XCTAssertTrue(wheat.isHittable, app.debugDescription)
+        wheat.tap()
+        for _ in 0..<4 where !app.staticTexts["Liked"].isHittable { app.swipeDown() }
+        XCTAssertTrue(app.staticTexts["Liked"].exists, app.debugDescription)
+        let remove = app.buttons["Remove Sample scarf from comparison"]
+        for _ in 0..<4 where !remove.isHittable { app.swipeDown() }
+        XCTAssertTrue(remove.isHittable, app.debugDescription)
+        remove.tap()
+        XCTAssertTrue(unknown.waitForNonExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["gift-choice"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["Save gift visit"].isEnabled, app.debugDescription)
+    }
+
     func testPackASampleGiftAndCountAnAlternativeForTheNextStop() {
         executionTimeAllowance = 240
         continueAfterFailure = false

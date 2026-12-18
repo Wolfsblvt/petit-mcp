@@ -54,6 +54,8 @@ Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchar
 
 Type an exact name such as **Heyu** in **Neighbor gift guide** to see the bundled clues before searching. They work offline. Tap **Find Neighbor** to look up that Neighbor’s birthday and individual gifts when the catalogue is available.
 
+Open the Neighbor and choose **Compare possible gifts**. Search for a public item name, then add the items you want to compare. Their individual reactions and any catalogue traits, such as color, material or ingredients, appear together with the dated gift clues. Remove an item when you are done. An unlisted reaction stays unknown. Comparing does not change your bag or saved visit. On the sample planet, try Wheat and the fictional Sample scarf to see both outcomes offline.
+
 On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names.
 
 When you choose **Review this card**, check the resident names before saving. The journal matches each displayed portrait with the card’s reported favor level on your device. It discards the portrait address. **Favor 0** means the card reported zero. A name alone means the level was unavailable or the match was uncertain. You can compare changes when both cards report a level for the same name. A level tells you nothing about today’s visits or gift deliveries.
