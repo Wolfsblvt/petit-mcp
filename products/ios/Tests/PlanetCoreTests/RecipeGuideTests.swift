@@ -85,9 +85,16 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.77"] {
             body = """
-            [{"id":"forage.77","extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}},
+            [{"id":"forage.77","name":{"eng":"Berry"},"countsAs":[{"name":{"eng":"Fruit"}}],
+            "cooksInto":[{"id":"recipe.1"}],"extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}},
             {"label":{"eng":"How to get"},"value":{"eng":"Corner shop · 10 Dough"}}]}]
             """
+            status = 200
+        } else if url.path == "/v1/forage/forage.77/backlinks", fields == ["langs": "eng"] {
+            body = #"[{"relation":"lovedBy","entities":[{"id":"neighbor.1","name":{"eng":"Orchard Friend"},"slug":"orchard-friend"}]},{"relation":"usedIn","entities":[{"id":"recipe.4"},{"id":"recipe.5"}]}]"#
+            status = 200
+        } else if url.path == "/v1/forage/forage.78/backlinks", fields == ["langs": "eng"] {
+            body = #"[{"relation":"lovedBy","entities":[{"id":"neighbor.1","name":{"eng":"Orchard Friend"}}]}]"#
             status = 200
         } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
             body = """
@@ -240,6 +247,27 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(unknown.contains("target 5 · No saved count. Check bag first."), unknown)
         XCTAssertFalse(unknown.contains("Gather 3"), unknown)
         await other.close()
+    }
+
+    func testItemUsesDistinguishesCookingLinksFromLabelLeads() async throws {
+        let guide = guide()
+        let session = try await LocalPlanetSession.openGuides(gradeReader: guide.reader)
+        let tools = try await session.catalogue()
+        let first = try await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"forage.77","limit":1}"#)
+        XCTAssertTrue(first.contains("Orchard Friend"), first)
+        XCTAssertTrue(first.contains("More usedIn: offset 1"), first)
+        XCTAssertTrue(first.contains("recipe.1"), first)
+        XCTAssertFalse(first.contains("ingredient label only"), first)
+        let second = try await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"forage.77","relation":"cooksInto","limit":1,"offset":1}"#)
+        XCTAssertTrue(second.contains("Fruit Tart"), second)
+        XCTAssertTrue(second.contains("ingredient label only"), second)
+        XCTAssertFalse(second.contains("Orchard Friend"), second)
+        let partial = try await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"forage.78"}"#)
+        XCTAssertTrue(partial.contains("Orchard Friend"), partial)
+        XCTAssertTrue(partial.contains("Cooking links:"), partial)
+        let invalid = try? await tools.perform("find_item_uses", argumentsJSON: #"{"item_id":"local.77"}"#)
+        XCTAssertNil(invalid)
+        await session.close()
     }
 
     func testPickingCluesSurviveWithoutAStopAndPrivateIDsStayLocal() async throws {

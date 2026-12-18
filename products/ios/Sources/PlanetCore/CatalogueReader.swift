@@ -89,6 +89,94 @@ public actor CatalogueReader {
         return Array((exact + related).prefix(limit))
     }
 
+    /// Reverse catalogue links describe possible uses, independently of a player's unlocks or bag.
+    public struct ItemUses: Sendable {
+        public struct Entry: Decodable, Sendable {
+            public let id: String
+            public let slug: String?
+            private let name: LocalText?
+            private let extra: [Fact]?
+            private struct Fact: Decodable, Sendable { let label, value: LocalText? }
+            public var title: String { name?.eng ?? slug ?? id }
+            fileprivate var ingredients: Set<String> {
+                let text = extra?.first { $0.label?.eng == "Ingredients" }?.value?.eng ?? ""
+                return Set(text.split(separator: "+").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+            }
+        }
+
+        public struct Group: Decodable, Sendable {
+            public let relation: String
+            public let entities: [Entry]
+        }
+
+        public let groups: [Group]
+        public let cookingLabels: Set<String>
+        public let unavailable: [String]
+    }
+
+    private struct LocalText: Decodable, Sendable { let eng: String? }
+
+    private struct IngredientEntry: Decodable, Sendable {
+        struct Reference: Decodable, Sendable { let name: LocalText? }
+        let id: String
+        let name: LocalText?
+        let countsAs: [Reference]?
+        let cooksInto: [ItemUses.Entry]?
+    }
+
+    public func itemUses(_ id: String, relation: String? = nil) async throws -> ItemUses {
+        guard RecipeGuide.isGatheringItemID(id), let kind = id.split(separator: ".").first else { throw Failure.invalidQuery }
+        let cooking = kind == "forage" && (relation == nil || relation == "cooksInto")
+        var groups: [ItemUses.Group] = []
+        var unavailable: [String] = []
+        var cookingLabels = Set<String>()
+        if !cooking || relation == nil {
+            do {
+                let links = try await read([ItemUses.Group].self, path: "\(kind)/\(id)/backlinks", route: "backlinks", params: [])
+                groups = links.filter { group in
+                    (!cooking || group.relation != "cooksInto") && (relation == nil || group.relation == relation)
+                }
+            } catch {
+                try Task.checkCancellation()
+                guard cooking else { throw error }
+                unavailable.append("Catalogue backlinks: \(error.localizedDescription)")
+            }
+        }
+        if cooking {
+            do {
+                let entries = try await read([IngredientEntry].self, path: "entities", route: "entities", params: [.init(name: "ids", value: id)])
+                guard let ingredient = entries.first(where: { $0.id == id }) else { throw Failure.missing }
+                var known = Set<String>()
+                var recipes = (ingredient.cooksInto ?? []).filter {
+                    $0.id.hasPrefix("recipe.") && known.insert($0.id).inserted
+                }
+                let names = [ingredient.name?.eng] + (ingredient.countsAs ?? []).map { $0.name?.eng }
+                let labels = Set(names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+                do {
+                    let index = try await read([ItemUses.Entry].self, path: "recipe", route: "recipe-list", params: [])
+                    guard !index.isEmpty else { throw Failure.unavailable }
+                    let detailed = Dictionary(grouping: index, by: \.id)
+                    recipes = recipes.map { detailed[$0.id]?.first ?? $0 }
+                    for row in index where row.id.hasPrefix("recipe.") && !labels.isDisjoint(with: row.ingredients) {
+                        guard known.insert(row.id).inserted else { continue }
+                        recipes.append(row)
+                        cookingLabels.insert(row.id)
+                    }
+                } catch {
+                    try Task.checkCancellation()
+                    guard !recipes.isEmpty else { throw error }
+                    unavailable.append("Recipe index: \(error.localizedDescription)")
+                }
+                groups.append(.init(relation: "cooksInto", entities: recipes))
+            } catch {
+                try Task.checkCancellation()
+                guard !groups.isEmpty else { throw error }
+                unavailable.append("Cooking links: \(error.localizedDescription)")
+            }
+        }
+        return ItemUses(groups: groups, cookingLabels: cookingLabels, unavailable: unavailable)
+    }
+
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem]) async throws -> T {
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
