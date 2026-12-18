@@ -4719,6 +4719,8 @@ async def setup_browser_specimen(preview: Path | None = None):
             assert tool.annotations.readOnlyHint
             uri = tool.meta["ui"]["resourceUri"]
             assert uri == "ui://petit-planet/setup-v1.html"
+            saved_tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_saved_setup_goal")
+            assert saved_tool.annotations.readOnlyHint and saved_tool.meta["ui"]["resourceUri"] == uri
             source = (await client.read_resource(uri)).contents[0].text
             async with async_playwright() as pw:
                 context = await pw.chromium.launch_persistent_context(str(Path(state) / "setup-browser"),
@@ -4786,6 +4788,19 @@ async def setup_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("Selected item · Bluebell pot · furniture.6", exact=True).wait_for()
                     assert await frame.get_by_text("Player-selected item for this requirement. Confirm it qualifies in game.", exact=True).count() == 1
                     assert await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).count() == 1
+                    await page.evaluate("updates.length=0")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
+                        {"goal_id": "park"})
+                    await deliver({**result, "goal_id": "different"})
+                    await frame.get_by_text("Couldn’t confirm this saved setup. Ask your assistant to reopen it.").wait_for()
+                    await deliver({**result, "goal_id": "park"})
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result,
+                                           {**selected_args, "language": "eng", "captured_at": result["captured_at"]})
+                    await frame.get_by_text("Comparison updated. Save the revised choices to the goal through chat.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    saved_context = await page.evaluate("updates.shift().params.structuredContent")
+                    assert saved_context["setup_goal_id"] == "park"
+                    assert saved_context["setup_requirements"] == selected_result["requirements"]
                     await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
                                    "coverage": result["coverage"]})
                     await frame.get_by_text("5 to check", exact=True).wait_for()

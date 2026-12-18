@@ -6,6 +6,7 @@ from typing import Annotated, Literal, TypedDict
 from pydantic import ConfigDict, Field, StrictBool, StringConstraints, with_config
 
 from .collection import Name, Note
+from .gathering import SavedSetup
 from .planning import Minutes
 from .recipes import CraftingList
 
@@ -33,7 +34,7 @@ def append_story_entry(entries: list[SavedGoalStoryEntry], entry: GoalStoryEntry
 
 @with_config(ConfigDict(extra="forbid"))
 class GoalEdits(TypedDict, total=False):
-    """Only supplied fields change. Null clears an estimate, note, bookmark or recipe list."""
+    """Only supplied fields change. Null clears an estimate, note, bookmark, recipe list or setup."""
 
     title: Name
     priority: Annotated[int, Field(ge=1, le=5)]
@@ -43,6 +44,7 @@ class GoalEdits(TypedDict, total=False):
     note: Note | None
     bookmark: Note | None
     crafts: CraftingList | None
+    setup: SavedSetup | None
     story_entry: GoalStoryEntry
 
 

@@ -1702,6 +1702,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((entry["kind"], entry["text"]), ("guess", "Maybe a lost boot."))
                 self.assertNotIn("story_entries", (await answer(bob, "list_goals", {"goal_id": "garden"}))["goals"][0])
                 self.assertEqual((await answer(bob, "list_goals", {"query": "lost boot"}))["goals"], [])
+                setup = {"planet": {"uid": "42", "server": "one"}, "name": "Pocket park",
+                         "requirements": [{"name": "Flower Plant", "quantity": 4, "item_id": "furniture.10"}]}
+                await answer(alice, "edit_goal", {"id": "garden", "changes": {"setup": setup}})
+                self.assertEqual((await answer(alice, "list_goals", {"query": "flower plant"}))["goals"][0]["setup"], setup)
+                self.assertNotIn("setup", (await answer(bob, "list_goals", {"goal_id": "garden"}))["goals"][0])
+                self.assertEqual((await answer(bob, "plan_saved_setup_goal", {"goal_id": "garden"}))["status"], "not_found")
+                wrong_planet = await answer(alice, "what_should_i_do_next", {"uid": "43", "server": "one"})
+                self.assertEqual(wrong_planet["open_goals"], 0)
+                selected = await answer(alice, "what_should_i_do_next", {"uid": "42", "server": "one"})
+                self.assertEqual(selected["saved_goal_setups"], {"garden": setup})
+                await answer(alice, "edit_goal", {"id": "garden", "changes": {"setup": None}})
+                self.assertNotIn("setup", (await answer(alice, "list_goals"))["goals"][0])
                 await answer(alice, "delete_goal", {"id": "garden"})
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")

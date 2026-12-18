@@ -9,6 +9,32 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_setup_goal_recompares_only_its_planet_and_retains_choices(self):
+        index = [{"id": "furniture.10", "name": "Bluebell pot"}]
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        setup = {"planet": {"uid": "42", "server": "one"}, "name": "Pocket park",
+                 "captured_at": stamp.isoformat(), "journal_page_id": "4db41ded-fc55-4a5b-88cb-962b59ff96b1",
+                 "requirements": [{"name": "Flower Plant", "quantity": 4, "item_id": "furniture.10"}]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}):
+            await server.mcp.call_tool("save_goal", {"id": "park", "title": "Build the park", "setup": setup})
+            server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
+            server.record_bag_counts("43", "one", {"furniture.10": 99}, stamp)
+            _, result = await server.mcp.call_tool("plan_saved_setup_goal", {"goal_id": "park"})
+            self.assertEqual(result["goal_id"], "park")
+            self.assertEqual(result["role"], setup["planet"])
+            self.assertEqual(result["journal_page_id"], setup["journal_page_id"])
+            self.assertEqual(result["captured_at"], stamp.isoformat())
+            self.assertEqual(result["gathering"]["items"][0]["needed"], 2)
+            goal, = server.list_goals("flower plant")["goals"]
+            self.assertEqual(goal["setup"]["requirements"], setup["requirements"])
+            wrong_planet = await server.what_should_i_do_next(uid="43", server="one")
+            self.assertEqual(wrong_planet["open_goals"], 0)
+            plan = await server.what_should_i_do_next(uid="42", server="one")
+            self.assertEqual(plan["saved_goal_setups"], {"park": goal["setup"]})
+            await server.mcp.call_tool("edit_goal", {"id": "park", "changes": {"setup": None}})
+            self.assertEqual((await server.plan_saved_setup_goal("park"))["status"], "not_found")
+
     async def test_setup_requirements_resolve_public_names_without_writing_bag_counts(self):
         index = [{"id": "furniture.1", "name": "Garden Bench"},
                  {"id": "furniture.2", "name": "Planter"},

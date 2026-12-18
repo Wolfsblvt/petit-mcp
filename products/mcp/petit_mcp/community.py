@@ -40,7 +40,7 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_launch_reward_rules, match_catalogue_names, narrow_creature_sighting,
@@ -202,7 +202,7 @@ class CommunityJournal:
             await conn.execute("""ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS note text,
                 ADD COLUMN IF NOT EXISTS bookmark text, ADD COLUMN IF NOT EXISTS bookmarked_at timestamptz,
                 ADD COLUMN IF NOT EXISTS crafts jsonb, ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false,
-                ADD COLUMN IF NOT EXISTS story_entries jsonb""")
+                ADD COLUMN IF NOT EXISTS story_entries jsonb, ADD COLUMN IF NOT EXISTS setup jsonb""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
@@ -401,7 +401,9 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner))
+                UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
+                WHERE issuer=%s AND player=%s AND setup IS NOT NULL
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -838,6 +840,8 @@ class CommunityJournal:
                 del row["note"]
             if row["crafts"] is None:
                 del row["crafts"]
+            if row["setup"] is None:
+                del row["setup"]
             if row["story_entries"] is None:
                 del row["story_entries"]
             if row["bookmark"] is None:
@@ -848,28 +852,31 @@ class CommunityJournal:
 
     async def list(self, player: str):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries FROM petit_goals
+            result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
             return await self._goal_rows(result)
 
     async def save(self, player, key, title, priority, minutes, done, note: str | None = None,
-                   bookmark: str | None = None, crafts: recipes.CraftingList | None = None):
+                   bookmark: str | None = None, crafts: recipes.CraftingList | None = None,
+                   setup: gathering.SavedSetup | None = None):
         from psycopg.types.json import Jsonb
 
         async with self.connect() as conn:
             await conn.execute("""INSERT INTO petit_goals
-                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s)
+                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts,setup)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s,%s)
                 ON CONFLICT (issuer,player,id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done,
                 paused=petit_goals.paused AND NOT excluded.done,
                 crafts=COALESCE(excluded.crafts, petit_goals.crafts),
+                setup=COALESCE(excluded.setup, petit_goals.setup),
                 note=CASE WHEN %s THEN excluded.note ELSE petit_goals.note END,
                 bookmark=CASE WHEN %s THEN excluded.bookmark ELSE petit_goals.bookmark END,
                 bookmarked_at=CASE WHEN %s AND excluded.bookmark IS DISTINCT FROM petit_goals.bookmark
                                    THEN excluded.bookmarked_at ELSE petit_goals.bookmarked_at END""",
                                (self.settings.issuer, player, key, title, priority, minutes, done, note or None,
                                 bookmark or None, bool(bookmark), Jsonb(crafts) if crafts else None,
+                                Jsonb(setup.model_dump(mode="json", exclude_none=True)) if setup else None,
                                 note is not None, bookmark is not None, bookmark is not None))
         return {"id": key, "status": "saved"}
 
@@ -885,10 +892,12 @@ class CommunityJournal:
             if row is None:
                 return {"id": key, "status": "not_found"}
             changes = normalize_goal_edits(changes, completed=row["done"])
-            fields = [name for name in ("title", "priority", "minutes", "done", "paused", "note", "bookmark", "crafts") if name in changes]
+            fields = [name for name in ("title", "priority", "minutes", "done", "paused", "note", "bookmark", "crafts", "setup") if name in changes]
             values = [changes[name] or None if name in ("note", "bookmark") else changes[name] for name in fields]
             if changes.get("crafts"):
                 values[fields.index("crafts")] = Jsonb(changes["crafts"])
+            if changes.get("setup"):
+                values[fields.index("setup")] = Jsonb(changes["setup"].model_dump(mode="json", exclude_none=True))
             if "story_entry" in changes:
                 entries = row["story_entries"] or []
                 updated = append_story_entry(entries, changes["story_entry"])
@@ -923,7 +932,7 @@ class CommunityJournal:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries FROM petit_goals
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
@@ -1322,9 +1331,10 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-        """Recall where you left off. Find words in titles, notes, bookmarks, story entries or recipe slugs, newest bookmarks first.
+        """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes or setup requirements, newest bookmarks first.
         Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
+        Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
         return {"source": "player journal", "query": query, "goals": find_goals(await journal.list(player_subject()), query, goal_id)}
 
@@ -1338,15 +1348,32 @@ def application(settings: CommunitySettings, keys=None):
     async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
                         priority: Annotated[int, Field(ge=1, le=5)] = 3,
                         minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
-                        bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
-        """Save or replace a goal. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. A paused goal stays paused unless finished. Use edit_goal for partial changes. Requires planet.write."""
+                        bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
+                        setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
+        """Save or replace a goal. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them. Use setup for the visible requirements
+        of a saved setup screenshot on one planet, including confirmed item IDs. A paused goal stays paused unless finished.
+        Use edit_goal for partial changes. Requires planet.write."""
         if not title.strip():
             raise ValueError("Give the goal a title.")
-        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts)
+        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
+
+    @app.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
+    async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
+        """Recompare a saved setup goal with the dated backpack of its own planet. See list_goals for its ID.
+        The result retains unresolved names, confirmed items and the optional source page ID. Read-only in your workspace."""
+        player = player_subject()
+        goal = next((goal for goal in await journal.list(player) if goal["id"] == goal_id), None)
+        if goal is None or not goal.get("setup"):
+            return {"status": "not_found", "goal_id": goal_id}
+        setup = gathering.SavedSetup.model_validate(goal["setup"])
+        role = setup.planet.model_dump()
+        records = await journal.ingredient_counts(player, **role)
+        gifts = await journal.gift_times(player, **role)
+        return await gathering.compare_saved_setup(goal_id, setup, records, language, visits.GiftReports(gifts))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
     async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
+        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts or setup. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -1779,14 +1806,14 @@ def application(settings: CommunitySettings, keys=None):
         settings = session_settings(saved, minutes, collection_focus, priority)
         prioritize_reward = settings["prioritize_reward"]
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
-        active = [g for g in await journal.list(player) if is_open_goal(g)]
+        roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
+                 and (server is None or server == role["server"])]
+        active = goals_for_planet(await journal.list(player), uid, server, roles)
         suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
         batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label, travel), minutes)
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
-        roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
-                 and (server is None or server == role["server"])]
         outing_plan = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
