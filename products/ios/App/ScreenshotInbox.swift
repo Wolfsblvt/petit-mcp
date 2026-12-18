@@ -173,8 +173,10 @@ struct ScreenshotInbox: View {
                                let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
                                 Button("Use sample moment batch") { accept([.document(first), .document(second)]) }
                             }
-                            let sample = arguments.contains("-ImportBalance") ? "sample-backpack-balance" :
-                                (arguments.contains("-ImportSetup") ? "sample-setup-checklist" : "sample-crop-bag")
+                            let sample: String = if arguments.contains("-ImportBalance") { "sample-backpack-balance" }
+                                else if arguments.contains("-ImportSetup") { "sample-setup-checklist" }
+                                else if arguments.contains("-ImportGrid") { "sample-backpack-grid" }
+                                else { "sample-crop-bag" }
                             if arguments.contains("-ImportScreenshot"),
                                let url = Bundle.main.url(forResource: sample, withExtension: "png") {
                                 Button("Use sample screenshot") {
@@ -1308,7 +1310,9 @@ private struct SlotEditor: View {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
                     TextField("My name for this item", text: $name)
-                    NavigationLink("Find the item in Miracle Parade") { BackpackItemPicker(reference: icon) { catalogueItem = $0 } }
+                    NavigationLink("Find the item in Miracle Parade") {
+                        BackpackItemPicker(initialQuery: name, reference: icon) { catalogueItem = $0 }
+                    }
                     NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
                     if !ingredients.isEmpty {
                         Menu("Choose an item from a saved goal") {
@@ -1323,8 +1327,9 @@ private struct SlotEditor: View {
                     if let suggested = slot.quantity {
                         Button("Use suggested count · \(suggested)") { count = String(suggested) }
                     } else {
-                        Text("The number isn’t readable. Enter the count you can verify.")
+                        Text("No readable quantity. Check the icon and confirm one item or enter its actual count.")
                             .font(.footnote).foregroundStyle(.secondary)
+                        Button("Confirm 1 item") { count = "1" }
                     }
                 }
                 if let previous {
@@ -1388,7 +1393,7 @@ struct BackpackItemPicker: View {
         List {
             if let reference {
                 Section("In your screenshot") {
-                    Image(decorative: reference, scale: 1).resizable().scaledToFit()
+                    Image(uiImage: UIImage(cgImage: reference)).resizable().scaledToFit()
                         .frame(maxWidth: 104, maxHeight: 104)
                         .accessibilityLabel("Selected backpack icon")
                 }
