@@ -99,6 +99,11 @@ struct GameGuidesView: View {
                         }
                         .buttonStyle(.bordered)
                     }
+                    NavigationLink {
+                        GameCalendarView()
+                    } label: {
+                        Label("Seasons and crop calendar", systemImage: "calendar")
+                    }
                 }
                 if loading { ProgressView("Finding guide passages…") }
                 if let failure {
@@ -162,5 +167,85 @@ struct GameGuidesView: View {
         failure = nil
         loading = true
         request = Search(query: term)
+    }
+}
+
+/// Present the public schedule in game time with an explicit, editable game date.
+struct GameCalendarView: View {
+    @State private var day = Date.now
+    @State private var schedule: CatalogueReader.GameCalendar?
+    @State private var loadedDay: String?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    private var gameDate: String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.calendar = Calendar(identifier: .gregorian)
+        format.dateFormat = "yyyy-MM-dd"
+        return format.string(from: day)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                DatePicker("In-game date", selection: $day, displayedComponents: .date)
+                Text("Use the date shown in your game. Rotation times are on the game server clock.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if let schedule {
+                    Text("From \(loadedDay ?? gameDate)").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Featured Greenmarket crops").font(.title2.bold())
+                    if schedule.market.isEmpty { Text("No published crop windows from this date.") }
+                    ForEach(Array(schedule.market.enumerated()), id: \.offset) { entry in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(entry.element.featuredCrops.joined(separator: " · ")).font(.headline)
+                            dates(entry.element)
+                        }
+                        Divider()
+                    }
+                    Text("Seasons").font(.title2.bold())
+                    if schedule.seasons.isEmpty { Text("No published season windows from this date.") }
+                    ForEach(Array(schedule.seasons.enumerated()), id: \.offset) { entry in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(entry.element.season?.capitalized ?? "Unspecified season").font(.headline)
+                            dates(entry.element)
+                        }
+                        Divider()
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { attempt += 1 }
+                } else if loadedDay != gameDate {
+                    ProgressView("Reading the calendar…")
+                }
+                Link("Miracle Parade · Public calendar", destination: URL(string: "https://miracleparade.com/calendar")!)
+                Text("Featured crops are published rotation information. Check your market for actual bids before selling.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Game calendar")
+        .task(id: gameDate + "-\(attempt)") {
+            let requestedDay = gameDate
+            failure = nil
+            do {
+                let result = try await CatalogueReader.shared.gameCalendar(starting: requestedDay)
+                try Task.checkCancellation()
+                schedule = result
+                loadedDay = requestedDay
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func dates(_ window: CatalogueReader.GameCalendar.Window) -> some View {
+        let start = window.start.replacingOccurrences(of: "T", with: " ")
+        let end = window.end.replacingOccurrences(of: "T", with: " ")
+        return Text("\(start) – \(end)").font(.subheadline).foregroundStyle(.secondary)
     }
 }

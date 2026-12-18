@@ -2375,6 +2375,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Raise Neighbor Bond"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Unlock Vignettes"].exists)
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        let calendar = app.buttons["Seasons and crop calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        calendar.tap()
+        XCTAssertTrue(app.navigationBars["Game calendar"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.datePickers["In-game date"].waitForExistence(timeout: 5))
     }
 
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
