@@ -156,6 +156,29 @@ final class WebCheckInTests: XCTestCase {
         }
     }
 
+    @MainActor func testLiveAccountQuestionReturnsCurrentStatusWithoutReplacingReviewedReading() async throws {
+        let web = try await accountPage("{retcode:0,data:{is_sign:true,total_sign_day:8,uid:'private-id'}}")
+        let current = try await WebCheckInReading.read(from: web)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = WebCheckInJournal(file: directory.appendingPathComponent("status.json"))
+        let previous = WebCheckInReading(checkedIn: false, daysClaimed: 7, observedAt: .now.addingTimeInterval(-3600))
+        try await journal.save(previous)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        checkIn: journal, checkInRefresh: { current.report })
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("check_web_check_in_now"))
+        XCTAssertFalse(tools.questions.contains { $0.id == "check_web_check_in_now" })
+        let live = try await tools.perform("check_web_check_in_now", argumentsJSON: "{}")
+        XCTAssertTrue(live.contains("Checked in at that reading · 8 rewards claimed"), live)
+        XCTAssertFalse(live.contains("private-id"))
+        let saved = try await journal.read()
+        XCTAssertEqual(saved, previous)
+        let historical = try await session.answer("get_saved_web_check_in")
+        XCTAssertTrue(historical.contains("Not checked in at that reading · 7 rewards claimed"), historical)
+        await session.close()
+    }
+
     func testSavedCountOnlyAdvancesAMatchingCalendarAndManualCountWins() throws {
         let date = try XCTUnwrap(PlanetReading.instant("2026-03-14T12:00:00Z"))
         let calendar = try WebCheckIn.decode(Data(RewardPage.calendar.utf8), at: date)
@@ -181,9 +204,10 @@ final class WebCheckInTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         for (plan, sample) in [(scope, false), (PlayGoalScope.personal, true)] {
             let session = try await LocalPlanetSession.open(in: plan, readings: [], goals: PlayGoalJournal(),
-                                                            samplePrices: sample, checkIn: journal)
+                                                            samplePrices: sample, checkIn: journal, checkInRefresh: { "Live account status" })
             let catalogue = try await session.catalogue()
             XCTAssertFalse(catalogue.contains("get_saved_web_check_in"))
+            XCTAssertFalse(catalogue.contains("check_web_check_in_now"))
             let dates = try await session.answer("get_reading_coverage")
             XCTAssertFalse(dates.contains(checkInTime.ISO8601Format()), dates)
             XCTAssertFalse(dates.contains("HoYoLAB web check-in"), dates)
@@ -222,6 +246,7 @@ final class WebCheckInTests: XCTestCase {
         let tools = try await session.catalogue()
         let id = "get_web_check_in_calendar"
         XCTAssertFalse(tools.contains("get_saved_web_check_in"))
+        XCTAssertFalse(tools.contains("check_web_check_in_now"))
         XCTAssertTrue(tools.contains(id))
         XCTAssertFalse(tools.questions.contains { $0.id == id })
         let list = try await tools.perform(id, argumentsJSON: "{}")

@@ -158,7 +158,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         case failed
     }
 
-    /// Keep a visible saved-Card screen current using the journal's shared refresh interval.
+    /// Check the selected saved Card while the app or its connected view is active, using the journal's shared interval.
     static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal, update: (Update) -> Void) async {
         guard let role = scope.role else { return }
         let interval: TimeInterval = 15 * 60
@@ -197,7 +197,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             await journal.finishAutomaticCardCheck(for: role, generation: generation)
             return updated
         } catch {
-            await journal.finishAutomaticCardCheck(for: role, generation: generation)
+            await journal.finishAutomaticCardCheck(for: role, generation: generation,
+                                                   interrupted: Task.isCancelled || error is CancellationError)
             throw error
         }
     }
@@ -245,6 +246,42 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             catch CardError.noCard where ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(500))
             }
+        }
+    }
+
+    /// A transient account-level read. It leaves the previously reviewed check-in alone.
+    static func checkInAction(in scope: PlayGoalScope, sample: Bool) -> (@Sendable () async -> String)? {
+        guard scope == .personal, !sample else { return nil }
+        return { await Self.checkInNow() }
+    }
+
+    private static func checkInNow() async -> String {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_PLANET_CARD"] != nil {
+            return "Live check-in is unavailable for this synthetic Card."
+        }
+        #endif
+        let browser = PlanetCardBrowser(interactive: false)
+        defer { browser.view.stopLoading() }
+        do {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+            while browser.view.isLoading || !browser.cardPage(browser.view.url) {
+                try Task.checkCancellation()
+                if browser.notice != nil || ContinuousClock.now >= deadline {
+                    return "Couldn’t open the signed-in HoYoLAB Card. Open Web check-in rewards to check the connection."
+                }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            let reading = try await WebCheckInReading.read(from: browser.view)
+            try Task.checkCancellation()
+            return "Live status for the currently signed-in HoYoLAB account.\n" + reading.report
+                + "\nYour last reviewed saved reading is still available."
+        } catch WebCheckInReading.Failure.signIn {
+            return "HoYoLAB needs sign-in. Open Web check-in rewards to reconnect."
+        } catch is CancellationError {
+            return "The live web check-in read was interrupted."
+        } catch {
+            return "Couldn’t read the current web check-in. Open Web check-in rewards to check the connection."
         }
     }
 }

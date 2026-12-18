@@ -2772,7 +2772,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
             at: now, ends: now.addingTimeInterval(3600), bids: [wheat.merging(["unitPrice": 27]) { _, bid in bid }])
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         openJournalRow("Compare my harvest", in: app)
         let quantities = [("Units of Visit wheat", "3"), ("Units of Visit pear", "2"), ("Dough to raise (optional)", "40")]
         for (label, amount) in quantities {
@@ -2835,6 +2835,67 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(units.value as? String, "4")
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
+    }
+
+    func testForegroundRefreshUpdatesAnOfflineAnswerWithoutOpeningMarketAgain() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date.now
+        func display(at time: Date, price: Int) throws -> String {
+            let data: [String: Any] = [
+                "observedAt": time.timeIntervalSinceReferenceDate,
+                "endsAt": time.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+                "bids": [["itemID": "test-foreground-wheat", "name": "Foreground wheat", "unitPrice": price]]
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        }
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(at: now.addingTimeInterval(-1800), price: 31)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
+        if live.value as? String == "1" { changeSwitch(live, to: "0") }
+        changeSwitch(live, to: "1")
+        app.terminate()
+
+        // No Market screen is opened before the offline answer in the second visit.
+        // Leave the newer reading due for another check after a later relaunch, so revocation is observable.
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: now.addingTimeInterval(-1000), price: 47)
+        app.launch()
+        openJournalRow("Ask Sprout", in: app)
+        let personal = app.buttons["My journal"]
+        if personal.exists { personal.tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Foreground wheat", "47 Dough per unit")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Market", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "1" { changeSwitch(live, to: "0") }
+        XCTAssertEqual(live.value as? String, "0")
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
+        app.launch()
+        openJournalRow("Market", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0", app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Ask Sprout", in: app)
+        if personal.exists { personal.tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
     }
 
     func testReadStarmigoFromPlanetChatBeforeAskingAboutPrices() throws {
@@ -4471,9 +4532,12 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
         app.launch()
+        let home = app.buttons[savedCard]
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
+        wait(for: [renamed], timeout: 20)
         openJournalRow(savedCard, in: app)
         openJournalRow("Chat on this device", in: app)
-        XCTAssertTrue(app.staticTexts["Planet Card updated for this chat."].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
         app.buttons["Ask the journal"].tap()
         openJournalSheetRow("What’s in my latest planet reading?", in: app)

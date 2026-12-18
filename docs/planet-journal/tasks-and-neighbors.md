@@ -104,7 +104,7 @@ If you already [exported readings from a collector](../DEVELOPMENT.md), choose *
 
 Single-planet exports leave out account data. Importing progress or a shop never changes the check-in. Keep the full file private. Forgetting the saved check-in leaves the original file in Files.
 
-On the device plan, ask **Did I check in on HoYoLAB?** for the saved result offline. The answer describes the time of the reading. Review again after claiming a reward. For a particular item, ask “How many web check-ins until the next tea?” The assistant can use the saved count or one you supply. Sample plans, individual planet plans and guide-only chat have no access to the saved account reading.
+On the device plan, ask **Did I check in on HoYoLAB?** for the saved result offline. The answer describes the time of the reading. In personal Sprout chat, ask “Check whether I’ve checked in today.” The live operation reads the currently signed-in HoYoLAB account and can use the returned claim count to estimate a reward. It leaves the last reviewed saved reading available for offline use. Review again to save a new account reading. For a particular item, ask “How many web check-ins until the next tea?” The assistant can use the current count or one you supply. Sample plans, individual planet plans and guide-only chat have no access to the private account reading or live status.
 
 HoYoLAB supplies no planet ID with this status. Before switching accounts, use **Forget saved check-in** or **Connection → Clear game website sign-ins**. Earlier chat answers are separate.
 

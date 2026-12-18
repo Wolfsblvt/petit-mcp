@@ -9,6 +9,7 @@ struct CropBagView: View {
     var seedGap: Int?
     @State private var plan: PlayGoals?
     @State private var shop: HomeShopReading?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var editor: CropDraft?
     @State private var reserveGoalIDs: Set<UUID> = []
     @State private var error: String?
@@ -129,8 +130,14 @@ struct CropBagView: View {
             do { savedPlan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open this planet’s crop counts."; return }
             plan = savedPlan
-            do { shop = try await HomeShopReading.forJournal(sample: sample) }
-            catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
+            do {
+                let display = try await HomeShopReading.forJournal(sample: sample)
+                if shop == nil || (display?.observedAt ?? .distantPast) >= (shop?.observedAt ?? .distantPast) { shop = display }
+            } catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
+        }
+        .onChange(of: foregroundMarket.saved) { display in
+            guard !sample, let display, display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
+            shop = display
         }
         .sheet(item: $editor) { [shop] draft in
             CropEditor(draft: draft, shop: shop, sample: sample, journal: journal, scope: scope) { value, forget in
