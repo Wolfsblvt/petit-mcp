@@ -91,9 +91,15 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !name.isHittable { app.swipeUp() }
         XCTAssertTrue(name.isHittable, app.debugDescription)
         name.tap()
-        name.typeText("Fixture amber diamond")
-        app.swipeUp()
-        openJournalSheetRow("Confirm 1 item", in: app)
+        name.typeText("Fixture amber diamond\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), app.debugDescription)
+        let confirm = app.buttons["Confirm 1 item"]
+        for _ in 0..<5 where !confirm.isHittable {
+            if confirm.exists && confirm.frame.minY < 120 { app.swipeDown() }
+            else { app.swipeUp() }
+        }
+        XCTAssertTrue(confirm.isHittable, app.debugDescription)
+        confirm.tap()
         XCTAssertEqual(app.textFields["Count in this picture"].value as? String, "1")
         openJournalSheetRow("Save count and remember icon", in: app)
         XCTAssertTrue(name.waitForNonExistence(timeout: 10), app.debugDescription)
