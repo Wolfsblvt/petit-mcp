@@ -1309,7 +1309,10 @@ public struct LocalPlanetSession: Sendable {
                 return "\n" + gift.packingNote + reminder
             } ?? ""
             let note = PlayGoalTools.playerNotes(goal, interactive: interactiveRows)
-            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note
+            let setupDetail = goal.setup.map { setup in
+                "\n" + (interactiveRows ? "Check the \(setup.items.count) saved setup requirements before starting." : setup.comparisonReport(in: plan))
+            } ?? ""
+            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note + setupDetail
             if goal.id == firstPackingID {
                 let packing = plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals)
                 return title + gift + "\n" + packing.nextAction

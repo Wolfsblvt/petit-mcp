@@ -21,9 +21,9 @@ enum PlayGoalTools {
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
-                           description: "Recall where the player left off. Find saved goals with IDs, notes and estimates, or check which open recipes and gifts can use a crop grade. Use plan_play_session for visit order.",
+                           description: "Recall where the player left off. Find saved goals with IDs, notes and estimates, including screenshot setup requirements and confirmed item choices. Read one setup goal by ID to compare its requirements with dated backpack counts. Check which open recipes and gifts can use a crop grade. Use plan_play_session for visit order.",
                            inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-                               "query": ["type": "string", "description": "Words from a title, bookmark, sighting, story entry, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID."],
+                               "query": ["type": "string", "description": "Words from a title, bookmark, sighting, story entry, note, recipe, ingredient, gift, Neighbor or setup requirement, or an exact catalogue item ID."],
                                "market_id": ["type": "string", "minLength": 1, "description": "On a planet, use the exact market grade ID from get_crop_bag, including leading zeros. Omit query and goal_id."],
                                "goal_id": ["type": "string", "format": "uuid", "description": "Read one saved goal by ID instead of searching. Omit all fields to list all goals, newest bookmarks first."]
                            ]],
@@ -132,13 +132,9 @@ enum PlayGoalTools {
 
     private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool) -> String {
         guard onPlanet, goal.isOpen else { return "" }
-        if let setup = goal.setup {
-            return "\nCurrent saved bag comparison\n" + setup.items.map {
-                $0.label + " · " + $0.comparison(in: plan)
-            }.joined(separator: "\n")
-        }
-        guard let step = plan.packingStep(for: goal.id) else { return "" }
-        return "\nFor this goal alone: " + step
+        let setup = goal.setup.map { "\n" + $0.comparisonReport(in: plan) } ?? ""
+        let packing = plan.packingStep(for: goal.id).map { "\nFor this goal alone: " + $0 } ?? ""
+        return setup + packing
     }
 
     static func playerNotes(_ goal: PlayGoal, interactive: Bool = false) -> String {

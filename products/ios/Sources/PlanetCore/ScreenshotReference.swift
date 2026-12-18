@@ -62,6 +62,12 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         let capture = capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
         return (["Saved setup checklist · " + capture] + items.map(\.label)).joined(separator: "\n")
     }
+
+    public func comparisonReport(in plan: PlayGoals) -> String {
+        (["Current saved bag comparison"] + items.map {
+            $0.label + " · " + $0.comparison(in: plan)
+        }).joined(separator: "\n")
+    }
 }
 
 extension ScreenshotText.SetupRequirement {

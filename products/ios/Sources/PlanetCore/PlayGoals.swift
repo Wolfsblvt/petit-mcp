@@ -358,7 +358,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
                     || goal.sightingReports.contains { $0.sighting.clues.localizedStandardContains(word) }
                     || goal.storyEntries.contains { $0.text.localizedStandardContains(word) }
                     || items.contains { $0.matches(word) }
-                    || goal.setup?.items.contains { $0.label.localizedStandardContains(word) } == true
+                    || goal.setup?.items.contains { item in
+                        item.name.localizedStandardContains(word) || item.selectedID == word ||
+                            item.selectedName?.localizedStandardContains(word) == true
+                    } == true
             }
         }
     }

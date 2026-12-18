@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import PlanetCore
+import PlanetTools
 
 final class ScreenshotReferenceTests: XCTestCase {
     private func reading(_ values: [(String, CGFloat, CGFloat)]) -> ScreenshotText {
@@ -102,7 +103,7 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertTrue(requirement.backpackComparison(in: plan).contains("Several identified stacks match"))
         XCTAssertTrue(requirement.backpackComparison(in: plan, selected: firstItem).contains("Recorded count is 1 short"))
         XCTAssertTrue(requirement.backpackComparison(in: plan, selected: secondItem).contains("Recorded count covers this number"))
-        var goal = PlayGoal(title: "Pocket park")
+        var goal = PlayGoal(title: "Pocket park", minutes: 10)
         goal.setup = SavedSetup(capturedAt: time, items: [
             .init(requirement: requirement, selected: secondItem),
             .init(requirement: .init(name: "Trees", quantity: 3), selected: nil)
@@ -116,8 +117,16 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertTrue(saved.items[0].comparison(in: reread).contains("Recorded count covers this number"))
         XCTAssertTrue(saved.items[1].label.contains("exact item unconfirmed"))
         XCTAssertEqual(reread.findGoals("furniture.2").first?.id, goal.id)
+        XCTAssertTrue(reread.findGoals("furniture.1").isEmpty)
         let decoded = try JSONDecoder().decode(PlayGoal.self, from: JSONEncoder().encode(goal))
         XCTAssertEqual(decoded.setup, goal.setup)
+        let advice = LocalPlanetSession.firstMoves(plan: reread, agenda: reread.agenda(), progress: nil)
+        XCTAssertTrue(advice.contains { $0.contains("Recorded count covers this number") })
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let reply = try await session.reply("list_play_goals", goalQuery: "furniture.2")
+        XCTAssertEqual(reply.goal?.id, goal.id)
+        XCTAssertTrue(reply.text.contains("Recorded count covers this number"), reply.text)
+        await session.close()
     }
 
     func testReadsTrackedObjectiveWhenTheTopShortcutsShareAnOCRLine() {
