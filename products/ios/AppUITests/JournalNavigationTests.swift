@@ -215,7 +215,9 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
         guard planet.isHittable else { return XCTFail(app.debugDescription) }
         planet.tap()
-        openJournalRow("Add screenshots", in: app)
+        let add = app.navigationBars.buttons["Add screenshots"].firstMatch
+        guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
+        add.tap()
         openJournalSheetRow("Use sample screenshot", in: app)
         let save = app.buttons["save-screenshot"]
         guard save.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
