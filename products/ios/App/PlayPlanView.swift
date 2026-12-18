@@ -106,7 +106,7 @@ struct PlayPlanView: View {
                             self.plan = $0
                         }
                     } label: {
-                        LabeledContent("Saved checklist", value: "\(checklist.completed.count) of \(checklist.entries.count) done")
+                        LabeledContent("Saved checklist", value: checklist.statusSummary())
                     }
                 } else if plan.goals.isEmpty {
                     Text("Add something you want to do next time you play.").foregroundStyle(.secondary)
