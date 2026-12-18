@@ -48,9 +48,16 @@ struct MarketAdviceView: View {
     @ViewBuilder private func copyButton(_ code: String, backup: Bool = false) -> some View {
         let title = backup ? "Copy backup Star Code" : "Copy Star Code"
         let confirmation = backup ? "Backup Star Code copied" : "Star Code copied"
-        let button = Button(copiedCode == code ? confirmation : title) {
+        let button = Button {
             UIPasteboard.general.string = code
             copiedCode = code
+        } label: {
+            if receipt && !backup {
+                Text(copiedCode == code ? confirmation : title)
+                    .foregroundStyle(HarvestSlipPalette.paper)
+            } else {
+                Text(copiedCode == code ? confirmation : title)
+            }
         }
         .accessibilityValue(code)
         if receipt && !backup {
@@ -833,7 +840,8 @@ private struct HarvestView: View {
                             }
                         }
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                        TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
+                        TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }),
+                                  prompt: Text("Units").foregroundStyle(.white.opacity(0.78)))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .monospacedDigit().padding(10)
                             .frame(minWidth: 78, maxWidth: typeSize.isAccessibilitySize ? .infinity : 110, minHeight: 44)
@@ -864,7 +872,8 @@ private struct HarvestView: View {
             .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 24))
             Text("Enter the quantities available to sell. Leave other crops blank.")
                 .font(.footnote).foregroundStyle(.secondary)
-            TextField("Dough to raise (optional)", text: $target)
+            TextField("Dough to raise (optional)", text: $target,
+                      prompt: Text("Dough to raise (optional)").foregroundStyle(.white.opacity(0.78)))
                 .keyboardType(.numberPad).focused($editing, equals: .target)
                 .padding(14).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
             Text("Leave blank to compare every available stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
