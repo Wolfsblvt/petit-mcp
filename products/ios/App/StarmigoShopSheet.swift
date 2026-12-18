@@ -4,7 +4,7 @@ import WebKit
 
 /// Keep sign-in and provider navigation inside WebKit. The journal only receives a reviewed display.
 @MainActor private final class ShopBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    let view = WKWebView()
+    let view: WKWebView
     @Published var host = StarmigoShop.page.host ?? ""
     @Published var notice: String?
     private(set) var navigationFailure: StarmigoShop.Failure?
@@ -12,6 +12,11 @@ import WebKit
 
     init(interactive: Bool = true) {
         self.interactive = interactive
+        let configuration = WKWebViewConfiguration()
+        if !interactive, #available(iOS 17, *) {
+            configuration.preferences.inactiveSchedulingPolicy = .throttle
+        }
+        view = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -147,6 +152,16 @@ import WebKit
             do { try await Task.sleep(for: .seconds(delay)) }
             catch { return }
         }
+    }
+
+    /// One opportunistic background check, using the same consent and due-time calculations as active play.
+    func checkOnceIfDue() async {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return }
+        #endif
+        guard !Task.isCancelled, let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return }
+        _ = await checkIfDue(grant: grant)
     }
 
     private func checkIfDue(grant: String) async -> TimeInterval {

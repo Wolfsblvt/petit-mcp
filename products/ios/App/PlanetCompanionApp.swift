@@ -1,5 +1,7 @@
 import AppIntents
+import BackgroundTasks
 import SwiftUI
+import UIKit
 import UserNotifications
 import PlanetCore
 
@@ -17,6 +19,114 @@ struct PlanetCompanionApp: App {
                         JournalRequest.shared.pending = .widgetLandmark
                     }
                 }
+        }
+        .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
+            await BackgroundReadings.refresh()
+        }
+    }
+}
+
+/// Use the system's opportunistic runtime without starting another sign-in or collection loop.
+@MainActor enum BackgroundReadings {
+    nonisolated static let identifier = "com.wolfsblvt.petitplanet.journal.readings"
+    nonisolated static let enabledKey = "allowBackgroundReadingChecks"
+    nonisolated static let cardKey = "backgroundReadingCard"
+    nonisolated static let lastOpportunityKey = "lastBackgroundReadingOpportunity"
+
+    static func roleData(_ role: PlanetReading.Role) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(role)) ?? Data()
+    }
+
+    @discardableResult static func schedule() -> Bool {
+        let scheduler = BGTaskScheduler.shared
+        guard UserDefaults.standard.bool(forKey: enabledKey) else {
+            scheduler.cancel(taskRequestWithIdentifier: identifier)
+            return true
+        }
+        guard UIApplication.shared.backgroundRefreshStatus == .available else { return false }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
+        do {
+            try scheduler.submit(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func refresh() async {
+        guard UserDefaults.standard.bool(forKey: enabledKey), !Task.isCancelled else { return }
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastOpportunityKey)
+        schedule()
+        async let market: Void = ForegroundMarket.shared.checkOnceIfDue()
+        async let card: Void = refreshCard()
+        _ = await (market, card)
+    }
+
+    private static func refreshCard() async {
+        let journal = DeviceJournal.connectedCards
+        guard let roles = try? await journal.roles(), !Task.isCancelled,
+              UserDefaults.standard.bool(forKey: enabledKey) else { return }
+        let data = UserDefaults.standard.data(forKey: cardKey) ?? Data()
+        let selected = try? JSONDecoder().decode(PlanetReading.Role.self, from: data)
+        let role = data.isEmpty && roles.count == 1 ? roles.first : selected.flatMap { roles.contains($0) ? $0 : nil }
+        guard let role else { return }
+        await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal)
+    }
+}
+
+struct ReadingRefreshSettings: View {
+    let roles: [PlanetReading.Role]
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(BackgroundReadings.enabledKey) private var enabled = false
+    @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
+    @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
+    @State private var schedulingUnavailable = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Allow background reading checks", isOn: $enabled)
+                        .accessibilityIdentifier("allow-background-readings")
+                    if enabled, roles.count > 1 {
+                        Picker("Planet Card", selection: $selectedCard) {
+                            Text("Choose a Card").tag(Data())
+                            ForEach(roles, id: \.self) { role in
+                                Text(FirstMoveView.Planet(origin: .planetCard, role: role).title)
+                                    .tag(BackgroundReadings.roleData(role))
+                            }
+                        }
+                    }
+                    if enabled, schedulingUnavailable {
+                        Text("Background refresh is currently unavailable. Check Background App Refresh in iOS Settings. You can still refresh readings while using the app.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if lastOpportunity > 0 {
+                        LabeledContent("Last background opportunity", value: Date(timeIntervalSince1970: lastOpportunity).formatted())
+                    } else if enabled {
+                        Text("Waiting for iOS to grant a background opportunity.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("While you’re away")
+                } footer: {
+                    Text("When iOS gives Dear Planet time, it can check a saved Planet Card and your opted-in Market. It uses the existing game sign-ins. The system chooses when to run these checks. Confirm the reading time before using a price.")
+                }
+                Section("During play") {
+                    Text("Your connected Card and opted-in Market continue to refresh while you use Dear Planet. Sprout can also request a live reading from chat.")
+                }
+            }
+            .navigationTitle("Reading refresh")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear {
+                if !roles.contains(where: { BackgroundReadings.roleData($0) == selectedCard }) { selectedCard = Data() }
+                schedulingUnavailable = UIApplication.shared.backgroundRefreshStatus != .available
+            }
+            .onChange(of: enabled) { _ in schedulingUnavailable = !BackgroundReadings.schedule() }
         }
     }
 }

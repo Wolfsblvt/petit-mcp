@@ -30,6 +30,8 @@ The game pages in Dear Little Planet use the app’s own sign-in session. Signin
 
 Starmigo uses its own game page in the app. Check **Observed** before selling from a saved display, and refresh the shop when its price period closes. [Read crop bids](crops-and-bids.md#compare-prices-and-plan-a-sale)
 
+For optional checks while away from the app, open **Connection → Reading refresh settings** and enable **Allow background reading checks**. With more than one saved connected Card, choose which one to use. Market checks also need the live price-check permission enabled in Market. iOS chooses whether and when it gives the app a background opportunity. A date in this setting means the app received an opportunity. Check the actual saved reading date to see whether new information arrived. Clearing game website sign-ins disables background checks too. This development feature still needs real background scheduling and provider verification on a signed iPhone.
+
 ## Follow progress over several visits
 
 Open **Ask about this planet → How did my progress change over time?** This works offline. If a counter went from 10 to 13 and back to 10, both changes appear. Each page shows up to five consecutive comparisons in time order, starting with the most recent page. Use **Older comparisons** and **Newer comparisons** to move between pages, or **Open this comparison** to check both readings.
