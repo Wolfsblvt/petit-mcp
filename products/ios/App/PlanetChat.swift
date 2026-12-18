@@ -1020,12 +1020,13 @@ private struct ApplePlanetChat: View {
             opened = try await LocalPlanetSession.openGuides()
         } else {
             let shop = sample ? try HomeShopReading.bundledSample() : nil
-            let cardRefresh = sample ? nil : await PlanetCardBrowser.refreshAction(in: scope, includeNames: !provider.isCloud)
+            let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
+            let cardRefresh = await PlanetCardBrowser.refreshAction(in: scope, includeNames: !provider.isCloud, sample: sample)
             opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals, homeShop: shop,
                                                        samplePrices: sample, checkIn: .device,
                                                        memories: provider.isCloud || sample ? nil : .device,
                                                        shopJournal: sample ? nil : .appDisplay,
-                                                       marketRefresh: sample ? nil : { await ForegroundMarket.shared.refreshNow() },
+                                                       marketRefresh: marketRefresh,
                                                        cardRefresh: cardRefresh)
         }
         let discovered: LocalPlanetSession.Catalogue

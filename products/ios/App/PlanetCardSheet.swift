@@ -203,8 +203,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// Offer live refresh only for the connected journal, never an imported planet with the same UID.
-    static func refreshAction(in scope: PlayGoalScope, includeNames: Bool) async -> (@Sendable () async -> LocalPlanetSession.CardRefreshResult)? {
-        guard let saved = try? await DeviceJournal.connectedCards.connectedReadings(in: scope), !saved.isEmpty else { return nil }
+    static func refreshAction(in scope: PlayGoalScope, includeNames: Bool, sample: Bool) async -> (@Sendable () async -> LocalPlanetSession.CardRefreshResult)? {
+        guard !sample, let saved = try? await DeviceJournal.connectedCards.connectedReadings(in: scope), !saved.isEmpty else { return nil }
         return { await refreshNow(in: scope, includeNames: includeNames) }
     }
 

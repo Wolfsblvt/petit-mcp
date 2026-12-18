@@ -297,12 +297,16 @@ private struct APIConversation: View {
                 let opened: LocalPlanetSession
                 if includeJournal {
                     let shop = sample ? try HomeShopReading.bundledSample() : nil
-                    let cardRefresh = sample ? nil : await PlanetCardBrowser.refreshAction(in: scope, includeNames: false)
-                    let current = sample ? cards : ((try? await DeviceJournal.connectedCards.connectedReadings(in: scope))?.map(\.withoutProfileNames) ?? cards)
+                    let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
+                    let cardRefresh = await PlanetCardBrowser.refreshAction(in: scope, includeNames: false, sample: sample)
+                    var current = cards
+                    if !sample, let connected = try? await DeviceJournal.connectedCards.connectedReadings(in: scope) {
+                        current = connected.map(\.withoutProfileNames)
+                    }
                     opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals,
                                                                homeShop: shop, samplePrices: sample, checkIn: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
-                                                               marketRefresh: sample ? nil : { await ForegroundMarket.shared.refreshNow() },
+                                                               marketRefresh: marketRefresh,
                                                                cardRefresh: cardRefresh)
                 } else {
                     opened = try await LocalPlanetSession.openGuides()

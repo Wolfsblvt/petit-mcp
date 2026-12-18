@@ -91,6 +91,11 @@ import WebKit
     private var checkingGrant: String?
     private var waiting: [CheckedContinuation<String, Never>] = []
 
+    static func refreshAction(sample: Bool) -> (@Sendable () async -> String)? {
+        guard !sample else { return nil }
+        return { await ForegroundMarket.shared.refreshNow() }
+    }
+
     /// A chat request uses the same live session, selected boards and commit boundary as Market.
     func refreshNow() async -> String {
         #if targetEnvironment(simulator)
