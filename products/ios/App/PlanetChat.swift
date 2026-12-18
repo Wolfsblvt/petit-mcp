@@ -1,3 +1,4 @@
+import Combine
 import PlanetCore
 import PlanetTools
 import SwiftUI
@@ -41,6 +42,13 @@ struct PlanetChat: View {
     @Environment(\.scenePhase) private var phase
 
     private var currentCards: [PlanetReading] { connectedCards ?? cards }
+
+    private func applyConnectedCards(_ readings: [PlanetReading]) {
+        guard connectedCards != readings,
+              (readings.first?.observedAt ?? .distantPast) >= (currentCards.first?.observedAt ?? .distantPast) else { return }
+        if currentCards != readings { cardStatus = "Planet Card updated for this chat." }
+        connectedCards = readings
+    }
 
     private var offlineAnswer: Button<Text> {
         let label: String
@@ -128,13 +136,15 @@ struct PlanetChat: View {
             connectedCards = nil
             cardStatus = nil
         }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+            guard !sample, let update = change.object as? DeviceJournal.CardUpdate, update.scope == scope else { return }
+            applyConnectedCards(update.readings)
+        }
         .task(id: phase == .active ? scope : nil) {
             guard phase == .active, !sample else { return }
             await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards) { event in
                 switch event {
-                case .readings(let readings) where connectedCards != readings:
-                    if connectedCards != nil { cardStatus = "Planet Card updated for this chat." }
-                    connectedCards = readings
+                case .readings(let readings): applyConnectedCards(readings)
                 case .failed where connectedCards != nil:
                     cardStatus = "Couldn’t update the Planet Card. Tap Refresh Planet Card to check."
                 default: break

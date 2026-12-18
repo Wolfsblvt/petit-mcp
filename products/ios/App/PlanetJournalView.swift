@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -39,6 +40,14 @@ struct PlanetJournalView: View {
     private var activeMarketGrant: String? {
         guard phase == .active, !clearingSignIn, !foregroundMarket.reviewing else { return nil }
         return marketGrant
+    }
+
+    private var activeCardRole: PlanetReading.Role? {
+        guard phase == .active, !loading, !showingCard, !managingData, !clearingSignIn else { return nil }
+        if let recentPlanet, recentPlanet.origin == .planetCard, savedCards.contains(recentPlanet.role) {
+            return recentPlanet.role
+        }
+        return savedCards.count == 1 ? savedCards.first : nil
     }
 
     private var readyRequest: JournalRequest.Destination? {
@@ -329,6 +338,10 @@ struct PlanetJournalView: View {
         .task(id: activeMarketGrant) {
             if let grant = activeMarketGrant { await foregroundMarket.keepCurrent(grant: grant) }
         }
+        .task(id: activeCardRole) {
+            guard let role = activeCardRole, let id = try? await cardJournal.journalID() else { return }
+            await PlanetCardBrowser.keepCurrent(in: .init(journalID: id, role: role), journal: cardJournal) { _ in }
+        }
         .confirmationDialog("Remove these shared copies?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
         ), presenting: removing) { batch in
@@ -359,6 +372,7 @@ struct PlanetJournalView: View {
         let journal: DeviceJournal
         let updating: Bool
         @State private var latest: PlanetReading?
+        @State private var journalID: UUID?
 
         var body: some View {
             VStack(alignment: .leading) {
@@ -370,12 +384,27 @@ struct PlanetJournalView: View {
                     Text(role.server).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let galaxy = latest?.galaxyName { Text("Galaxy · \(galaxy)").font(.subheadline) }
+                if journal.origin == .planetCard, let observed = latest?.observedAt {
+                    Text("Observed \(observed.formatted())").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .task(id: updating) {
                 guard !updating else { return }
                 // The UID remains usable even if the latest card cannot be decoded.
+                let id = try? await journal.journalID()
+                guard !Task.isCancelled else { return }
+                journalID = id
                 let reading = try? await journal.latest(for: role)
-                if !Task.isCancelled { latest = reading }
+                if !Task.isCancelled {
+                    if latest == nil || (reading?.observedAt ?? .distantPast) >= (latest?.observedAt ?? .distantPast) {
+                        latest = reading
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+                guard journal.origin == .planetCard, let update = change.object as? DeviceJournal.CardUpdate,
+                      update.scope.role == role, update.scope.journalID == journalID else { return }
+                latest = update.readings.first
             }
         }
     }
@@ -734,9 +763,19 @@ private struct SavedPlanetView: View {
         .task(id: role) {
             do {
                 let id = try await journal.journalID()
-                saved = (id, try await journal.readings(for: role))
+                let cards = try await journal.readings(for: role)
+                guard !Task.isCancelled else { return }
+                if saved?.id != id || (cards.first?.observedAt ?? .distantPast) >= (saved?.cards.first?.observedAt ?? .distantPast) {
+                    saved = (id, cards)
+                }
             }
             catch { failed = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+            guard journal.origin == .planetCard, let update = change.object as? DeviceJournal.CardUpdate,
+                  update.scope.role == role, let id = update.scope.journalID,
+                  saved == nil || saved?.id == id else { return }
+            saved = (id, update.readings)
         }
     }
 }

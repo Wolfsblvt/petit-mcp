@@ -4532,9 +4532,12 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
         app.launch()
+        let home = app.buttons[savedCard]
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
+        wait(for: [renamed], timeout: 20)
         openJournalRow(savedCard, in: app)
         openJournalRow("Chat on this device", in: app)
-        XCTAssertTrue(app.staticTexts["Planet Card updated for this chat."].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
         app.buttons["Ask the journal"].tap()
         openJournalSheetRow("What’s in my latest planet reading?", in: app)

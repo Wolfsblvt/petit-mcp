@@ -119,6 +119,11 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
 /// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
 actor DeviceJournal {
     static let connectedCards = DeviceJournal(.planetCard)
+    static let cardDidChange = Notification.Name("DeviceJournal.cardDidChange")
+    struct CardUpdate: Sendable {
+        let scope: PlayGoalScope
+        let readings: [PlanetReading]
+    }
     enum Origin: String, Sendable { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
     enum RefreshError: Error { case differentPlanet, missingPlanet }
     let origin: Origin
@@ -172,7 +177,10 @@ actor DeviceJournal {
     func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
         let store = try open()
         try store.remember(card)
-        if origin == .planetCard { UserDefaults.standard.set(true, forKey: automaticRefreshKey) }
+        if origin == .planetCard {
+            UserDefaults.standard.set(true, forKey: automaticRefreshKey)
+            notifyCardChange(accountID: store.accountID, role: card.role, readings: try store.readings(for: card.role))
+        }
         return try store.roles()
     }
 
@@ -183,7 +191,14 @@ actor DeviceJournal {
         guard !(try store.readings(for: role, limit: 1)).isEmpty else { throw RefreshError.missingPlanet }
         try store.remember(card)
         UserDefaults.standard.set(true, forKey: automaticRefreshKey)
-        return try store.readings(for: role)
+        let readings = try store.readings(for: role)
+        notifyCardChange(accountID: store.accountID, role: role, readings: readings)
+        return readings
+    }
+
+    private func notifyCardChange(accountID: UUID, role: PlanetReading.Role, readings: [PlanetReading]) {
+        let update = CardUpdate(scope: .init(journalID: accountID, role: role), readings: readings)
+        NotificationCenter.default.post(name: Self.cardDidChange, object: update)
     }
 
     /// Keep a second window or a quick return to the same visit from opening the provider twice.
@@ -200,8 +215,11 @@ actor DeviceJournal {
         return automaticRefreshGeneration
     }
 
-    func finishAutomaticCardCheck(for role: PlanetReading.Role, generation: UUID) {
-        if generation == automaticRefreshGeneration { activeCardChecks.remove(role) }
+    func finishAutomaticCardCheck(for role: PlanetReading.Role, generation: UUID, interrupted: Bool = false) {
+        if generation == automaticRefreshGeneration {
+            activeCardChecks.remove(role)
+            if interrupted { nextCardCheck.removeValue(forKey: role) }
+        }
     }
 
     func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID) throws -> [PlanetReading]? {

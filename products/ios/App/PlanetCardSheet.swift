@@ -158,7 +158,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         case failed
     }
 
-    /// Keep a visible saved-Card screen current using the journal's shared refresh interval.
+    /// Check the selected saved Card while the app or its connected view is active, using the journal's shared interval.
     static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal, update: (Update) -> Void) async {
         guard let role = scope.role else { return }
         let interval: TimeInterval = 15 * 60
@@ -197,7 +197,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             await journal.finishAutomaticCardCheck(for: role, generation: generation)
             return updated
         } catch {
-            await journal.finishAutomaticCardCheck(for: role, generation: generation)
+            await journal.finishAutomaticCardCheck(for: role, generation: generation,
+                                                   interrupted: Task.isCancelled || error is CancellationError)
             throw error
         }
     }

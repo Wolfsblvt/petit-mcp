@@ -1,3 +1,4 @@
+import Combine
 import PlanetCore
 import PlanetTools
 import SwiftUI
@@ -249,7 +250,8 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     private func applyCardReadings(_ cards: [PlanetReading], scope: PlayGoalScope, role: PlanetReading.Role) {
         guard let current = saved, current.scope == scope else { return }
-        guard current.readings != cards else { return }
+        guard current.readings != cards,
+              (cards.first?.observedAt ?? .distantPast) >= (current.readings.first?.observedAt ?? .distantPast) else { return }
         saved = Visit(scope: scope, readings: cards,
                       progress: OmnidexProgress(for: role, in: cards), plan: current.plan)
         cardCheckMessage = "Planet Card updated for this visit."
@@ -708,6 +710,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                   display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
             shop = display
             shopFailed = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+            guard let update = change.object as? DeviceJournal.CardUpdate, update.scope == saved?.scope,
+                  let role = update.scope.role, cardJournal != nil else { return }
+            applyCardReadings(update.readings, scope: update.scope, role: role)
         }
         .task(id: phase == .active ? saved?.scope : nil) {
             guard phase == .active, let scope = saved?.scope else { return }
