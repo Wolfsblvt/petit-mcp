@@ -26,6 +26,13 @@ public struct NeighborGuide: Sendable {
         public let reaction: Reaction?
         public let traits: [String]
 
+        public init(id: String, title: String, reaction: Reaction?, traits: [String]) {
+            self.id = id
+            self.title = title
+            self.reaction = reaction
+            self.traits = traits
+        }
+
         var report: String {
             (["\(title) [\(id)] · \(reaction?.rawValue ?? "Unlisted (reaction unknown)")"] + traits).joined(separator: " · ")
         }
