@@ -98,6 +98,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("plan_memo", tools)
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
+                self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
                 self.assertIn("search_daily_tasks", tools)
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("edit_goal" in tools, writable)
