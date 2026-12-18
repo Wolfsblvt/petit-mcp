@@ -3208,7 +3208,10 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_QUEUE_SCREENSHOT"] = "1"
         app.launch()
         let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review 1 picture")).firstMatch
-        guard review.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        let list = app.collectionViews.firstMatch
+        guard list.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !review.isHittable { list.swipeUp() }
+        guard review.isHittable else { return XCTFail(app.debugDescription) }
         review.tap()
         XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
     }
