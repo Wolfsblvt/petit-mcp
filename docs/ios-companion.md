@@ -99,6 +99,7 @@ The main views should support actual play:
 - **Market:** comparable crop listings, home versus visiting prices, proceeds for a recorded quantity, reservations for recipes/goals and Star Code copying.
 - **Collections and crafting:** reference entries joined to known personal progress, recipes, substitutions, required materials and shopping/collection plans.
 - **Neighbors and activities:** visits, gift packing, Memos, daily tasks and seasonal plans using the account facts and player records that actually exist.
+  Bring the MCP's explicit candidate gift comparisons into the native guide and Sprout tools, displaying the catalogue's color, material and dish details alongside dated category hints. Keep unlisted reactions unknown and saved bag counts local.
 - **Journal and watches:** goals, notes, explicit inventory reports, watch conditions and the observations behind a notification.
 - **Chat:** a conversation capable of reading and changing the same companion state, with links to those views and structured result cards.
 - **Connections and privacy:** source coverage, session status, selected model, allowed cloud context, export, deletion and diagnostic controls.

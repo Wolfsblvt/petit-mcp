@@ -435,7 +435,8 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
     """Look up birthday, listed gifts and community gift category hints. Supply candidate IDs to compare individual reactions.
-    Keep category hints separate from exact gifts and mention any caution when discussing them. If the catalogue is
+    Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
+    Use those traits with category hints as possible leads. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
     return await neighbors.visit(slug, language, candidates)
 

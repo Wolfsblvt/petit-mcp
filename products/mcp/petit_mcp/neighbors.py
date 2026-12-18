@@ -64,7 +64,18 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     if parsed is None:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     refs, preferences = parsed
-    descriptions = await gift_names(refs, language, practice=practice)
+    if not practice and candidates is not None:
+        # Explicit public item lookups can describe unlisted candidates. Journal gift planning
+        # never passes its private recorded bag here.
+        public_candidates = [key for key in dict.fromkeys(candidates) if catalogue.PUBLIC_ITEM.fullmatch(key)]
+        if public_candidates:
+            selected_refs = [ref for ref in refs if ref["id"] in candidates]
+            selected_refs.extend({"id": key} for key in public_candidates if key not in preferences)
+            descriptions = await catalogue.describe_items(selected_refs, language, include_gift_traits=True)
+        else:
+            descriptions = await gift_names(refs, language, practice=practice)
+    else:
+        descriptions = await gift_names(refs, language, practice=practice)
     ranked = {key: [] for key in (*PREFERENCES, "conflicting", "unlisted")}
     for key in dict.fromkeys(preferences if candidates is None else candidates):
         info = descriptions.get(key, {"id": key})
@@ -73,6 +84,8 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
             preference, = labels
         else:
             preference = "conflicting" if labels else "unlisted"
+        if preference == "unlisted" and not info.get("name") and not info.get("catalogue_traits"):
+            info = {"id": key}
         ranked[preference].append(info)
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),

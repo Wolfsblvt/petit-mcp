@@ -284,13 +284,36 @@ async def item_uses(item_id: str, language: str, relation: str | None, limit: in
                         "A listed use does not establish a recipe unlock, a Neighbor encounter or stock."}
 
 
-async def describe_items(refs: list[dict], language: str) -> dict:
+def gift_traits(item: dict, language: str) -> dict[str, str]:
+    """Expose source attributes relevant to gift category clues without predicting a reaction."""
+    relevant = {"color", "material", "type", "style", "dish type", "ingredients"}
+    traits = {}
+    rows = item.get("extra")
+    if not isinstance(rows, list):
+        return traits
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        label = localized(row.get("label"), "eng")
+        value = localized(row.get("value"), language)
+        if isinstance(label, str) and label.casefold() in relevant and isinstance(value, str) and value.strip():
+            traits[label.casefold()] = value
+    return traits
+
+
+async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False) -> dict:
     """Resolve linked entity names together and retain known identities when lookup is unavailable."""
     items = {ref["id"]: ref for ref in refs if ref.get("id")}
     if items:
-        lookup = await fetch("/entities", ids=",".join(items), langs=language)
+        langs = f"{language},eng" if include_gift_traits and language != "eng" else language
+        lookup = await fetch("/entities", ids=",".join(items), langs=langs)
         if lookup["status"] == "ok" and isinstance(lookup["data"], list):
             for row in lookup["data"]:
                 if isinstance(row, dict) and row.get("id") in items:
                     items[row["id"]] = {**items[row["id"]], **row}
-    return {key: item_summary(row, language) for key, row in items.items()}
+    descriptions = {key: item_summary(row, language) for key, row in items.items()}
+    if include_gift_traits:
+        for key, row in items.items():
+            if traits := gift_traits(row, language):
+                descriptions[key]["catalogue_traits"] = traits
+    return descriptions

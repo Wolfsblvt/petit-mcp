@@ -9,6 +9,27 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_candidates_show_catalogue_traits_without_confirming_reaction(self):
+        entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
+                 "lovedGifts": [{"id": "recipe.1"}], "likedGifts": [], "dislikedGifts": []}
+        candidate = {"id": "furniture.2", "kind": "furniture", "name": {"eng": "Sample Table"},
+                     "extra": [{"label": {"eng": "Color"}, "value": {"eng": "White, Black"}},
+                               {"label": {"eng": "Material"}, "value": {"eng": "Wood"}},
+                               {"label": {"eng": "Quality"}, "value": {"eng": "Rare"}}]}
+        with patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {
+                "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
+        }), patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [candidate]}) as lookup:
+            result = await server.plan_neighbor_visit("heyu", ["furniture.2"])
+            unlisted, = result["gifts"]["unlisted"]
+            self.assertEqual(unlisted["name"], "Sample Table")
+            self.assertEqual(unlisted["catalogue_traits"], {"color": "White, Black", "material": "Wood"})
+            self.assertIsNone(result["suggestion"])
+            lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
+            lookup.reset_mock()
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3}], {})
+            self.assertIsNone(journal["suggestion"])
+            lookup.assert_awaited_once_with("/entities", ids="recipe.1", langs="eng")
+
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
                  "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": []}
