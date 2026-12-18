@@ -18,6 +18,7 @@ struct PlanetJournalView: View {
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
     @State private var managingData = false
+    @State private var showingReadingSettings = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
     @State private var websiteReset = WebsiteReset.idle
@@ -38,11 +39,17 @@ struct PlanetJournalView: View {
     @State private var removing: SharedScreenshots.Batch?
 
     private var activeMarketGrant: String? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil { return nil }
+        #endif
         guard phase == .active, !clearingSignIn, !foregroundMarket.reviewing else { return nil }
         return marketGrant
     }
 
     private var activeCardRole: PlanetReading.Role? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil { return nil }
+        #endif
         guard phase == .active, !loading, !showingCard, !managingData, !clearingSignIn else { return nil }
         if let recentPlanet, recentPlanet.origin == .planetCard, savedCards.contains(recentPlanet.role) {
             return recentPlanet.role
@@ -51,7 +58,7 @@ struct PlanetJournalView: View {
     }
 
     private var readyRequest: JournalRequest.Destination? {
-        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
+        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
               !clearingSignIn, errorMessage == nil, destination == nil else { return nil }
         return requests.pending
     }
@@ -268,6 +275,8 @@ struct PlanetJournalView: View {
                     }
                     Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
+                    Button("Reading refresh settings") { showingReadingSettings = true }
+                        .disabled(loading || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                         .disabled(clearingSignIn)
                 }
@@ -276,6 +285,9 @@ struct PlanetJournalView: View {
                 Button("Clear sign-in", role: .destructive) {
                     websiteReset = .clearing
                     Task { @MainActor in
+                        UserDefaults.standard.set(false, forKey: BackgroundReadings.enabledKey)
+                        UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
+                        BackgroundReadings.schedule()
                         UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
                         await cardJournal.stopAutomaticCardChecks()
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
@@ -291,6 +303,9 @@ struct PlanetJournalView: View {
             } message: { Text("This clears website data and the saved web check-in. Your saved planet readings, shop display and play plans stay on this device.") }
             .sheet(isPresented: $managingData) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
+            }
+            .sheet(isPresented: $showingReadingSettings) {
+                ReadingRefreshSettings(roles: savedCards)
             }
             .sheet(isPresented: $showingCard) {
                 PlanetCardSheet { card in
@@ -324,6 +339,11 @@ struct PlanetJournalView: View {
                 }
                 catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil {
+                    await BackgroundReadings.refresh()
+                }
+                #endif
             }
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
@@ -335,6 +355,9 @@ struct PlanetJournalView: View {
             destination = request
         }
         .task(id: phase) { if phase == .active { reloadPictures() } }
+        .onChange(of: phase) { phase in
+            if phase == .background { BackgroundReadings.schedule() }
+        }
         .task(id: activeMarketGrant) {
             if let grant = activeMarketGrant { await foregroundMarket.keepCurrent(grant: grant) }
         }

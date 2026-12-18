@@ -19,12 +19,14 @@ Your journal holds the pages, original pictures, unfinished drafts, plans, bag c
 | Apple Private Cloud Compute | Apple receives the cloud conversation, tool instructions and results used to answer it. The ordinary on-device chat is a separate conversation. [Apple Private Cloud Compute security guide](https://security.apple.com/documentation/private-cloud-compute/) |
 | OpenAI or Claude API chat | The provider you choose receives your API key for authentication and the messages, conversation context, tool instructions and results needed for the request. If you choose to retain the key, the app saves it in this device’s Keychain. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Anthropic commercial data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
 
+If you enable **Connection → Reading refresh settings → Allow background reading checks**, the app can also request a short background opportunity from iOS. During that opportunity it uses the same game sign-ins and source permissions to check your chosen connected Card and opted-in Market. It records the last background opportunity locally. Turning the setting off cancels future scheduled requests; clearing game website sign-ins also turns it off. These checks do not ask a cloud assistant to process the readings.
+
 Cloud conversations start with public guides. **Include this journal** can also send saved or live tool results, such as planet identifiers, activity times, inventory, notes, buyer codes or account-level web check-in status and claim count from the personal journal. Details you type into a message go with that message even when this option is off. The receiving provider determines its handling and retention.
 
 ## Keep, share or remove a copy
 
 - **Delete a journal page**, remove a picture, or discard an unfinished draft inside that journal. To remove an imported or connected planet, use **Connection → Manage saved data** and check its source before deleting it. [Remove saved data](saved-data.md#switch-accounts-or-remove-local-data)
-- **Clear game website sign-ins** in **Connection** to remove game website data and the saved check-in and stop automatic Card and Market checks. Delete any saved planet or shop history separately. [Switch accounts](saved-data.md#switch-accounts-or-remove-local-data)
+- **Clear game website sign-ins** in **Connection** to remove game website data and the saved check-in and stop automatic Card, Market and background checks. Delete any saved planet or shop history separately. [Switch accounts](saved-data.md#switch-accounts-or-remove-local-data)
 - To remove an API key from the device, use **Forget saved key** in API chat. To revoke it or manage data already sent, use the provider’s account controls.
 - Files exports and shares make separate copies. Check the destination and who can open them. For example, a file in iCloud Drive uses your Files provider, and a postcard shared to another app uses that app. Manage those copies and any original Photos or Files items where they live.
 

@@ -53,8 +53,12 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     init(interactive: Bool = true) {
         self.interactive = interactive
         // A detached view still needs a mobile viewport for the provider's displayed card.
+        let configuration = WKWebViewConfiguration()
+        if !interactive, #available(iOS 17, *) {
+            configuration.preferences.inactiveSchedulingPolicy = .throttle
+        }
         view = WKWebView(frame: interactive ? .zero : CGRect(x: 0, y: 0, width: 390, height: 844),
-                         configuration: WKWebViewConfiguration())
+                         configuration: configuration)
         #if targetEnvironment(simulator)
         let fixtures = ProcessInfo.processInfo.environment
         fixture = fixtures[interactive ? "JOURNAL_TEST_PLANET_CARD" : "JOURNAL_TEST_AUTOMATIC_PLANET_CARD"]
@@ -200,6 +204,18 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             await journal.finishAutomaticCardCheck(for: role, generation: generation,
                                                    interrupted: Task.isCancelled || error is CancellationError)
             throw error
+        }
+    }
+
+    /// The system may grant a short background opportunity. Check one due Card with the same role and permission boundary.
+    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal) async {
+        guard canCheckAutomatically, !Task.isCancelled else { return }
+        do {
+            guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60) else { return }
+            _ = try await checkAndSave(for: role, journal: journal, generation: generation)
+        } catch {
+            // The existing dated reading remains usable. Reopen the Card in the app to see connection errors.
+            if !Task.isCancelled { NSLog("Background Planet Card check could not complete.") }
         }
     }
 

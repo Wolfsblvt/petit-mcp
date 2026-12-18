@@ -2837,6 +2837,82 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
     }
 
+    func testBackgroundReadingSettingControlsTheSingleRefresh() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date.now
+        func display(at time: Date, price: Int) throws -> String {
+            let data: [String: Any] = [
+                "observedAt": time.timeIntervalSinceReferenceDate,
+                "endsAt": time.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+                "bids": [["itemID": "test-background-wheat", "name": "Background wheat", "unitPrice": price]]
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        }
+        func settings() {
+            app.buttons["Connection"].firstMatch.tap()
+            app.buttons["Reading refresh settings"].tap()
+            XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
+        }
+
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(at: now.addingTimeInterval(-1800), price: 31)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "0" { changeSwitch(live, to: "1") }
+        XCTAssertEqual(live.value as? String, "1")
+        goBack(in: app)
+        settings()
+        let background = app.switches["allow-background-readings"]
+        if background.value as? String == "0" { changeSwitch(background, to: "1") }
+        XCTAssertEqual(background.value as? String, "1")
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        // Run the very same handler directly in the simulator, with active-play readers disabled.
+        // This tests the handler and its saved grant, not the system's physical background scheduling.
+        app.launchEnvironment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: now.addingTimeInterval(-1000), price: 47)
+        app.launch()
+        settings()
+        XCTAssertEqual(background.value as? String, "1")
+        let opportunity = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Last background opportunity")).firstMatch
+        XCTAssertTrue(opportunity.waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Done"].tap()
+        openJournalRow("Ask Sprout", in: app)
+        if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Background wheat", "47 Dough per unit")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launch()
+        settings()
+        changeSwitch(background, to: "0")
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
+        app.launch()
+        settings()
+        XCTAssertEqual(background.value as? String, "0")
+        app.buttons["Done"].tap()
+        openJournalRow("Ask Sprout", in: app)
+        if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+    }
+
     func testForegroundRefreshUpdatesAnOfflineAnswerWithoutOpeningMarketAgain() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
@@ -4509,6 +4585,58 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(budget.value as? String, "13")
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 12), app.debugDescription)
+    }
+
+    func testBackgroundReadingsUpdateOnlyTheMatchingCard() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        let uid = "100000097"
+        let region = "test_region"
+        let clock = ISO8601DateFormatter()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Quiet Landing", instant: clock.string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let savedCard = "saved-card-\(uid)-\(region)"
+        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+
+        func settings() {
+            app.buttons["Connection"].firstMatch.tap()
+            app.buttons["Reading refresh settings"].tap()
+            XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
+        }
+        settings()
+        let background = app.switches["allow-background-readings"]
+        if background.value as? String == "0" { changeSwitch(background, to: "1") }
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: "other_region",
+            name: "Wrong Landing", instant: clock.string(from: .now), dishes: 9)
+        app.launch()
+        let home = app.buttons[savedCard]
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let wrong = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Wrong Landing"), object: home)
+        wrong.isInverted = true
+        wait(for: [wrong], timeout: 5)
+        XCTAssertTrue(home.label.contains("Quiet Landing"), app.debugDescription)
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
+        app.launch()
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
+        wait(for: [renamed], timeout: 20)
+        settings()
+        changeSwitch(background, to: "0")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(home.label.contains("Lantern Landing"), app.debugDescription)
     }
 
     func testPlanetChatReadsTheAutomaticallyUpdatedCard() throws {
