@@ -504,6 +504,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
                     }
+                    NavigationLink("Check event deadlines") { GameEventCalendarView() }
                     if let longer = agenda.longerVisit {
                         Button("Try \(longer.minutes) minutes") { visitMinutes = String(longer.minutes) }
                             .accessibilityHint("Replan this visit. Your usual budget stays the same.")
