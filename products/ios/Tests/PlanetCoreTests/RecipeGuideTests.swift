@@ -285,6 +285,7 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(vignetteGoal.setup?.referenceName, "Sample Garden")
         XCTAssertEqual(vignetteGoal.setup?.gatheringTargets, ["crop.001": 5, "forage.77": 4])
         XCTAssertTrue(saved.text.contains("Saved in this play plan"), saved.text)
+        XCTAssertEqual(saved.goal?.id, vignetteGoal.id)
         _ = try await tools.perform("save_vignette_goal", argumentsJSON: #"{"name":"Sample Garden"}"#)
         let afterRetry = try await journal.read(scope)
         XCTAssertEqual(afterRetry, savedPlan)

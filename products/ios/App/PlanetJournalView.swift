@@ -1728,7 +1728,7 @@ struct JournalAnswerLinks: View {
             NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
-                                   "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift"]) {
+                                   "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift", "save_vignette_goal"]) {
             ForEach(matchingBags.filter { $0.scope == scope }, id: \.self) { bag in
                 if let first = bag.goals.first {
                     NavigationLink {
