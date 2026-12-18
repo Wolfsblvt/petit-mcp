@@ -47,7 +47,7 @@ struct NeighborGuideView: View {
                     ForEach(examples, id: \.neighbor.id) { example in
                         NavigationLink("Try a gift for " + example.neighbor.title) {
                             NeighborGiftView(neighbor: example.neighbor, journal: journal, scope: scope,
-                                             sample: true, example: example)
+                                             sample: true, initialVisit: example)
                         }
                     }
                 } header: { Text("Sample planet") } footer: {
@@ -170,7 +170,7 @@ struct ResidentBirthdayView: View {
                         if !sample || example != nil {
                             NavigationLink(title) {
                                 NeighborGiftView(neighbor: day.neighbor, journal: journal, scope: scope,
-                                                 sample: sample, example: example)
+                                                 sample: sample, initialVisit: example)
                             }
                         } else { Text(title) }
                         if let gift = day.gift { Text(gift.packingNote).foregroundStyle(.secondary) }
@@ -214,12 +214,12 @@ struct ResidentBirthdayView: View {
     }
 }
 
-private struct NeighborGiftView: View {
+struct NeighborGiftView: View {
     let neighbor: NeighborGuide.Neighbor
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
-    var example: NeighborGuide.Visit?
+    var initialVisit: NeighborGuide.Visit?
     @State private var selectedGift: String?
     @State private var saving = false
     @State private var saveNotice: String?
@@ -325,7 +325,7 @@ private struct NeighborGiftView: View {
         .task(id: attempt) {
             failure = nil
             do {
-                if let example { visit = example }
+                if let initialVisit { visit = initialVisit }
                 else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
                 if let visit, scope.role != nil {
                     do {
