@@ -44,6 +44,7 @@ instructions = (
     "Report the saved reading dates and refresh options, including missing observations. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
@@ -70,6 +71,7 @@ SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 SETUP_VIEW = "ui://petit-planet/setup-v1.html"
+GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
@@ -394,7 +396,7 @@ async def search_daily_tasks(query: Name | None = None, board: daily_tasks.Board
 @mcp.tool(annotations=READ_SOURCE)
 async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=100)],
                            limit: Annotated[int, Field(ge=1, le=25)] = 8,
-                           language: Language = "eng") -> dict:
+                           language: Language = "eng") -> dict[str, Any]:
     """Find reference entries by name or text. Return stable source IDs, kinds and slugs."""
     return await catalogue.search(query, limit, language)
 
@@ -433,12 +435,21 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
+async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict[str, Any]:
     """Look up birthday, listed gifts and community gift category hints. Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
     Use those traits with category hints as possible leads. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
     return await neighbors.visit(slug, language, candidates)
+
+
+@mcp.tool(title="Compare gifts for a Neighbor", annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
+async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | None = None,
+                                        language: Language = "eng") -> dict[str, Any]:
+    """Open an interactive gift comparison for a named Neighbor. Use catalogue slugs and public item IDs.
+    The reference reactions and dated hints are the same as plan_neighbor_visit. Unknown reactions stay unknown;
+    the comparison does not read or change the player's bag or record a visit."""
+    return await plan_neighbor_visit(slug, candidates, language)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -1463,6 +1474,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(GIFT_VIEW, title="Compare Neighbor gifts", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def gift_view() -> str:
+        """Compare published reactions and item traits alongside dated category guidance."""
+        return _assistant_card("neighbor-gifts.html")
+
     @app.resource(SETUP_VIEW, title="Setup checklist", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def setup_view() -> str:
         """Compare the supplied setup requirements with dated bag counts and published gathering clues."""

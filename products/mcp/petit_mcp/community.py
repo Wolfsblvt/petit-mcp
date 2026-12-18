@@ -41,11 +41,11 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
-from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, register_cards,
+from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_launch_reward_rules, match_catalogue_names, narrow_creature_sighting,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue,
-                     search_daily_tasks)
+                     search_daily_tasks, show_neighbor_gift_comparison)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -1008,6 +1008,8 @@ def application(settings: CommunitySettings, keys=None):
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
                  plan_crop_care, plan_memo, search_daily_tasks, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
+    app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": GIFT_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
     @app.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
     async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
