@@ -26,6 +26,9 @@ extension PlanetReading {
         }
         if let planetName { sections["profile", default: [:]]["planet"] = planetName }
         if let galaxyName { sections["profile", default: [:]]["galaxy"] = galaxyName }
+        if let recordCardOmnidexProgress {
+            sections["record_card", default: [:]]["omnidex_progress"] = recordCardOmnidexProgress
+        }
         if !activity.isEmpty {
             var profile: [String: Any] = [:]
             profile["registered_at"] = activity.registeredAt.map(Self.exportTimestamp)

@@ -15,7 +15,7 @@
     "observed_at": "2026-01-03T10:30:00Z",
     "facts": {
       "profile": {"level": 5, "active_days": "1", "planet": "Mooncake", "galaxy": "Little Dipper"},
-      "record_card": {"residents": "0"},
+      "record_card": {"residents": "0", "omnidex_progress": "16/25"},
       "omnidex": {"collected": 16, "categories": [{"type": "plants", "collected": 4, "total": null}, {"type_id": 3, "collected": 7, "total": 8}]}
     }
   },

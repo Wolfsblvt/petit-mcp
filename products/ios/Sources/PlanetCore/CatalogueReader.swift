@@ -136,6 +136,12 @@ public actor CatalogueReader {
         private let href, untilClaimed: String?
         public var title: String { name?.eng ?? "" }
         public var timing: String? { when?.eng }
+        /// The structured start and end already communicate a plain published date range.
+        public var supplementalTiming: String? {
+            guard let timing, !timing.isEmpty else { return nil }
+            if let end, timing == "From \(start.prefix(10)) to \(end.prefix(10))" { return nil }
+            return timing
+        }
         public var rewardSummary: String? { rewards?.eng }
         public var continuesUntilClaimed: Bool { untilClaimed == "yes" }
         public var announcementURL: URL? {

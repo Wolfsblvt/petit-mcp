@@ -19,6 +19,20 @@ class ProgressHistory(unittest.TestCase):
             "observed_at": f"2026-01-{day:02d}T12:00:00+00:00",
             "facts": {"omnidex": {"collected": value, **fields}}})
 
+    def test_record_card_progress_is_a_dated_display_value_not_a_counter(self):
+        for day, facts in enumerate([{"record_card": {"omnidex_progress": "16/25"}},
+                                     {"record_card": {"omnidex_progress": "18/25"}},
+                                     {"profile": {"level": 5}}], start=1):
+            self.book.remember({"role": {"uid": "1", "server": "home"},
+                                "source": "HoYoLAB Battle Chronicle",
+                                "observed_at": f"2026-03-0{day}T08:00:00Z", "facts": facts})
+        last = self.book.changes("1", "home")
+        self.assertEqual(last["record_card_omnidex_progress"], {"from": "18/25", "to": None})
+        self.assertEqual(last["changes"], [])
+        timeline = self.book.timeline("1", "home", None, 3)["readings"]
+        self.assertEqual([row["record_card_omnidex_progress"] for row in timeline], [
+            {"from": None, "to": "16/25"}, {"from": "16/25", "to": "18/25"}, {"from": "18/25", "to": None}])
+
     def test_coverage_dates_each_section_without_exposing_values_or_reviving_an_empty_list(self):
         role = {"uid": "1", "server": "home"}
         old = {"observed_at": "2026-03-01T10:00:00+02:00", "source": "HoYoLAB Planet Card"}

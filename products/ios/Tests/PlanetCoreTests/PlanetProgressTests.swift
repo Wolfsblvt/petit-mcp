@@ -28,6 +28,7 @@ final class PlanetProgressTests: XCTestCase {
         XCTAssertEqual(progress.changes.map(\.delta), [1, -1, 1])
         XCTAssertEqual(progress.onlyInEarlier, ["omnidex.categories.plants.total"])
         XCTAssertEqual(progress.onlyInLatest, ["record_card.residents"])
+        XCTAssertEqual(progress.recordCardProgressComparison, "Not reported → 16/25")
         XCTAssertTrue(progress.comparable.contains("profile.level"))
         XCTAssertEqual(progress.latest.source, "Synthetic Chronicle")
     }

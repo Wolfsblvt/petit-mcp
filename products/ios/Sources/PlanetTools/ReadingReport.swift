@@ -222,6 +222,9 @@ struct ReadingReport {
             let name = detailed ? change.field : PlanetReading.counterLabel(change.field)
             lines.append("\(name): \(change.before) → \(change.after)")
         }
+        if let labels = comparison.recordCardProgressComparison {
+            lines.append("Record card · Omnidex progress: \(labels)")
+        }
         let unfinished = detailed ? comparison.unchangedUnfinished : []
         if !unfinished.isEmpty {
             lines.append("Unfinished collections with the same count")

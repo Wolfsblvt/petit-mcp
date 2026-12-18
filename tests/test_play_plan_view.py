@@ -3054,8 +3054,10 @@ async def browser_specimen():
                     assert interval["params"] == {"name": "get_observed_changes", "arguments": {
                         **hill, "since": "2026-02-04T08:00:00Z", "until": "2026-03-02T08:00:00Z"}}
                     pair = (await client.call_tool(**interval["params"])).structuredContent
+                    pair["record_card_omnidex_progress"] = {"from": "16/25", "to": None}
                     await deliver(id=interval["id"], result={"structuredContent": pair})
                     await frame.get_by_text("Profile / Level · 3 → 2", exact=True).wait_for()
+                    await frame.get_by_text("Record card · Omnidex progress · 16/25 → Not reported", exact=True).wait_for()
                     await start_date.select_option("2026-03-03T08:00:00Z")
                     await compare_selected.click()
                     await frame.get_by_text("Choose an end reading after the start.", exact=True).wait_for()
@@ -5067,13 +5069,17 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     event_report = {"status": "ok", "starting": event_request["starting"], "observed_at": result["observed_at"],
                                     "coverage": "Check the original notice and personal eligibility.", "events": [
                         {"name": "Sample reward week", "starts": "2026-03-04", "ends": "2026-03-10T05:59:59+08:00", "window": "listed_current",
-                         "rewards": "Sample gifts", "announcement_url": "https://planet.hoyoverse.com/en-us/news?detail=123"},
+                         "when": "Available after daily reset", "rewards": "Sample gifts", "announcement_url": "https://planet.hoyoverse.com/en-us/news?detail=123"},
+                        {"name": "Sample later week", "starts": "2026-03-05", "ends": "2026-03-17", "window": "listed_current", "when": "From 2026-03-05 to 2026-03-17"},
                         {"name": "Ongoing reward", "starts": "2026-03-04", "end": None, "window": "listed_current", "until_claimed": True}]}
                     await page.set_viewport_size({"width": 390, "height": 844})
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": event_request}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": event_report}})
                     await frame.get_by_role("heading", name="Event deadlines").wait_for()
                     assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
+                    assert await frame.get_by_text("Available after daily reset", exact=True).is_visible()
+                    assert await frame.get_by_text("From 2026-03-05 to 2026-03-17", exact=True).count() == 0
+                    assert await frame.get_by_text("Ends 2026-03-17", exact=True).is_visible()
                     assert not await frame.locator("#calendar-rotations").is_visible()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:

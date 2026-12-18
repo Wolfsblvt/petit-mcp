@@ -17,6 +17,14 @@ public struct PlanetProgress: Sendable {
     public let onlyInEarlier: [String]
     public let onlyInLatest: [String]
 
+    /// Show the original progress labels, without interpreting a missing label as zero.
+    public var recordCardProgressComparison: String? {
+        let before = earlier.recordCardOmnidexProgress
+        let after = latest.recordCardOmnidexProgress
+        guard before != nil || after != nil else { return nil }
+        return "\(before ?? "Not reported") → \(after ?? "Not reported")"
+    }
+
     /// Matching endpoints do not establish which activities happened in between.
     public var unchangedUnfinished: [CollectionVisit] {
         guard comparisonNote == nil, !latest.source.isEmpty,

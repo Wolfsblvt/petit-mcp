@@ -32,6 +32,8 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     }
     public let roster: ResidentRoster?
     public let activity: Activity
+    /// The separate HoYoLAB record card's displayed Omnidex progress, when supplied.
+    public let recordCardOmnidexProgress: String?
     public private(set) var planetName: String?
     public private(set) var galaxyName: String?
 
@@ -50,7 +52,7 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
                 reading.planetName != nil || reading.galaxyName != nil ||
                     reading.counters.keys.contains { $0.hasPrefix("profile.") }
             case .activity: !reading.activity.isEmpty
-            case .record: reading.counters.keys.contains { $0.hasPrefix("record_card.") }
+            case .record: reading.recordCardOmnidexProgress != nil || reading.counters.keys.contains { $0.hasPrefix("record_card.") }
             case .summary:
                 reading.counters.keys.contains { $0.hasPrefix("omnidex.") && !$0.hasPrefix("omnidex.categories.") }
             case .categories: reading.hasCategoryList
@@ -75,7 +77,7 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
 
     init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil,
          activity: Activity = .init(), emptyCategoryList: Bool = false,
-         planetName: String? = nil, galaxyName: String? = nil) {
+         planetName: String? = nil, galaxyName: String? = nil, recordCardOmnidexProgress: String? = nil) {
         self.role = role
         self.source = source
         self.observedAt = observedAt
@@ -85,6 +87,7 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         self.activity = activity
         self.planetName = planetName
         self.galaxyName = galaxyName
+        self.recordCardOmnidexProgress = recordCardOmnidexProgress
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -108,6 +111,7 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         activity = facts.activity
         planetName = facts.planetName
         galaxyName = facts.galaxyName
+        recordCardOmnidexProgress = facts.recordCardOmnidexProgress
     }
 
     /// Parse a journal timestamp with its UTC offset, retaining fractional seconds.
@@ -145,10 +149,12 @@ private struct CardFacts: Decodable {
     let activity: PlanetReading.Activity
     let planetName: String?
     let galaxyName: String?
+    let recordCardOmnidexProgress: String?
     private enum Profile: String, CodingKey { case activity, planet, galaxy }
     private enum ActivityKey: String, CodingKey { case registered_at, last_login_at, online_at_observation }
     private enum Sections: String, CodingKey { case profile, record_card, omnidex, neighbors }
     private enum Omnidex: String, CodingKey { case categories }
+    private enum RecordCard: String, CodingKey { case omnidex_progress }
     private struct Category: Decodable {
         let type_id: ObservedCount?
         let type: String?
@@ -159,15 +165,21 @@ private struct CardFacts: Decodable {
     init(from decoder: Decoder) throws {
         let sections = try decoder.container(keyedBy: Sections.self)
         let profile = try? sections.nestedContainer(keyedBy: Profile.self, forKey: .profile)
-        func name(_ key: Profile) -> String? {
-            guard let raw = try? profile?.decode(String.self, forKey: key) else { return nil }
+        func displayText(_ raw: String?) -> String? {
+            guard let raw else { return nil }
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty, text.unicodeScalars.count <= 200,
                   !text.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }
             return text
         }
-        planetName = name(.planet)
-        galaxyName = name(.galaxy)
+        planetName = displayText(try? profile?.decode(String.self, forKey: .planet))
+        galaxyName = displayText(try? profile?.decode(String.self, forKey: .galaxy))
+        let record = try? sections.nestedContainer(keyedBy: RecordCard.self, forKey: .record_card)
+        if let progress = try? record?.decode(Int.self, forKey: .omnidex_progress), progress >= 0 {
+            recordCardOmnidexProgress = String(progress)
+        } else {
+            recordCardOmnidexProgress = displayText(try? record?.decode(String.self, forKey: .omnidex_progress))
+        }
         let details = try? profile?.nestedContainer(keyedBy: ActivityKey.self, forKey: .activity)
         func date(_ key: ActivityKey) -> Date? {
             guard let stamp = try? details?.decode(String.self, forKey: key),
