@@ -466,7 +466,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .disabled(updating)
                     }
                     let wanted = saved.plan.nextWanted(for: suggestion)
-                    let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
+                    let leading = agenda.selected.isEmpty && saved.plan.checklist?.currentOpen().first == nil
                     if saved.scope.role != nil {
                         WantedMove(focus: suggestion, plan: saved.plan, journal: goals, scope: saved.scope,
                                    sample: sample, leading: leading) {
@@ -576,7 +576,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                 }
                 if let checklist = saved.plan.checklist, !validMinutes(visitMinutes) {
                     NavigationLink("Saved checklist") {
-                        SavedChecklistView(journal: goals, scope: saved.scope, checklist: checklist, sample: sample)
+                        SavedChecklistView(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
+                            self.saved?.plan = $0
+                        }
                     }
                 }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {

@@ -2835,13 +2835,14 @@ async def browser_specimen():
                     dated_report = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T18:20:00+01:00", tasks=[
                         {"board": "footprints", "title": "Garden", "done": False},
                         {"board": "footprints", "title": "Pond"}])
+                    simulation_time = datetime.fromisoformat("2026-12-12T18:30:00+01:00")
                     keepsake = {"neighbor": "Gale", "completed_stage": 0, "remaining_for_next_stage": 5,
                                 "available_archiboos": 2, "has_travel_pass": False,
                                 "checklist": dated_report.model_dump(mode="json", exclude_unset=True)}
                     await deliver(method="ui/notifications/tool-input", params={"arguments": keepsake})
                     with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
                             "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
-                        clock.now.return_value = snowfall.START
+                        clock.now.return_value = simulation_time
                         plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", dated_report)
                         partial = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng")
                         uncertain = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng", report)
@@ -2888,7 +2889,7 @@ async def browser_specimen():
                     retry = await page.evaluate("requests[1]")
                     with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
                             "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
-                        clock.now.return_value = snowfall.START
+                        clock.now.return_value = simulation_time
                         # The browser uses packaged HTML from stdio. Keep the synthetic catalogue in this process.
                         progress = retry["params"]["arguments"]
                         progress["checklist"] = daily_tasks.Checklist.model_validate(progress["checklist"])
@@ -4626,6 +4627,9 @@ async def browser_specimen():
                     await details.get_by_role("button", name="Confirm open · Footprints · Wheel").click()
                     await page.wait_for_function("requests.length === 1")
                     updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    confirmation = await page.evaluate("new Date().getTime()")
+                    confirmed_at = datetime.fromisoformat(updated["tasks"][0].pop("confirmed_at"))
+                    assert abs(confirmed_at.timestamp() * 1000 - confirmation) < 5000
                     assert updated == {**screenshot_report, "tasks": [{**screenshot_report["tasks"][0], "done": False}]}
 
                     await deliver(method="ui/notifications/tool-input", params={"arguments": arguments})
@@ -4642,6 +4646,36 @@ async def browser_specimen():
                     updated = await page.evaluate("requests[0].params.arguments.checklist")
                     assert updated == {**screenshot_report, "tasks": [
                         *screenshot_report["tasks"], {"board": "footprints", "title": "Garden", "done": False}]}
+
+                    # A saved screenshot counter should survive the card and the next tool call.
+                    await page.clock.set_fixed_time(datetime.now(UTC))
+                    planet = {"uid": "42", "server": "garden"}
+                    saved_report = {**screenshot_report, "skip_guide": True, "tasks": [
+                        {"board": "footprints", "title": "Wheel", "done": False},
+                        {"board": "footprints", "title": "Pond"}]}
+                    stored = await client.call_tool("save_task_checklist", {"planet": planet, "checklist": saved_report})
+                    assert not stored.isError, stored.content
+                    args = {**planet, "minutes": 15}
+                    read = await client.call_tool("what_should_i_do_next", args)
+                    assert not read.isError, read.content
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": read.structuredContent})
+                    await details.get_by_text("Changes update your saved checklist.", exact=False).wait_for()
+                    await page.evaluate("requests.length = 0")
+                    await details.get_by_role("button", name="Confirm open · Footprints · Wheel").click()
+                    await page.wait_for_function("requests.length === 1")
+                    call = await page.evaluate("requests.shift()")
+                    assert call["params"]["name"] == "save_task_checklist"
+                    assert call["params"]["arguments"]["expected_revision"] == stored.structuredContent["board"]["revision"]
+                    updated = await client.call_tool("save_task_checklist", call["params"]["arguments"])
+                    assert not updated.isError, updated.content
+                    await deliver(id=call["id"], result={"structuredContent": updated.structuredContent})
+                    await answer_tool("what_should_i_do_next", {**args, "checklist": None})
+                    await details.get_by_text("Open · Wheel", exact=False).wait_for()
+                    await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
+                    saved_again = await client.call_tool("get_saved_task_checklist", {"planet": planet})
+                    assert saved_again.structuredContent["board"] == updated.structuredContent["board"]
+                    assert saved_again.structuredContent["board"]["checklist"]["observed_at"] == saved_report["observed_at"]
                 finally:
                     await context.close()
 

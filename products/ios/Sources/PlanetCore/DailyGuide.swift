@@ -56,6 +56,7 @@ public struct DailyGuide: Decodable, Sendable {
         // An appended task can reuse a removed row number, never its assistant-facing ID.
         fileprivate var reportID: UUID?
         fileprivate var addedReferenceDate: Date?
+        fileprivate var reportedAt: Date?
 
         fileprivate func overlaps(_ board: Board, title: String, sets: [Int]) -> Bool {
             self.board == board && self.title.caseInsensitiveCompare(title) == .orderedSame
@@ -233,7 +234,7 @@ public struct DailyGuide: Decodable, Sendable {
             }
             entries.append(Entry(id: availableID, board: board, title: name, action: "Check “\(name)” in game.",
                                  note: (evidence ?? "Entered by you.") + " Check the objective and rewards in game.", prizes: "",
-                                 archiboos: nil, sets: sets, reportID: UUID()))
+                                 archiboos: nil, sets: sets, reportID: UUID(), reportedAt: date))
         }
 
         private var availableID: Int {
@@ -244,15 +245,22 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Preserve earlier reports, including checked counters and their original guide facts.
-        public func addingMissing(from guide: DailyGuide, openIDs: [Int], evidence: String? = nil) -> Self {
+        public func addingMissing(from guide: DailyGuide, openIDs: [Int], evidence: String? = nil,
+                                  confirmingOlderMatches: Bool = false, at date: Date = .now) -> Self {
             var next = self
             for var item in Self.reportedEntries(guide, openIDs, evidence: evidence) {
-                guard !next.entries.contains(where: { $0.overlaps(item.board, title: item.title, sets: item.sets) }) else {
+                let matches = next.entries.filter { $0.overlaps(item.board, title: item.title, sets: item.sets) }
+                if let prior = matches.first {
+                    if confirmingOlderMatches, matches.count == 1, prior.sets == item.sets,
+                       next.needsRecheck(prior, at: date) {
+                        next = next.changing(prior.id, done: false, at: date)
+                    }
                     continue
                 }
                 item.id = next.availableID
                 item.reportID = UUID()
                 item.addedReferenceDate = guide.referenceDate
+                item.reportedAt = date
                 next.entries.append(item)
             }
             return next
@@ -278,6 +286,18 @@ public struct DailyGuide: Decodable, Sendable {
 
         public var open: [Activity] { DailyGuide.group(entries.filter { !completed.contains($0.id) }) }
 
+        /// Old lists fall back to their saved time. Day boundaries follow this device's calendar.
+        public func lastReported(_ entry: Entry) -> Date { entry.reportedAt ?? savedAt }
+
+        public func needsRecheck(_ entry: Entry, at date: Date = .now) -> Bool {
+            let reported = lastReported(entry)
+            return reported > date || !Calendar.current.isDate(reported, inSameDayAs: date)
+        }
+
+        public func currentOpen(at date: Date = .now) -> [Activity] {
+            DailyGuide.group(entries.filter { !completed.contains($0.id) && !needsRecheck($0, at: date) })
+        }
+
         /// The row number alone can refer to an unrelated counter after the player replaces the list.
         public func taskID(for entry: Entry) -> String {
             if let reportID = entry.reportID { return reportID.uuidString }
@@ -286,17 +306,25 @@ public struct DailyGuide: Decodable, Sendable {
 
         /// Describe the saved snapshot even if today's catalogue or the player's boards have changed.
         public var report: String {
+            let now = Date.now
             var lines = ["Checklist saved \(savedAt.ISO8601Format()) · \(completed.count) of \(entries.count) checked off.",
                          "Player checkmarks only. Verify these counters in game after a reset."]
             if let offlineNotice { lines.append(offlineNotice) }
-            let remaining = open
+            let remaining = currentOpen(at: now)
             for activity in remaining {
                 lines.append("Unchecked · \(activity.action)")
                 lines += activity.tasks.map { "\($0.details)\nTask ID \(taskID(for: $0))" }
             }
-            if remaining.isEmpty { lines.append("All selected tasks are checked off.") }
-            for entry in entries where completed.contains(entry.id) {
-                lines.append("Checked off · \(entry.label) · \(entry.action)\nTask ID \(taskID(for: entry))")
+            if remaining.isEmpty, entries.allSatisfy({ completed.contains($0.id) && !needsRecheck($0, at: now) }) {
+                lines.append("All selected tasks are checked off.")
+            }
+            for entry in entries {
+                if needsRecheck(entry, at: now) {
+                    let previous = completed.contains(entry.id) ? "checked off" : "open"
+                    lines.append("Recheck in game · previously \(previous) at \(lastReported(entry).ISO8601Format())\n\(entry.details)\nTask ID \(taskID(for: entry))")
+                } else if completed.contains(entry.id) {
+                    lines.append("Checked off · \(entry.label) · \(entry.action)\nTask ID \(taskID(for: entry))")
+                }
             }
             if let rewards = Snowfall.Footprints(remaining, savedAt: savedAt) {
                 lines.append(rewards.summary)
@@ -304,8 +332,11 @@ public struct DailyGuide: Decodable, Sendable {
             return lines.joined(separator: "\n")
         }
 
-        public func changing(_ id: Int, done: Bool) -> Self {
+        public func changing(_ id: Int, done: Bool, at date: Date = .now) -> Self {
+            guard let index = entries.firstIndex(where: { $0.id == id }),
+                  done != completed.contains(id) || needsRecheck(entries[index], at: date) else { return self }
             var changed = self
+            changed.entries[index].reportedAt = date
             if done { changed.completed.insert(id) }
             else { changed.completed.remove(id) }
             return changed
@@ -319,9 +350,8 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         public func advice(at date: Date = .now) -> String? {
-            guard let first = open.first else { return nil }
-            guard Calendar.current.isDate(savedAt, inSameDayAs: date) else {
-                return "Check whether your tasks from \(savedAt.formatted(date: .abbreviated, time: .omitted)) are still open."
+            guard let first = currentOpen(at: date).first else {
+                return entries.contains { needsRecheck($0, at: date) } ? "Check which saved tasks are still open in game." : nil
             }
             let names = first.tasks.map(\.label).joined(separator: ", ")
             return "\(first.action) · \(names). From your saved checklist. Check each counter in game. Time needed is unknown."

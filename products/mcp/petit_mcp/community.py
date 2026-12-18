@@ -44,7 +44,7 @@ from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, fi
 from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_launch_reward_rules, match_catalogue_names, narrow_creature_sighting,
-                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue,
+                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue,
                      search_daily_tasks)
 
 READ = "planet.read"
@@ -1000,8 +1000,14 @@ def application(settings: CommunitySettings, keys=None):
                  plan_crop_care, plan_memo, search_daily_tasks, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
-    app.add_tool(plan_snowfall_keepsake, title="Plan a Snowfall Keepsake", annotations=READ_SOURCE,
-                 meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
+    @app.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
+    async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
+                                     completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
+                                     available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
+                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
+        """Find a seasonal reward and budget it using only the supplied player report."""
+        return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
+                                   has_travel_pass, language, checklist)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
     community_pages.register(app, journal, player_subject)
