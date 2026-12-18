@@ -65,3 +65,102 @@ struct MemoGuideView: View {
         }
     }
 }
+
+/// Browse public gameplay explanations without opening Sprout or connecting a planet.
+struct GameGuidesView: View {
+    private struct Search: Equatable {
+        let query: String
+        let id = UUID()
+    }
+
+    @State private var query = ""
+    @State private var request: Search?
+    @State private var completedQuery: String?
+    @State private var passages: [CatalogueReader.GuidePassage] = []
+    @State private var loading = false
+    @State private var failure: String?
+
+    private let suggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if request == nil {
+                    Text("What would you like to know?").font(.title2.bold())
+                    Text("Explore community explanations of the little things that make your planet tick.")
+                        .foregroundStyle(.secondary)
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        Button {
+                            query = suggestion
+                            search(suggestion)
+                        } label: {
+                            Label(suggestion, systemImage: "magnifyingglass")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                if loading { ProgressView("Finding guide passages…") }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { if let request { search(request.query) } }
+                }
+                if let completedQuery {
+                    Text("Results for “\(completedQuery)”").font(.headline)
+                    if passages.isEmpty {
+                        Text("No matching passages. Try a different gameplay term.").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(passages.enumerated()), id: \.offset) { result in
+                        let passage = result.element
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(passage.title).font(.headline)
+                            Text(passage.text).textSelection(.enabled)
+                            if let source = passage.sourceURL {
+                                Link(destination: source) {
+                                    Label("Read the full guide", systemImage: "arrow.up.right")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                            }
+                        }
+                        Divider()
+                    }
+                }
+                Link("Community guides by Miracle Parade", destination: URL(string: "https://miracleparade.com/guides/life-guide")!)
+                    .font(.footnote)
+                Text("Your search sends public gameplay terms to Miracle Parade. Keep personal details out of the search.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Game guides")
+        .searchable(text: $query, prompt: "Ask about a game mechanic")
+        .onSubmit(of: .search) { search(query) }
+        .task(id: request) {
+            guard let request else { return }
+            do {
+                let matches = try await CatalogueReader.shared.searchGuides(request.query)
+                try Task.checkCancellation()
+                passages = matches
+                completedQuery = request.query
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+            loading = false
+        }
+    }
+
+    private func search(_ text: String) {
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        guard term.count <= 200 else {
+            failure = "Use at most 200 characters for a gameplay search."
+            return
+        }
+        failure = nil
+        loading = true
+        request = Search(query: term)
+    }
+}

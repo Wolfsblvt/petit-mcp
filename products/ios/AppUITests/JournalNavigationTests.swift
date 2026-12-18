@@ -2367,6 +2367,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
     }
 
+    func testPlayerCanOpenGameGuidesBeforeSigningIn() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Game guides", in: app)
+        XCTAssertTrue(app.navigationBars["Game guides"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Raise Neighbor Bond"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Unlock Vignettes"].exists)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
         let app = XCUIApplication()
         let now = Date()

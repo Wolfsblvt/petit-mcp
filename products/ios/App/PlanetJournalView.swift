@@ -169,6 +169,7 @@ struct PlanetJournalView: View {
                     }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
+                    NavigationLink("Game guides") { GameGuidesView() }
                     NavigationLink("Crop care") {
                         CropCareView(journal: .device, scope: .personal, sample: false)
                     }
@@ -821,6 +822,7 @@ private struct PlanetTimeline: View {
                 NavigationLink("Neighbor gift guide") {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
+                NavigationLink("Game guides") { GameGuidesView() }
                 NavigationLink("Daily tasks") {
                     DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
@@ -1702,6 +1704,9 @@ struct JournalAnswerLinks: View {
             NavigationLink("Memos and unlocks") {
                 MemoGuideView(journal: goals, scope: scope, sample: sample)
             }
+        }
+        if used.contains("search_game_guides") {
+            NavigationLink("Explore game guides") { GameGuidesView() }
         }
         if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake"]) {
             NavigationLink("Season of Snowfall") {

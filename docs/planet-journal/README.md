@@ -209,11 +209,14 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Find something to do in the next 15 minutes | [First move](#plan-the-first-move-on-your-phone) |
 | Connect my own planet or see what changed | [Planet Cards and saved readings](saved-data.md#connect-a-planet-or-import-readings) |
 | Do one activity for two boards or bring a gift | [Daily tasks and Neighbor visits](tasks-and-neighbors.md) |
+| Look up a general mechanic, Bond level or feature | **Game guides** from the journal home |
 | Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
 | Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
 | Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
+
+Open **Game guides**, choose a suggested question or submit a public gameplay search. Read the relevant community passages and tap **Read the full guide** to open the original Miracle Parade page. You can do this before connecting a planet. An internet connection is needed to search. Use public game terms without private player or journal details.
 
 ## Plan the first move on your phone
 
