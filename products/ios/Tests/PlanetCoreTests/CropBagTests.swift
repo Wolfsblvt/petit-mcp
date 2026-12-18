@@ -110,6 +110,21 @@ final class CropBagTests: XCTestCase {
         }
     }
 
+    func testSingletonReviewFixtureHasVisibleIconsWithoutInventedQuantities() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-grid", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let image = try XCTUnwrap(BackpackGrid.uprightImage(in: bytes))
+        let slots = await BackpackGrid.slots(in: bytes)
+        XCTAssertEqual(slots.count, 8)
+        let first = try XCTUnwrap(slots.first)
+        let rect = CGRect(x: first.minX * CGFloat(image.width), y: first.minY * CGFloat(image.height),
+                          width: first.width * CGFloat(image.width), height: first.height * CGFloat(image.height))
+        let crop = try XCTUnwrap(image.cropping(to: rect))
+        let reading = try await BackpackSlot.read(crop)
+        XCTAssertNotNil(reading)
+        XCTAssertNil(reading?.quantity)
+    }
+
     func testBackpackSlotImageAppliesCaptureOrientationAtFullResolution() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 256, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))

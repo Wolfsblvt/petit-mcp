@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -49,6 +49,12 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             pages.set_recall(book, None, entry, False)
             with self.assertRaises(ValueError):
                 pages.open_picture(book, None, entry, picture_number=2)
+            existing_file = root / "another.png"
+            existing_file.write_bytes(base64.b64decode(GREEN_PNG))
+            repeated = pages.import_moments(book, None, [existing_file], use_album_dates=False)
+            self.assertEqual(repeated["already_saved"], 1)
+            self.assertEqual(repeated["files"][0]["entry_id"], str(entry))
+            self.assertFalse(repeated["files"][0]["recall"])
             phone = root / "phone.json"
             pages.export_phone_page(book, None, entry, phone)
             phone_packet = json.loads(phone.read_text())
@@ -74,6 +80,45 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             pages.forget(restored_book, None, entry, local_player=True)
             with restored_book.open() as db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_page_pictures").fetchone()[0], 0)
+
+    def test_album_moments_are_individually_dated_and_safe_to_retry(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            source = root / "album"
+            source.mkdir()
+            first = source / "1797163200000.png"
+            second = source / "1797249600000.png"
+            first.write_bytes(base64.b64decode(PNG))
+            second.write_bytes(base64.b64decode(GREEN_PNG))
+            (source / "bad.png").write_bytes(b"not a picture")
+            (source / "notes.txt").write_text("not selected")
+            (source / "nested").mkdir()
+            (source / "nested" / "other.png").write_bytes(base64.b64decode(PNG))
+            directory = root / "journal"
+            args = ["--state-dir", str(directory), "--moments", str(source), "--use-album-dates", "--private"]
+            with redirect_stdout(StringIO()) as output, self.assertRaises(SystemExit) as partial:
+                pages.main(args)
+            self.assertEqual(partial.exception.code, 1)
+            result = json.loads(output.getvalue())
+            self.assertEqual((result["status"], result["saved"], result["unreadable"]), ("partial", 2, 1))
+            book = Journal(directory / "companion.sqlite3")
+            local = pages.search(book, None, "", "all", None, 10, 0, local_player=True)["pages"]
+            self.assertEqual([page["happened_at"] for page in local], [pages.album_date(second).isoformat(), pages.album_date(first).isoformat()])
+            self.assertFalse(pages.search(book, None, "", "all", None, 10, 0)["pages"])
+            self.assertEqual(pages.open_picture(book, None, UUID(local[0]["entry_id"]),
+                                                local_player=True).to_image_content().data, GREEN_PNG)
+            with redirect_stdout(StringIO()) as output, self.assertRaises(SystemExit):
+                pages.main([arg for arg in args if arg != "--private"])
+            retry = json.loads(output.getvalue())
+            self.assertEqual((retry["saved"], retry["already_saved"]), (0, 2))
+            self.assertFalse(pages.search(book, None, "", "all", None, 10, 0)["pages"])
+            planet = PlanetRole(uid="42", server="fixture")
+            with redirect_stdout(StringIO()) as output:
+                pages.main(["--state-dir", str(directory), "--moments", str(first), "--uid", "42", "--server", "fixture"])
+            self.assertEqual(json.loads(output.getvalue())["saved"], 1)
+            selected, = pages.search(book, planet, "", "all", None, 10, 0)["pages"]
+            self.assertIsNone(selected["happened_at"])
+            self.assertEqual(pages.open_picture(book, planet, UUID(selected["entry_id"])).to_image_content().data, PNG)
 
     def test_search_combines_terms_across_visible_fields(self):
         with TemporaryDirectory() as state:

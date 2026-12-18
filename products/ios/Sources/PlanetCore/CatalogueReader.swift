@@ -30,8 +30,17 @@ public actor CatalogueReader {
         public let kind: String
         public let slug: String
         public let name: String
+        private let icon: String?
 
         public var canLinkBackpack: Bool { RecipeGuide.isGatheringItemID(id) && !name.isEmpty }
+
+        /// A public item thumbnail supplied by the catalogue, never a URL copied from a player screenshot.
+        public var iconURL: URL? {
+            guard let icon, let address = URLComponents(string: icon), address.scheme == "https",
+                  address.host == "cdn.miracleparade.com", address.user == nil, address.password == nil,
+                  address.port == nil, address.path.hasPrefix("/icons/") else { return nil }
+            return address.url
+        }
     }
 
     /// An exact public item selected for a screenshot, including its market grade when confirmed.
