@@ -102,8 +102,22 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertTrue(requirement.backpackComparison(in: plan).contains("Several identified stacks match"))
         XCTAssertTrue(requirement.backpackComparison(in: plan, selected: firstItem).contains("Recorded count is 1 short"))
         XCTAssertTrue(requirement.backpackComparison(in: plan, selected: secondItem).contains("Recorded count covers this number"))
+        var goal = PlayGoal(title: "Pocket park")
+        goal.setup = SavedSetup(capturedAt: time, items: [
+            .init(requirement: requirement, selected: secondItem),
+            .init(requirement: .init(name: "Trees", quantity: 3), selected: nil)
+        ])
+        _ = try await journal.save(goal, in: scope)
         let reread = try await journal.read(scope)
         XCTAssertEqual(reread.ingredientBag, plan.ingredientBag)
+        let saved = try XCTUnwrap(reread.goals.first?.setup)
+        XCTAssertEqual(saved, goal.setup)
+        XCTAssertEqual(saved.gatheringTargets, ["furniture.2": 2])
+        XCTAssertTrue(saved.items[0].comparison(in: reread).contains("Recorded count covers this number"))
+        XCTAssertTrue(saved.items[1].label.contains("exact item unconfirmed"))
+        XCTAssertEqual(reread.findGoals("furniture.2").first?.id, goal.id)
+        let decoded = try JSONDecoder().decode(PlayGoal.self, from: JSONEncoder().encode(goal))
+        XCTAssertEqual(decoded.setup, goal.setup)
     }
 
     func testReadsTrackedObjectiveWhenTheTopShortcutsShareAnOCRLine() {

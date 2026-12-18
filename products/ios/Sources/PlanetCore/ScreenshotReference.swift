@@ -1,19 +1,88 @@
 import Foundation
 
+/// A saved checklist keeps screenshot quantities separate from public item choices and current inventory.
+public struct SavedSetup: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
+        public let name: String
+        public let quantity: Int
+        public private(set) var selectedID: String?
+        public private(set) var selectedName: String?
+        private var marketID: String?
+
+        public init(requirement: ScreenshotText.SetupRequirement, selected: CatalogueReader.BackpackItem?) {
+            name = requirement.name
+            quantity = requirement.quantity
+            selectedID = selected?.id
+            selectedName = selected?.name
+            marketID = selected?.marketGrade?.itemID
+        }
+
+        public var label: String {
+            let identity = selectedID.map { " · \(selectedName ?? $0) [\($0)]" } ?? " · exact item unconfirmed"
+            return "\(name) × \(quantity) required" + identity
+        }
+
+        public func comparison(in plan: PlayGoals) -> String {
+            let requirement = ScreenshotText.SetupRequirement(name: name, quantity: quantity)
+            return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID)
+        }
+
+        public mutating func choose(_ item: CatalogueReader.BackpackItem?) {
+            selectedID = item?.id
+            selectedName = item?.name
+            marketID = item?.marketGrade?.itemID
+        }
+    }
+
+    public let capturedAt: Date?
+    public var items: [Item]
+
+    public init(capturedAt: Date?, items: [Item]) {
+        self.capturedAt = capturedAt
+        self.items = items
+    }
+
+    public var valid: Bool {
+        let ids = items.compactMap(\.selectedID)
+        return !items.isEmpty && Set(ids).count == ids.count && items.allSatisfy {
+            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.quantity > 0 &&
+                ($0.selectedID.map(RecipeGuide.isGatheringItemID) ?? true) &&
+                (($0.selectedID == nil) == ($0.selectedName == nil))
+        }
+    }
+
+    public var gatheringTargets: [String: Int] {
+        guard valid else { return [:] }
+        return Dictionary(uniqueKeysWithValues: items.compactMap { item in
+            item.selectedID.map { ($0, item.quantity) }
+        })
+    }
+
+    public var report: String {
+        let capture = capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
+        return (["Saved setup checklist · " + capture] + items.map(\.label)).joined(separator: "\n")
+    }
+}
+
 extension ScreenshotText.SetupRequirement {
     public var label: String { "\(name) × \(quantity) required" }
 
     /// A setup label can refer to a category or variant. A selected public item uses its exact ID, otherwise compare names.
     public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil) -> String {
+        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID)
+    }
+
+    fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String? = nil) -> String {
         let stack: BagCrop
         let identity: String
-        if let item {
-            let ingredient = RecipeIngredient(id: item.id, name: item.name)
-            guard let count = plan.count(for: ingredient, marketID: item.marketGrade?.itemID) else {
+        if let selectedID {
+            let ingredient = RecipeIngredient(id: selectedID, name: name)
+            let recordedMarket = plan.cropBag.first { $0.catalogueItemID == selectedID }?.itemID
+            guard let count = plan.count(for: ingredient, marketID: marketID ?? recordedMarket) else {
                 return "No count saved for the selected item. Check this item in game."
             }
             stack = count
-            identity = item.id
+            identity = selectedID
         } else {
             let matches = (plan.cropBag + plan.ingredientBag).filter {
                 $0.label.localizedCaseInsensitiveCompare(name) == .orderedSame

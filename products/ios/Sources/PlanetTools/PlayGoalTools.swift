@@ -131,7 +131,13 @@ enum PlayGoalTools {
     }
 
     private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool) -> String {
-        guard onPlanet, goal.isOpen, let step = plan.packingStep(for: goal.id) else { return "" }
+        guard onPlanet, goal.isOpen else { return "" }
+        if let setup = goal.setup {
+            return "\nCurrent saved bag comparison\n" + setup.items.map {
+                $0.label + " · " + $0.comparison(in: plan)
+            }.joined(separator: "\n")
+        }
+        guard let step = plan.packingStep(for: goal.id) else { return "" }
         return "\nFor this goal alone: " + step
     }
 
@@ -153,7 +159,8 @@ enum PlayGoalTools {
         let identification = goal.identifiedCreature.map { "\nPlayer's identification: " + $0 } ?? ""
         let story = goal.storyEntries.map { "\nPlayer's \($0.kind.title.lowercased()) (saved \($0.savedAt.ISO8601Format())): " + $0.text }
         let summary = "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
-        return [summary, dish, gift, playerNotes(goal), reports.joined(), story.joined(), identification].joined()
+        let setup = goal.setup.map { "\n" + $0.report } ?? ""
+        return [summary, dish, gift, setup, playerNotes(goal), reports.joined(), story.joined(), identification].joined()
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> PlayGoal {
