@@ -83,7 +83,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             event("Ongoing rewards", "2026-12-04", untilClaimed="yes"),
             event("Later event", "2026-12-20", end="2027-01-01"),
             event("Closed", "2026-12-01", end="2026-12-14"),
-            event("Deadline", "2026-12-04", end="2026-12-15T05:59:59+08:00", href="https://planet.hoyoverse.com/en-us/news?detail=123"),
+            event("Deadline", "2026-12-04", end="2026-12-15T05:59:59+08:00", when={"eng": "Available after daily reset"}, href="https://planet.hoyoverse.com/en-us/news?detail=123"),
             event("Date only", "2026-12-04", end="2026-12-17", href="https://example.test/unsupported"),
         ]}]}
         with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": data}) as lookup:
@@ -92,6 +92,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["name"] for row in result["events"]], ["Deadline", "Date only", "Ongoing rewards", "Later event"])
         deadline, date_only, ongoing, upcoming = result["events"]
         self.assertEqual(deadline["ends"], "2026-12-15T05:59:59+08:00")
+        self.assertEqual(deadline["when"], "Available after daily reset")
         self.assertEqual(deadline["announcement_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
         self.assertEqual(date_only["ends"], "2026-12-17")
         self.assertNotIn("announcement_url", date_only)

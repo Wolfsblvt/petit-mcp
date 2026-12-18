@@ -300,9 +300,11 @@ struct GameEventCalendarView: View {
                     if calendar.events.isEmpty { Text("No published event windows from this date.") }
                     ForEach(calendar.events) { event in
                         VStack(alignment: .leading, spacing: 7) {
-                            if event.upcoming(on: loadedDay) { Text("Upcoming · \(event.start)").font(.caption).foregroundStyle(.secondary) }
+                            Text((event.upcoming(on: loadedDay) ? "Upcoming · Starts " : "Started ") + event.start.replacingOccurrences(of: "T", with: " "))
+                                .font(.caption).foregroundStyle(.secondary)
                             Text(event.title).font(.headline)
                             Text(event.end == nil ? event.endingLabel : "Ends \(event.endingLabel)").font(.subheadline.weight(.semibold))
+                            if let timing = event.timing, !timing.isEmpty { Text(timing).font(.subheadline) }
                             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
                             if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
                         }

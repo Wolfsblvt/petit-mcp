@@ -34,7 +34,7 @@ Ask “What do I need to build Omni Garden?” The Vignette card shows the publi
 
 ## Check event deadlines
 
-Ask “Which events end soon?” and give the date in your game. The calendar card shows listed closing dates first, then ongoing and upcoming events with their published reward descriptions. Change the date to check another day. In a compatible host, **Read announcement** opens the index’s supplied link when you choose it. A date-only ending does not specify an exact cutoff; personal reward eligibility and claims need an in-game check.
+Ask “Which events end soon?” and give the date in your game. The calendar card shows listed closing dates first, then ongoing and upcoming events with their published timing notes and reward descriptions. Change the date to check another day. In a compatible host, **Read announcement** opens the index’s supplied link when you choose it. A date-only ending does not specify an exact cutoff; personal reward eligibility and claims need an in-game check.
 
 ## Choose a dish
 
