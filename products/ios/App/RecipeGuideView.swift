@@ -263,7 +263,7 @@ struct TravelingRecipeView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let card = try TravelingRecipe(file: Data(contentsOf: url))
             load(card)
-        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Planet Journal." }
+        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Dear Little Planet." }
     }
 
     private func load(_ card: TravelingRecipe) {

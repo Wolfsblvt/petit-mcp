@@ -8,7 +8,7 @@ This page describes what Dear Little Planet stores and sends on iPhone and iPad,
 
 Your journal holds the pages, original pictures, unfinished drafts, plans, bag counts, and dated game readings you choose to keep. Pictures can be read on your device for visible words and, with a supported on-device model, scene descriptions. The Share extension leaves a local copy for the app to review. It does not send the batch to a server. A saved original can include capture metadata and visible names or account details.
 
-**Keep just for me** excludes a page from assistant recall. The page still lives in the journal and you can choose to include it in a keepsake. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
+**Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal and you can choose to include it in a keepsake. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
 
 ## When the app connects
 
