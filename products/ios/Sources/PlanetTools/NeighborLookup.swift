@@ -116,17 +116,26 @@ enum NeighborLookup {
     }
 
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
-        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday and listed gifts. If the catalogue is unavailable, an exact covered name can still return dated community category hints. Keep those separate from individual gifts.",
+        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday and listed gifts. For specific gifts the player asks about, supply public candidate IDs to look up their catalogue traits, including color, material and dish type. Use the traits with dated community category hints, while keeping unlisted reactions unknown. The explicit IDs are sent to Miracle Parade; do not send the player's saved bag. If the catalogue is unavailable, an exact covered name can still return dated community category hints.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]]],
-                      "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1]]],
+                      "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
+                                     "candidate_ids": ["type": "array", "items": ["type": "string", "minLength": 1]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ arguments: [String: Value], guide: NeighborGuide) async throws -> String {
-        guard arguments.count == 1 else { throw MCPError.invalidParams("Supply one Neighbor name or catalogue slug.") }
         let isQuery = arguments["query"] != nil
-        guard case .string(let name) = arguments[isQuery ? "query" : "slug"] else {
+        let allowed: Set<String> = isQuery ? ["query"] : ["slug", "candidate_ids"]
+        guard Set(arguments.keys).isSubset(of: allowed),
+              case .string(let name) = arguments[isQuery ? "query" : "slug"],
+              case .array(let entries) = arguments["candidate_ids"] ?? .array([]) else {
             throw MCPError.invalidParams("Use a Neighbor name or returned slug.")
+        }
+        let candidateIDs = try entries.map { value in
+            guard case .string(let id) = value, RecipeGuide.isGatheringItemID(id) else {
+                throw MCPError.invalidParams("Use public catalogue item IDs for candidate gifts.")
+            }
+            return id
         }
         do {
             if isQuery {
@@ -134,7 +143,7 @@ enum NeighborLookup {
                 if matches.isEmpty { return "Miracle Parade returned no Neighbors with that name." }
                 return matches.map { "\($0.title) (slug: \($0.slug))" }.joined(separator: "\n")
             }
-            return try await guide.visit(name).report
+            return try await guide.visit(name, candidateIDs: candidateIDs).report
         } catch {
             guard !Task.isCancelled, let hints = NeighborGuide.giftHints(for: name) else { throw error }
             return "Couldn’t read this Neighbor from Miracle Parade. Only the bundled gift clues are available.\n" + hints.report
