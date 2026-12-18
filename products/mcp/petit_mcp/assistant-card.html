@@ -127,6 +127,17 @@
     #vignette-save { width: 100%; background: var(--leaf); color: var(--paper); }
     #vignette-choices button { background: var(--paper); color: var(--leaf); }
     #vignette-save:disabled, #vignette-choices button:disabled { opacity: .65; cursor: default; }
+    .connection-panel { padding: 1rem 0; border-bottom: 1px solid var(--rule); }
+    .connection-panel h2 { margin: 0; }
+    .connection-record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .15rem .65rem; margin-block: .75rem; }
+    .connection-record span { color: var(--muted); font-size: .86rem; }
+    .connection-record .source { grid-column: 1 / -1; margin: 0; }
+    .connection-record .connection-expired { color: light-dark(#865326, #f2c091); }
+    .connection-attempt[data-status="sign_in_required"] { color: light-dark(#814721, #ffd4b1); background: light-dark(#f5e0ce, #5c3e2e); }
+    .connection-attempt[data-status="refreshed"] { color: light-dark(#284628, #d9edbd); background: light-dark(#d9eac8, #34533b); }
+    .connection-panel button, #connection-check { min-height: 44px; padding: .55rem .8rem; font: inherit; font-weight: 600; color: var(--leaf); background: var(--paper); border: 1px solid var(--rule); border-radius: .65rem; cursor: pointer; }
+    .connection-panel button:disabled, #connection-check:disabled { opacity: .6; cursor: default; }
+    #connection-check { margin-top: .8rem; }
     .gift-intro { padding: 1rem; border-radius: 1rem; background: light-dark(#e6eddd, #2e4335); }
     .gift-intro h1 { margin: .2rem 0 .35rem; }
     .gift-intro .source { margin-block: .45rem 0; }

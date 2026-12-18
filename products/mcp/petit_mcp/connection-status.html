@@ -1,0 +1,154 @@
+    <section id="card" hidden>
+      <header class="gift-intro">
+        <p class="label">Your connections</p>
+        <h1>Reading status</h1>
+      </header>
+      <div id="connection-sources"></div>
+      <section id="connection-reconnect" class="gift-clues" hidden></section>
+      <button id="connection-check" class="goal-choice" type="button" hidden>Check saved readings</button>
+      <p id="connection-feedback" class="source" role="status"></p>
+      <p id="connection-coverage" class="source"></p>
+    </section>
+    <script>
+    const toolName = "get_connection_status";
+    const viewName = "connection status";
+    let connectionBusy = false;
+    let connectionReport;
+
+    const sourceLabels = {planet_card: "Planet Card", market: "Starmigo market", web_check_in: "HoYoLAB web check-in"};
+    function validStatus(data) {
+      return ["has_observations", "no_saved_observations"].includes(data?.status) && Array.isArray(data.planet_cards) && data.market_views;
+    }
+    function observationTimes(data, source) {
+      if (source === "planet_card") return Object.fromEntries(data.planet_cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at]));
+      if (source === "market") return Object.fromEntries(["shop", "crop_list", "seed_list"].map(key => [key, data.market_views[key]?.observed_at]));
+      return {web_check_in: data.web_check_in_observed_at};
+    }
+    function latestAttempt(data, source) {
+      return [data.local_refresh?.[source], data.collector_refresh?.[source]].filter(Boolean)
+        .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
+    }
+    function record(label, stamp, note = "") {
+      const row = element("div", "", "connection-record");
+      const date = Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"}) : "No saved reading";
+      row.append(element("strong", label), element("span", date));
+      if (note) row.append(element("p", note, note.startsWith("Expired") ? "source connection-expired" : "source"));
+      return row;
+    }
+    function marketNote(view, kind, shelf = "crops") {
+      if (!view?.observed_at) return "";
+      const timing = kind === "shop" ? view[shelf] : view;
+      const expired = timing?.period_expired;
+      const end = Number.isFinite(timing?.period_ends_unix) ? new Date(timing.period_ends_unix * 1000) : null;
+      const deadline = end && Number.isFinite(end.getTime()) ? seenAt(end.toISOString()) : "";
+      return [expired === true ? "Expired" : expired === false ? "Period current at last check" : "Period unverified",
+        deadline && "Ends " + deadline, kind !== "shop" && !view.same_visit_as_shop && "Different visit from shop"].filter(Boolean).join(" · ");
+    }
+    function sourcePanel(data, source) {
+      const panel = element("section", "", "connection-panel");
+      const header = element("div", "", "setup-item-header");
+      const attempt = latestAttempt(data, source);
+      const status = attempt?.status === "sign_in_required" ? "Last attempt needed sign-in" : attempt?.status === "refreshed" ? "Last attempt succeeded"
+        : attempt ? "Check last attempt" : "No attempt recorded";
+      const badge = element("span", status, "gift-reaction connection-attempt");
+      badge.dataset.status = attempt?.status ?? "unknown";
+      header.append(element("h2", sourceLabels[source]), badge);
+      panel.append(header);
+      if (source === "planet_card") {
+        if (!data.planet_cards.length) panel.append(record("Complete Planet Card", null));
+        for (const card of data.planet_cards) {
+          const label = data.planet_cards.length > 1 ? "Complete Card · " + card.server + " / " + card.uid : "Complete Planet Card";
+          panel.append(record(label, card.complete_planet_card_at));
+          if (card.snapshot_observed_at && card.snapshot_observed_at !== card.complete_planet_card_at)
+            panel.append(record(card.source || "Latest snapshot", card.snapshot_observed_at, (card.sections ?? []).join(" · ")));
+        }
+      } else if (source === "market") {
+        const shop = data.market_views.shop;
+        panel.append(record("Home crop bids", shop?.observed_at, marketNote(shop, "shop")));
+        if (shop?.seeds) panel.append(record("Home seed shelf", shop.observed_at, marketNote(shop, "shop", "seeds")));
+        if (shop?.goods) panel.append(record("Home goods shelf", shop.observed_at, marketNote(shop, "shop", "goods")));
+        for (const [kind, label] of [["crop_list", "Crop buyer board"], ["seed_list", "Seed board"]]) {
+          const view = data.market_views[kind];
+          panel.append(record(label, view?.observed_at, marketNote(view, kind)));
+        }
+      } else panel.append(record("Reward status", data.web_check_in_observed_at));
+      if (attempt) panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + " · " + attempt.status.replaceAll("_", " "), "source"));
+      const grouped = data.reconnect_actions?.some(action => action.sources?.includes(source));
+      if (attempt?.action && !grouped) panel.append(element("p", attempt.action, "source"));
+      const refresh = data.refresh_options?.[source]?.some(option => option.tool === "refresh_player_data");
+      if (refresh && hostCapabilities.serverTools) {
+        const button = element("button", "Refresh " + sourceLabels[source], "goal-choice");
+        button.type = "button";
+        button.onclick = () => refreshSource(source);
+        panel.append(button);
+      } else if (!attempt?.action) {
+        const action = data.refresh_options?.[source]?.find(option => typeof option.action === "string")?.action;
+        if (action) panel.append(element("p", action, "source"));
+      }
+      return panel;
+    }
+    function showConnection(data) {
+      connectionReport = data;
+      byId("connection-sources").replaceChildren(...Object.keys(sourceLabels).map(source => sourcePanel(data, source)));
+      const reconnect = byId("connection-reconnect");
+      reconnect.replaceChildren();
+      if (data.reconnect_actions?.length) {
+        reconnect.append(element("h2", "Reconnect on the collector"));
+        for (const action of data.reconnect_actions) reconnect.append(element("p", action.action));
+      }
+      reconnect.hidden = !reconnect.childElementCount;
+      byId("connection-check").hidden = !hostCapabilities.serverTools;
+      byId("connection-coverage").textContent = data.coverage;
+      byId("card").hidden = false;
+      byId("status").hidden = true;
+    }
+    function setConnectionBusy(value, message) {
+      connectionBusy = value;
+      for (const button of byId("card").querySelectorAll("button")) button.disabled = value;
+      byId("connection-feedback").textContent = message;
+    }
+    function checkReadings(source = null, before = null, receipt = null) {
+      callCardTool(toolName, {}, data => {
+        if (!validStatus(data)) {
+          setConnectionBusy(false, "Couldn’t confirm the saved readings. The previous dates are still shown.");
+          return;
+        }
+        showConnection(data);
+        let message = "Saved reading dates checked.";
+        if (source) {
+          const current = observationTimes(data, source);
+          const advanced = Object.entries(current).filter(([key, stamp]) => Number.isFinite(Date.parse(stamp)) &&
+            (!before[key] || Date.parse(stamp) > Date.parse(before[key]))).map(([key]) => key);
+          if (source === "market" && advanced.includes("shop")) {
+            const missing = ["crop_list", "seed_list"].filter(key => !advanced.includes(key) || !data.market_views[key]?.same_visit_as_shop);
+            message = missing.length ? "New home reading confirmed. Some boards are still missing or from an earlier visit." : "New home and board readings confirmed.";
+          } else if (source !== "market" && advanced.length) message = "New " + sourceLabels[source] + " reading confirmed.";
+          else message = receipt?.status === "sign_in_required" ? "Sign-in required. No new complete reading confirmed." : "No new complete reading confirmed. Check again before requesting another refresh.";
+        }
+        setConnectionBusy(false, message);
+        if (hostCapabilities.updateModelContext?.structuredContent) send({id: nextId++, method: "ui/update-model-context",
+          params: {structuredContent: {connection_status: data}}});
+      });
+    }
+    function refreshSource(source) {
+      if (connectionBusy || !connectionReport) return;
+      const before = observationTimes(connectionReport, source);
+      setConnectionBusy(true, "Reading " + sourceLabels[source] + "…");
+      callCardTool("refresh_player_data", {source}, receipt => {
+        if (!receipt || receipt.source !== source) receipt = null;
+        byId("connection-feedback").textContent = "Checking the actual saved reading…";
+        checkReadings(source, before, receipt);
+      });
+    }
+    function render(result) {
+      const data = result?.structuredContent;
+      if (result?.isError || !validStatus(data)) return status(data?.status === "sample" ? "Sample planet. Connect your own source to collect readings." : "Couldn’t read the connection status. Try again in chat.");
+      byId("connection-check").onclick = () => {
+        if (connectionBusy) return;
+        setConnectionBusy(true, "Checking saved readings…");
+        checkReadings();
+      };
+      showConnection(data);
+      setConnectionBusy(false, "");
+    }
+    </script>

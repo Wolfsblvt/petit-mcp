@@ -5098,8 +5098,97 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await context.close()
 
 
+async def connection_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    old = "2026-03-08T10:00:00Z"
+    new = "2026-03-08T11:00:00Z"
+    before = {"status": "has_observations", "planet_cards": [{"uid": "42", "server": "fixture",
+        "complete_planet_card_at": old, "snapshot_observed_at": old}], "market_views": {
+            "shop": {"observed_at": old, "crops": {"period_expired": True}, "goods": {"period_expired": True},
+                     "seeds": {"period_expired": False}},
+            "crop_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": True},
+            "seed_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": False}},
+        "web_check_in_observed_at": old, "local_refresh": {}, "collector_refresh": {
+            "planet_card": {"status": "sign_in_required", "finished_at": new, "action": "Sign back in on the collector."}},
+        "refresh_options": {source: [{"tool": "refresh_player_data", "arguments": {"source": source}}]
+                            for source in ("planet_card", "market", "web_check_in")},
+        "coverage": "Saved readings do not establish a current login."}
+    partial = {**before, "market_views": {**before["market_views"],
+        "shop": {"observed_at": new, "crops": {"period_expired": False}},
+        "crop_list": {"observed_at": new, "period_expired": False, "same_visit_as_shop": True}}}
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tool = next(t for t in (await client.list_tools()).tools if t.name == "get_connection_status")
+            assert tool.annotations.readOnlyHint
+            resource = tool.meta["ui"]["resourceUri"]
+            assert resource == "ui://petit-planet/connection-status-v1.html"
+            html = (await client.read_resource(resource)).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "connection-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True, viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                      jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                      else if(m.method==='ui/notifications/initialized')window.ready=true;
+                      else if(m.method==='tools/call')calls.push(m);else if(m.method==='ui/update-model-context')updates.push(m);
+                      else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}
+                      </script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", html)
+                    await page.wait_for_function("window.ready")
+
+                    async def deliver(message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def reply(name, arguments, result):
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": name, "arguments": arguments}, call
+                        await deliver({"id": call["id"], "result": {"structuredContent": result}})
+
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {}}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": before}})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_role("heading", name="Reading status").wait_for()
+                    await frame.get_by_text("Last attempt needed sign-in", exact=True).wait_for()
+                    await frame.get_by_text("Different visit from shop", exact=False).wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_role("button", name="Refresh Starmigo market").click()
+                    await reply("refresh_player_data", {"source": "market"}, {"source": "market", "status": "partial", "updated": ["shop", "crop_list"]})
+                    await reply("get_connection_status", {}, partial)
+                    await frame.get_by_text("New home reading confirmed. Some boards are still missing or from an earlier visit.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.connection_status.market_views.shop.observed_at")) == new
+                    await frame.get_by_role("button", name="Refresh Planet Card").click()
+                    await reply("refresh_player_data", {"source": "planet_card"}, {"source": "planet_card", "status": "sign_in_required"})
+                    await reply("get_connection_status", {}, partial)
+                    await frame.get_by_text("Sign-in required. No new complete reading confirmed.").wait_for()
+                    await frame.get_by_role("button", name="Check saved readings").click()
+                    await reply("get_connection_status", {}, partial)
+                    await frame.get_by_text("Saved reading dates checked.").wait_for()
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
     asyncio.run(setup_browser_specimen())
     asyncio.run(gift_browser_specimen())
     asyncio.run(calendar_browser_specimen())
+    asyncio.run(connection_browser_specimen())

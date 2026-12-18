@@ -81,6 +81,7 @@ SETUP_VIEW = "ui://petit-planet/setup-v1.html"
 VIGNETTE_VIEW = "ui://petit-planet/vignette-v1.html"
 GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
 CALENDAR_VIEW = "ui://petit-planet/game-calendar-v1.html"
+CONNECTION_VIEW = "ui://petit-planet/connection-status-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
@@ -178,7 +179,7 @@ async def list_planets() -> dict:
     return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
 def get_connection_status() -> dict:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
@@ -1598,6 +1599,14 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
 
 
 register_cards(mcp, check_in_tool="get_web_check_in")
+
+
+@mcp.resource(CONNECTION_VIEW, title="Connection and reading status", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+def connection_view() -> str:
+    """Show dated private source readings and explicit collector refresh actions."""
+    return _assistant_card("connection-status.html")
+
+
 if sample_active.get():
     mcp.remove_tool("refresh_player_data")
 
