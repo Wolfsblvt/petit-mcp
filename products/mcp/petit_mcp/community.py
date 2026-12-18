@@ -1230,7 +1230,7 @@ def application(settings: CommunitySettings, keys=None):
                                       setup_name: Name | None = None) -> dict[str, Any]:
         """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
         Include the setup name and capture time with offset when known. Exact names and published locations come from the public catalogue.
-        For an ambiguous row, pass item_id only after the player identifies a candidate. Unmatched and repeated requirements need checking in game.
+        For an ambiguous row, pass item_id only after the player identifies a candidate. For an unmatched category such as Flower Plant, search the public catalogue and pass item_id only after the player confirms it qualifies in game. Unresolved and repeated requirements need checking in game.
         Read-only within your workspace."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)

@@ -19,7 +19,7 @@ Targets = Annotated[dict[str, Target], Field(min_length=1, max_length=50)]
 class SetupRequirement(BaseModel):
     name: Name
     quantity: Target
-    item_id: ItemId | None = Field(default=None, description="Exact catalogue candidate chosen by the player for this row.")
+    item_id: ItemId | None = Field(default=None, description="Public catalogue ID confirmed by the player for this row, including an item chosen for an unmatched category.")
 
 
 SetupRequirements = Annotated[list[SetupRequirement], Field(min_length=1, max_length=50)]
@@ -33,13 +33,16 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
               "setup_name": setup_name,
               "captured_at": captured_at.isoformat() if captured_at else None,
               "coverage": "Setup requirements are from the supplied screen. Bag counts are dated player reports. "
+                          "For player-selected items in unmatched categories, check eligibility in game. "
                           "Unresolved names and unrecorded counts need checking in game."}
-    reference = await catalogue.match_names([row.name for row in requirements], language, inventory_only=True)
+    reference = await catalogue.match_names([row.name for row in requirements], language, inventory_only=True,
+                                            selected_ids={row.item_id for row in requirements if row.item_id})
     if reference["status"] != "ok":
         return {**result, "status": "catalogue_unavailable", "name_resolution": reference}
 
     matched = reference.pop("matched")
     uncertain = {row["name"]: row for row in reference.pop("unresolved")}
+    selected = reference.pop("selected", {})
     resolved = []
     unresolved = []
     for index, row in enumerate(requirements):
@@ -47,6 +50,8 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
         options = [exact] if exact else uncertain[row.name]["candidates"]
         if row.item_id:
             chosen = next((item for item in options if item["id"] == row.item_id), None)
+            if not options and row.item_id in selected:
+                chosen = {**selected[row.item_id], "match_basis": "player_selected_for_unmatched_requirement"}
             reason = "selection_unavailable"
         else:
             chosen = exact

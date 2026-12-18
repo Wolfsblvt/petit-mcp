@@ -62,6 +62,30 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertIn("selection_unavailable", {row["reason"] for row in refused["name_resolution"]["unresolved"]})
             self.assertNotIn("furniture.999", [row["item_id"] for row in refused["gathering"]["items"]])
 
+    async def test_unmatched_setup_category_accepts_only_a_confirmed_public_item(self):
+        index = [{"id": "furniture.10", "name": "Bluebell pot"},
+                 {"id": "furniture.11", "name": "Garden Bench"}]
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: {"status": "ok", "data": index}) as public:
+            server.record_bag_counts("42", "one", {"furniture.10": 4}, stamp)
+            before = server.list_ingredient_counts("42", "one")
+            chosen = gathering.SetupRequirement(name="Flower Plant", quantity=4, item_id="furniture.10")
+            result = await server.plan_setup_requirements("42", "one", [chosen])
+            self.assertEqual(result["status"], "covered_by_recorded_counts")
+            match = result["name_resolution"]["matched"][0]
+            self.assertEqual((match["displayed_name"], match["name"], match["match_basis"]),
+                             ("Flower Plant", "Bluebell pot", "player_selected_for_unmatched_requirement"))
+            self.assertEqual(result["gathering"]["items"][0]["recorded"], 4)
+            self.assertEqual(public.await_args.kwargs, {"lang": "eng"})
+            invalid = chosen.model_copy(update={"item_id": "furniture.999"})
+            unavailable = await server.plan_setup_requirements("42", "one", [invalid])
+            self.assertEqual(unavailable["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
+            conflict = chosen.model_copy(update={"name": "Garden Bench"})
+            refused = await server.plan_setup_requirements("42", "one", [conflict])
+            self.assertEqual(refused["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
+            self.assertEqual(server.list_ingredient_counts("42", "one"), before)
+
     async def test_shop_estimate_combines_slots_without_choosing_substitutes_or_using_sell_prices(self):
         egg = {"id": "forage.1", "name": {"eng": "Egg", "deu": "Ei"}, "sellPrice": 55, "extra": [
             {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 10 Dough", "deu": "Hofladen"}}]}
