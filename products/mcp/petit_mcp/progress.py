@@ -72,11 +72,25 @@ def check_comparison_dates(since: datetime | None, until: datetime | None) -> No
         raise ValueError("Choose an end time after the start of the comparison.")
 
 
+def record_card_progress(facts: dict) -> str | None:
+    """The record card's display label is independent of numeric Omnidex totals."""
+    value = (facts.get("record_card") or {}).get("omnidex_progress")
+    if type(value) is int and value >= 0:
+        return str(value)
+    if isinstance(value, str) and (text := value.strip()) and len(text) <= 200:
+        if not any(ord(char) < 32 or ord(char) == 127 for char in text):
+            return text
+    return None
+
+
 def compare_readings(earlier: dict, latest: dict) -> dict:
     """Compare counters actually present at both ends of a planet's observation interval."""
     before, after = counters(earlier["facts"]), counters(latest["facts"])
     comparable = sorted(before.keys() & after.keys())
     note = {}
+    prior_label, latest_label = record_card_progress(earlier["facts"]), record_card_progress(latest["facts"])
+    if prior_label is not None or latest_label is not None:
+        note["record_card_omnidex_progress"] = {"from": prior_label, "to": latest_label}
     if earlier.get("source") and latest.get("source") and earlier["source"] != latest["source"]:
         note["comparison_note"] = "These sources may count differently. A lower number alone doesn’t mean you lost progress."
     return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
@@ -98,10 +112,14 @@ def progress_timeline(baseline: dict | None, later: list[dict], since, limit: in
         entry = {"observed_at": reading["observed_at"], "source": reading.get("source")}
         if previous is None:
             entry.update(status="first_observation", observed_counts=counters(reading["facts"]))
+            if (label := record_card_progress(reading["facts"])) is not None:
+                entry["record_card_omnidex_progress"] = {"from": None, "to": label}
         else:
             diff = compare_readings(previous, reading)
             if "comparison_note" in diff:
                 entry["comparison_note"] = diff["comparison_note"]
+            if "record_card_omnidex_progress" in diff:
+                entry["record_card_omnidex_progress"] = diff["record_card_omnidex_progress"]
             entry.update(compared_with=diff["since"], previous_source=diff["earlier_source"], changes=diff["changes"],
                          comparable_count=len(diff["compared_fields"]), only_in_previous=diff["only_in_earlier"],
                          only_in_this_reading=diff["only_in_latest"])

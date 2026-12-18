@@ -278,6 +278,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(answer.contains("Synthetic Chronicle"))
         let change = try await session.answer("compare_planet_readings")
         XCTAssertTrue(change.contains("profile.active_days: 0 → 1"))
+        XCTAssertTrue(change.contains("Record card · Omnidex progress: Not reported → 16/25"))
         let same = try await session.answer("compare_planet_readings", source: "Synthetic Planet Card")
         XCTAssertTrue(same.contains("Plants · 3 of 8"), same)
         XCTAssertTrue(same.contains("omnidex.categories.dishes.collected: 6 → 7"), same)

@@ -602,7 +602,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read unfinished, complete and partially observed categories from the same dated reading of this planet.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "compare_planet_readings", title: "What changed on my planet?",
-                 description: "Compare the latest two readings or use the last reading at or before since as a baseline. Supply an exact source to compare like with like and find unfinished collections with unchanged counts.",
+                 description: "Compare the latest two readings or use the last reading at or before since as a baseline. Compare the separate record-card Omnidex progress labels when reported. Supply an exact source to compare like with like and find unfinished collections with unchanged counts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["since": ["type": "string", "format": "date-time"], "source": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),

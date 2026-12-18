@@ -139,6 +139,7 @@
         rows.push(change.field ? counterChange(change)
           : (change.name || change.id) + " · " + change.before + " → " + change.after + " Dough each");
       }
+      if (data.record_card_omnidex_progress) rows.push(recordCardProgress(data.record_card_omnidex_progress));
       function list(items, label, values, format = item => item.name || item.id || item) {
         if (values?.length) items.push(label + " · " + values.map(format).join(", "));
       }
@@ -173,6 +174,9 @@
       }
       return section;
     }
+    function recordCardProgress(progress) {
+      return "Record card · Omnidex progress · " + (progress.from ?? "Not reported") + " → " + (progress.to ?? "Not reported");
+    }
     function progressReading(reading) {
       const row = element("div", "", "comparison");
       row.append(element("strong", when(reading.observed_at)));
@@ -181,16 +185,19 @@
       if (reading.status === "first_observation") {
         row.append(element("p", "First saved reading", "label"));
         const counts = Object.entries(reading.observed_counts).map(([field, value]) => counter(field) + " · " + value);
+        if (reading.record_card_omnidex_progress?.to != null) counts.push("Record card · Omnidex progress · " + reading.record_card_omnidex_progress.to);
         if (!counts.length) row.append(element("p", "No progress counters recorded."));
         showRows(row, counts, "More counters");
         return row;
       }
       if (reading.comparison_note) row.append(element("p", reading.comparison_note, "source"));
-      if (!reading.changes.length) {
+      const changes = reading.changes.map(counterChange);
+      if (reading.record_card_omnidex_progress) changes.push(recordCardProgress(reading.record_card_omnidex_progress));
+      if (!changes.length) {
         row.append(element("p", reading.comparable_count ? "Shared counters stayed the same."
           : "No counter appeared in both readings."));
       }
-      showRows(row, reading.changes.map(counterChange), "More changes");
+      showRows(row, changes, "More changes");
       for (const [label, fields] of [["Earlier only", reading.only_in_previous], ["This reading only", reading.only_in_this_reading]]) {
         if (fields.length) row.append(element("p", label + " · " + fields.map(counter).join(", "), "source"));
       }

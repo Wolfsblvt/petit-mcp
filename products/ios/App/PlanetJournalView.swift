@@ -1006,6 +1006,9 @@ private struct CounterChanges: View {
         ForEach(progress.changes, id: \.field) { change in
             LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
         }
+        if let labels = progress.recordCardProgressComparison {
+            LabeledContent("Record card · Omnidex progress", value: labels)
+        }
         let unfinished = progress.unchangedUnfinished
         if !unfinished.isEmpty {
             DisclosureGroup("Unfinished collections with the same count") {
