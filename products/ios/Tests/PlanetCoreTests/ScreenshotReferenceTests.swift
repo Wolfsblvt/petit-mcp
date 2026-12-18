@@ -21,6 +21,18 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertNil(reading([("Other", 0.8, 0.95), ("154", 0.93, 0.75)]).backpackBalanceSuggestion)
         XCTAssertNil(reading([("Backpack", 0.8, 0.95), ("154", 0.93, 0.95)]).backpackBalanceSuggestion)
         XCTAssertNil(reading([("Consumables", 0.68, 0.95), ("154", 0.82, 0.95), ("52", 0.93, 0.95)]).backpackBalanceSuggestion)
+        let joined = reading([("Consumables 154", 0.68, 0.95), ("52", 0.93, 0.7)])
+        XCTAssertEqual(joined.backpackBalanceSuggestion, 154)
+        XCTAssertEqual(joined.suggestedSubject, .inventory)
+        XCTAssertTrue(joined.automaticStacks().isEmpty)
+    }
+
+    func testBackpackBalanceCanBeReadFromAnUltrawideFixture() async throws {
+        let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-balance", withExtension: "png", subdirectory: "Fixtures"))
+        let recognized = try await ScreenshotText.read(Data(contentsOf: image))
+        XCTAssertEqual(recognized.suggestedSubject, .inventory)
+        XCTAssertEqual(recognized.backpackBalanceSuggestion, 264)
+        XCTAssertTrue(recognized.automaticStacks().isEmpty)
     }
 
     func testDesktopPlacementControlsCanIncludeTheirKeycaps() {

@@ -43,16 +43,24 @@ public struct ScreenshotText: Sendable {
     private static func backpackBalance(lines: [String], boxes: [CGRect]) -> Int? {
         guard lines.count == boxes.count else { return nil }
         let rows = Array(zip(lines, boxes))
-        guard let heading = rows.first(where: { text, box in
+        let hasSortControl = lines.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("default") }
+        let headings = rows.compactMap { text, box -> (CGRect, Int?)? in
             let label = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols)).lowercased()
-            return ["consumables", "other"].contains(label) && box.minX > 0.5 && box.midY > 0.9
-        }) else { return nil }
-        let amounts = rows.compactMap { text, box -> Int? in
+            let words = label.split(whereSeparator: \.isWhitespace)
+            guard box.minX > 0.5, box.midY > 0.9, let first = words.first,
+                  first == "consumables" || (first == "other" && hasSortControl) else { return nil }
+            if words.count == 1 { return (box, nil) }
+            guard words.count == 2, words[1].allSatisfy(\.isNumber), let amount = Int(words[1]) else { return nil }
+            return (box, amount)
+        }
+        guard headings.count == 1, let heading = headings.first else { return nil }
+        var amounts = rows.compactMap { text, box -> Int? in
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard box.minX > heading.1.maxX, abs(box.midY - heading.1.midY) < heading.1.height,
+            guard box.minX > heading.0.maxX, abs(box.midY - heading.0.midY) < heading.0.height,
                   !value.isEmpty, value.allSatisfy(\.isNumber) else { return nil }
             return Int(value)
         }
+        if let amount = heading.1 { amounts.append(amount) }
         return amounts.count == 1 ? amounts.first : nil
     }
 
@@ -117,6 +125,7 @@ public struct ScreenshotText: Sendable {
         if headings.contains("stop tracking") || (headings.contains("current area") && headings.contains("story")) { return .quest }
         if !headings.isDisjoint(with: ["blueprint", "blueprints", "bauplan", "baupläne"]) { return .blueprint }
         if !headings.isDisjoint(with: ["settings", "einstellungen"]) { return .settings }
+        if backpackBalanceSuggestion != nil { return .inventory }
         // “Backpack” is always visible on the desktop HUD, even when the bag is closed.
         if !headings.isDisjoint(with: ["inventory", "bag", "inventar", "consumables", "quick bite pouch"]) { return .inventory }
         if headings.contains("other") && headings.contains(where: { $0.hasPrefix("default") }) { return .inventory }
