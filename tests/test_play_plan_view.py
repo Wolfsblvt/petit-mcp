@@ -5104,7 +5104,9 @@ async def connection_browser_specimen(preview: Path | None = None):
     old = "2026-03-08T10:00:00Z"
     new = "2026-03-08T11:00:00Z"
     before = {"status": "has_observations", "planet_cards": [{"uid": "42", "server": "fixture",
-        "complete_planet_card_at": old, "snapshot_observed_at": old}], "market_views": {
+        "complete_planet_card_at": old, "snapshot_observed_at": new, "source": "HoYoLAB Battle Chronicle",
+        "section_readings": {"profile": {"observed_at": new, "source": "HoYoLAB Battle Chronicle"},
+                             "neighbors": {"observed_at": old, "source": "HoYoLAB Planet Card"}}}], "market_views": {
             "shop": {"observed_at": old, "crops": {"period_expired": True}, "goods": {"period_expired": True},
                      "seeds": {"period_expired": False}},
             "crop_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": True},
@@ -5160,6 +5162,8 @@ async def connection_browser_specimen(preview: Path | None = None):
                     frame = page.frame_locator("iframe")
                     await frame.get_by_role("heading", name="Reading status").wait_for()
                     await frame.get_by_text("Last attempt needed sign-in", exact=True).wait_for()
+                    neighbor = frame.locator(".connection-record").filter(has_text="Neighbor list")
+                    await neighbor.get_by_text("HoYoLAB Planet Card", exact=True).wait_for()
                     await frame.get_by_text("Different visit from shop", exact=False).wait_for()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:

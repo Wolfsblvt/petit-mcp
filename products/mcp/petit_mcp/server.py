@@ -183,12 +183,13 @@ async def list_planets() -> dict:
 def get_connection_status() -> dict:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
-    complete_planet_card_at separately for the complete Card. Check the home crop and crop board deadlines separately.
+    complete_planet_card_at separately for the complete Card. section_readings dates individual sections across saved sources.
+    Check the home crop and crop board deadlines separately.
     Check collector_refresh and local_refresh before retrying. When reconnect_actions is present, use its grouped
     instructions for the affected sources on that collector. Verify saved timestamps after reconnecting."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
-    return connection_status(private_dir())
+    return connection_status(private_dir(), include_section_dates=True)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))

@@ -16,6 +16,8 @@
     let connectionReport;
 
     const sourceLabels = {planet_card: "Planet Card", market: "Starmigo market", web_check_in: "HoYoLAB web check-in"};
+    const sectionLabels = {profile: "Profile", activity: "Account activity", record_card: "Record card",
+      omnidex: "Omnidex summary", categories: "Omnidex categories", neighbors: "Neighbor list"};
     function validStatus(data) {
       return ["has_observations", "no_saved_observations"].includes(data?.status) && Array.isArray(data.planet_cards) && data.market_views;
     }
@@ -61,6 +63,22 @@
           panel.append(record(label, card.complete_planet_card_at));
           if (card.snapshot_observed_at && card.snapshot_observed_at !== card.complete_planet_card_at)
             panel.append(record(card.source || "Latest snapshot", card.snapshot_observed_at, (card.sections ?? []).join(" · ")));
+          if (card.section_readings) {
+            const dated = new Map();
+            const missing = [];
+            for (const [key, name] of Object.entries(sectionLabels)) {
+              const section = card.section_readings[key];
+              if (!section?.observed_at) { missing.push(name); continue; }
+              const groupKey = JSON.stringify([section.observed_at, section.source]);
+              if (!dated.has(groupKey)) dated.set(groupKey, {section, names: []});
+              dated.get(groupKey).names.push(name);
+            }
+            for (const {section, names} of dated.values()) {
+              const note = section.source && section.source !== card.source ? section.source : "";
+              panel.append(record(names.join(", "), section.observed_at, note));
+            }
+            if (missing.length) panel.append(element("p", "Not recorded: " + missing.join(", "), "source"));
+          }
         }
       } else if (source === "market") {
         const shop = data.market_views.shop;

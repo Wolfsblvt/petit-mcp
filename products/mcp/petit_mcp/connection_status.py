@@ -49,7 +49,7 @@ def saved_check_in(book: Journal) -> dict | None:
         return checkin.saved(db)
 
 
-def connection_status(directory: Path) -> dict:
+def connection_status(directory: Path, *, include_section_dates: bool = False) -> dict:
     """Summarize private observations and separate local and upstream refresh receipts."""
     book = Journal(directory / "companion.sqlite3")
     roles = book.saved_roles() if book.path.is_file() else []
@@ -62,6 +62,8 @@ def connection_status(directory: Path) -> dict:
                           "snapshot_status": snapshot.get("status", "observed"),
                           "snapshot_observed_at": snapshot["observed_at"],
                           "complete_planet_card_at": complete["observed_at"] if complete else None})
+            if include_section_dates:
+                cards[-1]["section_readings"] = book.coverage(role["uid"], role["server"])["sections"]
     market = {}
     shop_visit = None
     for kind in ("shop", "crop_list", "seed_list"):
