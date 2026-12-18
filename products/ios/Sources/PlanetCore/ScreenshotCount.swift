@@ -25,10 +25,17 @@ public struct ScreenshotText: Sendable {
         public let quantity: Int
     }
 
+    /// A visible quest-list row, paired with its displayed area. Completion is unknown.
+    public struct QuestEntry: Equatable, Sendable {
+        public let title: String
+        public let area: String
+    }
+
     private let lines: [String]
     private let confident: [String]
     public let referenceNote: String?
     public let setupRequirements: [SetupRequirement]
+    public let visibleQuests: [QuestEntry]
     /// A number in the backpack's balance position. The player must identify the currency and confirm it.
     public let backpackBalanceSuggestion: Int?
     init(lines: [String], confident: [String] = [], boxes: [CGRect] = []) {
@@ -37,6 +44,7 @@ public struct ScreenshotText: Sendable {
         let reference = Self.reference(lines: lines, boxes: boxes)
         referenceNote = reference?.note
         setupRequirements = reference?.requirements ?? []
+        visibleQuests = reference?.quests ?? []
         backpackBalanceSuggestion = Self.backpackBalance(lines: lines, boxes: boxes)
     }
 

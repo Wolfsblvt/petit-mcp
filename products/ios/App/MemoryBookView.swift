@@ -1642,9 +1642,18 @@ struct JournalPageGoalAction: View {
     let page: MemoryPage
     @State private var draft: PlayGoal?
     @State private var savedGoal: String?
+    @State private var visibleQuests: [ScreenshotText.QuestEntry] = []
+    @State private var questReadFailed = false
+
+    private var questPicture: String? {
+        let index = page.referencePictureIndex ?? 0
+        guard page.allowsRecall, page.title == ScreenshotText.Subject.quest.journalTitle,
+              page.pictures.indices.contains(index) else { return nil }
+        return page.pictures[index]
+    }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 8) {
             if let savedGoal {
                 Text("Added to plan · " + savedGoal)
                     .accessibilityIdentifier("page-goal-saved")
@@ -1652,6 +1661,20 @@ struct JournalPageGoalAction: View {
                 Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
                     draft = page.goalDraft()
                 }
+                .buttonStyle(.borderless)
+            }
+            if !visibleQuests.isEmpty, page.allowsRecall {
+                Menu("Plan a visible quest") {
+                    ForEach(visibleQuests.indices, id: \.self) { index in
+                        Button(visibleQuests[index].title) {
+                            draft = page.goalDraft(for: visibleQuests[index])
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            } else if questReadFailed, page.allowsRecall {
+                Text("Couldn’t read the quest list. You can still plan from this page.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .sheet(item: $draft) { goal in
@@ -1660,6 +1683,21 @@ struct JournalPageGoalAction: View {
                                try await PlayGoalJournal.device.save(edited, in: scope)
                                savedGoal = edited.title
                            }, delete: {})
+        }
+        .task(id: questPicture) {
+            visibleQuests = []
+            questReadFailed = false
+            guard let questPicture else { return }
+            do {
+                let original = try await MemoryBook.device.picture(questPicture, on: page, in: scope, forAssistant: false)
+                let text = try await ScreenshotText.read(original)
+                try Task.checkCancellation()
+                visibleQuests = text.visibleQuests
+            } catch is CancellationError {
+                return
+            } catch {
+                questReadFailed = true
+            }
         }
     }
 }

@@ -121,29 +121,51 @@ extension ScreenshotText.SetupRequirement {
 
 extension ScreenshotText {
     /// Vision rectangles use a bottom-left origin. Leave the suggested text editable.
-    static func reference(lines: [String], boxes: [CGRect]) -> (note: String, requirements: [SetupRequirement])? {
+    static func reference(lines: [String], boxes: [CGRect]) -> (note: String?, requirements: [SetupRequirement], quests: [QuestEntry])? {
         guard boxes.count == lines.count else { return nil }
         let rows = zip(lines, boxes).map { ReferenceLine(text: $0.0, box: $0.1) }
             .filter { !$0.key.isEmpty && !$0.key.hasPrefix("uid") }
             .sorted { $0.box.midY > $1.box.midY }
         if let checklist = rows.first(where: { $0.key == "setup checklist" }) {
-            return setupNote(rows, heading: checklist)
+            return setupNote(rows, heading: checklist).map { ($0.note, $0.requirements, []) }
         }
         let isTracked = rows.contains { $0.key == "stop tracking" }
         let hasStory = rows.contains { $0.key == "story" }
-        guard isTracked || hasStory else { return overlayNote(rows).map { ($0, []) } }
+        guard isTracked || hasStory else { return overlayNote(rows).map { ($0, [], []) } }
         guard let area = rows.first(where: { $0.key == "current area" }) else { return nil }
+        let quests = visibleQuestRows(rows, detail: area)
         let panel = rows.filter { area.aligned($0) }
         let objectives = panel.drop(while: { $0.box.midY >= area.box.minY })
         guard let title = panel.last(where: { $0.box.midY > area.box.maxY }),
               let step = objectives.first,
-              !step.isTrackingControl, area.box.midY - step.box.midY < 5 * area.box.height else { return nil }
+              !step.isTrackingControl, area.box.midY - step.box.midY < 5 * area.box.height else {
+            return quests.isEmpty ? nil : (nil, [], quests)
+        }
         var note = [(isTracked ? "Tracked quest · " : "Quest · ") + title.text,
                     wrappedObjective(step, continuingWith: objectives.dropFirst())]
         if let timer = panel.first(where: { $0.key.hasPrefix("time remaining") }) {
             note.append("At capture · " + timer.text)
         }
-        return (note.joined(separator: "\n"), [])
+        return (note.joined(separator: "\n"), [], quests)
+    }
+
+    /// The quest list places the area's smaller label immediately under an individual quest title.
+    /// Only the observed Planet Outdoors label establishes this row shape today.
+    private static func visibleQuestRows(_ rows: [ReferenceLine], detail: ReferenceLine) -> [QuestEntry] {
+        let left = rows.filter { $0.box.maxX < detail.box.minX }
+        guard left.contains(where: { $0.key == "story" || $0.key == "life" }) else { return [] }
+        var seen = Set<String>()
+        return left.indices.compactMap { index in
+            let location = left[index]
+            guard location.key == "planet outdoors", index > 0 else { return nil }
+            let title = left[index - 1]
+            let gap = title.box.midY - location.box.midY
+            guard gap > 0, gap <= 2.5 * max(title.box.height, location.box.height),
+                  abs(title.box.minX - location.box.minX) <= location.box.height * 2,
+                  !["story", "life", "main", "neighbor", "planet outdoors"].contains(title.key),
+                  title.text.contains(where: \.isLetter), seen.insert(title.key).inserted else { return nil }
+            return QuestEntry(title: title.text, area: location.text)
+        }
     }
 
     /// The same tracked objective can appear over a photo. Keep the scene as the primary subject.

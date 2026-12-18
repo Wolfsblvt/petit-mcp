@@ -93,6 +93,31 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertEqual(photo.referenceNote, "Quest · The night orchard\nVisit the orchard")
     }
 
+    func testQuestListRowsRetainSeparateVisibleObjectivesAcrossWidths() {
+        for left: CGFloat in [0.11, 0.16] {
+            let photo = reading([
+                ("Main", 0.08, 0.95), ("Story", 0.05, 0.90),
+                ("Nurture the garden", left, 0.82), ("Collect water jars", left + 0.02, 0.74),
+                ("Planet Outdoors", left + 0.02, 0.70),
+                ("New roots", left, 0.63), ("Plant a seed", left + 0.02, 0.55),
+                ("Planet Outdoors", left + 0.02, 0.51),
+                ("A winter outing", left, 0.44), ("The warm spring", left + 0.02, 0.36),
+                ("Planet Outdoors", left + 0.02, 0.32),
+                ("The warm spring", 0.52, 0.86), ("Current Area", 0.52, 0.80),
+                ("Travel via the bridge", 0.55, 0.74), ("Stop Tracking", 0.86, 0.10)
+            ])
+            XCTAssertEqual(photo.referenceNote, "Tracked quest · The warm spring\nTravel via the bridge")
+            XCTAssertEqual(photo.visibleQuests, [
+                .init(title: "Collect water jars", area: "Planet Outdoors"),
+                .init(title: "Plant a seed", area: "Planet Outdoors"),
+                .init(title: "The warm spring", area: "Planet Outdoors")
+            ])
+        }
+        XCTAssertTrue(reading([("Planet Outdoors", 0.12, 0.70), ("Backpack", 0.8, 0.9)]).visibleQuests.isEmpty)
+        XCTAssertTrue(reading([("Story", 0.05, 0.90), ("Chapter", 0.12, 0.80),
+                              ("Planet Outdoors", 0.12, 0.50), ("Current Area", 0.52, 0.80)]).visibleQuests.isEmpty)
+    }
+
     func testSetupUsesOnlyMatchedRowsAndKeepsRewardSeparate() {
         let photo = reading([
             ("Pocket park", 0.7, 0.85), ("• Setup Checklist", 0.71, 0.78),
