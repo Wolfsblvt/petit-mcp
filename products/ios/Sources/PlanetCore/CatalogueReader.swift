@@ -129,6 +129,66 @@ public actor CatalogueReader {
         return GameCalendar(seasons: try upcoming(response.seasons), market: try upcoming(response.market))
     }
 
+    public struct EventWindow: Decodable, Identifiable, Sendable {
+        public let id, start: String
+        public let end: String?
+        private let name, when, rewards: LocalText?
+        private let href, untilClaimed: String?
+        public var title: String { name?.eng ?? "" }
+        public var timing: String? { when?.eng }
+        public var rewardSummary: String? { rewards?.eng }
+        public var continuesUntilClaimed: Bool { untilClaimed == "yes" }
+        public var announcementURL: URL? {
+            guard let href, let url = URL(string: href), url.scheme == "https", url.user == nil, url.password == nil,
+                  url.port == nil, ["planet.hoyoverse.com", "www.instagram.com"].contains(url.host ?? "") else { return nil }
+            return url
+        }
+        public func upcoming(on day: String) -> Bool { String(start.prefix(10)) > day }
+        public var endingLabel: String {
+            if let end { return end.replacingOccurrences(of: "T", with: " ") }
+            return continuesUntilClaimed ? "Until claimed · check eligibility" : "End date unknown"
+        }
+    }
+
+    public struct EventCalendar: Sendable {
+        public let events: [EventWindow]
+        public let totalMatching: Int
+    }
+
+    private struct EventTable: Decodable {
+        struct Section: Decodable { let rows: [EventWindow] }
+        let sections: [Section]
+    }
+
+    /// Keep the source's date and timezone. Current fixed deadlines precede ongoing and future events.
+    public func eventCalendar(starting: String, limit: Int = 20) async throws -> EventCalendar {
+        guard NeighborGuide.BirthdayCalendar.gameDate(starting) != nil, (1...30).contains(limit) else { throw Failure.invalidQuery }
+        let raw = try await read(EventTable.self, path: "datasets/events", route: "datasets", params: [])
+        let rows = raw.sections.flatMap(\.rows)
+        func eventDate(_ value: String) -> String? {
+            let day = String(value.prefix(10))
+            guard NeighborGuide.BirthdayCalendar.gameDate(day) != nil else { return nil }
+            if value.count == 10 { return day }
+            guard ISO8601DateFormatter().date(from: value) != nil else { return nil }
+            return day
+        }
+        var ranked: [(priority: Int, day: String, event: EventWindow)] = []
+        for row in rows {
+            guard !row.title.isEmpty, let start = eventDate(row.start) else { throw Failure.unavailable }
+            let end: String?
+            if let rawEnd = row.end {
+                guard let day = eventDate(rawEnd), day >= start else { throw Failure.unavailable }
+                end = day
+            } else { end = nil }
+            if let end, end < starting { continue }
+            if start > starting { ranked.append((2, start, row)) }
+            else if let end { ranked.append((0, end, row)) }
+            else { ranked.append((1, start, row)) }
+        }
+        let ordered = ranked.sorted { ($0.priority, $0.day) < ($1.priority, $1.day) }
+        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count)
+    }
+
     /// Official notice identity and community-provided index text are kept together with their source.
     public struct Announcement: Decodable, Sendable, Identifiable {
         public let date: String

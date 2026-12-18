@@ -2380,6 +2380,11 @@ final class JournalNavigationTests: XCTestCase {
         calendar.tap()
         XCTAssertTrue(app.navigationBars["Game calendar"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        let events = app.buttons["Event deadlines"]
+        guard events.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        events.tap()
+        XCTAssertTrue(app.navigationBars["Event deadlines"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {

@@ -115,6 +115,11 @@ struct GameGuidesView: View {
                         Label("Seasons and crop calendar", systemImage: "calendar")
                     }
                     NavigationLink {
+                        GameEventCalendarView()
+                    } label: {
+                        Label("Event deadlines", systemImage: "calendar.badge.clock")
+                    }
+                    NavigationLink {
                         GameNewsView()
                     } label: {
                         Label("Latest game announcements", systemImage: "newspaper")
@@ -190,6 +195,14 @@ struct GameGuidesView: View {
     }
 }
 
+private func calendarGameDate(_ date: Date) -> String {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.calendar = Calendar(identifier: .gregorian)
+    format.dateFormat = "yyyy-MM-dd"
+    return format.string(from: date)
+}
+
 /// Present the public schedule in game time with an explicit, editable game date.
 struct GameCalendarView: View {
     @State private var day = Date.now
@@ -198,13 +211,7 @@ struct GameCalendarView: View {
     @State private var failure: String?
     @State private var attempt = 0
 
-    private var gameDate: String {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.calendar = Calendar(identifier: .gregorian)
-        format.dateFormat = "yyyy-MM-dd"
-        return format.string(from: day)
-    }
+    private var gameDate: String { calendarGameDate(day) }
 
     var body: some View {
         ScrollView {
@@ -212,6 +219,7 @@ struct GameCalendarView: View {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
                 Text("Use the date shown in your game. Rotation times are on the game server clock.")
                     .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Event deadlines") { GameEventCalendarView(initialDate: day) }
                 if let schedule {
                     Text("From \(loadedDay ?? gameDate)").font(.subheadline).foregroundStyle(.secondary)
                     Text("Featured Greenmarket crops").font(.title2.bold())
@@ -267,6 +275,72 @@ struct GameCalendarView: View {
         let start = window.start.replacingOccurrences(of: "T", with: " ")
         let end = window.end.replacingOccurrences(of: "T", with: " ")
         return Text("\(start) – \(end)").font(.subheadline).foregroundStyle(.secondary)
+    }
+}
+
+/// Published event dates are intentionally separate from the game-server crop clock and the player's claimed rewards.
+struct GameEventCalendarView: View {
+    @State private var day: Date
+    @State private var calendar: CatalogueReader.EventCalendar?
+    @State private var loadedDay: String?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    init(initialDate: Date = .now) { _day = State(initialValue: initialDate) }
+    private var gameDate: String { calendarGameDate(day) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                DatePicker("In-game date", selection: $day, displayedComponents: .date)
+                Text("Current published deadlines appear first. Check the game for your eligibility and claims.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if let calendar, let loadedDay {
+                    Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
+                    if calendar.events.isEmpty { Text("No published event windows from this date.") }
+                    ForEach(calendar.events) { event in
+                        VStack(alignment: .leading, spacing: 7) {
+                            if event.upcoming(on: loadedDay) { Text("Upcoming · \(event.start)").font(.caption).foregroundStyle(.secondary) }
+                            Text(event.title).font(.headline)
+                            Text(event.end == nil ? event.endingLabel : "Ends \(event.endingLabel)").font(.subheadline.weight(.semibold))
+                            if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
+                            if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Divider()
+                    }
+                    if calendar.totalMatching > calendar.events.count {
+                        Text("Showing \(calendar.events.count) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.secondary)
+                    Button("Try again") { attempt += 1 }
+                } else if loadedDay != gameDate {
+                    ProgressView("Reading event dates…")
+                }
+                Link("Miracle Parade · Published events", destination: ReferenceTable.source("events"))
+                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Event deadlines")
+        .task(id: gameDate + "-\(attempt)") {
+            let requestedDay = gameDate
+            failure = nil
+            do {
+                let result = try await CatalogueReader.shared.eventCalendar(starting: requestedDay)
+                try Task.checkCancellation()
+                calendar = result
+                loadedDay = requestedDay
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+        }
     }
 }
 

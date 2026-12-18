@@ -1721,6 +1721,9 @@ struct JournalAnswerLinks: View {
         if used.contains("get_game_calendar") {
             NavigationLink("Open game calendar") { GameCalendarView() }
         }
+        if used.contains("get_event_calendar") {
+            NavigationLink("Open event deadlines") { GameEventCalendarView() }
+        }
         if used.contains("get_game_news") {
             NavigationLink("Open game news") { GameNewsView() }
         }

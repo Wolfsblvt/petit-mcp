@@ -33,6 +33,30 @@ enum CatalogueLookup {
                                      "windows": ["type": "integer", "minimum": 1, "maximum": 8]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
+        description: "Find published current and upcoming event deadlines and rewards by the player's explicit in-game date. Current fixed deadlines appear first; until-claimed rewards and eligibility need checking in game. Read original announcements before relying on a deadline.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
+                      "properties": ["starting": ["type": "string", "format": "date"],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func eventReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy(["starting", "limit"].contains), case .string(let day) = arguments["starting"],
+              NeighborGuide.BirthdayCalendar.gameDate(day) != nil,
+              case .int(let limit) = arguments["limit"] ?? .int(20), (1...30).contains(limit) else {
+            throw MCPError.invalidParams("Give the in-game date as YYYY-MM-DD and an optional event limit from 1 to 30.")
+        }
+        let calendar = try await reader.eventCalendar(starting: day, limit: limit)
+        var lines = ["Miracle Parade · Published events · \(ReferenceTable.source("events").absoluteString)", "From \(day) · \(calendar.totalMatching) matching events"]
+        for event in calendar.events {
+            lines.append("\(event.title) · \(event.upcoming(on: day) ? "Upcoming" : "Listed current") · Starts \(event.start) · Ends \(event.endingLabel)")
+            if let reward = event.rewardSummary { lines.append(reward) }
+            if let url = event.announcementURL { lines.append(url.absoluteString) }
+        }
+        lines.append("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims.")
+        return lines.joined(separator: "\n")
+    }
+
     static let news = Tool(name: "get_game_news", title: "What new official announcements are available?",
         description: "Read recent official Petit Planet announcement links indexed by Miracle Parade. Give since to find announcements from a date. Community summaries may be missing. Read original official notices for exact event dates, eligibility and complete rules.",
         inputSchema: ["type": "object", "additionalProperties": false,
