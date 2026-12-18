@@ -20,7 +20,9 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        openJournalRow(readings, in: app)
+        let file = app.buttons[readings]
+        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        file.tap()
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
