@@ -99,6 +99,23 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertThrowsError(try DailyGuide.Checklist(adding: "garden day", on: .footprints, setNumber: 1, to: unspecified))
     }
 
+    func testScreenshotReviewRechecksOnlyAnOlderExactCounter() async throws {
+        let guide = try await DailyGuide.load(using: reader())
+        let footprint = try XCTUnwrap(guide.search("Water the pear trees", on: .footprints).first)
+        let mingle = try XCTUnwrap(guide.search("Water the pear trees", on: .mingle).first)
+        let start = Date(timeIntervalSince1970: 0)
+        let today = start.addingTimeInterval(86400 * 10)
+        let saved = DailyGuide.Checklist(guide: guide, openIDs: [footprint.id, mingle.id], at: start)
+            .changing(footprint.id, done: true, at: start)
+        let next = saved.addingMissing(from: guide, openIDs: [footprint.id], confirmingOlderMatches: true, at: today)
+        XCTAssertEqual(next.savedAt, start)
+        XCTAssertEqual(next.currentOpen(at: today).flatMap(\.tasks).map(\.id), [footprint.id])
+        XCTAssertEqual(next.entries.filter { next.needsRecheck($0, at: today) }.map(\.id), [mingle.id])
+        XCTAssertEqual(next.addingMissing(from: guide, openIDs: [footprint.id], confirmingOlderMatches: true, at: today), next)
+        let ambiguous = try DailyGuide.Checklist(adding: footprint.title, on: footprint.board, setNumber: nil, to: nil, at: start)
+        XCTAssertEqual(ambiguous.addingMissing(from: guide, openIDs: [footprint.id], confirmingOlderMatches: true, at: today), ambiguous)
+    }
+
     func testDatedPublicTablesReachLocalToolsAndTheSavedChecklist() async throws {
         let reader = try reader()
         let table = try await DailyGuide.load(using: reader)

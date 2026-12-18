@@ -16,7 +16,7 @@ Search for a title, set or board. With the shared filter on, a match includes th
 
 ### Save a checklist and keep it current
 
-If you spot another task after saving, select it in **Daily tasks** and choose **Add to saved checklist**. The journal keeps your original date, tasks and checkmarks. It adds only new counters. A task you typed without a set number already matches that title on that board. Remove it first if you want to use a specific set and its listed rewards instead. **Replace saved checklist** starts over with just the current selection.
+If you spot another task after saving, select it in **Daily tasks** and choose **Add to saved checklist**. The journal keeps your original date, tasks and checkmarks. It adds only new counters. When reviewing a saved screenshot, choose **Save confirmed tasks** to also recheck older counters with the same board, title and set. A task you typed without a set number already matches that title on that board. Confirm it directly in **Saved checklist**, or remove it first if you want to use a specific set and its listed rewards instead. **Replace saved checklist** starts over with just the current selection.
 
 If you lose connectivity or Miracle Parade asks the phone to wait, **Daily tasks**, **Omnidex rewards** and **Season of Snowfall** can use a public table still in the phone’s cache. The view and local tools mark the saved reference with its response date. Check the current tasks and rewards in game. Reopen the guide to try refreshing it. iOS can evict cached tables. Your own saved checklist stays in the journal and keeps the reference date if you selected tasks offline.
 

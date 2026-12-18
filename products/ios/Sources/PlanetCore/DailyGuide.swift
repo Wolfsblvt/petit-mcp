@@ -245,10 +245,16 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Preserve earlier reports, including checked counters and their original guide facts.
-        public func addingMissing(from guide: DailyGuide, openIDs: [Int], evidence: String? = nil, at date: Date = .now) -> Self {
+        public func addingMissing(from guide: DailyGuide, openIDs: [Int], evidence: String? = nil,
+                                  confirmingOlderMatches: Bool = false, at date: Date = .now) -> Self {
             var next = self
             for var item in Self.reportedEntries(guide, openIDs, evidence: evidence) {
-                guard !next.entries.contains(where: { $0.overlaps(item.board, title: item.title, sets: item.sets) }) else {
+                let matches = next.entries.filter { $0.overlaps(item.board, title: item.title, sets: item.sets) }
+                if let prior = matches.first {
+                    if confirmingOlderMatches, matches.count == 1, prior.sets == item.sets,
+                       next.needsRecheck(prior, at: date) {
+                        next = next.changing(prior.id, done: false, at: date)
+                    }
                     continue
                 }
                 item.id = next.availableID

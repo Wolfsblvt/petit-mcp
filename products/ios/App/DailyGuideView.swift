@@ -251,17 +251,28 @@ struct DailyGuideView: View {
             let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, evidence: screenshot?.evidence)
             if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
                 if let checklist {
-                    Button("Add to saved checklist") {
-                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, evidence: screenshot?.evidence)
-                        let count = next.entries.count - checklist.entries.count
-                        if count > 0 { save(next, added: count) }
-                        else {
+                    Button(screenshot == nil ? "Add to saved checklist" : "Save confirmed tasks") {
+                        let now = Date.now
+                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, evidence: screenshot?.evidence,
+                                                           confirmingOlderMatches: screenshot != nil, at: now)
+                        if next == checklist {
                             openIDs.removeAll()
-                            addedSummary = "Matching tasks are already on your checklist. Checkmarks kept."
+                            addedSummary = "No changes. Use Saved checklist to check a matching counter directly."
+                            return
                         }
+                        let added = next.entries.count - checklist.entries.count
+                        let rechecked = zip(checklist.entries, next.entries).filter { $0.0 != $0.1 }.count
+                        var messages: [String] = []
+                        if added > 0 { messages.append(added == 1 ? "Added one new task." : "Added \(added) new tasks.") }
+                        if rechecked > 0 { messages.append("Confirmed open: \(rechecked).") }
+                        if rechecked == 0 { messages.append("Earlier checkmarks kept.") }
+                        let summary = messages.joined(separator: " ")
+                        save(next, summary: summary)
                     }
                     .disabled(saving)
-                    Text("Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved.")
+                    Text(screenshot == nil
+                         ? "Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved."
+                         : "Adds new tasks and confirms older counters when the board, title and set match.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if checklist == nil || screenshot == nil {
@@ -289,7 +300,7 @@ struct DailyGuideView: View {
         }
     }
 
-    private func save(_ selection: DailyGuide.Checklist, added: Int? = nil) {
+    private func save(_ selection: DailyGuide.Checklist, summary: String? = nil) {
         let previous = checklist
         saving = true
         Task {
@@ -297,9 +308,9 @@ struct DailyGuideView: View {
             do {
                 try await journal.saveChecklist(selection, replacing: previous, in: scope)
                 checklist = selection
-                if let added {
+                if let summary {
                     openIDs.removeAll()
-                    addedSummary = (added == 1 ? "Added one new task." : "Added \(added) new tasks.") + " Earlier checkmarks kept."
+                    addedSummary = summary
                 } else { addedSummary = nil }
             } catch {
                 saveError = "Couldn’t save this checklist. Reopen Daily tasks to check the current plan."
