@@ -41,7 +41,7 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
-from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
+from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_launch_reward_rules, match_catalogue_names, narrow_creature_sighting,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue,
@@ -1224,16 +1224,20 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await gathering.plan(targets, records, language)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
     async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
-                                      captured_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
+                                      captured_at: AwareDatetime | None = None, language: Language = "eng",
+                                      setup_name: Name | None = None) -> dict[str, Any]:
         """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
-        Include the capture time with offset when known. Exact names and published locations come from the public catalogue.
-        Unmatched, repeated and ambiguous requirements need checking in game. Read-only within your workspace."""
+        Include the setup name and capture time with offset when known. Exact names and published locations come from the public catalogue.
+        For an ambiguous row, pass item_id only after the player identifies a candidate. Unmatched and repeated requirements need checking in game.
+        Read-only within your workspace."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)
-        return await gathering.plan_setup(requirements, records, language, captured_at, reports=visits.GiftReports(gifts))
+        result = await gathering.plan_setup(requirements, records, language, captured_at, setup_name=setup_name,
+                                            reports=visits.GiftReports(gifts))
+        return {**result, "role": {"uid": uid, "server": server}}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:

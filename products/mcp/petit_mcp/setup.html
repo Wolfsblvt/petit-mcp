@@ -1,0 +1,157 @@
+    <section id="card" class="setup-card" hidden>
+      <header class="visit-opening">
+        <p class="label">Setup checklist</p>
+        <h1 id="setup-title"></h1>
+        <p id="setup-summary"></p>
+        <p id="setup-date" class="source"></p>
+        <p id="setup-feedback" class="source" role="status"></p>
+      </header>
+      <section aria-label="Required items" id="setup-items"></section>
+      <section id="setup-stops" class="seed-stops" hidden></section>
+      <p class="source" id="setup-coverage"></p>
+    </section>
+    <script>
+    const toolName = "plan_setup_requirements";
+    const viewName = "setup checklist";
+
+    function setupRequestMatches(data, args) {
+      if (!data || !args || !samePlanet(data.role, args) || !Array.isArray(data.requirements) || !Array.isArray(args.requirements) ||
+          data.requirements.length !== args.requirements.length || (data.setup_name ?? null) !== (args.setup_name ?? null)) return false;
+      if (data.captured_at ? Date.parse(data.captured_at) !== Date.parse(args.captured_at) : args.captured_at != null) return false;
+      return data.requirements.every((row, index) => {
+        const requested = args.requirements[index];
+        return row.name === requested.name && row.quantity === requested.quantity && (row.item_id ?? null) === (requested.item_id ?? null);
+      });
+    }
+
+    function reviseSetup(data, index, itemID) {
+      if (!hostCapabilities.serverTools || !setupRequestMatches(data, toolArguments)) return;
+      const requirements = data.requirements.map((row, position) => {
+        if (position !== index) return {...row};
+        const {item_id, ...original} = row;
+        return itemID ? {...original, item_id: itemID} : original;
+      });
+      const args = {...toolArguments, requirements};
+      byId("setup-feedback").textContent = "Checking your setup against the bag…";
+      callCardTool(toolName, args, updated => {
+        if (!setupRequestMatches(updated, args)) {
+          byId("setup-feedback").textContent = "Couldn’t confirm that comparison. Try again or ask your assistant.";
+          return;
+        }
+        toolArguments = args;
+        render({structuredContent: updated});
+        byId("setup-feedback").textContent = "Setup comparison updated.";
+        if (hostCapabilities.updateModelContext?.structuredContent) {
+          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
+            setup_name: updated.setup_name, setup_requirements: updated.requirements}}});
+        }
+      });
+    }
+
+    function setupRow(data, index, requirement, match, unresolved, catalogueUnavailable, canChoose) {
+      const row = element("article", "", "setup-item");
+      const title = element("h2", requirement.name);
+      const counted = Number.isSafeInteger(match?.recorded);
+      const remaining = Number.isSafeInteger(match?.needed);
+      const required = Number.isSafeInteger(requirement.quantity) ? requirement.quantity : "See chat";
+      const verdict = match?.recount ? "Recount" : remaining ? (match.needed === 0 ? "Covered" : match.needed + " short") : "Check";
+      const header = element("div", "", "setup-item-header");
+      header.append(title, element("strong", verdict, verdict === "Covered" ? "setup-covered" : "setup-check"));
+      row.append(header, element("p", (counted ? match.recorded + " last counted · " : "") + required + " required"));
+      let message;
+      if (match?.recount) {
+        message = "Recount this item · a gift was reported after the last count.";
+      } else if (remaining && counted && Number.isSafeInteger(requirement.quantity)) {
+        const meter = document.createElement("meter");
+        meter.min = 0;
+        meter.max = requirement.quantity;
+        meter.value = Math.min(match.recorded, requirement.quantity);
+        meter.setAttribute("aria-label", "Recorded " + match.recorded + " of " + requirement.quantity + " required");
+        row.append(meter);
+      } else if (match) {
+        message = "Check your bag for this item.";
+      } else if (catalogueUnavailable) {
+        message = "Catalogue unavailable. Check the item name in game.";
+      } else if (unresolved?.reason === "ambiguous") {
+        message = "Several catalogue items match. Check the exact item.";
+      } else if (unresolved?.reason === "selection_unavailable") {
+        message = "The selected item no longer matches this name. Choose again.";
+      } else if (unresolved?.reason === "repeated_item") {
+        message = "Repeated item in the setup. Check its required total.";
+      } else {
+        message = "No exact catalogue match. Check the item in game.";
+      }
+      if (message) row.append(element("p", message, "source"));
+      if (counted) row.append(element("p", "Counted " + seenAt(match.observed_at) +
+        (match.count_source === "screenshot" ? " · Screenshot" : " · Player report"), "source"));
+      if (match?.clue) row.append(element("p", match.clue, "source"));
+      if (["ambiguous", "selection_unavailable"].includes(unresolved?.reason) && unresolved.candidates?.length) {
+        const options = element(canChoose ? "div" : "ul", "", canChoose ? "options setup-options" : "setup-options");
+        for (const candidate of unresolved.candidates) {
+          const label = [candidate.name, candidate.kind, candidate.catalogNo, candidate.id].filter(Boolean).join(" · ");
+          if (!canChoose) { options.append(element("li", label)); continue; }
+          const button = element("button", label, "goal-choice");
+          button.type = "button";
+          button.setAttribute("aria-label", "Choose " + candidate.name + " " + candidate.id);
+          button.onclick = () => reviseSetup(data, index, candidate.id);
+          options.append(button);
+        }
+        row.append(options);
+      }
+      if (requirement.item_id) {
+        row.append(element("p", "Selected item · " + requirement.item_id, "source"));
+        if (canChoose) {
+          const clear = element("button", "Clear item choice", "goal-choice");
+          clear.type = "button";
+          clear.onclick = () => reviseSetup(data, index, null);
+          row.append(clear);
+        }
+      }
+      return row;
+    }
+
+    function render(result) {
+      const data = result?.structuredContent;
+      if (result?.isError || !Array.isArray(data?.requirements) || !data.requirements.length) {
+        return status("Ask your assistant to read the required items and quantities from a setup screenshot.");
+      }
+      const named = new Map((data.name_resolution?.matched ?? []).map(item => [item.row_index, item.id]));
+      const unresolved = new Map((data.name_resolution?.unresolved ?? []).map(item => [item.row_index, item]));
+      const items = new Map((data.gathering?.items ?? []).map(item => [item.item_id, item]));
+      const catalogueUnavailable = data.status === "catalogue_unavailable";
+      const rows = data.requirements.map((requirement, index) => {
+        const match = items.get(named.get(index));
+        return {requirement, match, unresolved: unresolved.get(index), index};
+      });
+      const covered = rows.filter(({match}) => match?.needed === 0).length;
+      const gaps = rows.filter(({match}) => Number.isSafeInteger(match?.needed) && match.needed > 0).length;
+      const unknown = rows.length - covered - gaps;
+      byId("setup-title").textContent = data.setup_name || "Gather for your setup";
+      byId("setup-summary").textContent = [covered && covered + " covered by recorded counts", gaps && gaps + " short",
+        unknown && unknown + " to check"].filter(Boolean).join(" · ");
+      byId("setup-date").textContent = "Screenshot · " + (data.captured_at ? seenAt(data.captured_at) : "Capture date unknown");
+      byId("setup-feedback").textContent = "";
+      const canChoose = Boolean(hostCapabilities.serverTools && setupRequestMatches(data, toolArguments));
+      byId("setup-items").replaceChildren(...rows.map(({requirement, match, unresolved, index}) =>
+        setupRow(data, index, requirement, match, unresolved, catalogueUnavailable, canChoose)));
+
+      const stops = byId("setup-stops");
+      stops.replaceChildren();
+      const places = data.gathering?.places ?? [];
+      if (places.length) {
+        stops.append(element("h2", "Where to look"));
+        for (const place of places) {
+          const block = element("div", "", "comparison");
+          block.append(element("h3", place.name || place.id));
+          const label = key => items.get(key)?.name || key;
+          if (place.needed_items?.length) block.append(element("p", place.needed_items.map(label).join(", ")));
+          if (place.check_bag_first?.length) block.append(element("p", "Check your bag first · " + place.check_bag_first.map(label).join(", "), "source"));
+          stops.append(block);
+        }
+      }
+      stops.hidden = !places.length;
+      byId("setup-coverage").textContent = data.coverage;
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+    }
+    </script>

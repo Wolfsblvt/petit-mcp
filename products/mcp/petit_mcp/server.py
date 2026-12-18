@@ -69,6 +69,7 @@ SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
+SETUP_VIEW = "ui://petit-planet/setup-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
@@ -663,15 +664,18 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
 async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
-                                  captured_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
+                                  captured_at: AwareDatetime | None = None, language: Language = "eng",
+                                  setup_name: Name | None = None) -> dict[str, Any]:
     """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
     Compare exact catalogue names with this planet's dated bag counts and published gathering locations. Supply the screenshot
-    capture time with offset when known. Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
+    capture time with offset and setup name when known. For an ambiguous row, pass item_id only after the player identifies a candidate.
+    Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
     book = journal()
-    return await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at,
-                                      reports=visits.GiftReports(book.gift_times(uid, server)))
+    result = await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
+                                        reports=visits.GiftReports(book.gift_times(uid, server)))
+    return {**result, "role": {"uid": uid, "server": server}}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -1439,6 +1443,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(SETUP_VIEW, title="Setup checklist", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def setup_view() -> str:
+        """Compare the supplied setup requirements with dated bag counts and published gathering clues."""
+        return _assistant_card("setup.html")
+
     @app.resource(DISH_VIEW, title="Dish guide", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def dish_view() -> str:
         """Browse discoveries and compare dishes with the selected planet’s recorded ingredients."""

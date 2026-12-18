@@ -950,7 +950,8 @@ struct SetupBagReviewButton: View {
     let scope: PlayGoalScope
     let page: MemoryPage
     @State private var showing = false
-    @State private var rows: [(String, String)]?
+    @State private var comparison: (requirements: [ScreenshotText.SetupRequirement], plan: PlayGoals)?
+    @State private var selections: [Int: CatalogueReader.BackpackItem] = [:]
     @State private var failed = false
 
     var body: some View {
@@ -959,14 +960,15 @@ struct SetupBagReviewButton: View {
            page.pictures.indices.contains(pictureIndex) {
             let key = page.pictures[pictureIndex]
             Button("Compare with my bag") {
-                rows = nil
+                comparison = nil
+                selections = [:]
                 failed = false
                 showing = true
             }
             .sheet(isPresented: $showing) {
                 NavigationStack {
                     Group {
-                        if let rows {
+                        if let comparison {
                             List {
                                 Section {
                                     if let date = page.happenedAt {
@@ -975,17 +977,41 @@ struct SetupBagReviewButton: View {
                                     }
                                     if page.pictures.count > 1 { Text("Picture \(pictureIndex + 1)") }
                                     if let correction = page.correction { Text(correction) }
-                                    if rows.isEmpty {
+                                    if comparison.requirements.isEmpty {
                                         Text("No readable item requirements. Check the original screenshot.")
                                     }
-                                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                                    ForEach(Array(comparison.requirements.enumerated()), id: \.offset) { index, row in
                                         VStack(alignment: .leading, spacing: 5) {
-                                            Text(row.0).font(.headline)
-                                            Text(row.1).font(.subheadline).foregroundStyle(.secondary)
+                                            Text(row.label).font(.headline)
+                                            if let item = selections[index] {
+                                                Text("Selected · \(item.name) [\(item.id)]").font(.footnote).foregroundStyle(.secondary)
+                                            }
+                                            Text(repeated(index) ? "This item is selected more than once. Check the required total." :
+                                                 row.backpackComparison(in: comparison.plan, selected: selections[index]))
+                                                .font(.subheadline).foregroundStyle(.secondary)
+                                            NavigationLink(selections[index] == nil ? "Choose exact item" : "Change item choice") {
+                                                BackpackItemPicker(initialQuery: row.name) { selections[index] = $0 }
+                                            }
+                                            if selections[index] != nil {
+                                                Button("Clear item choice") { selections[index] = nil }.buttonStyle(.borderless)
+                                            }
                                         }
                                     }
                                 } footer: {
                                     Text("Compare approximate screenshot requirements with saved counts. Check the exact items and current quantities in game.")
+                                }
+                                if !selections.isEmpty {
+                                    Section {
+                                        if let targets = gatheringTargets(comparison.requirements) {
+                                            NavigationLink("Find stops for selected items") {
+                                                SetupGatheringReport(scope: scope, targets: targets)
+                                            }
+                                        } else {
+                                            Text("Resolve repeated item choices before finding stops.")
+                                        }
+                                    } footer: {
+                                        Text("Only selected items go to the public catalogue. Gathering estimates use your saved bag counts. Choices here are temporary.")
+                                    }
                                 }
                             }
                         } else if failed {
@@ -1004,13 +1030,58 @@ struct SetupBagReviewButton: View {
                         let text = try await ScreenshotText.read(data)
                         let plan = try await PlayGoalJournal.device.read(scope)
                         try Task.checkCancellation()
-                        rows = text.setupRequirements.map { ($0.label, $0.backpackComparison(in: plan)) }
+                        comparison = (text.setupRequirements, plan)
                     } catch is CancellationError {
                         return
                     } catch {
                         failed = true
                     }
                 }
+            }
+        }
+    }
+
+    private func repeated(_ index: Int) -> Bool {
+        guard let item = selections[index] else { return false }
+        return selections.values.filter { $0.id == item.id }.count > 1
+    }
+
+    private func gatheringTargets(_ requirements: [ScreenshotText.SetupRequirement]) -> [String: Int]? {
+        guard Set(selections.values.map(\.id)).count == selections.count else { return nil }
+        return Dictionary(uniqueKeysWithValues: selections.map { ($0.value.id, requirements[$0.key].quantity) })
+    }
+}
+
+private struct SetupGatheringReport: View {
+    let scope: PlayGoalScope
+    let targets: [String: Int]
+    @State private var guide: String?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            if let guide {
+                Text(guide).textSelection(.enabled)
+            } else if failed {
+                Text("Couldn’t read gathering stops. The setup and saved counts are still available.")
+                Button("Try again") { attempt += 1 }
+            } else {
+                ProgressView("Looking up selected items…")
+            }
+        }
+        .navigationTitle("Gathering stops")
+        .task(id: attempt) {
+            failed = false
+            do {
+                let plan = try await PlayGoalJournal.device.read(scope)
+                let report = try await RecipeGuide.shared.gathering(targets: targets, in: plan)
+                try Task.checkCancellation()
+                guide = report
+            } catch is CancellationError {
+                return
+            } catch {
+                failed = true
             }
         }
     }
@@ -1157,6 +1228,11 @@ private struct BackpackItemPicker: View {
     @State private var matches: [CatalogueReader.SearchMatch]?
     @State private var selection: CatalogueReader.SearchMatch?
     @State private var error: String?
+
+    init(initialQuery: String = "", choose: @escaping (CatalogueReader.BackpackItem) -> Void) {
+        self.choose = choose
+        _query = State(initialValue: initialQuery)
+    }
 
     var body: some View {
         List {

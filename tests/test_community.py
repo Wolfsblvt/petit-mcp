@@ -445,7 +445,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(tools["find_goals_by_ingredient"].meta["securitySchemes"],
                                      [{"type": "oauth2", "scopes": [READ]}])
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
-                                 "plan_seed_shopping", "get_web_check_in_calendar"):
+                                 "plan_seed_shopping", "get_web_check_in_calendar", "plan_setup_requirements"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]

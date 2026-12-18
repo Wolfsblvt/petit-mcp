@@ -12,7 +12,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
+from petit_mcp import daily_tasks, farming, gathering, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall, visits
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
@@ -4680,5 +4680,115 @@ async def browser_specimen():
                     await context.close()
 
 
+async def setup_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    stamp = "2026-03-01T10:00:00Z"
+    requirements = [gathering.SetupRequirement(name=name, quantity=quantity) for name, quantity in
+                    [("Garden Bench", 2), ("Planter", 1), ("Flower Plant", 4), ("Lantern", 2), ("Reeds", 3)]]
+    index = [{"id": "furniture.1", "name": "Garden Bench"}, {"id": "furniture.2", "name": "Planter"},
+             {"id": "furniture.3", "name": "Lantern"}, {"id": "furniture.4", "name": "Lantern"},
+             {"id": "forage.5", "name": "Reeds"}]
+    records = [{"item_id": item, "quantity": quantity, "observed_at": stamp} for item, quantity in
+               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2)]]
+    place = {"id": "planetoid.fixture", "kind": "planetoid"}
+    entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
+                {"id": "forage.5", "name": "Reeds", "locations": [place]}]
+    role = {"uid": "42", "server": "fixture"}
+    async def fixture_plan(rows):
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
+            plan = await gathering.plan_setup(rows, records, "eng", datetime.fromisoformat(stamp), setup_name="Pocket Park",
+                reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
+            return {**plan, "role": role}
+
+    result = await fixture_plan(requirements)
+    selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row for row in requirements]
+    selected_result = await fixture_plan(selected)
+    request = {**role, "requirements": result["requirements"], "setup_name": "Pocket Park", "captured_at": stamp}
+
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tool = next(t for t in (await client.list_tools()).tools if t.name == "plan_setup_requirements")
+            assert tool.annotations.readOnlyHint
+            uri = tool.meta["ui"]["resourceUri"]
+            assert uri == "ui://petit-planet/setup-v1.html"
+            source = (await client.read_resource(uri)).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "setup-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                        <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')window.calls.push(m);
+                        else if(m.method==='ui/update-model-context')window.updates.push(m);
+                        else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    async def deliver(data):
+                        await iframe.evaluate("(f,data)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent:data}},'*')", data)
+
+                    frame = page.frame_locator("iframe")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", request)
+                    await deliver(result)
+                    await frame.get_by_role("heading", name="Pocket Park").wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    assert await frame.get_by_text("1 short", exact=True).count() == 1
+                    assert await frame.get_by_text("Recount this item", exact=False).count() == 1
+                    assert await frame.get_by_text("No exact catalogue match", exact=False).count() == 1
+                    assert await frame.get_by_text("Several catalogue items match", exact=False).count() == 1
+                    assert await frame.get_by_role("heading", name="Fixture Isle").count() == 1
+                    assert await frame.locator("meter").count() == 2
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().top >= document.querySelector('#setup-items').getBoundingClientRect().bottom")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'dark'}},'*')")
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().left >= document.querySelector('#setup-items').getBoundingClientRect().right")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    async def choose_and_reply(label, response, expected):
+                        await frame.get_by_role("button", name=label, exact=True).click()
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": "plan_setup_requirements", "arguments": expected}, call
+                        await iframe.evaluate("(f,message)=>f.contentWindow.postMessage(message,'*')",
+                            {"jsonrpc": "2.0", "id": call["id"], "result": {"structuredContent": response}})
+
+                    selected_args = {**request, "requirements": selected_result["requirements"]}
+                    await choose_and_reply("Choose Lantern furniture.4", {**selected_result, "role": {"uid": "43", "server": "fixture"}}, selected_args)
+                    await frame.get_by_text("Couldn’t confirm that comparison", exact=False).wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result, selected_args)
+                    await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.setup_requirements")) == selected_result["requirements"]
+                    assert await frame.locator("meter").count() == 3
+                    await choose_and_reply("Clear item choice", result, request)
+                    await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).wait_for()
+                    await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
+                                   "coverage": result["coverage"]})
+                    await frame.get_by_text("5 to check", exact=True).wait_for()
+                    assert await frame.locator("meter").count() == 0
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
+    asyncio.run(setup_browser_specimen())

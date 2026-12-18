@@ -23,13 +23,16 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
                     {"status": "ok", "data": [{"id": "furniture.1", "name": "Garden Bench"},
                                                 {"id": "furniture.2", "name": "Planter"}]}]) as public:
-            server.record_bag_counts("42", "one", {"furniture.1": 1}, stamp)
+            server.record_bag_counts("42", "one", {"furniture.1": 1, "furniture.4": 2}, stamp)
             before = server.list_ingredient_counts("42", "one")
             tool = next(tool for tool in await server.mcp.list_tools() if tool.name == "plan_setup_requirements")
             self.assertTrue(tool.annotations.readOnlyHint)
             _, result = await server.mcp.call_tool(tool.name, {"uid": "42", "server": "one",
-                "requirements": [row.model_dump() for row in requirements], "captured_at": captured.isoformat()})
+                "requirements": [row.model_dump() for row in requirements], "captured_at": captured.isoformat(),
+                "setup_name": "Pocket Park"})
             self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["setup_name"], "Pocket Park")
+            self.assertEqual(result["role"], {"uid": "42", "server": "one"})
             self.assertEqual(result["captured_at"], captured.isoformat())
             bench, planter = result["gathering"]["items"]
             self.assertEqual((bench["name"], bench["recorded"], bench["needed"]), ("Garden Bench", 1, 1))
@@ -46,6 +49,18 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(bench_after["needed"])
             self.assertEqual(bench_after["recorded"], 1)
             self.assertEqual(bench_after["recount"]["gifted_at"], captured.isoformat())
+            selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row
+                        for row in requirements]
+            public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
+            chosen = await server.plan_setup_requirements("42", "one", selected)
+            lantern = next(row for row in chosen["gathering"]["items"] if row["item_id"] == "furniture.4")
+            self.assertEqual((lantern["recorded"], lantern["needed"]), (2, 0))
+            self.assertNotIn("ambiguous", {row["reason"] for row in chosen["name_resolution"]["unresolved"]})
+            selected[-1] = selected[-1].model_copy(update={"item_id": "furniture.999"})
+            public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
+            refused = await server.plan_setup_requirements("42", "one", selected)
+            self.assertIn("selection_unavailable", {row["reason"] for row in refused["name_resolution"]["unresolved"]})
+            self.assertNotIn("furniture.999", [row["item_id"] for row in refused["gathering"]["items"]])
 
     async def test_shop_estimate_combines_slots_without_choosing_substitutes_or_using_sell_prices(self):
         egg = {"id": "forage.1", "name": {"eng": "Egg", "deu": "Ei"}, "sellPrice": 55, "extra": [

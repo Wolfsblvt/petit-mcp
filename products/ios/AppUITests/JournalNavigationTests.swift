@@ -213,7 +213,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Explore a sample planet", in: app)
         openJournalRow("Plan this planet visit", in: app)
         openJournalRow("Transfer play plan", in: app)
-        openJournalRow("Save both files in Planet Journal", in: app)
+        openJournalRow("save-both-plan-files", in: app)
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10),
               let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
