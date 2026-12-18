@@ -188,7 +188,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
-    func testCompareSavedSetupWithUnknownBackpackCount() {
+    func testCompareSavedSetupWithUnknownBackpackCountAndConfirmBalance() {
         executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -252,6 +252,33 @@ final class JournalNavigationTests: XCTestCase {
         let requirement = app.staticTexts["Garden Bench × 2 required · exact item unconfirmed"]
         for _ in 0..<4 where !requirement.isHittable { app.swipeUp() }
         XCTAssertTrue(requirement.isHittable, app.debugDescription)
+
+        app.terminate()
+        app.launchArguments = app.launchArguments.map { $0 == "-ImportSetup" ? "-ImportBalance" : $0 }
+        app.launch()
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        guard planet.isHittable else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
+        add.tap()
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let balance = app.buttons["planet-dough"].firstMatch
+        guard balance.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !balance.isHittable { app.swipeUp() }
+        XCTAssertTrue(balance.isHittable, app.debugDescription)
+        balance.tap()
+        let amount = app.textFields["Dough counted in game"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(amount.value as? String, "264")
+        openJournalSheetRow("Save count", in: app)
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 10), app.debugDescription)
+        closeScreenshotImport(in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        let savedBalance = app.buttons["planet-dough"].firstMatch
+        for _ in 0..<5 where !savedBalance.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(savedBalance.isHittable, app.debugDescription)
+        XCTAssertTrue(savedBalance.label.contains("264"), savedBalance.label)
     }
 
     func testSaveJournalNoteDirectlyFromPlanetChat() {

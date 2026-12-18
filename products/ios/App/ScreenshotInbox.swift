@@ -162,9 +162,11 @@ struct ScreenshotInbox: View {
                             PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }
                             Text("Or drop pictures here").foregroundStyle(.secondary)
                             #if targetEnvironment(simulator)
-                            if ProcessInfo.processInfo.arguments.contains("-ImportScreenshot"),
-                               let url = Bundle.main.url(forResource: ProcessInfo.processInfo.arguments.contains("-ImportSetup")
-                                                         ? "sample-setup-checklist" : "sample-crop-bag", withExtension: "png") {
+                            let arguments = ProcessInfo.processInfo.arguments
+                            let sample = arguments.contains("-ImportBalance") ? "sample-backpack-balance" :
+                                (arguments.contains("-ImportSetup") ? "sample-setup-checklist" : "sample-crop-bag")
+                            if arguments.contains("-ImportScreenshot"),
+                               let url = Bundle.main.url(forResource: sample, withExtension: "png") {
                                 Button("Use sample screenshot") {
                                     accept([.document(url)])
                                 }
