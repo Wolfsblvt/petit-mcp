@@ -769,6 +769,62 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(savedDate.exists, app.debugDescription)
     }
 
+    @MainActor
+    func testKeepScreenshotDraftAcrossIPadRotation() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("This journey changes iPad orientation.") }
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let device = XCUIDevice.shared
+        defer { device.orientation = .portrait }
+        device.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        let window = app.windows.firstMatch
+        func expectOrientation(landscape: Bool) {
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                landscape ? window.frame.width > window.frame.height : window.frame.height > window.frame.width
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 12), .completed, app.debugDescription)
+        }
+        expectOrientation(landscape: false)
+        openJournalRow("Open my journal", in: app)
+        app.buttons["Add screenshots"].firstMatch.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        sample.tap()
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        XCTAssertTrue(subject.waitForExistence(timeout: 8))
+        subject.tap()
+        app.buttons["Trading Rack"].tap()
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        let words = "Rotating garden " + String(UUID().uuidString.prefix(6))
+        input.tap()
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12))
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            device.orientation = orientation
+            expectOrientation(landscape: orientation == .landscapeLeft)
+            XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(input.value as? String, words)
+            XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
+        }
+        app.buttons["Done"].firstMatch.tap()
+        let resume = app.buttons["Resume"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        resume.tap()
+        let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(recovered.waitForExistence(timeout: 10))
+        XCTAssertEqual(recovered.value as? String, words)
+        XCTAssertTrue(app.images["Selected picture 1"].waitForExistence(timeout: 10), app.debugDescription)
+        let save = app.buttons["Save page"]
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testResumeUnfinishedJournalPageAfterRelaunch() {
         let app = XCUIApplication()
         app.launch()
