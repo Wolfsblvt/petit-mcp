@@ -10,6 +10,31 @@ final class ScreenshotReferenceTests: XCTestCase {
         })
     }
 
+    func testBackpackBalanceIsAnExplicitSuggestionAcrossPanelWidths() {
+        for (label, x) in [("Consumables", CGFloat(0.68)), ("Other", CGFloat(0.80))] {
+            let photo = reading([(label, x, 0.95), ("154", 0.93, 0.95), ("52", 0.82, 0.82),
+                                 ("Default", 0.80, 0.08)])
+            XCTAssertEqual(photo.suggestedSubject, .inventory)
+            XCTAssertEqual(photo.backpackBalanceSuggestion, 154)
+            XCTAssertTrue(photo.automaticStacks().isEmpty)
+        }
+        XCTAssertNil(reading([("Other", 0.8, 0.95), ("154", 0.93, 0.75)]).backpackBalanceSuggestion)
+        XCTAssertNil(reading([("Backpack", 0.8, 0.95), ("154", 0.93, 0.95)]).backpackBalanceSuggestion)
+        XCTAssertNil(reading([("Consumables", 0.68, 0.95), ("154", 0.82, 0.95), ("52", 0.93, 0.95)]).backpackBalanceSuggestion)
+        let joined = reading([("Consumables 154", 0.68, 0.95), ("52", 0.93, 0.7)])
+        XCTAssertEqual(joined.backpackBalanceSuggestion, 154)
+        XCTAssertEqual(joined.suggestedSubject, .inventory)
+        XCTAssertTrue(joined.automaticStacks().isEmpty)
+    }
+
+    func testBackpackBalanceCanBeReadFromAnUltrawideFixture() async throws {
+        let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-balance", withExtension: "png", subdirectory: "Fixtures"))
+        let recognized = try await ScreenshotText.read(Data(contentsOf: image))
+        XCTAssertEqual(recognized.suggestedSubject, .inventory)
+        XCTAssertEqual(recognized.backpackBalanceSuggestion, 264)
+        XCTAssertTrue(recognized.automaticStacks().isEmpty)
+    }
+
     func testDesktopPlacementControlsCanIncludeTheirKeycaps() {
         for exit in ["Exit", "Esc Exit"] {
             let photo = reading([("Q Rotate 90° E", 0.84, 0.32), ("F Confirm", 0.85, 0.2), (exit, 0.85, 0.12)])

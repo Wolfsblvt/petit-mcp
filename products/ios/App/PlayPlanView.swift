@@ -843,6 +843,8 @@ struct DoughBalanceRow: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let count: BagCrop?
+    var screenshotAmount: Int? = nil
+    var screenshotTime: Binding<Date>? = nil
     let updated: (PlayGoals) -> Void
     @State private var editing = false
     @State private var amount = ""
@@ -852,11 +854,12 @@ struct DoughBalanceRow: View {
 
     var body: some View {
         Button {
-            amount = ""
+            amount = screenshotAmount.map(String.init) ?? ""
             failure = nil
             editing = true
         } label: {
             VStack(alignment: .leading) {
+                if let screenshotAmount { Text("Review screenshot balance · \(screenshotAmount)").font(.headline) }
                 LabeledContent("Dough balance", value: count.map { String($0.quantity) } ?? "Unknown")
                 if let count {
                     Text("Counted \(count.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
@@ -872,10 +875,14 @@ struct DoughBalanceRow: View {
                             Text("\(count.quantity) Dough · \(count.observedAt.formatted())")
                         }
                         TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
+                        if let screenshotTime {
+                            DatePicker("Screenshot taken", selection: screenshotTime, in: ...Date.now)
+                        }
                     } footer: {
-                        Text("Enter the amount you see in game, including zero. Only this planet’s count will change.")
+                        Text(screenshotTime == nil ? "Enter the amount you see in game, including zero. Only this planet’s count will change." :
+                             "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet.")
                     }
-                    if count != nil {
+                    if count != nil && screenshotTime == nil {
                         Button("Forget this count", role: .destructive) { forgetting = true }
                             .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
                                 Button("Forget", role: .destructive) { save(nil) }
@@ -903,12 +910,17 @@ struct DoughBalanceRow: View {
         Task { @MainActor in
             defer { saving = false }
             do {
-                updated(try await journal.recordDough(value, replacing: count, in: scope))
+                updated(try await journal.recordDough(value, replacing: count, in: scope, screenshotTakenAt: screenshotTime?.wrappedValue))
                 editing = false
             } catch PlayGoalJournal.InputError.supersededCount {
                 do {
-                    updated(try await journal.read(scope))
-                    failure = "The saved count changed. Check the latest balance before trying again."
+                    let latest = try await journal.read(scope)
+                    updated(latest)
+                    if latest.dough == count, screenshotTime != nil {
+                        failure = "A newer balance is already saved. Check the screenshot's capture time."
+                    } else {
+                        failure = "The saved count changed. Check the latest balance before trying again."
+                    }
                 } catch { failure = "Couldn’t reload your balance. Reopen this plan and try again." }
             } catch { failure = "Couldn’t save your balance. Try again." }
         }

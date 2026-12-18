@@ -48,7 +48,7 @@
       });
     }
 
-    function setupRow(data, index, requirement, match, unresolved, catalogueUnavailable, canChoose) {
+    function setupRow(data, index, requirement, match, namedItem, unresolved, catalogueUnavailable, canChoose) {
       const row = element("article", "", "setup-item");
       const title = element("h2", requirement.name);
       const counted = Number.isSafeInteger(match?.recorded);
@@ -75,11 +75,11 @@
       } else if (unresolved?.reason === "ambiguous") {
         message = "Several catalogue items match. Check the exact item.";
       } else if (unresolved?.reason === "selection_unavailable") {
-        message = "The selected item no longer matches this name. Choose again.";
+        message = "The selected item is unavailable for this requirement. Choose again.";
       } else if (unresolved?.reason === "repeated_item") {
         message = "Repeated item in the setup. Check its required total.";
       } else {
-        message = "No exact catalogue match. Check the item in game.";
+        message = "No exact catalogue match. Check the item in game, then ask your assistant to look it up.";
       }
       if (message) row.append(element("p", message, "source"));
       if (counted) row.append(element("p", "Counted " + seenAt(match.observed_at) +
@@ -99,7 +99,10 @@
         row.append(options);
       }
       if (requirement.item_id) {
-        row.append(element("p", "Selected item · " + requirement.item_id, "source"));
+        row.append(element("p", "Selected item · " + (namedItem?.name ? namedItem.name + " · " : "") + requirement.item_id, "source"));
+        if (namedItem?.match_basis === "player_selected_for_unmatched_requirement") {
+          row.append(element("p", "Player-selected item for this requirement. Confirm it qualifies in game.", "source"));
+        }
         if (canChoose) {
           const clear = element("button", "Clear item choice", "goal-choice");
           clear.type = "button";
@@ -115,13 +118,14 @@
       if (result?.isError || !Array.isArray(data?.requirements) || !data.requirements.length) {
         return status("Ask your assistant to read the required items and quantities from a setup screenshot.");
       }
-      const named = new Map((data.name_resolution?.matched ?? []).map(item => [item.row_index, item.id]));
+      const named = new Map((data.name_resolution?.matched ?? []).map(item => [item.row_index, item]));
       const unresolved = new Map((data.name_resolution?.unresolved ?? []).map(item => [item.row_index, item]));
       const items = new Map((data.gathering?.items ?? []).map(item => [item.item_id, item]));
       const catalogueUnavailable = data.status === "catalogue_unavailable";
       const rows = data.requirements.map((requirement, index) => {
-        const match = items.get(named.get(index));
-        return {requirement, match, unresolved: unresolved.get(index), index};
+        const namedItem = named.get(index);
+        const match = items.get(namedItem?.id);
+        return {requirement, match, namedItem, unresolved: unresolved.get(index), index};
       });
       const covered = rows.filter(({match}) => match?.needed === 0).length;
       const gaps = rows.filter(({match}) => Number.isSafeInteger(match?.needed) && match.needed > 0).length;
@@ -132,8 +136,8 @@
       byId("setup-date").textContent = "Screenshot · " + (data.captured_at ? seenAt(data.captured_at) : "Capture date unknown");
       byId("setup-feedback").textContent = "";
       const canChoose = Boolean(hostCapabilities.serverTools && setupRequestMatches(data, toolArguments));
-      byId("setup-items").replaceChildren(...rows.map(({requirement, match, unresolved, index}) =>
-        setupRow(data, index, requirement, match, unresolved, catalogueUnavailable, canChoose)));
+      byId("setup-items").replaceChildren(...rows.map(({requirement, match, namedItem, unresolved, index}) =>
+        setupRow(data, index, requirement, match, namedItem, unresolved, catalogueUnavailable, canChoose)));
 
       const stops = byId("setup-stops");
       stops.replaceChildren();

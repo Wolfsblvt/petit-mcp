@@ -58,6 +58,13 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         })
     }
 
+    /// Apply saved choices only to the same observed checklist, including its quantities.
+    public func matches(_ requirements: [ScreenshotText.SetupRequirement]) -> Bool {
+        items.count == requirements.count && zip(items, requirements).allSatisfy { item, requirement in
+            item.quantity == requirement.quantity && item.name == requirement.name
+        }
+    }
+
     public var report: String {
         let capture = capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
         return (["Saved setup checklist · " + capture] + items.map(\.label)).joined(separator: "\n")

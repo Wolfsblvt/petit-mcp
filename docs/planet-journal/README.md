@@ -45,7 +45,7 @@ Use **Personal journal** for pictures you want to keep before sign-in. Choose th
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
 
-Pictures are read on the device. If a shared batch contains an image the app can’t open, the Share sheet tells you how many copies it kept. Open the batch to use those pictures or try sharing the missing one by itself. Swipe the batch to remove the inbox copies once you’ve finished. Your filed pages, saved counts and Photos originals stay separate.
+Pictures are read on the device. On a recognized backpack screen with a possible coin balance, tap **Review screenshot balance**, verify that it is Dough, and confirm the amount and capture time. An older screenshot cannot replace a newer saved balance. If a shared batch contains an image the app can’t open, the Share sheet tells you how many copies it kept. Open the batch to use those pictures or try sharing the missing one by itself. Swipe the batch to remove the inbox copies once you’ve finished. Your filed pages, saved counts and Photos originals stay separate.
 
 ### Try a mixed batch
 

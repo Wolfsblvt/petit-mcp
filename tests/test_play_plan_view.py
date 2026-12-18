@@ -4688,9 +4688,9 @@ async def setup_browser_specimen(preview: Path | None = None):
                     [("Garden Bench", 2), ("Planter", 1), ("Flower Plant", 4), ("Lantern", 2), ("Reeds", 3)]]
     index = [{"id": "furniture.1", "name": "Garden Bench"}, {"id": "furniture.2", "name": "Planter"},
              {"id": "furniture.3", "name": "Lantern"}, {"id": "furniture.4", "name": "Lantern"},
-             {"id": "forage.5", "name": "Reeds"}]
+             {"id": "forage.5", "name": "Reeds"}, {"id": "furniture.6", "name": "Bluebell pot"}]
     records = [{"item_id": item, "quantity": quantity, "observed_at": stamp} for item, quantity in
-               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2)]]
+               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2), ("furniture.6", 4)]]
     place = {"id": "planetoid.fixture", "kind": "planetoid"}
     entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
                 {"id": "forage.5", "name": "Reeds", "locations": [place]}]
@@ -4705,6 +4705,8 @@ async def setup_browser_specimen(preview: Path | None = None):
     result = await fixture_plan(requirements)
     selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row for row in requirements]
     selected_result = await fixture_plan(selected)
+    category_rows = [row.model_copy(update={"item_id": "furniture.6"}) if row.name == "Flower Plant" else row for row in requirements]
+    category_result = await fixture_plan(category_rows)
     request = {**role, "requirements": result["requirements"], "setup_name": "Pocket Park", "captured_at": stamp}
 
     with TemporaryDirectory() as state:
@@ -4780,6 +4782,10 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("meter").count() == 3
                     await choose_and_reply("Clear item choice", result, request)
                     await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).wait_for()
+                    await deliver(category_result)
+                    await frame.get_by_text("Selected item · Bluebell pot · furniture.6", exact=True).wait_for()
+                    assert await frame.get_by_text("Player-selected item for this requirement. Confirm it qualifies in game.", exact=True).count() == 1
+                    assert await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).count() == 1
                     await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
                                    "coverage": result["coverage"]})
                     await frame.get_by_text("5 to check", exact=True).wait_for()

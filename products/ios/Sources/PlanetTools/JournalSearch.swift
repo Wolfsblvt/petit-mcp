@@ -182,8 +182,18 @@ enum JournalSearch {
             lines.append("No readable setup checklist or quest objective was found in this picture.")
         }
         if let plan {
-            lines.append("Backpack comparison · dated player reports matched by name. Confirm exact items and current quantities; unrecorded counts are unknown.")
-            lines += text.setupRequirements.map { $0.label + " · " + $0.backpackComparison(in: plan) }
+            let matching = number == (page.referencePictureIndex ?? 0) + 1 ? plan.goals.filter {
+                $0.journalPageID == page.id && $0.setup?.matches(text.setupRequirements) == true
+            } : []
+            if matching.isEmpty {
+                lines.append("Backpack comparison · dated player reports matched by name. Confirm exact items and current quantities; unrecorded counts are unknown.")
+                lines += text.setupRequirements.map { $0.label + " · " + $0.backpackComparison(in: plan) }
+            } else {
+                for goal in matching {
+                    guard let setup = goal.setup else { continue }
+                    lines += ["Saved setup choices · \(goal.title) · goal ID \(goal.id.uuidString)", setup.comparisonReport(in: plan)]
+                }
+            }
         } else if compareBag {
             lines.append("No readable setup requirements to compare with the bag.")
         }
