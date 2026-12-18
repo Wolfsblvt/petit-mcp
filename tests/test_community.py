@@ -433,6 +433,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
                     tools = {t.name: t for t in (await session.list_tools()).tools}
+                    with patch("petit_mcp.catalogue.search", return_value={"status": "ok", "matches": [{"id": "furniture.2", "name": "Sample Stool"}]}):
+                        found = await session.call_tool("search_catalogue", {"query": "Sample Stool"})
+                        self.assertEqual(found.structuredContent["matches"][0]["id"], "furniture.2")
                     for name in ("plan_dish_discoveries", "find_dishes_from_my_bag"):
                         uri = tools[name].meta["ui"]["resourceUri"]
                         self.assertEqual(uri, "ui://petit-planet/dishes-v1.html")
@@ -445,7 +448,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(tools["find_goals_by_ingredient"].meta["securitySchemes"],
                                      [{"type": "oauth2", "scopes": [READ]}])
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
-                                 "plan_seed_shopping", "get_web_check_in_calendar", "plan_setup_requirements"):
+                                 "plan_seed_shopping", "get_web_check_in_calendar", "plan_setup_requirements",
+                                 "show_neighbor_gift_comparison"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]

@@ -4825,6 +4825,106 @@ async def setup_browser_specimen(preview: Path | None = None):
                     await context.close()
 
 
+async def gift_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
+    loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
+    unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"}}
+    lantern = {"id": "furniture.3", "name": "Blue Lantern", "catalogue_traits": {"color": "Blue"}}
+    result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-01T10:00:00Z",
+              "neighbor": {"id": "sample.neighbor", "slug": request["slug"], "name": "Cove"}, "suggestion": loved,
+              "gifts": {"loved": [loved], "liked": [], "disliked": [], "unlisted": [unknown], "conflicting": []},
+              "category_hints": {"likes": ["Desserts", "White"], "avoids": ["Fish"], "checked": "2026-02-28"}}
+    compared = {**result, "gifts": {**result["gifts"], "unlisted": [unknown, lantern]}}
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            tool = tools["show_neighbor_gift_comparison"]
+            assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/neighbor-gifts-v1.html"
+            assert not tools["plan_neighbor_visit"].meta
+            source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "gift-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')calls.push(m);
+                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+
+                    async def deliver(message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def reply(name, arguments, report):
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": name, "arguments": arguments}, call
+                        await deliver({"id": call["id"], "result": {"structuredContent": report}})
+
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_role("heading", name="Gifts for Cove").wait_for()
+                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
+                    assert await frame.get_by_text("material: Wood").count() == 1
+                    assert await frame.get_by_text("May like Desserts, White.").count() == 1
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_role("searchbox", name="Public item name").fill("Lantern")
+                    await frame.get_by_role("button", name="Find item").click()
+                    await reply("search_catalogue", {"query": "Lantern", "language": "eng", "limit": 20},
+                                {"status": "ok", "matches": [lantern, {"id": "neighbor.9", "name": "Not an item"}]})
+                    add = frame.get_by_role("button", name="Add Blue Lantern furniture.3 to comparison")
+                    await add.wait_for()
+                    assert not await frame.get_by_role("button", name="Add Not an item", exact=False).count()
+                    more = {**request, "candidates": [*request["candidates"], "furniture.3"]}
+                    await add.click()
+                    await reply("plan_neighbor_visit", more, {**compared, "neighbor": {"slug": "different"}})
+                    await frame.get_by_text("Couldn’t confirm that comparison.", exact=False).wait_for()
+                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
+                    await add.click()
+                    await reply("plan_neighbor_visit", more, compared)
+                    await frame.get_by_role("heading", name="Blue Lantern").wait_for()
+                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 2
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.neighbor_gift_comparison.candidates")) == more["candidates"]
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    await frame.get_by_role("button", name="Remove Blue Lantern").click()
+                    await reply("plan_neighbor_visit", request, result)
+                    await frame.get_by_role("heading", name="Blue Lantern").wait_for(state="detached")
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                        "status": "source_unavailable", "category_hints": result["category_hints"]}}})
+                    await frame.get_by_text("The catalogue could not confirm individual reactions right now.").wait_for()
+                    assert await frame.get_by_text("May like Desserts, White.").count() == 1
+                    await frame.get_by_role("button", name="Check catalogue again").click()
+                    await reply("plan_neighbor_visit", request, result)
+                    await frame.get_by_role("heading", name="Gifts for Cove").wait_for()
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
     asyncio.run(setup_browser_specimen())
+    asyncio.run(gift_browser_specimen())
