@@ -439,6 +439,7 @@ struct PlayGoalEditor: View {
     @State private var confirmDelete = false
     @State private var linkedPage: MemoryBook.LinkedPage?
     @State private var linkedPageUnavailable = false
+    @State private var setupBag: PlayGoals?
     @Environment(\.dismiss) private var dismiss
     let existing: Bool
     let journal: PlayGoalJournal
@@ -475,6 +476,42 @@ struct PlayGoalEditor: View {
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 TextField("Note for this goal", text: $note, axis: .vertical)
                     .accessibilityIdentifier("play-goal-note")
+                if let setup = goal.setup {
+                    Section("Saved setup checklist") {
+                        Text(setup.capturedAt.map { "Captured " + $0.formatted() } ?? "Capture time unknown")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.label)
+                                if let setupBag {
+                                    Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                if !goal.completed, !sample {
+                                    NavigationLink(item.selectedID == nil ? "Choose exact item" : "Change item choice") {
+                                        BackpackItemPicker(initialQuery: item.name) { choice in
+                                            goal.setup?.items[index].choose(choice)
+                                        }
+                                    }
+                                    if item.selectedID != nil {
+                                        Button("Clear item choice") { goal.setup?.items[index].choose(nil) }
+                                            .buttonStyle(.borderless)
+                                    }
+                                }
+                            }
+                        }
+                        if !setup.valid {
+                            Text("Choose each exact item only once before saving.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if !setup.gatheringTargets.isEmpty, !sample {
+                            NavigationLink("Find stops for selected items") {
+                                SetupGatheringReport(scope: scope, targets: setup.gatheringTargets)
+                            }
+                        }
+                        Button("Remove setup checklist") { goal.setup = nil }
+                    }
+                    .task { setupBag = try? await journal.read(scope) }
+                }
                 if existing, !sample, let pageID = goal.journalPageID {
                     Button("Open original journal page") { openLinkedPage(pageID) }
                 }
@@ -625,7 +662,7 @@ struct PlayGoalEditor: View {
                             Button("Remove recipe from goal") { goal.recipe = nil }
                         }
                     }
-                } else if goal.giftVisit == nil && !goal.completed {
+                } else if goal.giftVisit == nil && goal.setup == nil && !goal.completed {
                     Section {
                         Button("Choose a recipe") { choosingRecipe = true }
                         if let originalRecipe {
@@ -684,7 +721,7 @@ struct PlayGoalEditor: View {
                             goal.setBookmark(bookmark)
                             do { try await save(goal); dismiss() } catch { failure = true }
                         }
-                    }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))
+                    }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate) || goal.setup?.valid == false)
                 }
             }
         }

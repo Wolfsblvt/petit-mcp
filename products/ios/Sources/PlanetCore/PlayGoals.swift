@@ -38,6 +38,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
+    /// Requirements copied deliberately from a journal screenshot, with optional player-confirmed identities.
+    public var setup: SavedSetup?
     /// Keep the observation separate from the player's editable "where I left it" text.
     public var sighting: CreatureGuide.Sighting?
     /// The player's identification of this story, independent of any later edits to their collection.
@@ -156,6 +158,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     /// Keep a saved recipe or gift recognizable even after the player renames the goal.
     public var savedPlanDetail: String? {
+        if let setup { return "Setup · \(setup.items.count) requirements" }
         if let gift = giftVisit {
             let item = gift.giftName == gift.giftID ? gift.giftID : "\(gift.giftName) [\(gift.giftID)]"
             return "Gift for \(gift.neighborName) · " + item
@@ -355,6 +358,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
                     || goal.sightingReports.contains { $0.sighting.clues.localizedStandardContains(word) }
                     || goal.storyEntries.contains { $0.text.localizedStandardContains(word) }
                     || items.contains { $0.matches(word) }
+                    || goal.setup?.items.contains { item in
+                        item.name.localizedStandardContains(word) || item.selectedID == word ||
+                            item.selectedName?.localizedStandardContains(word) == true
+                    } == true
             }
         }
     }
@@ -827,6 +834,7 @@ public actor PlayGoalJournal {
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
               edited.validSightings, edited.validStoryEntries, edited.validJournalPageLinks,
+              edited.setup?.valid != false,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             let index = plan.goals.firstIndex(where: { $0.id == edited.id })

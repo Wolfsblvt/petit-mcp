@@ -953,6 +953,7 @@ struct SetupBagReviewButton: View {
     @State private var comparison: (requirements: [ScreenshotText.SetupRequirement], plan: PlayGoals)?
     @State private var selections: [Int: CatalogueReader.BackpackItem] = [:]
     @State private var failed = false
+    @State private var setupDraft: PlayGoal?
 
     var body: some View {
         let pictureIndex = page.referencePictureIndex ?? 0
@@ -1010,8 +1011,18 @@ struct SetupBagReviewButton: View {
                                             Text("Resolve repeated item choices before finding stops.")
                                         }
                                     } footer: {
-                                        Text("Only selected items go to the public catalogue. Gathering estimates use your saved bag counts. Choices here are temporary.")
+                                        Text("Only selected items go to the public catalogue. Gathering estimates use your saved bag counts.")
                                     }
+                                }
+                                if page.allowsRecall, !comparison.requirements.isEmpty {
+                                    Button("Save as setup goal") {
+                                        var draft = page.goalDraft()
+                                        draft.setup = SavedSetup(capturedAt: page.happenedAt, items: comparison.requirements.enumerated().map { index, row in
+                                            .init(requirement: row, selected: selections[index])
+                                        })
+                                        setupDraft = draft
+                                    }
+                                    .disabled(gatheringTargets(comparison.requirements) == nil)
                                 }
                             }
                         } else if failed {
@@ -1023,6 +1034,13 @@ struct SetupBagReviewButton: View {
                     }
                     .navigationTitle("Setup and backpack")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showing = false } } }
+                    .sheet(item: $setupDraft) { goal in
+                        PlayGoalEditor(goal: goal, existing: false, journal: .device, scope: scope, sample: false,
+                                       save: { edited in
+                                           try await PlayGoalJournal.device.save(edited, in: scope)
+                                           showing = false
+                                       }, delete: {})
+                    }
                 }
                 .task {
                     do {
@@ -1052,7 +1070,7 @@ struct SetupBagReviewButton: View {
     }
 }
 
-private struct SetupGatheringReport: View {
+struct SetupGatheringReport: View {
     let scope: PlayGoalScope
     let targets: [String: Int]
     @State private var guide: String?
@@ -1220,7 +1238,7 @@ private struct SlotEditor: View {
     }
 }
 
-private struct BackpackItemPicker: View {
+struct BackpackItemPicker: View {
     let choose: (CatalogueReader.BackpackItem) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""

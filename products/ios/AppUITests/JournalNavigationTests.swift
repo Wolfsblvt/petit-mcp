@@ -240,6 +240,26 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Compare with my bag", in: app)
         XCTAssertTrue(app.staticTexts["Garden Bench × 2 required"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.staticTexts["No matching count saved. Check this item in game."].exists)
+        openJournalSheetRow("Save as setup goal", in: app)
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 10), app.debugDescription)
+        let title = app.textFields["Goal title"]
+        guard title.waitForExistence(timeout: 10), let previous = title.value as? String else { return XCTFail(app.debugDescription) }
+        title.tap()
+        let name = "Setup for the garden"
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count) + name)
+        openJournalSheetRow("Save", in: app)
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForNonExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+        app.launch()
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        guard planet.isHittable else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        openJournalRow("Plan this planet visit", in: app)
+        openSavedJournalGoal(name, in: app)
+        let requirement = app.staticTexts["Garden Bench × 2 required · exact item unconfirmed"]
+        for _ in 0..<4 where !requirement.isHittable { app.swipeUp() }
+        XCTAssertTrue(requirement.isHittable, app.debugDescription)
     }
 
     func testSaveJournalNoteDirectlyFromPlanetChat() {
