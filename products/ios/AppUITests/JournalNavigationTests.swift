@@ -313,7 +313,7 @@ final class JournalNavigationTests: XCTestCase {
         subject.tap()
         app.buttons["Settings"].tap()
 
-        let privacy = app.switches["Keep just for me"].firstMatch
+        let privacy = app.switches["Just for you"].firstMatch
         for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.isHittable, app.debugDescription)
         XCTAssertEqual(privacy.value as? String, "1")
