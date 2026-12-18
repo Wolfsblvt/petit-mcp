@@ -454,8 +454,8 @@ private struct ReferenceRowsView: View {
         }
         .navigationTitle(listing.name)
         .searchable(text: $query, prompt: "Search this table")
-        .onChange(of: query) { _, _ in visible = 12 }
-        .onChange(of: section) { _, _ in visible = 12 }
+        .onChange(of: query) { _ in visible = 12 }
+        .onChange(of: section) { _ in visible = 12 }
         .task(id: attempt) {
             failure = nil
             do {
