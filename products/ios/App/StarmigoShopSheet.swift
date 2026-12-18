@@ -85,11 +85,16 @@ import WebKit
     @Published private(set) var checking = false
     @Published private(set) var saved: HomeShopReading?
     @Published private(set) var message: String?
+    @Published private var reviews: Set<UUID> = []
+    var reviewing: Bool { !reviews.isEmpty }
     private let interval: TimeInterval = 15 * 60
     private var nextRequest: Date = .distantPast
     private var lastGrant: String?
     private var checkingGrant: String?
     private var waiting: [CheckedContinuation<String, Never>] = []
+
+    func beginReview(_ id: UUID) { reviews.insert(id) }
+    func finishReview(_ id: UUID) { reviews.remove(id) }
 
     static func refreshAction(sample: Bool) -> (@Sendable () async -> String)? {
         guard !sample else { return nil }
@@ -99,8 +104,12 @@ import WebKit
     /// A chat request uses the same live session, selected boards and commit boundary as Market.
     func refreshNow() async -> String {
         #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") { return "Live checks are unavailable for the sample display." }
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil {
+            return "Live checks are unavailable for the sample display."
+        }
         #endif
+        guard !reviewing else { return "Starmigo is open for review. Finish or close it before checking prices." }
         guard let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else {
             return "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available."
         }
@@ -113,6 +122,7 @@ import WebKit
                 return "No saved Starmigo display. Open Market to review one first."
             }
             try Task.checkCancellation()
+            guard !reviewing else { return "Starmigo is open for review. Finish or close it before checking prices." }
             guard UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else {
                 return "Live price-check permission changed. Open Market to check it."
             }
@@ -128,9 +138,11 @@ import WebKit
 
     func keepCurrent(grant: String) async {
         #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") { return }
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return }
         #endif
-        while !Task.isCancelled, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
+        while !Task.isCancelled, !reviewing,
+              UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
             let delay = await checkIfDue(grant: grant)
             do { try await Task.sleep(for: .seconds(delay)) }
             catch { return }
@@ -138,7 +150,7 @@ import WebKit
     }
 
     private func checkIfDue(grant: String) async -> TimeInterval {
-        guard !checking else { return interval }
+        guard !checking, !reviewing else { return interval }
         if lastGrant != grant {
             nextRequest = .distantPast
             lastGrant = grant
@@ -154,7 +166,7 @@ import WebKit
             let due = max(nextRequest, min(ageLimit, earlyDeadline ?? ageLimit))
             let delay = due.timeIntervalSinceNow
             guard delay <= 0 else { return max(1, delay) }
-            guard !checking, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return interval }
+            guard !checking, !reviewing, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return interval }
             _ = await performCheck(previous, grant: grant)
             if nextRequest == .distantPast { return 1 }
         } catch {
@@ -172,6 +184,8 @@ import WebKit
         let result: String
         do {
             let reading = try await readAutomatically(previous)
+            try Task.checkCancellation()
+            guard !reviewing else { throw CancellationError() }
             let journal = HomeShopJournal.appDisplay
             if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant) {
                 saved = updated
@@ -183,6 +197,10 @@ import WebKit
             } else {
                 result = "The display or live-check permission changed during refresh. Read the latest saved display."
             }
+        } catch is CancellationError {
+            // A foreground interruption or interactive review should not delay the next eligible check.
+            nextRequest = .distantPast
+            result = "The live check was interrupted. Your saved display is still available."
         } catch StarmigoShop.Failure.signIn {
             result = "Live check needs sign-in. Open Starmigo to reconnect. Your saved display is still available."
         } catch StarmigoShop.Failure.wrongPage {
@@ -203,6 +221,11 @@ import WebKit
 
     private func readAutomatically(_ previous: HomeShopReading) async throws -> HomeShopReading {
         try Task.checkCancellation()
+        #if targetEnvironment(simulator)
+        if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] {
+            return try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+        }
+        #endif
         let browser = ShopBrowser(interactive: false)
         defer { browser.view.stopLoading() }
         let timeout = ContinuousClock.now.advanced(by: .seconds(15))
@@ -296,6 +319,7 @@ struct ReadStarmigoButton: View {
 }
 
 struct StarmigoShopSheet: View {
+    @State private var reviewID = UUID()
     let save: (HomeShopReading) async throws -> Void
     @StateObject private var browser = ShopBrowser()
     @Environment(\.dismiss) private var dismiss
@@ -410,6 +434,8 @@ struct StarmigoShopSheet: View {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
+        .onAppear { ForegroundMarket.shared.beginReview(reviewID) }
+        .onDisappear { ForegroundMarket.shared.finishReview(reviewID) }
     }
 
     private func review() {

@@ -30,9 +30,16 @@ struct PlanetJournalView: View {
     @State private var atHome = false
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
+    @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var batches: [SharedScreenshots.Batch] = []
     @State private var sharedPicturesUnavailable = false
     @State private var removing: SharedScreenshots.Batch?
+
+    private var activeMarketGrant: String? {
+        guard phase == .active, !clearingSignIn, !foregroundMarket.reviewing else { return nil }
+        return marketGrant
+    }
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
@@ -319,6 +326,9 @@ struct PlanetJournalView: View {
             destination = request
         }
         .task(id: phase) { if phase == .active { reloadPictures() } }
+        .task(id: activeMarketGrant) {
+            if let grant = activeMarketGrant { await foregroundMarket.keepCurrent(grant: grant) }
+        }
         .confirmationDialog("Remove these shared copies?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
         ), presenting: removing) { batch in

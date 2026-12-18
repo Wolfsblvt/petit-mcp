@@ -178,6 +178,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var updating = false
     @State private var changeFailed = false
     @State private var shop: HomeShopReading?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var shopFailed = false
     @State private var readingShop = false
     @State private var failed = false
@@ -702,6 +703,12 @@ private struct FirstMoveDetails<Controls: View>: View {
         .alert("Couldn’t update this goal", isPresented: $changeFailed) {
             Button("Reload plan") { attempt += 1 }
         } message: { Text("Your visit time is unchanged. Check the saved plan and try again.") }
+        .onChange(of: foregroundMarket.saved) { display in
+            guard !sample, saved?.usesShop == true, !readingShop, let display,
+                  display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
+            shop = display
+            shopFailed = false
+        }
         .task(id: phase == .active ? saved?.scope : nil) {
             guard phase == .active, let scope = saved?.scope else { return }
             await keepCardCurrent(in: scope)
@@ -714,8 +721,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                 let plan = try await goals.read(scope)
                 let loadedVisit = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
                 if loadedVisit.usesShop {
-                    do { shop = try await HomeShopReading.forJournal(sample: sample); shopFailed = false }
-                    catch { shop = nil; shopFailed = true }
+                    do {
+                        let display = try await HomeShopReading.forJournal(sample: sample)
+                        if shop == nil || (display?.observedAt ?? .distantPast) >= (shop?.observedAt ?? .distantPast) { shop = display }
+                        shopFailed = false
+                    } catch { shop = nil; shopFailed = true }
                 } else {
                     shop = nil
                     shopFailed = false

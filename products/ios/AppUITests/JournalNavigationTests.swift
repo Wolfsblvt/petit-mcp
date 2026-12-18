@@ -2837,6 +2837,52 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
     }
 
+    func testForegroundRefreshUpdatesAnOfflineAnswerWithoutOpeningMarketAgain() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date.now
+        func display(at time: Date, price: Int) throws -> String {
+            let data: [String: Any] = [
+                "observedAt": time.timeIntervalSinceReferenceDate,
+                "endsAt": time.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+                "bids": [["itemID": "test-foreground-wheat", "name": "Foreground wheat", "unitPrice": price]]
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        }
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(at: now.addingTimeInterval(-1800), price: 31)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
+        if live.value as? String == "0" { changeSwitch(live, to: "1") }
+        app.terminate()
+
+        // No Market screen is opened before the offline answer in the second visit.
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 47)
+        app.launch()
+        openJournalRow("Ask Sprout", in: app)
+        let personal = app.buttons["My journal"]
+        if personal.exists { personal.tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Foreground wheat", "47 Dough per unit")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Market", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "1" { changeSwitch(live, to: "0") }
+    }
+
     func testReadStarmigoFromPlanetChatBeforeAskingAboutPrices() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
