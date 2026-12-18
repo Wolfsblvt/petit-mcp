@@ -4,12 +4,13 @@ import re
 from collections import Counter
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from . import catalogue
 from .collection import Name
-from .ingredients import ItemId
+from .ingredients import ItemId, PlanetRole
 from .visits import GiftReports
 
 Target = Annotated[int, Field(gt=0, le=2**63 - 1, strict=True)]
@@ -23,6 +24,25 @@ class SetupRequirement(BaseModel):
 
 
 SetupRequirements = Annotated[list[SetupRequirement], Field(min_length=1, max_length=50)]
+
+
+class SavedSetup(BaseModel):
+    """A player's observed requirements and choices, tied to the planet shown in the screenshot."""
+
+    planet: PlanetRole
+    requirements: SetupRequirements
+    captured_at: AwareDatetime | None = None
+    name: Name | None = None
+    journal_page_id: UUID | None = Field(default=None, description="Optional source page in the same planet's journal.")
+
+
+async def compare_saved_setup(goal_id: str, setup: SavedSetup, records: list[dict], language: str,
+                              reports: GiftReports) -> dict:
+    """Return the comparison and its saved source coordinate without rewriting the goal."""
+    result = await plan_setup(setup.requirements, records, language, setup.captured_at, setup_name=setup.name,
+                              reports=reports)
+    return {**result, "role": setup.planet.model_dump(), "goal_id": goal_id,
+            "journal_page_id": str(setup.journal_page_id) if setup.journal_page_id else None}
 
 
 async def plan_setup(requirements: SetupRequirements, records: list[dict], language: str,

@@ -31,7 +31,7 @@ from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, Pl
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -743,18 +743,36 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
-              bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
-    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. A paused goal stays paused unless finished. Use edit_goal for partial changes."""
+              bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
+              setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
+    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them.
+    Use setup for the visible requirements of a saved setup screenshot on one planet, including confirmed item IDs.
+    A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
+    """Recompare the exact saved setup goal with the dated backpack of its own planet. See list_goals for its ID.
+    The result retains unresolved names, confirmed items and the optional source page ID. It does not change the goal or bag."""
+    book = journal()
+    goal = next((goal for goal in book.list_goals() if goal["id"] == goal_id), None)
+    if goal is None or not goal.get("setup"):
+        return {"status": "not_found", "goal_id": goal_id}
+    setup = gathering.SavedSetup.model_validate(goal["setup"])
+    role = setup.planet.model_dump()
+    return await gathering.compare_saved_setup(goal_id, setup, book.ingredient_counts(**role), language,
+                                               visits.GiftReports(book.gift_times(**role)))
 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks, story entries or recipe slugs, newest bookmarks first.
+    """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes or setup requirements, newest bookmarks first.
     Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
+    Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
     return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(), query, goal_id)}
 
@@ -768,7 +786,7 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
+    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts or setup. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
     return journal().edit_goal(id, changes)
 
 
@@ -1211,14 +1229,14 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                 omnidex_rewards.session_priority(prioritize_reward, subgroup_counts))
     prioritize_reward = settings["prioritize_reward"]
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
-    active = [g for g in book.list_goals() if is_open_goal(g)]
+    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
+             (server is None or server == role["server"])]
+    active = goals_for_planet(book.list_goals(), uid, server, roles)
     suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
     batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or crop or harvest is not None or pricing_bag else {}
-    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
-             (server is None or server == role["server"])]
     saved_board = None
     if checklist is None and use_saved_checklist:
         if len(roles) == 1:
