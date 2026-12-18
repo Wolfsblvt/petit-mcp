@@ -304,7 +304,7 @@ struct GameEventCalendarView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(event.title).font(.headline)
                             Text(event.end == nil ? event.endingLabel : "Ends \(event.endingLabel)").font(.subheadline.weight(.semibold))
-                            if let timing = event.timing, !timing.isEmpty { Text(timing).font(.subheadline) }
+                            if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
                             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
                             if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
                         }

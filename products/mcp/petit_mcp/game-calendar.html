@@ -56,7 +56,8 @@
         let ending = event.ends ? "Ends " + dateLabel(event.ends) : event.until_claimed ? "Check remaining reward eligibility in game" : "End date unknown";
         entry.append(element("p", label, "label"), element("h3", event.name), element("p", ending, "source"));
         if (event.window !== "upcoming" && event.starts) entry.append(element("p", "Started " + dateLabel(event.starts), "source"));
-        if (event.when) entry.append(element("p", event.when));
+        const plainDateRange = event.starts && event.ends && event.when === `From ${event.starts.slice(0, 10)} to ${event.ends.slice(0, 10)}`;
+        if (event.when && !plainDateRange) entry.append(element("p", event.when));
         if (event.rewards) entry.append(element("p", event.rewards));
         if (event.announcement_url && hostCapabilities.openLinks) {
           const link = element("button", "Read announcement", "goal-choice");

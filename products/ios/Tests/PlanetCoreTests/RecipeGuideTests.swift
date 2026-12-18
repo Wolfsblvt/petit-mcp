@@ -68,7 +68,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
             status = 200
         } else if url.path == "/v1/datasets/events", fields == ["langs": "eng"] {
-            body = #"{"sections":[{"rows":[{"id":"ongoing","name":{"eng":"Until claimed reward"},"start":"2026-12-04","untilClaimed":"yes"},{"id":"unknown","name":{"eng":"Unknown ending"},"start":"2026-12-06"},{"id":"future","name":{"eng":"Future event"},"start":"2026-12-20","end":"2027-01-01"},{"id":"closed","name":{"eng":"Closed event"},"start":"2026-12-04","end":"2026-12-14"},{"id":"deadline","name":{"eng":"Sample deadline"},"start":"2026-12-04","end":"2026-12-15T05:59:59+08:00","href":"https://planet.hoyoverse.com/en-us/news?detail=123","when":{"eng":"Available after daily reset"},"rewards":{"eng":"Sample gifts"}},{"id":"date-only","name":{"eng":"Date only event"},"start":"2026-12-04","end":"2026-12-17","href":"https://example.test/unsupported"}]}]}"#
+            body = #"{"sections":[{"rows":[{"id":"ongoing","name":{"eng":"Until claimed reward"},"start":"2026-12-04","untilClaimed":"yes"},{"id":"unknown","name":{"eng":"Unknown ending"},"start":"2026-12-06"},{"id":"future","name":{"eng":"Future event"},"start":"2026-12-20","end":"2027-01-01"},{"id":"closed","name":{"eng":"Closed event"},"start":"2026-12-04","end":"2026-12-14"},{"id":"deadline","name":{"eng":"Sample deadline"},"start":"2026-12-04","end":"2026-12-15T05:59:59+08:00","href":"https://planet.hoyoverse.com/en-us/news?detail=123","when":{"eng":"Available after daily reset"},"rewards":{"eng":"Sample gifts"}},{"id":"date-only","name":{"eng":"Date only event"},"start":"2026-12-04","end":"2026-12-17","when":{"eng":"From 2026-12-04 to 2026-12-17"},"href":"https://example.test/unsupported"}]}]}"#
             status = 200
         } else if url.path == "/v1/news", fields == ["langs": "eng", "limit": "8", "since": "2026-12-04"] {
             body = #"[{"date":"2026-12-04","officialId":"123","officialTitles":{"eng":"Sample event"},"summary":{"eng":"Sample community summary"}}]"#
@@ -251,6 +251,9 @@ final class RecipeGuideTests: XCTestCase {
         let events = try await guide.reader.eventCalendar(starting: "2026-12-15")
         XCTAssertEqual(events.events.map(\.title), ["Sample deadline", "Date only event", "Until claimed reward", "Unknown ending", "Future event"])
         XCTAssertEqual(events.events.first?.end, "2026-12-15T05:59:59+08:00")
+        XCTAssertEqual(events.events.first?.supplementalTiming, "Available after daily reset")
+        XCTAssertNil(events.events[1].supplementalTiming)
+        XCTAssertEqual(events.events[1].timing, "From 2026-12-04 to 2026-12-17")
         XCTAssertNil(events.events[1].announcementURL)
         let eventReport = try await tools.perform("get_event_calendar", argumentsJSON: #"{"starting":"2026-12-15"}"#)
         XCTAssertTrue(eventReport.contains("2026-12-15 05:59:59+08:00"), eventReport)

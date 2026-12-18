@@ -54,7 +54,7 @@ enum CatalogueLookup {
             else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
             else { status = "Listed current" }
             lines.append("\(event.title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
-            if let timing = event.timing, !timing.isEmpty { lines.append("Published timing: " + timing) }
+            if let timing = event.supplementalTiming { lines.append("Published timing: " + timing) }
             if let reward = event.rewardSummary { lines.append(reward) }
             if let url = event.announcementURL { lines.append(url.absoluteString) }
         }
