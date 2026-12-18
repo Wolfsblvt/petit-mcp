@@ -2479,6 +2479,19 @@ async def browser_specimen():
                     await first_move.get_by_role("heading", level=1, name="Check your price watch for Mint.").wait_for()
                     assert "Wheat" not in await frame.locator("#card").text_content()
                     assert await frame.locator("#rest-title").inner_text() == "More in this plan (2)"
+                    # Keep the user's expanded state across new results. Explicitly close the route for the preview.
+                    if await frame.locator("#rest").evaluate("el => el.open"):
+                        await frame.locator("#rest-title").click()
+                    itinerary = frame.get_by_role("list", name="Next suggested moves")
+                    assert await itinerary.get_by_role("button", name="Water 3 min").is_visible(), await frame.locator("#visit-preview").aria_snapshot()
+                    fishing_shortcut = itinerary.get_by_role("button", name="Go fishing 10 min")
+                    assert await fishing_shortcut.is_visible()
+                    await fishing_shortcut.click()
+                    fishing_heading = frame.locator("#later").get_by_role("heading", name="Go fishing", exact=True)
+                    assert await fishing_heading.evaluate("el => document.activeElement === el")
+                    assert not await itinerary.is_visible()
+                    await frame.locator("#rest-title").click()
+                    assert await fishing_shortcut.is_visible()
                     await frame.locator("#minutes").fill("24")
                     await page.clock.fast_forward(480_000)
                     await first_move.get_by_role("heading", level=1, name="Water", exact=True).wait_for(timeout=3000)
@@ -2486,6 +2499,8 @@ async def browser_specimen():
                     assert not await first_goal.count()
                     assert await frame.locator("#minutes").input_value() == "24"
                     assert await frame.locator("#rest-title").inner_text() == "More in this plan (1)"
+                    assert not await itinerary.get_by_role("button", name="Water 3 min").is_visible()
+                    assert await fishing_shortcut.is_visible()
                     assert await frame.get_by_role("button", name="Recheck saved bids").count() == 1
                     assert await first_move.get_by_role("button", name="Skip goal for now").is_visible()
                     assert await page.evaluate("requests.length === 0")
