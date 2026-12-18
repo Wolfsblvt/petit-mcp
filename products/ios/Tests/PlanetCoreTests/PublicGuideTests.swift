@@ -629,9 +629,14 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(stored.lastReported(storedFootprint), board.savedAt)
         let restored = try await tools.perform("set_saved_task_done", argumentsJSON: reopen)
         XCTAssertTrue(restored.contains("Unchecked Footprints list 2 Archiboos."))
+        let reopenedPlan = try await journal.read(.personal)
+        let reopenedBoard = try XCTUnwrap(reopenedPlan.checklist)
+        let reopenedFootprint = try XCTUnwrap(reopenedBoard.entries.first { $0.id == footprint.id })
+        XCTAssertTrue(reopenedBoard.completed.isEmpty)
+        XCTAssertGreaterThanOrEqual(reopenedBoard.lastReported(reopenedFootprint), stored.lastReported(storedFootprint))
 
         let replacement = DailyGuide.Checklist(guide: guide, openIDs: [0], at: board.savedAt.addingTimeInterval(1))
-        try await journal.saveChecklist(replacement, replacing: board, in: .personal)
+        try await journal.saveChecklist(replacement, replacing: reopenedBoard, in: .personal)
         for arguments in [check, #"{"task_id":"\#(replacement.taskID(for: footprint))","done":"false"}"#] {
             do {
                 _ = try await tools.perform("set_saved_task_done", argumentsJSON: arguments)
