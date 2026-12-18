@@ -1,10 +1,13 @@
 import unittest
 from datetime import datetime
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import UUID
 
-from petit_mcp import daily_tasks, server
+from petit_mcp import daily_tasks, server, transfer
+from petit_mcp.ingredients import PlanetRole
 
 
 def row(title, goal, set_number=None):
@@ -27,6 +30,42 @@ def task(board, title, **fields):
 
 
 class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_board_is_reused_and_restored_without_confirming_other_rows(self):
+        board = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T18:00:00+01:00", tasks=[
+            task("footprints", "Wheel", set_number=3, done=False), task("footprints", "Pond", set_number=1)])
+        planet = PlanetRole(uid="1", server="fixture")
+        with (TemporaryDirectory() as directory, patch.object(daily_tasks, "datetime", wraps=datetime) as clock,
+              patch("petit_mcp.catalogue.fetch", side_effect=lambda *_args, **_kwargs: {"status": "ok", "data": TABLE})):
+            root = Path(directory)
+            source, restored = root / "source", root / "restored"
+            clock.now.return_value = datetime.fromisoformat("2026-12-13T18:05:00+01:00")
+            with patch.object(server, "private_dir", return_value=source):
+                saved = server.save_task_checklist(board, planet)["board"]
+                revision = UUID(saved["revision"])
+                self.assertEqual(server.save_task_checklist(board, planet)["board"], saved)
+                self.assertEqual(server.get_saved_task_checklist()["status"], "missing")
+                self.assertEqual(server.get_saved_task_checklist(PlanetRole(uid="2", server="fixture"))["status"], "missing")
+                self.assertNotIn("daily_plan", await server.what_should_i_do_next())
+                plan = await server.what_should_i_do_next(uid="1", server="fixture")
+                self.assertEqual(plan["daily_plan"]["activities"], [])
+                changed = server.set_saved_task_done(revision, 0, False, planet, clock.now.return_value)["board"]
+                with self.assertRaises(ValueError):
+                    server.set_saved_task_done(revision, 1, True, planet)
+                self.assertNotIn("done", changed["checklist"]["tasks"][1])
+                backup = root / "backup.json"
+                receipts = transfer.export_player(source, backup)
+                self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["format"], "petit-player-v18")
+                self.assertEqual(transfer.restore_player(backup, restored), receipts)
+                readings, _ = transfer.player_packet(source, readings_only=True)
+                self.assertNotIn("saved_task_boards", readings)
+            with patch.object(server, "private_dir", return_value=restored):
+                self.assertEqual(server.get_saved_task_checklist(planet)["board"], changed)
+                plan = await server.what_should_i_do_next(uid="1", server="fixture")
+                self.assertEqual(plan["recommendations"][0]["action"], "Play the wheel")
+                self.assertEqual(plan["daily_plan"]["saved_board"]["revision"], changed["revision"])
+                self.assertEqual(plan["daily_plan"]["checklist_observation"], board.observation())
+                self.assertNotIn("daily_plan", await server.what_should_i_do_next(uid="1", server="fixture", use_saved_checklist=False))
+
     async def test_same_objective_in_different_sets_keeps_independent_checkmarks(self):
         report = daily_tasks.Checklist(tasks=[task("footprints", "Wheel", set_number=1),
                                               task("footprints", "Wheel", set_number=3, done=True),

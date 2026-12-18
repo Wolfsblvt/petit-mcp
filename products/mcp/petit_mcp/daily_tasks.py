@@ -61,7 +61,7 @@ class Checklist(BaseModel):
 
     def needs_current_board(self, task: VisibleTask, now: datetime) -> bool:
         """Use the counter's evidence date as a prompt to check, without assuming a game reset time."""
-        if self.source != "screenshot":
+        if self.source != "screenshot" and self.observed_at is None and task.confirmed_at is None:
             return False
         seen = task.confirmed_at or self.observed_at
         if seen is None:
@@ -250,7 +250,8 @@ async def include(suggestions, report: Checklist, language):
     evidence = report.evidence_note()
     recheck = set(result.get("recheck_indices", ()))
     if recheck and any(report.completion(report.tasks[i]) is not None for i in recheck):
-        suggestions.append({"action": "Check which screenshot tasks are still open.",
+        suggestions.append({"action": "Check which screenshot tasks are still open." if report.source == "screenshot"
+                            else "Check which saved tasks are still open.",
                             "reason": "Confirm today’s task board before choosing an activity." + evidence,
                             "source": source})
     if result["status"] != "ok":

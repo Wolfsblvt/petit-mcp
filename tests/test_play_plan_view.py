@@ -4646,6 +4646,36 @@ async def browser_specimen():
                     updated = await page.evaluate("requests[0].params.arguments.checklist")
                     assert updated == {**screenshot_report, "tasks": [
                         *screenshot_report["tasks"], {"board": "footprints", "title": "Garden", "done": False}]}
+
+                    # A saved screenshot counter should survive the card and the next tool call.
+                    await page.clock.set_fixed_time(datetime.now(UTC))
+                    planet = {"uid": "42", "server": "garden"}
+                    saved_report = {**screenshot_report, "skip_guide": True, "tasks": [
+                        {"board": "footprints", "title": "Wheel", "done": False},
+                        {"board": "footprints", "title": "Pond"}]}
+                    stored = await client.call_tool("save_task_checklist", {"planet": planet, "checklist": saved_report})
+                    assert not stored.isError, stored.content
+                    args = {**planet, "minutes": 15}
+                    read = await client.call_tool("what_should_i_do_next", args)
+                    assert not read.isError, read.content
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": read.structuredContent})
+                    await details.get_by_text("Changes update your saved checklist.", exact=False).wait_for()
+                    await page.evaluate("requests.length = 0")
+                    await details.get_by_role("button", name="Confirm open · Footprints · Wheel").click()
+                    await page.wait_for_function("requests.length === 1")
+                    call = await page.evaluate("requests.shift()")
+                    assert call["params"]["name"] == "save_task_checklist"
+                    assert call["params"]["arguments"]["expected_revision"] == stored.structuredContent["board"]["revision"]
+                    updated = await client.call_tool("save_task_checklist", call["params"]["arguments"])
+                    assert not updated.isError, updated.content
+                    await deliver(id=call["id"], result={"structuredContent": updated.structuredContent})
+                    await answer_tool("what_should_i_do_next", {**args, "checklist": None})
+                    await details.get_by_text("Open · Wheel", exact=False).wait_for()
+                    await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
+                    saved_again = await client.call_tool("get_saved_task_checklist", {"planet": planet})
+                    assert saved_again.structuredContent["board"] == updated.structuredContent["board"]
+                    assert saved_again.structuredContent["board"]["checklist"]["observed_at"] == saved_report["observed_at"]
                 finally:
                     await context.close()
 

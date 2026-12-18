@@ -1065,11 +1065,14 @@
       const recheck = new Set(plan.recheck_indices ?? []);
       const sourceLabel = checklistSource(observation);
       if (sourceLabel) details.append(element("p", sourceLabel, "source"));
-      const report = toolArguments?.checklist;
+      const savedBoard = plan.saved_board;
+      const report = toolArguments?.checklist ?? (savedBoard ? plan.player_report : null);
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {
         details.open = byId("task-search").open || Boolean(byId("checklist").querySelector("details[open]"));
-        details.append(element("p", "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
+        details.append(element("p", savedBoard
+          ? "Changes update your saved checklist. Nothing changes in game."
+          : "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
       }
       function action(row, task, label, changes) {
         const indices = task.report_indices;
@@ -1079,13 +1082,24 @@
         button.setAttribute("aria-label", [label, names[task.board] || task.board, task.title, setLabel(task)]
           .filter(Boolean).join(" · "));
         button.addEventListener("click", () => {
-          const update = screenshot && typeof changes?.done === "boolean"
+          const update = (screenshot || observation?.observed_at) && typeof changes?.done === "boolean"
             ? {...changes, confirmed_at: confirmationTime()}
             : changes;
           const tasks = update
             ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...update} : original)
             : report.tasks.filter((_, i) => !indices.includes(i));
-          choose("your updated boards", {checklist: {...report, tasks}});
+          const checklist = {...report, tasks};
+          if (savedBoard) {
+            callCardTool("save_task_checklist", {checklist, planet: savedBoard.planet, expected_revision: savedBoard.revision}, result => {
+              if (result?.status !== "saved" || !result.board?.revision) {
+                status("Couldn’t save that change. Reopen your plan to check the latest checklist.");
+                return;
+              }
+              choose("your saved boards", {checklist: null}, null, "Saved checklist updated.");
+            });
+          } else {
+            choose("your updated boards", {checklist});
+          }
         });
         const controls = row.querySelector(".options") ?? element("div", "", "options");
         controls.append(button);

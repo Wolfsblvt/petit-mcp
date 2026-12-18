@@ -16,11 +16,11 @@ from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, saved_tasks, seed_shopping, snowfall, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
                                 request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -44,6 +44,7 @@ instructions = (
     "Report the saved reading dates and refresh options, including missing observations. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
     "Mention refresh_warnings when relying on affected data. If a refresh requires sign-in, explain how to reconnect before retrying. "
@@ -80,6 +81,30 @@ def private_dir() -> Path:
 
 def journal() -> Journal:
     return Journal(private_dir() / "companion.sqlite3")
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_saved_task_checklist(planet: PlanetRole | None = None) -> dict[str, Any]:
+    """Read the player's persistent task board, its revision and dated counters. Omit planet for the personal plan.
+    Counter indices are zero-based in checklist.tasks. Verify older reports in game before using them."""
+    return saved_tasks.receipt(saved_tasks.read(journal(), planet))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def save_task_checklist(checklist: daily_tasks.Checklist, planet: PlanetRole | None = None,
+                        expected_revision: UUID | None = None) -> dict[str, Any]:
+    """On request, keep this board for future chats. For a screenshot include its capture time when known and omit done for unreadable checkmarks.
+    For a replacement read get_saved_task_checklist and pass its current revision. Omit planet for the personal plan.
+    Only replace the board the player asked to save or clear (empty tasks). Nothing changes in game."""
+    return saved_tasks.save(journal(), planet, checklist, expected_revision)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict=True)], done: StrictBool,
+                        planet: PlanetRole | None = None, confirmed_at: AwareDatetime | None = None) -> dict[str, Any]:
+    """On request, mark one saved counter done or confirm it open after the player checks in game. Read get_saved_task_checklist
+    for its revision and zero-based index. Include the time with offset when known. Other counters and the capture date stay as saved."""
+    return saved_tasks.check(journal(), planet, revision, index, done, confirmed_at)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -326,8 +351,13 @@ def get_launch_reward_rules() -> dict:
 async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
                                  completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                  available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
-                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
-    """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget."""
+                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
+                                 use_saved_checklist: bool = False, planet: PlanetRole | None = None) -> snowfall.KeepsakePlan:
+    """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget.
+    Use use_saved_checklist=true to include current confirmed counters from the saved plan (omit planet for personal)."""
+    if use_saved_checklist and checklist is None:
+        if board := saved_tasks.read(journal(), planet):
+            checklist = board.for_plan()
     return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
                                has_travel_pass, language, checklist)
 
@@ -1113,10 +1143,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                reserve_goal_ids: list[GoalId] | None = None,
                                pack_round_gifts: bool = False,
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
-                               lowest_favor_first: bool = False) -> PrivatePlayPlan:
+                               lowest_favor_first: bool = False, use_saved_checklist: bool = True) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+    An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
+    or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.
     Set done only when the checkmark or open state is clear. Verify current counters before acting.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
@@ -1171,8 +1203,22 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     board = get_market_observation("crop_list") if watches or crop or harvest is not None or pricing_bag else {}
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
+    saved_board = None
+    if checklist is None and use_saved_checklist:
+        if len(roles) == 1:
+            saved_board = saved_tasks.read(book, PlanetRole.model_validate(roles[0]))
+        elif uid is not None and server is not None:
+            saved_board = saved_tasks.read(book, PlanetRole(uid=uid, server=server))
+        if saved_board is None and uid is None and server is None:
+            saved_board = saved_tasks.read(book, None)
+        if saved_board is not None and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
+            checklist = saved_board.for_plan()
     include_price_watches(suggestions, (watch_result(watch, shop, board, travel) for watch in watches), minutes)
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
+    if daily is not None and saved_board is not None:
+        daily["player_report"] = checklist.player_report()
+        daily["saved_board"] = {"planet": saved_board.planet.model_dump() if saved_board.planet else None,
+                                "revision": str(saved_board.revision), "saved_at": saved_board.saved_at.isoformat()}
     comparison = buyer_comparison(shop, board, crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
     offer = comparison.get("best_with_visit_code")
