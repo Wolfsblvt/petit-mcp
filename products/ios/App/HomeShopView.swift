@@ -841,7 +841,7 @@ private struct HarvestView: View {
                         }
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }),
-                                  prompt: Text("Units").foregroundStyle(.white.opacity(0.78)))
+                                  prompt: Text("Units").foregroundColor(.white.opacity(0.78)))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .monospacedDigit().padding(10)
                             .frame(minWidth: 78, maxWidth: typeSize.isAccessibilitySize ? .infinity : 110, minHeight: 44)
@@ -873,7 +873,7 @@ private struct HarvestView: View {
             Text("Enter the quantities available to sell. Leave other crops blank.")
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("Dough to raise (optional)", text: $target,
-                      prompt: Text("Dough to raise (optional)").foregroundStyle(.white.opacity(0.78)))
+                      prompt: Text("Dough to raise (optional)").foregroundColor(.white.opacity(0.78)))
                 .keyboardType(.numberPad).focused($editing, equals: .target)
                 .padding(14).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
             Text("Leave blank to compare every available stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
