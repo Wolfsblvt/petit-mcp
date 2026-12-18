@@ -2387,6 +2387,24 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Reading status"].exists)
     }
 
+    func testReadingStatusShowsSectionCoverageForSavedCard() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000199", region: "test_region", name: "Section Landing",
+            instant: "2026-12-01T10:00:00Z", dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        openJournalRow("Reading status", in: app)
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                     "Section Landing", "Omnidex categories")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(card.label.contains("Neighbor list"))
+        XCTAssertTrue(card.label.contains("Not recorded"))
+    }
+
     func testPlayerCanOpenGameGuidesBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()

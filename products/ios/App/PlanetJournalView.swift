@@ -621,11 +621,17 @@ private struct SavedGoalSearch: View {
 
 /// A single place to check device reading dates and open the source that can refresh each one.
 private struct ReadingStatusView: View {
+    private struct CardStatus: Identifiable {
+        let latest: PlanetReading
+        let dates: [PlanetReading.Section: Date]
+        var id: PlanetReading.Role { latest.role }
+    }
+
     let cards: DeviceJournal
     let screenshots: ScreenshotButton
     let cardOpen: Bool
     let openCard: () -> Void
-    @State private var readings: [PlanetReading] = []
+    @State private var readings: [CardStatus] = []
     @State private var shop: HomeShopReading?
     @State private var checkIn: WebCheckInReading?
     @State private var cardError = false
@@ -641,11 +647,22 @@ private struct ReadingStatusView: View {
                 if loading && readings.isEmpty { ProgressView() }
                 else if cardError { Text("Couldn’t open the saved Planet Cards.") }
                 else if readings.isEmpty { Text("No saved Planet Card") }
-                ForEach(readings, id: \.role) { reading in
+                ForEach(readings) { card in
                     NavigationLink {
-                        SavedPlanetView(role: reading.role, journal: cards)
+                        SavedPlanetView(role: card.id, journal: cards)
                     } label: {
-                        dateRow(reading.planetName ?? "Planet \(reading.role.uid)", reading.observedAt)
+                        VStack(alignment: .leading, spacing: 6) {
+                            dateRow(card.latest.planetName ?? "Planet \(card.id.uid)", card.latest.observedAt)
+                            ForEach(PlanetReading.Section.allCases, id: \.self) { section in
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(section.rawValue)
+                                    Spacer()
+                                    Text(card.dates[section]?.formatted(date: .abbreviated, time: .standard) ?? "Not recorded")
+                                        .multilineTextAlignment(.trailing)
+                                }
+                                .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
                 Button("Open HoYoLAB Planet Card", action: openCard)
@@ -710,12 +727,18 @@ private struct ReadingStatusView: View {
         loading = true
         defer { loading = false }
         do {
-            var latest: [PlanetReading] = []
+            var latest: [CardStatus] = []
             for role in try await cards.roles() {
-                if let reading = try await cards.latest(for: role) { latest.append(reading) }
+                let history = try await cards.readings(for: role)
+                guard let reading = history.first else { continue }
+                var dates: [PlanetReading.Section: Date] = [:]
+                for section in PlanetReading.Section.allCases {
+                    dates[section] = history.first(where: section.isPresent(in:))?.observedAt
+                }
+                latest.append(CardStatus(latest: reading, dates: dates))
             }
             guard !Task.isCancelled else { return }
-            readings = latest.sorted { $0.observedAt > $1.observedAt }
+            readings = latest.sorted { $0.latest.observedAt > $1.latest.observedAt }
             cardError = false
         } catch { cardError = true }
         do { shop = try await HomeShopJournal.appDisplay.read(); shopError = false }

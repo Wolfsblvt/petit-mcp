@@ -129,14 +129,12 @@ struct ReadingReport {
             sections[index, default: []].append(name)
             return index
         }
-        latest("Profile") { $0.counters.keys.contains { $0.hasPrefix("profile.") } }
-        latest("Account activity") { !$0.activity.isEmpty }
-        latest("Record card") { $0.counters.keys.contains { $0.hasPrefix("record_card.") } }
-        latest("Omnidex summary") { reading in
-            reading.counters.keys.contains { $0.hasPrefix("omnidex.") && !$0.hasPrefix("omnidex.categories.") }
+        var sectionIndices: [PlanetReading.Section: Int] = [:]
+        for section in PlanetReading.Section.allCases {
+            sectionIndices[section] = latest(section.rawValue, matching: section.isPresent(in:))
         }
-        let categoryIndex = latest("Omnidex categories") { $0.hasCategoryList }
-        let rosterIndex = latest("Neighbor list") { $0.roster != nil }
+        let categoryIndex = sectionIndices[.categories]
+        let rosterIndex = sectionIndices[.neighbors]
 
         var reports = [Self(text: "Latest saved reading for each section. These dates don’t confirm a live connection.")]
         for (index, names) in sections.sorted(by: { $0.key < $1.key }) {

@@ -14,7 +14,7 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
-Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
 
 ## Take a little outing
 
