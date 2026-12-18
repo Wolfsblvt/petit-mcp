@@ -15,6 +15,10 @@
     const viewName = "setup checklist";
 
     function setupRequestMatches(data, args) {
+      if (args?.goal_id) {
+        return data?.goal_id === args.goal_id && Boolean(data.role?.uid && data.role?.server) &&
+          Array.isArray(data.requirements) && data.requirements.length > 0;
+      }
       if (!data || !args || !samePlanet(data.role, args) || !Array.isArray(data.requirements) || !Array.isArray(args.requirements) ||
           data.requirements.length !== args.requirements.length || (data.setup_name ?? null) !== (args.setup_name ?? null)) return false;
       if (data.captured_at ? Date.parse(data.captured_at) !== Date.parse(args.captured_at) : args.captured_at != null) return false;
@@ -31,7 +35,10 @@
         const {item_id, ...original} = row;
         return itemID ? {...original, item_id: itemID} : original;
       });
-      const args = {...toolArguments, requirements};
+      const goalID = data.goal_id;
+      const args = toolArguments.goal_id ? {...data.role, requirements, language: toolArguments.language || "eng",
+        ...(data.setup_name ? {setup_name: data.setup_name} : {}), ...(data.captured_at ? {captured_at: data.captured_at} : {})}
+        : {...toolArguments, requirements};
       byId("setup-feedback").textContent = "Checking your setup against the bag…";
       callCardTool(toolName, args, updated => {
         if (!setupRequestMatches(updated, args)) {
@@ -39,11 +46,11 @@
           return;
         }
         toolArguments = args;
-        render({structuredContent: updated});
-        byId("setup-feedback").textContent = "Setup comparison updated.";
+        render({structuredContent: goalID ? {...updated, goal_id: goalID} : updated});
+        byId("setup-feedback").textContent = goalID ? "Comparison updated. Save the revised choices to the goal through chat." : "Setup comparison updated.";
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
-            setup_name: updated.setup_name, setup_requirements: updated.requirements}}});
+            setup_name: updated.setup_name, setup_requirements: updated.requirements, ...(goalID ? {setup_goal_id: goalID} : {})}}});
         }
       });
     }
@@ -115,6 +122,10 @@
 
     function render(result) {
       const data = result?.structuredContent;
+      if (toolArguments?.goal_id && !setupRequestMatches(data, toolArguments)) {
+        return status(data?.status === "not_found" ? "This goal has no saved setup checklist." :
+          "Couldn’t confirm this saved setup. Ask your assistant to reopen it.");
+      }
       if (result?.isError || !Array.isArray(data?.requirements) || !data.requirements.length) {
         return status("Ask your assistant to read the required items and quantities from a setup screenshot.");
       }

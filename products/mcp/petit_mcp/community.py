@@ -1357,7 +1357,7 @@ def application(settings: CommunitySettings, keys=None):
             raise ValueError("Give the goal a title.")
         return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
     async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
         """Recompare a saved setup goal with the dated backpack of its own planet. See list_goals for its ID.
         The result retains unresolved names, confirmed items and the optional source page ID. Read-only in your workspace."""

@@ -753,7 +753,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
     return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
 async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
     """Recompare the exact saved setup goal with the dated backpack of its own planet. See list_goals for its ID.
     The result retains unresolved names, confirmed items and the optional source page ID. It does not change the goal or bag."""
