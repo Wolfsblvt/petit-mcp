@@ -4924,7 +4924,86 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await context.close()
 
 
+async def calendar_browser_specimen(preview: Path | None = None):
+    from playwright.async_api import async_playwright
+
+    request = {"starting": "2026-03-08", "language": "eng", "windows": 3}
+    result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-08T10:00:00Z",
+              "starting": request["starting"], "market": [
+                  {"start": "2026-03-08T06:00:00", "end": "2026-03-15T05:59:59", "featured_crops": ["Pear", "Wheat"]},
+                  {"start": "2026-03-15T06:00:00", "end": "2026-03-22T05:59:59", "featured_crops": ["Rice"]}],
+              "seasons": [{"start": "2026-03-01T06:00:00", "end": "2026-05-31T05:59:59", "season": "spring"}]}
+    new_request = {**request, "starting": "2026-03-16"}
+    updated = {**result, "starting": new_request["starting"], "market": result["market"][1:]}
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            tool = tools["show_game_calendar"]
+            assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/game-calendar-v1.html"
+            source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "calendar-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                        else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')calls.push(m);
+                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+
+                    async def deliver(message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def reply(report):
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": "get_game_calendar", "arguments": new_request}, call
+                        await deliver({"id": call["id"], "result": {"structuredContent": report}})
+
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_role("heading", name="Pear · Wheat").wait_for()
+                    assert await frame.locator("#calendar-market li[data-overlap=true]").count() == 1
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_label("In-game date").fill(new_request["starting"])
+                    await frame.get_by_role("button", name="Show date").click()
+                    await reply(result)  # A stale reply cannot replace the requested date.
+                    await frame.get_by_text("Couldn’t confirm the selected date. Previous windows are still shown.").wait_for()
+                    assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 1
+                    await frame.get_by_role("button", name="Show date").click()
+                    await reply(updated)
+                    await frame.get_by_text("From 2026-03-16").wait_for()
+                    assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 0
+                    await page.wait_for_function("updates.length===1")
+                    assert await page.evaluate("updates.shift().params.structuredContent.game_calendar.starting") == new_request["starting"]
+                    await page.set_viewport_size({"width": 900, "height": 844})
+                    await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
+                    await frame.locator("html[style*='dark']").wait_for()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
     asyncio.run(setup_browser_specimen())
     asyncio.run(gift_browser_specimen())
+    asyncio.run(calendar_browser_specimen())

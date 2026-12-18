@@ -1,0 +1,84 @@
+    <section id="card" hidden>
+      <header class="gift-intro">
+        <p class="label">Game calendar</p>
+        <h1 id="calendar-headline">Plan ahead</h1>
+        <p id="calendar-date-label"></p>
+        <p id="calendar-observed" class="source"></p>
+      </header>
+      <form id="calendar-form" class="calendar-date options" hidden>
+        <label for="calendar-date">In-game date</label>
+        <input id="calendar-date" type="date" required>
+        <button id="calendar-submit" type="submit">Show date</button>
+      </form>
+      <p id="calendar-feedback" class="source" role="status"></p>
+      <h2>Featured Greenmarket crops</h2>
+      <ol class="calendar-timeline" id="calendar-market"></ol>
+      <h2>Seasons</h2>
+      <ol class="calendar-timeline" id="calendar-seasons"></ol>
+      <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
+    </section>
+    <script>
+    const toolName = "show_game_calendar";
+    const viewName = "game calendar";
+    const dateField = document.getElementById("calendar-date");
+    let calendarBusy = false;
+
+    function dateLabel(value) { return value.replace("T", " "); }
+    function drawWindows(id, rows, day, name) {
+      const list = byId(id);
+      list.replaceChildren();
+      for (const row of rows) {
+        const overlaps = row.start.slice(0, 10) <= day && row.end.slice(0, 10) >= day;
+        const entry = element("li", "");
+        entry.dataset.overlap = String(overlaps);
+        entry.append(element("p", overlaps ? "On this game date" : "Upcoming", "label"),
+                     element("h3", name(row)), element("p", dateLabel(row.start) + " – " + dateLabel(row.end), "source"));
+        list.append(entry);
+      }
+      if (!rows.length) list.append(element("li", "No published windows from this date.", "source"));
+    }
+    function showCalendar(report) {
+      byId("calendar-date-label").textContent = "From " + report.starting;
+      byId("calendar-observed").textContent = "Miracle Parade · Read " + seenAt(report.observed_at);
+      dateField.value = report.starting;
+      drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
+      drawWindows("calendar-seasons", report.seasons, report.starting, row => row.season.charAt(0).toUpperCase() + row.season.slice(1));
+      byId("calendar-form").hidden = !hostCapabilities.serverTools;
+      byId("card").hidden = false;
+      byId("status").hidden = true;
+    }
+    function validCalendar(report) {
+      return report?.status === "ok" && typeof report.starting === "string" && Array.isArray(report.market) && Array.isArray(report.seasons);
+    }
+    function render(result) {
+      calendarBusy = false;
+      byId("calendar-submit").disabled = false;
+      byId("calendar-feedback").textContent = "";
+      if (result?.isError || !validCalendar(result?.structuredContent)) return status("Couldn’t open the calendar. Try again when the public source is available.");
+      showCalendar(result.structuredContent);
+    }
+    document.getElementById("calendar-form").onsubmit = event => {
+      event.preventDefault();
+      if (calendarBusy || !dateField.validity.valid || !hostCapabilities.serverTools) return;
+      const starting = dateField.value;
+      calendarBusy = true;
+      byId("calendar-submit").disabled = true;
+      byId("calendar-feedback").textContent = "Checking calendar…";
+      const args = {starting, windows: toolArguments?.windows ?? 3, language: toolArguments?.language ?? "eng"};
+      callCardTool("get_game_calendar", args, report => {
+        calendarBusy = false;
+        byId("calendar-submit").disabled = false;
+        if (!validCalendar(report) || report.starting !== starting) {
+          byId("calendar-feedback").textContent = "Couldn’t confirm the selected date. Previous windows are still shown.";
+          return;
+        }
+        showCalendar(report);
+        byId("calendar-feedback").textContent = "Calendar updated.";
+        if (hostCapabilities.updateModelContext?.structuredContent) {
+          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {game_calendar: report}}});
+        } else if (hostCapabilities.updateModelContext?.text) {
+          send({id: nextId++, method: "ui/update-model-context", params: {content: [{type: "text", text: "The player selected game calendar date " + starting + "."}]}});
+        }
+      });
+    };
+    </script>

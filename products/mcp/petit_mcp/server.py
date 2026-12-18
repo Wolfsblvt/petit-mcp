@@ -46,6 +46,7 @@ instructions = (
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
+    "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
@@ -75,6 +76,7 @@ CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 SETUP_VIEW = "ui://petit-planet/setup-v1.html"
 GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
+CALENDAR_VIEW = "ui://petit-planet/game-calendar-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
@@ -420,6 +422,13 @@ async def get_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, 
     """Find published seasons and featured Greenmarket crops from the specified in-game date, including upcoming windows.
     Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
     return await catalogue.game_calendar(starting, windows, language)
+
+
+@mcp.tool(title="Explore the game calendar", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
+async def show_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, le=8)] = 3,
+                             language: Language = "eng") -> dict[str, Any]:
+    """Display published crop rotations and seasons in an interactive calendar. Give an explicit in-game date."""
+    return await get_game_calendar(starting, windows, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1503,6 +1512,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(CALENDAR_VIEW, title="Game calendar", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def calendar_view() -> str:
+        """Show published season and Greenmarket crop rotation dates."""
+        return _assistant_card("game-calendar.html")
+
     @app.resource(GIFT_VIEW, title="Compare Neighbor gifts", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def gift_view() -> str:
         """Compare published reactions and item traits alongside dated category guidance."""

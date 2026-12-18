@@ -139,6 +139,14 @@
     #gift-search button:disabled, .gift-item button:disabled { opacity: .6; cursor: default; }
     #gift-search .options { align-items: center; }
     #gift-search-note:empty { display: none; }
+    .calendar-timeline { list-style: none; margin: .65rem 0 1.2rem; padding: 0; }
+    .calendar-timeline li { position: relative; border-inline-start: 2px solid var(--rule); padding: .25rem 0 1rem 1rem; margin-inline-start: .35rem; }
+    .calendar-timeline li::before { content: ""; position: absolute; inset-inline-start: -.36rem; top: .5rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--rule); }
+    .calendar-timeline li[data-overlap="true"] { border-color: var(--leaf); }
+    .calendar-timeline li[data-overlap="true"]::before { background: var(--leaf); }
+    .calendar-timeline li h3 { margin: .1rem 0; font-size: 1.05rem; }
+    .calendar-date { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .8rem 0; }
+    .calendar-date input { min-height: 44px; border: 1px solid var(--rule); border-radius: .5rem; padding: .4rem; color: var(--ink); background: var(--paper); font: inherit; }
     @media (min-width: 700px) {
       .setup-card:not([hidden]):has(#setup-stops:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 1.6rem; }
       .setup-card > header, .setup-card > #setup-coverage { grid-column: 1 / -1; }

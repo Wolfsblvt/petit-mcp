@@ -89,6 +89,8 @@ Ask “How do I raise Neighbor Bond?” or “How do Vignettes work?” `search_
 
 Ask “Which crops will be featured next week?” or “When does spring begin?” `get_game_calendar` uses the [public community calendar](https://miracleparade.com/calendar) to return season and featured Greenmarket crop windows starting from a date you supply. A day containing a rotation boundary can include two windows. Read the start and end in the game's server clock. Prices, shop stock and account availability come from their respective readings, which may change independently.
 
+In a compatible MCP Apps client, `show_game_calendar` opens the same schedule as an interactive timeline. Change the in-game date and choose **Show date** to compare another period. The card keeps the previous successful schedule visible if the new lookup fails.
+
 Ask “What new announcements have I missed?” `get_game_news` returns recent official notice links indexed by Miracle Parade, optionally from a specified date. Published titles and dates are accompanied by community summaries when available. Open the official notice to verify event dates, complete terms and eligibility. The companion cannot determine participation from a notice.
 
 For Heyu, the two guides checked on December 17 agree on white and black items and desserts, and flag dishes that contain fish or seafood. These are leads for checking your bag in game. The gift planner only packs individually listed items with a positive recorded count. [Heyu at PetitPlanet.tools](https://petitplanet.tools/neighbors/heyu#what-to-give-heyu) · [Heyu’s wiki gift preferences](https://petitplanetwiki.net/neighbors/heyu/#gift-preferences)

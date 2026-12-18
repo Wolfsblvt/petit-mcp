@@ -145,3 +145,4 @@ if __name__ == "__main__":
     cards = runpy.run_path(str(tests / "test_play_plan_view.py"))
     asyncio.run(cards["browser_specimen"]())
     asyncio.run(cards["gift_browser_specimen"]())
+    asyncio.run(cards["calendar_browser_specimen"]())
