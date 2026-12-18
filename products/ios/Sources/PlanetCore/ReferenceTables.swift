@@ -33,6 +33,34 @@ public struct ReferenceTable: Decodable, Sendable {
         public let id, section, sectionTitle: String
         public let fields: [Field]
         public var report: String { fields.map { "\($0.label): \($0.value)" }.joined(separator: " · ") }
+
+        /// Build a draft from a named Vignette row while retaining source and unresolved categories.
+        public func vignetteGoal(readAt: Date) -> PlayGoal? {
+            guard let name = fields.first(where: { $0.id == "name" })?.value else { return nil }
+            let published = fields.first(where: { $0.id == "items" })?.items ?? []
+            var items: [SavedSetup.Item] = []
+            for reference in published {
+                guard let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { continue }
+                items.append(.init(reference: reference, quantity: quantity))
+            }
+            if let flexible = fields.first(where: { $0.id == "other" })?.value {
+                for part in flexible.split(separator: ";") {
+                    let text = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard text.range(of: #"^[^,;/\n]+\s[xX×]\s*[0-9]+$"#, options: .regularExpression) != nil,
+                          let count = ScreenshotCount.candidate(text), count.quantity > 0,
+                          let label = ScreenshotText.name(text) else { continue }
+                    items.append(.init(requirement: .init(name: label, quantity: count.quantity), selected: nil, requiresChoice: true))
+                }
+            }
+            guard !items.isEmpty else { return nil }
+            let setup = SavedSetup(capturedAt: nil, items: items, referenceURL: ReferenceTable.source("vignettes"), referenceReadAt: readAt)
+            guard setup.valid else { return nil }
+            var goal = PlayGoal(title: name)
+            goal.setup = setup
+            let notes = fields.filter { $0.id != "name" }.map { "\($0.label): \($0.value)" }
+            goal.setNote((notes + ["Published reference. Check the actual setup checklist and confirm flexible or unresolved requirements before building."]).joined(separator: "\n"))
+            return goal
+        }
     }
 
     private struct Section: Decodable, Sendable {

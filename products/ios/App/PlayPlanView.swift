@@ -478,7 +478,7 @@ struct PlayGoalEditor: View {
                     .accessibilityIdentifier("play-goal-note")
                 if let setup = goal.setup {
                     Section("Saved setup checklist") {
-                        Text(setup.capturedAt.map { "Captured " + $0.formatted() } ?? "Capture time unknown")
+                        Text(setup.sourceLabel)
                             .font(.footnote).foregroundStyle(.secondary)
                         ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
                             VStack(alignment: .leading, spacing: 4) {
@@ -503,7 +503,7 @@ struct PlayGoalEditor: View {
                             Text("Choose each exact item only once before saving.")
                                 .foregroundStyle(.secondary)
                         }
-                        if !setup.gatheringTargets.isEmpty, !sample {
+                        if !setup.gatheringTargets.isEmpty, scope.role != nil, !sample {
                             NavigationLink("Find stops for selected items") {
                                 SetupGatheringReport(scope: scope, targets: setup.gatheringTargets)
                             }

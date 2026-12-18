@@ -4,6 +4,29 @@ import XCTest
 import PlanetTools
 
 final class ScreenshotReferenceTests: XCTestCase {
+    func testPublishedVignetteDraftRetainsItsSourceAndFlexibleRequirements() async throws {
+        let table = try JSONDecoder().decode(ReferenceTable.self, from: Data(#"{"title":{"eng":"Sample Vignettes"},"sections":[{"id":"eco","columns":[{"key":"name","label":{"eng":"Vignette"}},{"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Flexible items"}}],"rows":[{"name":{"eng":"Sample Garden"},"items":[{"ref":"furniture.10","name":{"eng":"Bench"},"qty":2}],"other":{"eng":"Flower x2; Shrub x3"}},{"name":{"eng":"Sample Thicket"},"other":{"eng":"Shrub x4"}}]}]}"#.utf8))
+        let stamp = Date(timeIntervalSince1970: 3600)
+        let row = try XCTUnwrap(table.matches(query: "Sample Garden").first)
+        let draft = try XCTUnwrap(row.vignetteGoal(readAt: stamp))
+        let setup = try XCTUnwrap(draft.setup)
+        XCTAssertEqual(setup.referenceURL, ReferenceTable.source("vignettes"))
+        XCTAssertEqual(setup.referenceReadAt, stamp)
+        XCTAssertNil(setup.capturedAt)
+        XCTAssertEqual(setup.gatheringTargets, ["furniture.10": 2])
+        XCTAssertEqual(setup.items.map(\.name), ["Bench", "Flower", "Shrub"])
+        XCTAssertEqual(setup.items.map(\.quantity), [2, 2, 3])
+        let journal = PlayGoalJournal()
+        let plan = try await journal.read(.personal)
+        XCTAssertTrue(setup.items[1].comparison(in: plan).contains("confirmed qualifies"))
+        let restored = try JSONDecoder().decode(SavedSetup.self, from: JSONEncoder().encode(setup))
+        XCTAssertEqual(restored, setup)
+        let categoryRow = try XCTUnwrap(table.matches(query: "Sample Thicket").first)
+        let categorySetup = try XCTUnwrap(categoryRow.vignetteGoal(readAt: stamp)?.setup)
+        XCTAssertEqual(categorySetup.items.first?.quantity, 4)
+        XCTAssertTrue(categorySetup.gatheringTargets.isEmpty)
+    }
+
     func testBackpackSearchOnlyProvidesPublicCatalogueIconLinks() throws {
         let valid = "https://cdn.miracleparade.com/icons/example.webp"
         for (link, expected) in [(valid, valid), ("https://another.example/icons/example.webp", nil),

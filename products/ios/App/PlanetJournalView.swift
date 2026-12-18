@@ -822,7 +822,9 @@ private struct PlanetTimeline: View {
                 NavigationLink("Neighbor gift guide") {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
-                NavigationLink("Game guides") { GameGuidesView() }
+                NavigationLink("Game guides") {
+                    GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
                 NavigationLink("Daily tasks") {
                     DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
@@ -1706,7 +1708,7 @@ struct JournalAnswerLinks: View {
             }
         }
         if used.contains("search_game_guides") {
-            NavigationLink("Explore game guides") { GameGuidesView() }
+            NavigationLink("Explore game guides") { GameGuidesView(journal: goals, scope: scope, sample: sample) }
         }
         if used.contains("get_game_calendar") {
             NavigationLink("Open game calendar") { GameCalendarView() }
@@ -1714,8 +1716,8 @@ struct JournalAnswerLinks: View {
         if used.contains("get_game_news") {
             NavigationLink("Open game news") { GameNewsView() }
         }
-        if used.contains("lookup_game_reference") {
-            NavigationLink("Browse reference tables") { ReferenceTablesView() }
+        if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette"]) {
+            NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }
         }
         if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake"]) {
             NavigationLink("Season of Snowfall") {

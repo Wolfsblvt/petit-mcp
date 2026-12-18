@@ -224,6 +224,8 @@ Open **Latest game announcements** to browse the official notice links indexed b
 
 Open **Gameplay reference tables** to browse the public tables for detailed progression, achievements, Neighbor requests, weather, Vignettes and other game facts. Choose a table and filter its rows by a name or keyword. Where a table has sections, choose one to narrow the results. The phone fetches the public table; your filter stays on-device. Sprout can use the same reference lookup.
 
+On a Vignette entry, tap **Plan this setup** to add its published checklist to the open play plan. Its source and read date stay with the goal. Specific public items keep their catalogue IDs; flexible categories ask you to choose an item that qualifies in game. If a newer screenshot shows different requirements, use the screenshot checklist for your plan.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.

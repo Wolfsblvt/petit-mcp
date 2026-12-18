@@ -80,6 +80,16 @@ struct GameGuidesView: View {
     @State private var loading = false
     @State private var failure: String?
 
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false) {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+    }
+
     private let suggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
 
     var body: some View {
@@ -110,7 +120,7 @@ struct GameGuidesView: View {
                         Label("Latest game announcements", systemImage: "newspaper")
                     }
                     NavigationLink {
-                        ReferenceTablesView()
+                        ReferenceTablesView(journal: journal, scope: scope, sample: sample)
                     } label: {
                         Label("Gameplay reference tables", systemImage: "books.vertical")
                     }
@@ -332,6 +342,16 @@ struct ReferenceTablesView: View {
     @State private var failure: String?
     @State private var attempt = 0
 
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false) {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+    }
+
     var body: some View {
         List {
             if let listings {
@@ -339,7 +359,7 @@ struct ReferenceTablesView: View {
                 if results.isEmpty { Text("No matching reference tables.").foregroundStyle(.secondary) }
                 ForEach(results) { listing in
                     NavigationLink {
-                        ReferenceRowsView(listing: listing)
+                        ReferenceRowsView(listing: listing, journal: journal, scope: scope, sample: sample)
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(listing.name).font(.headline)
@@ -364,13 +384,24 @@ struct ReferenceTablesView: View {
 }
 
 private struct ReferenceRowsView: View {
+    private struct SetupDraft: Identifiable {
+        let goal: PlayGoal
+        let matchID: String
+        var id: UUID { goal.id }
+    }
     let listing: ReferenceTable.Listing
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
     @State private var table: ReferenceTable?
     @State private var query = ""
     @State private var section: String?
     @State private var visible = 12
     @State private var failure: String?
     @State private var attempt = 0
+    @State private var readAt: Date?
+    @State private var draft: SetupDraft?
+    @State private var saved: Set<String> = []
 
     var body: some View {
         ScrollView {
@@ -393,6 +424,15 @@ private struct ReferenceRowsView: View {
                                     Text(field.value).font(.headline)
                                 } else {
                                     Text("\(field.label): \(field.value)").font(.subheadline)
+                                }
+                            }
+                            if listing.key == "vignettes", !sample, let readAt,
+                               let goal = match.vignetteGoal(readAt: readAt) {
+                                if saved.contains(match.id) {
+                                    Text("Added to your play plan").font(.footnote).foregroundStyle(.secondary)
+                                } else {
+                                    Button("Plan this setup") { draft = SetupDraft(goal: goal, matchID: match.id) }
+                                        .buttonStyle(.bordered)
                                 }
                             }
                         }
@@ -418,8 +458,20 @@ private struct ReferenceRowsView: View {
         .onChange(of: section) { _, _ in visible = 12 }
         .task(id: attempt) {
             failure = nil
-            do { table = try await CatalogueReader.shared.referenceTable(listing.key) }
+            do {
+                let result = try await CatalogueReader.shared.referenceTable(listing.key)
+                try Task.checkCancellation()
+                table = result
+                readAt = .now
+            }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+        .sheet(item: $draft) { entry in
+            PlayGoalEditor(goal: entry.goal, existing: false, journal: journal, scope: scope, sample: sample,
+                           save: { edited in
+                               _ = try await journal.save(edited, in: scope)
+                               saved.insert(entry.matchID)
+                           }, delete: {})
         }
     }
 }

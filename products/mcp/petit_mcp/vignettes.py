@@ -22,7 +22,7 @@ async def plan(name: str, records: list[dict], language: str, reports: GiftRepor
         if not isinstance(group, dict) or not isinstance(group.get("rows"), list):
             return {"status": "source_schema_changed", "source": catalogue.SOURCE}
         for row in group["rows"]:
-            if not isinstance(row, dict) or "items" not in row:
+            if not isinstance(row, dict) or ("items" not in row and "other" not in row):
                 continue
             keys = catalogue.title_keys(row.get("name"), language)
             if any(query in key for key in keys):

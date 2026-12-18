@@ -15,10 +15,12 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                "items": [{"ref": "furniture.10", "name": {"eng": "Sample Bench"}, "qty": 2},
                          {"ref": "furniture.11", "name": {"eng": "Sample Arch"}, "qty": 1}],
                "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}]}
-        table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}]}]}
+        category_only = {"name": {"eng": "Sample Thicket"}, "other": {"eng": "Shrub x4"}}
+        table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}, category_only]}]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table},
-                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"}}]}]) as source:
+                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"}}]},
+                    {"status": "ok", "data": table}]) as source:
             server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
             server.record_bag_counts("43", "one", {"furniture.11": 20}, stamp)
             _, answer = await server.mcp.call_tool("plan_vignette", {"name": "Sample Garden", "uid": "42", "server": "one"})
@@ -30,6 +32,9 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(second["needed"])
             self.assertEqual(source.await_args_list[0].args, ("/datasets/vignettes",))
             self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
+            _, category = await server.mcp.call_tool("plan_vignette", {"name": "Sample Thicket", "uid": "42", "server": "one"})
+            self.assertEqual(category["vignette"]["other_requirement"], "Shrub x4")
+            self.assertNotIn("gathering", category)
 
     async def test_saved_setup_goal_recompares_only_its_planet_and_retains_choices(self):
         index = [{"id": "furniture.10", "name": "Bluebell pot"}]
