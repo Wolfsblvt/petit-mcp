@@ -97,6 +97,38 @@ public actor CatalogueReader {
         return passages
     }
 
+    /// Published rotations use game-server wall times independent of the player's local clock.
+    public struct GameCalendar: Decodable, Sendable {
+        public struct Window: Decodable, Sendable {
+            public let start, end: String
+            public let season: String?
+            private let groups: [CropGroup]?
+            private struct CropGroup: Decodable, Sendable { let crops: [LocalText] }
+
+            public var featuredCrops: [String] {
+                var seen = Set<String>()
+                return (groups ?? []).flatMap(\.crops).compactMap(\.eng).filter { seen.insert($0).inserted }
+            }
+        }
+        public let seasons, market: [Window]
+    }
+
+    /// Return windows overlapping or following an explicit game date, no device timezone conversion.
+    public func gameCalendar(starting: String, windows: Int = 3) async throws -> GameCalendar {
+        guard NeighborGuide.BirthdayCalendar.gameDate(starting) != nil, (1...8).contains(windows) else {
+            throw Failure.invalidQuery
+        }
+        let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
+        func upcoming(_ rows: [GameCalendar.Window]) throws -> [GameCalendar.Window] {
+            guard rows.allSatisfy({ row in
+                row.start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil &&
+                row.end.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil && row.start <= row.end
+            }) else { throw Failure.unavailable }
+            return Array(rows.filter { String($0.end.prefix(10)) >= starting }.sorted { $0.start < $1.start }.prefix(windows))
+        }
+        return GameCalendar(seasons: try upcoming(response.seasons), market: try upcoming(response.market))
+    }
+
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)

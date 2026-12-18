@@ -26,6 +26,33 @@ enum CatalogueLookup {
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let calendar = Tool(name: "get_game_calendar", title: "When are the next market and season windows?",
+        description: "Look up published Miracle Parade season and featured crop windows for an explicit in-game date. Times use the game's server clock without offsets. Check live player market bids separately.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
+                      "properties": ["starting": ["type": "string", "format": "date"],
+                                     "windows": ["type": "integer", "minimum": 1, "maximum": 8]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func calendarReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "starting" || $0 == "windows" }),
+              case .string(let starting) = arguments["starting"],
+              NeighborGuide.BirthdayCalendar.gameDate(starting) != nil,
+              case .int(let windows) = arguments["windows"] ?? .int(3), (1...8).contains(windows) else {
+            throw MCPError.invalidParams("Give the in-game date as YYYY-MM-DD and optionally 1 to 8 windows.")
+        }
+        let schedule = try await reader.gameCalendar(starting: starting, windows: windows)
+        var lines = ["Miracle Parade calendar · from \(starting) · https://miracleparade.com/calendar"]
+        for season in schedule.seasons {
+            lines.append("\(season.season ?? "Unknown season") · \(season.start) – \(season.end)")
+        }
+        for market in schedule.market {
+            lines.append("Featured crops: \(market.featuredCrops.joined(separator: ", ")) · \(market.start) – \(market.end)")
+        }
+        if schedule.seasons.isEmpty || schedule.market.isEmpty { lines.append("Some schedule windows are unavailable for this date.") }
+        lines.append("Times use the game server clock. Featured crops are reference rotations, and live bids require current market readings.")
+        return lines.joined(separator: "\n")
+    }
+
     static func guideReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],

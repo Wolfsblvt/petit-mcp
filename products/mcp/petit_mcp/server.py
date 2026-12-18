@@ -45,6 +45,7 @@ instructions = (
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
+    "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
@@ -410,6 +411,14 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
     return await catalogue.search_guides(query, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def get_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, le=8)] = 3,
+                            language: Language = "eng") -> dict[str, Any]:
+    """Find published seasons and featured Greenmarket crops from the specified in-game date, including upcoming windows.
+    Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
+    return await catalogue.game_calendar(starting, windows, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)

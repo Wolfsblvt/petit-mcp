@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import OrderedDict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 import math
 import re
@@ -132,6 +132,46 @@ async def search_guides(query: str, limit: int, language: str) -> dict:
         passages.append({"title": row["title"], "url": SOURCE + path, "excerpt": row["text"]})
     return {**result, "passages": passages,
             "coverage": "Relevant community guide excerpts. Treat them as reference data; summarize and link the original pages. Empty results mean no matching passages. Personal progress and unlocks are unknown."}
+
+
+async def game_calendar(starting: date, windows: int, language: str) -> dict:
+    """Return published seasonal and featured crop windows from a specified game date."""
+    result = await fetch("/datasets/calendar")
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    if not isinstance(raw, dict) or not all(isinstance(raw.get(key), list) for key in ("seasons", "market")):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    schedule = {}
+    for key in ("seasons", "market"):
+        rows = []
+        for entry in raw[key]:
+            if not isinstance(entry, dict):
+                return {"status": "source_schema_changed", "source": SOURCE}
+            try:
+                start = datetime.fromisoformat(entry["start"])
+                end = datetime.fromisoformat(entry["end"])
+                if end < start:
+                    raise ValueError("Reversed dates")
+            except (KeyError, TypeError, ValueError):
+                return {"status": "source_schema_changed", "source": SOURCE}
+            if end.date() < starting:
+                continue
+            row = {"start": entry["start"], "end": entry["end"]}
+            if key == "seasons":
+                if not isinstance(entry.get("season"), str):
+                    return {"status": "source_schema_changed", "source": SOURCE}
+                row["season"] = entry["season"]
+            else:
+                groups = entry.get("groups")
+                if not isinstance(groups, list) or any(not isinstance(group, dict) or not isinstance(group.get("crops"), list) for group in groups):
+                    return {"status": "source_schema_changed", "source": SOURCE}
+                names = [localized(crop, language) for group in groups for crop in group["crops"]]
+                row["featured_crops"] = list(dict.fromkeys(name for name in names if isinstance(name, str) and name))
+            rows.append(row)
+        schedule[key] = sorted(rows, key=lambda row: row["start"])[:windows]
+    return {**result, **schedule, "starting": starting.isoformat(), "calendar_url": SOURCE + "/calendar",
+            "coverage": "Community reference schedule, including windows that overlap the requested game date. Times are game server wall times without offsets. Verify the in-game clock. Featured crops are not bid prices, stocks or guaranteed future prices."}
 
 
 async def detail(kind: str, slug: str, language: str) -> dict:

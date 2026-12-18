@@ -1,6 +1,7 @@
 """Verify that cached reference data and provider backoff survive repeated agent calls."""
 
 import asyncio
+from datetime import date
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,26 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_game_calendar_overlapping_windows_and_featured_crops(self):
+        from petit_mcp.server import get_game_calendar
+
+        def window(start, end):
+            return {"start": start + "T06:00:00", "end": end + "T05:59:59"}
+        raw = {"seasons": [{**window("2026-12-01", "2027-01-01"), "season": "winter"}], "market": [
+            {**window("2026-12-08", "2026-12-15"), "groups": [{"crops": [{"eng": "Wheat", "deu": "Weizen"}], "value": 100}]},
+            {**window("2026-12-15", "2026-12-22"), "groups": [{"crops": [{"eng": "Rice"}, {"eng": "Rice"}]}]},
+            {**window("2026-12-01", "2026-12-08"), "groups": []},
+        ]}
+        with patch.object(catalogue, "fetch", side_effect=lambda *args: {"status": "ok", "data": raw}) as lookup:
+            result = await get_game_calendar(date(2026, 12, 15), windows=2, language="deu")
+            lookup.assert_awaited_once_with("/datasets/calendar")
+            self.assertEqual([row["featured_crops"] for row in result["market"]], [["Weizen"], ["Rice"]])
+            self.assertEqual(result["seasons"][0]["season"], "winter")
+            self.assertNotIn("value", result["market"][0])
+            late = await get_game_calendar(date(2027, 2, 1))
+            self.assertEqual(late["market"], [])
+            self.assertEqual(late["seasons"], [])
+
     async def test_guide_search_keeps_source_pages_and_handles_empty_or_invalid_replies(self):
         from petit_mcp.server import search_game_guides
 
