@@ -40,6 +40,16 @@ Ask the assistant to “remember this” for a direct save. The `remember_journa
 
 Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` with pages uses `petit-player-v16` and includes pictures and corrections. Restore into a fresh directory. Readings-only exports exclude the pages.
 
+### Keep several moments from the desktop album
+
+Select individual screenshot files, or an album folder containing the pictures you want to keep. The local command imports its immediate PNG and JPEG files, each as its own page. It keeps the original bytes and skips pictures already saved in the same journal. An unreadable file is reported beside the successful saves. Retrying the selection preserves existing pages and their visibility.
+
+```sh
+uv run python -m petit_mcp.pages --state-dir PATH --moments "PhotoAlbum" --use-album-dates
+```
+
+Use `--use-album-dates` only after checking that the game's numeric filenames give the dates you expect. Other filenames leave the capture time unknown. Omit the flag if you want to add dates later, or give `--happened-at` with an offset when all selected pictures share the same capture time. Include `--uid` and `--server` to choose a planet, or omit both for your personal journal. Add `--private` if the entire batch is only for you. Use `--browse` afterwards to find the new page IDs, and ask your connected assistant to recall the saved pages when their visibility allows it.
+
 ### Move a single page to Planet Journal
 
 Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
