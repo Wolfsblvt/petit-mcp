@@ -271,6 +271,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
         XCTAssertTrue(latest.contains("Record Card · Residents: 0"))
+        XCTAssertTrue(latest.contains("Record card · Omnidex progress: 16/25"))
         XCTAssertFalse(latest.contains("Plants · Total"))
         let answer = try await session.answer("next_collection_visit")
         XCTAssertTrue(answer.contains("7 of 8"))

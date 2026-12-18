@@ -278,6 +278,28 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertEqual(try destination.readings(for: role), saved)
     }
 
+    func testRecordCardProgressRetainsItsOwnReadingAndSurvivesExport() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let account = UUID()
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        func reading(_ hour: Int, _ facts: String) throws -> PlanetReading {
+            let json = #"{"role":{"uid":"7","server":"fixture"},"source":"Chronicle","observed_at":"2026-01-03T\#(hour):00:00Z","facts":\#(facts)}"#
+            return try JSONDecoder().decode(PlanetReading.self, from: Data(json.utf8))
+        }
+        let reported = try reading(10, #"{"record_card":{"omnidex_progress":"16/25"}}"#)
+        XCTAssertTrue(PlanetReading.Section.record.isPresent(in: reported))
+        XCTAssertTrue(reported.counters.isEmpty)
+        let history = try PlanetHistory(accountID: account, directory: directory)
+        try history.remember([reported, reading(10, #"{"profile":{"level":2}}"#),
+                              reading(11, #"{"profile":{"level":3}}"#)])
+        let saved = try PlanetHistory(accountID: account, directory: directory).readings(for: role)
+        XCTAssertEqual(saved.map(\.recordCardOmnidexProgress), [nil, "16/25"])
+        let destination = try PlanetHistory(accountID: UUID(), directory: directory)
+        try destination.importProgress(PlanetReading.exportProgress(for: role, in: saved))
+        XCTAssertEqual(try destination.readings(for: role), saved)
+    }
+
     func testReopenedRosterRetainsNamesAcrossPartialImportsAndAcceptsAnExplicitEmptyList() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

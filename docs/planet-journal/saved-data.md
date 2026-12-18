@@ -16,7 +16,7 @@ In **First move** for a saved HoYoLAB planet, the app checks for a newer Card wh
 
 **Planet chat** uses the same automatic check while the chat is open on screen. For an immediate check, choose **Refresh Planet Card** at the bottom, then review and save the matching card. The next on-device answer uses the latest saved readings. Earlier messages and the unsent draft stay in the conversation. To check the date and source directly, choose **Ask the journal → What’s in my latest planet reading?**
 
-**Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
+**Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files. When a Chronicle reading supplies the separate record card's Omnidex progress label, the journal keeps it with that observation, including in personal reading exports and Sprout's reading lookup.
 
 Your journal shows planet and galaxy names when the latest reading supplies them. The UID and region keep the history together through a rename. To see the name at a particular date, open that entry under **Saved readings**. In the sample planet, ask **What’s in my latest planet reading?** and open the reading to see Mooncake in Little Dipper. The earlier Planet Card says Pebble.
 

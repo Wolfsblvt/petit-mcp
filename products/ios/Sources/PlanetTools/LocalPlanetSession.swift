@@ -1409,6 +1409,9 @@ public struct LocalPlanetSession: Sendable {
             lines.append("At observation only: \(online ? "online" : "offline"). Current status unknown.")
         }
         if reading.emptyCategoryList { lines.append(OmnidexProgress.emptyListNotice) }
+        if let progress = reading.recordCardOmnidexProgress {
+            lines.append("Record card · Omnidex progress: \(progress)")
+        }
         if reading.counters.isEmpty {
             lines.append("This reading includes no recognized progress counters.")
         } else {

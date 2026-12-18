@@ -1121,6 +1121,9 @@ private struct SavedReadingView: View {
                 Section("At this reading") { ProfileNameRows(reading: card) }
             }
             ProfileActivitySection(activity: card.activity)
+            if let progress = card.recordCardOmnidexProgress {
+                LabeledContent("Record card · Omnidex progress", value: progress)
+            }
             if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
             if let roster = card.roster {
                 Section("Neighbors listed at this reading") {

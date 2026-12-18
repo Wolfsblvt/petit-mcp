@@ -73,12 +73,14 @@ public final class PlanetHistory {
         let roster = reading.roster ?? previous?.roster
         let planetName = reading.planetName ?? previous?.planetName
         let galaxyName = reading.galaxyName ?? previous?.galaxyName
+        let recordCardOmnidexProgress = reading.recordCardOmnidexProgress ?? previous?.recordCardOmnidexProgress
         let activity = PlanetReading.Activity(
             registeredAt: reading.activity.registeredAt ?? previous?.activity.registeredAt,
             lastLoginAt: reading.activity.lastLoginAt ?? previous?.activity.lastLoginAt,
             onlineAtObservation: reading.activity.onlineAtObservation ?? previous?.activity.onlineAtObservation)
         if let previous, previous.counters == counters, previous.emptyCategoryList == emptyList,
            previous.planetName == planetName, previous.galaxyName == galaxyName,
+           previous.recordCardOmnidexProgress == recordCardOmnidexProgress,
            previous.roster == roster, previous.activity == activity { return }
         let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
         row.setValue(reading.role.uid, forKey: "uid")
@@ -87,12 +89,13 @@ public final class PlanetHistory {
         row.setValue(reading.observedAt, forKey: "observedAt")
         let encoder = JSONEncoder()
         let data: Data
-        if roster == nil && activity.isEmpty && !emptyList && planetName == nil && galaxyName == nil {
+        if roster == nil && activity.isEmpty && !emptyList && planetName == nil && galaxyName == nil && recordCardOmnidexProgress == nil {
             data = try encoder.encode(counters)
         } else {
             data = try encoder.encode(StoredFacts(counters: counters, roster: roster, activity: activity.isEmpty ? nil : activity,
                                                   emptyCategoryList: emptyList ? true : nil,
-                                                  planetName: planetName, galaxyName: galaxyName))
+                                                  planetName: planetName, galaxyName: galaxyName,
+                                                  recordCardOmnidexProgress: recordCardOmnidexProgress))
         }
         row.setValue(data, forKey: "counters")
     }
@@ -150,6 +153,7 @@ public final class PlanetHistory {
         let emptyCategoryList: Bool?
         let planetName: String?
         let galaxyName: String?
+        let recordCardOmnidexProgress: String?
     }
 
     private static func reading(_ row: NSManagedObject) throws -> PlanetReading {
@@ -162,7 +166,8 @@ public final class PlanetHistory {
             return PlanetReading(role: role, source: source, observedAt: date, counters: facts.counters,
                                  roster: facts.roster, activity: facts.activity ?? .init(),
                                  emptyCategoryList: facts.emptyCategoryList ?? false,
-                                 planetName: facts.planetName, galaxyName: facts.galaxyName)
+                                 planetName: facts.planetName, galaxyName: facts.galaxyName,
+                                 recordCardOmnidexProgress: facts.recordCardOmnidexProgress)
         }
         return PlanetReading(role: role, source: source, observedAt: date, counters: try decoder.decode([String: Int].self, from: data))
     }
