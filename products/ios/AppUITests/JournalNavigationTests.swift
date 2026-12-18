@@ -234,6 +234,11 @@ final class JournalNavigationTests: XCTestCase {
         title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count) + name)
         openJournalSheetRow("Save", in: app)
         XCTAssertTrue(app.navigationBars["Play goal"].waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Saved setup goal · " + name].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalSheetRow("Compare with my bag", in: app)
+        XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        openJournalSheetRow(name, in: app)
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
         app.launch()
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }

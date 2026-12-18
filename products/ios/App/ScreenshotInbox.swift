@@ -954,6 +954,7 @@ struct SetupBagReviewButton: View {
     @State private var selections: [Int: CatalogueReader.BackpackItem] = [:]
     @State private var failed = false
     @State private var setupDraft: PlayGoal?
+    @State private var savedSetupTitle: String?
 
     var body: some View {
         let pictureIndex = page.referencePictureIndex ?? 0
@@ -971,6 +972,14 @@ struct SetupBagReviewButton: View {
                     Group {
                         if let comparison {
                             List {
+                                let savedGoals = comparison.plan.goals.filter { $0.journalPageID == page.id && $0.setup != nil }
+                                if page.allowsRecall, !savedGoals.isEmpty {
+                                    Section("Saved goals from this page") {
+                                        ForEach(savedGoals) { goal in
+                                            Button(goal.title) { setupDraft = goal }
+                                        }
+                                    }
+                                }
                                 Section {
                                     if let date = page.happenedAt {
                                         Text("Setup captured \(date.formatted())")
@@ -1015,7 +1024,7 @@ struct SetupBagReviewButton: View {
                                     }
                                 }
                                 if page.allowsRecall, !comparison.requirements.isEmpty {
-                                    Button("Save as setup goal") {
+                                    Button(savedGoals.isEmpty ? "Save as setup goal" : "Save a new setup goal") {
                                         var draft = page.goalDraft()
                                         draft.setup = SavedSetup(capturedAt: page.happenedAt, items: comparison.requirements.enumerated().map { index, row in
                                             .init(requirement: row, selected: selections[index])
@@ -1035,11 +1044,17 @@ struct SetupBagReviewButton: View {
                     .navigationTitle("Setup and backpack")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showing = false } } }
                     .sheet(item: $setupDraft) { goal in
-                        PlayGoalEditor(goal: goal, existing: false, journal: .device, scope: scope, sample: false,
+                        PlayGoalEditor(goal: goal, existing: comparison?.plan.goals.contains { $0.id == goal.id } == true,
+                                       journal: .device, scope: scope, sample: false,
                                        save: { edited in
                                            try await PlayGoalJournal.device.save(edited, in: scope)
+                                           savedSetupTitle = edited.title
                                            showing = false
-                                       }, delete: {})
+                                       }, delete: {
+                                           try await PlayGoalJournal.device.delete(goal.id, in: scope)
+                                           savedSetupTitle = nil
+                                           showing = false
+                                       })
                     }
                 }
                 .task {
@@ -1055,6 +1070,10 @@ struct SetupBagReviewButton: View {
                         failed = true
                     }
                 }
+            }
+            if let savedSetupTitle {
+                Text("Saved setup goal · " + savedSetupTitle)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
