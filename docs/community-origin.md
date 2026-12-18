@@ -26,6 +26,8 @@ Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track,
 
 Give your assistant the open task titles and board names or use **Find tasks for this visit** on an interactive play-plan card. Pick the tasks you see in game and choose **Add to plan**. **Your task boards** groups common objectives and shows alternatives for ambiguous titles. Mark, reopen or remove one board’s task at a time. If the guide is unavailable, choose **Skip task guide this visit**. The planner uses the entries you report until you choose **Use task guide**. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
 
+Ask the assistant to save your checklist when you want to reopen it in another chat. `save_task_checklist` keeps a board in this workspace, scoped to your chosen planet or personal plan. `get_saved_task_checklist` reads its current revision and dated counters. Use `set_saved_task_done` when you verify a counter in the game. The play card can save individual changes with a write connection. A read-only connection can try changes for the current visit. Workspace export includes saved boards, and clearing reviewed workspace data removes them.
+
 To try a shorter visit, change **Minutes for this visit** on the play-plan card and choose **Replan**. Your selected planet and shop carry over. The workspace keeps your usual budget for next time.
 
 Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)

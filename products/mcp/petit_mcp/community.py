@@ -9,6 +9,7 @@ import json
 import os
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import jwt
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -19,7 +20,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
-from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints, TypeAdapter, ValidationError
 import uvicorn
 from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
@@ -28,11 +29,12 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import community_pages
+from . import community_pages, community_tasks
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
+from .saved_tasks import SavedBoard, receipt as task_board_receipt
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -192,6 +194,7 @@ class CommunityJournal:
     async def prepare(self):
         async with self.connect() as conn:
             await conn.execute(community_pages.CREATE_PAGES)
+            await conn.execute(community_tasks.CREATE_BOARDS)
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (
                 issuer text NOT NULL, player text NOT NULL, name text NOT NULL, value jsonb NOT NULL,
                 PRIMARY KEY (issuer,player,name))""")
@@ -251,6 +254,20 @@ class CommunityJournal:
     async def preferences(self, player: str) -> dict:
         async with self.connect() as conn:
             return await self.read_preferences(conn, player)
+
+    async def task_board(self, player: str, planet: PlanetRole | None) -> SavedBoard | None:
+        async with self.connect() as conn:
+            return await community_tasks.read(conn, (self.settings.issuer, player), planet)
+
+    async def save_task_board(self, player: str, planet: PlanetRole | None, checklist: daily_tasks.Checklist,
+                              expected_revision: UUID | None) -> dict:
+        async with self.connect() as conn:
+            return await community_tasks.save(conn, (self.settings.issuer, player), planet, checklist, expected_revision)
+
+    async def check_task(self, player: str, planet: PlanetRole | None, revision: UUID, index: int, done: bool,
+                         confirmed_at: datetime | None) -> dict:
+        async with self.connect() as conn:
+            return await community_tasks.check(conn, (self.settings.issuer, player), planet, revision, index, done, confirmed_at)
 
     async def update_preferences(self, player: str, patch: PlayPreferences) -> dict:
         from psycopg.types.json import Jsonb
@@ -953,6 +970,8 @@ class CommunityJournal:
             memories = await community_pages.records(conn, owner)
             if memories:
                 data["journal_pages"] = memories
+            if boards := await community_tasks.records(conn, owner):
+                data["saved_task_boards"] = boards
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"], data["neighbor_rosters"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
@@ -969,6 +988,7 @@ class CommunityJournal:
                 return {"status": "workspace_changed", "action": "Review the current data before confirming deletion."}
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_saved_task_boards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
@@ -1004,8 +1024,13 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
                                      completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                      available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
-                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
-        """Find a seasonal reward and budget it using only the supplied player report."""
+                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
+                                     use_saved_checklist: bool = False, planet: PlanetRole | None = None) -> snowfall.KeepsakePlan:
+        """Find a seasonal reward and budget it using supplied or workspace-saved confirmed counters."""
+        player = player_subject()
+        if use_saved_checklist and checklist is None:
+            if board := await journal.task_board(player, planet):
+                checklist = board.for_plan()
         return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
                                    has_travel_pass, language, checklist)
 
@@ -1702,6 +1727,25 @@ def application(settings: CommunitySettings, keys=None):
         """Remember play defaults in this workspace. Omit a field to keep it or supply null to forget it."""
         return {"preferences": await journal.update_preferences(player_subject(write=True), preferences)}
 
+    @app.tool(annotations=READ_LOCAL)
+    async def get_saved_task_checklist(planet: PlanetRole | None = None) -> dict[str, Any]:
+        """Read this workspace's saved task board and revision. Omit planet for the personal plan. Counter indices are zero-based."""
+        return task_board_receipt(await journal.task_board(player_subject(), planet))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def save_task_checklist(checklist: daily_tasks.Checklist, planet: PlanetRole | None = None,
+                                  expected_revision: UUID | None = None) -> dict[str, Any]:
+        """On request, save a confirmed board in this workspace for future chats. Include screenshot dates if known and omit unreadable checkmarks.
+        Use the latest revision for a replacement or to clear with an empty task list. Omit planet for the personal plan."""
+        return await journal.save_task_board(player_subject(write=True), planet, checklist, expected_revision)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+    async def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict=True)], done: StrictBool,
+                                  planet: PlanetRole | None = None, confirmed_at: AwareDatetime | None = None) -> dict[str, Any]:
+        """On request, record the status of one counter the player rechecked in game. Read the current board for its revision and index.
+        This updates only this workspace's local report. Nothing changes in game."""
+        return await journal.check_task(player_subject(write=True), planet, revision, index, done, confirmed_at)
+
     @app.tool(title="Plan my next play session", annotations=READ_SOURCE, meta={"ui": {"resourceUri": PLAY_PLAN_VIEW}})
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
@@ -1724,9 +1768,10 @@ def application(settings: CommunitySettings, keys=None):
                                     reserve_goal_ids: list[GoalId] | None = None,
                                     pack_round_gifts: bool = False,
                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
-                                    lowest_favor_first: bool = False) -> WorkspacePlayPlan:
+                                    lowest_favor_first: bool = False, use_saved_checklist: bool = True) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
+        Omit checklist to use a saved board for this planet or the workspace's personal plan. Set use_saved_checklist=false to skip it.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
@@ -1769,9 +1814,23 @@ def application(settings: CommunitySettings, keys=None):
         batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label, travel), minutes)
-        daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
+        saved_board = None
+        if checklist is None and use_saved_checklist:
+            if len(roles) == 1:
+                saved_board = await journal.task_board(player, PlanetRole.model_validate(roles[0]))
+            elif uid is not None and server is not None:
+                saved_board = await journal.task_board(player, PlanetRole(uid=uid, server=server))
+            if saved_board is None and uid is None and server is None:
+                saved_board = await journal.task_board(player, None)
+            if saved_board is not None and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
+                checklist = saved_board.for_plan()
+        daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
+        if daily is not None and saved_board is not None:
+            daily["player_report"] = checklist.player_report()
+            daily["saved_board"] = {"planet": saved_board.planet.model_dump() if saved_board.planet else None,
+                                    "revision": str(saved_board.revision), "saved_at": saved_board.saved_at.isoformat()}
         outing_plan = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
