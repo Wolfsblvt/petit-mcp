@@ -435,7 +435,7 @@ async def show_game_calendar(starting: date, windows: Annotated[int, Field(ge=1,
     return await get_game_calendar(starting, windows, language)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
 async def get_event_calendar(starting: date, limit: Annotated[int, Field(ge=1, le=30)] = 20,
                              language: Language = "eng") -> dict[str, Any]:
     """Find published current and upcoming game events for the player's in-game date. Current fixed deadlines appear first.
@@ -1548,7 +1548,7 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     """Offer the same self-contained resources on both planning servers."""
     @app.resource(CALENDAR_VIEW, title="Game calendar", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def calendar_view() -> str:
-        """Show published season and Greenmarket crop rotation dates."""
+        """Show published event deadlines or season and Greenmarket crop rotation dates."""
         return _assistant_card("game-calendar.html")
 
     @app.resource(GIFT_VIEW, title="Compare Neighbor gifts", mime_type="text/html;profile=mcp-app", meta=CARD_META)

@@ -1006,11 +1006,13 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
-                 plan_crop_care, plan_memo, search_daily_tasks, search_game_guides, get_game_calendar, get_event_calendar, get_game_news, lookup_game_reference, narrow_creature_sighting):
+                 plan_crop_care, plan_memo, search_daily_tasks, search_game_guides, get_game_calendar, get_game_news, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
     app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": GIFT_VIEW}})
     app.add_tool(show_game_calendar, title="Explore the game calendar", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": CALENDAR_VIEW}})
+    app.add_tool(get_event_calendar, title="Explore event deadlines", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
     @app.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})

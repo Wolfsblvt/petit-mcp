@@ -26,6 +26,10 @@ Ask “Compare these possible gifts for Heyu” and name the items. The assistan
 
 Ask “What do I need to build Omni Garden?” The Vignette card shows the published area and reward, exact required items, dated bag comparisons and gathering clues. Flexible categories stay open until you confirm suitable items in game. **Add to my play plan** sends a save request to your assistant in a compatible host. Check the actual setup screen for current requirements, which can differ from the community reference.
 
+## Check event deadlines
+
+Ask “Which events end soon?” and give the date in your game. The calendar card shows listed closing dates first, then ongoing and upcoming events with their published reward descriptions. Change the date to check another day. In a compatible host, **Read announcement** opens the index’s supplied link when you choose it. A date-only ending does not specify an exact cutoff; personal reward eligibility and claims need an in-game check.
+
 ## Choose a dish
 
 

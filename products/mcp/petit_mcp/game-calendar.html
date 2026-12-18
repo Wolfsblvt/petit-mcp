@@ -11,17 +11,24 @@
         <button id="calendar-submit" type="submit">Show date</button>
       </form>
       <p id="calendar-feedback" class="source" role="status"></p>
-      <h2>Featured Greenmarket crops</h2>
-      <ol class="calendar-timeline" id="calendar-market"></ol>
-      <h2>Seasons</h2>
-      <ol class="calendar-timeline" id="calendar-seasons"></ol>
-      <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
+      <section id="calendar-rotations">
+        <h2>Featured Greenmarket crops</h2>
+        <ol class="calendar-timeline" id="calendar-market"></ol>
+        <h2>Seasons</h2>
+        <ol class="calendar-timeline" id="calendar-seasons"></ol>
+        <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
+      </section>
+      <section id="calendar-event-section" hidden>
+        <ol class="calendar-timeline" id="calendar-events"></ol>
+        <p id="calendar-event-coverage" class="source"></p>
+      </section>
     </section>
     <script>
     const toolName = "show_game_calendar";
     const viewName = "game calendar";
     const dateField = document.getElementById("calendar-date");
     let calendarBusy = false;
+    let mode = "rotation";
 
     function dateLabel(value) { return value.replace("T", " "); }
     function drawWindows(id, rows, day, name) {
@@ -37,23 +44,66 @@
       }
       if (!rows.length) list.append(element("li", "No published windows from this date.", "source"));
     }
+    function drawEvents(report) {
+      const list = byId("calendar-events");
+      list.replaceChildren();
+      for (const event of report.events) {
+        const entry = element("li", "");
+        const current = event.window === "listed_current";
+        entry.dataset.overlap = String(current);
+        const label = event.window === "upcoming" ? "Upcoming · " + dateLabel(event.starts)
+          : event.window === "end_unknown" ? "End unknown" : event.ends ? "Published deadline" : "Until claimed";
+        let ending = event.ends ? "Ends " + dateLabel(event.ends) : event.until_claimed ? "Check remaining reward eligibility in game" : "End date unknown";
+        entry.append(element("p", label, "label"), element("h3", event.name), element("p", ending, "source"));
+        if (event.rewards) entry.append(element("p", event.rewards));
+        if (event.announcement_url && hostCapabilities.openLinks) {
+          const link = element("button", "Read announcement", "goal-choice");
+          link.type = "button";
+          link.onclick = () => {
+            if (calendarBusy) return;
+            calendarBusy = true;
+            const id = nextId++;
+            link.disabled = true;
+            setPending({id, onMessage(accepted) {
+              calendarBusy = false;
+              link.disabled = false;
+              if (!accepted) byId("calendar-feedback").textContent = "Couldn’t confirm the link opened. Ask your assistant for the original announcement.";
+            }});
+            send({id, method: "ui/open-link", params: {url: event.announcement_url}});
+          };
+          entry.append(link);
+        }
+        list.append(entry);
+      }
+      if (!report.events.length) list.append(element("li", "No published event windows from this date.", "source"));
+      if (Number.isInteger(report.total_matching) && report.total_matching > report.events.length)
+        list.append(element("li", `Showing ${report.events.length} of ${report.total_matching} published events.`, "source"));
+      byId("calendar-event-coverage").textContent = report.coverage;
+    }
     function showCalendar(report) {
       byId("calendar-date-label").textContent = "From " + report.starting;
       byId("calendar-observed").textContent = "Miracle Parade · Read " + seenAt(report.observed_at);
       dateField.value = report.starting;
-      drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
-      drawWindows("calendar-seasons", report.seasons, report.starting, row => row.season.charAt(0).toUpperCase() + row.season.slice(1));
+      byId("calendar-rotations").hidden = mode === "events";
+      byId("calendar-event-section").hidden = mode !== "events";
+      byId("calendar-headline").textContent = mode === "events" ? "Event deadlines" : "Plan ahead";
+      if (mode === "events") drawEvents(report);
+      else {
+        drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
+        drawWindows("calendar-seasons", report.seasons, report.starting, row => row.season.charAt(0).toUpperCase() + row.season.slice(1));
+      }
       byId("calendar-form").hidden = !hostCapabilities.serverTools;
       byId("card").hidden = false;
       byId("status").hidden = true;
     }
     function validCalendar(report) {
-      return report?.status === "ok" && typeof report.starting === "string" && Array.isArray(report.market) && Array.isArray(report.seasons);
+      return report?.status === "ok" && typeof report.starting === "string" && (mode === "events" ? Array.isArray(report.events) : Array.isArray(report.market) && Array.isArray(report.seasons));
     }
     function render(result) {
       calendarBusy = false;
       byId("calendar-submit").disabled = false;
       byId("calendar-feedback").textContent = "";
+      mode = Array.isArray(result?.structuredContent?.events) ? "events" : "rotation";
       if (result?.isError || !validCalendar(result?.structuredContent)) return status("Couldn’t open the calendar. Try again when the public source is available.");
       showCalendar(result.structuredContent);
     }
@@ -64,8 +114,8 @@
       calendarBusy = true;
       byId("calendar-submit").disabled = true;
       byId("calendar-feedback").textContent = "Checking calendar…";
-      const args = {starting, windows: toolArguments?.windows ?? 3, language: toolArguments?.language ?? "eng"};
-      callCardTool("get_game_calendar", args, report => {
+      const args = {starting, ...(mode === "events" ? {limit: toolArguments?.limit ?? 20} : {windows: toolArguments?.windows ?? 3}), language: toolArguments?.language ?? "eng"};
+      callCardTool(mode === "events" ? "get_event_calendar" : "get_game_calendar", args, report => {
         calendarBusy = false;
         byId("calendar-submit").disabled = false;
         if (!validCalendar(report) || report.starting !== starting) {
@@ -75,7 +125,7 @@
         showCalendar(report);
         byId("calendar-feedback").textContent = "Calendar updated.";
         if (hostCapabilities.updateModelContext?.structuredContent) {
-          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {game_calendar: report}}});
+          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {[mode === "events" ? "event_calendar" : "game_calendar"]: report}}});
         } else if (hostCapabilities.updateModelContext?.text) {
           send({id: nextId++, method: "ui/update-model-context", params: {content: [{type: "text", text: "The player selected game calendar date " + starting + "."}]}});
         }

@@ -5007,6 +5007,8 @@ async def calendar_browser_specimen(preview: Path | None = None):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             tool = tools["show_game_calendar"]
             assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/game-calendar-v1.html"
+            event_tool = tools["get_event_calendar"]
+            assert event_tool.annotations.readOnlyHint and event_tool.meta["ui"]["resourceUri"] == tool.meta["ui"]["resourceUri"]
             source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
             async with async_playwright() as pw:
                 context = await pw.chromium.launch_persistent_context(str(Path(state) / "calendar-browser"),
@@ -5017,10 +5019,11 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
-                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
-                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                      <script>window.calls=[];window.updates=[];window.links=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
                         else if(m.method==='ui/notifications/initialized')window.ready=true;
                         else if(m.method==='tools/call')calls.push(m);
+                        else if(m.method==='ui/open-link')links.push(m);
                         else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
@@ -5060,6 +5063,36 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    event_request = {"starting": "2026-03-08", "limit": 20, "language": "eng"}
+                    event_report = {"status": "ok", "starting": event_request["starting"], "observed_at": result["observed_at"],
+                                    "coverage": "Check the original notice and personal eligibility.", "events": [
+                        {"name": "Sample reward week", "starts": "2026-03-04", "ends": "2026-03-10T05:59:59+08:00", "window": "listed_current",
+                         "rewards": "Sample gifts", "announcement_url": "https://planet.hoyoverse.com/en-us/news?detail=123"},
+                        {"name": "Ongoing reward", "starts": "2026-03-04", "end": None, "window": "listed_current", "until_claimed": True}]}
+                    await page.set_viewport_size({"width": 390, "height": 844})
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": event_request}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": event_report}})
+                    await frame.get_by_role("heading", name="Event deadlines").wait_for()
+                    assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
+                    assert not await frame.locator("#calendar-rotations").is_visible()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("event-calendar-card.png")))
+                    await frame.get_by_role("button", name="Read announcement").click()
+                    await page.wait_for_function("links.length===1")
+                    call = await page.evaluate("links.shift()")
+                    assert call["params"]["url"] == event_report["events"][0]["announcement_url"]
+                    await deliver({"id": call["id"], "result": {"isError": False}})
+                    await frame.get_by_label("In-game date").fill("2026-03-12")
+                    await frame.get_by_role("button", name="Show date").click()
+                    await page.wait_for_function("calls.length===1")
+                    call = await page.evaluate("calls.shift()")
+                    assert call["params"] == {"name": "get_event_calendar", "arguments": {**event_request, "starting": "2026-03-12"}}
+                    await deliver({"id": call["id"], "result": {"structuredContent": {**event_report, "starting": "2026-03-12", "events": event_report["events"][1:]}}})
+                    await frame.get_by_text("From 2026-03-12").wait_for()
+                    assert await frame.get_by_role("heading", name="Sample reward week").count() == 0
+                    await page.wait_for_function("updates.length===1")
+                    assert await page.evaluate("updates.shift().params.structuredContent.event_calendar.starting") == "2026-03-12"
                     assert not failures, failures
                 finally:
                     await context.close()
