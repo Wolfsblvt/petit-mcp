@@ -11,6 +11,34 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_reference_table_search_keeps_named_items_and_searches_locally(self):
+        from petit_mcp.server import lookup_game_reference
+
+        index = [{"key": "bond-levels", "title": {"eng": "Bond Levels"}, "intro": {"eng": "Neighbor requirements"}}]
+        raw = {"title": {"eng": "Bond Levels"}, "sections": [{"id": "bond-memos", "columns": [
+            {"key": "neighbor", "type": "items", "label": {"eng": "Neighbor"}},
+            {"key": "level", "type": "number", "label": {"eng": "Reaches Bond level"}},
+            {"key": "memo", "type": "text", "label": {"eng": "What to complete"}}], "rows": [
+            {"neighbor": [{"ref": "neighbor.1", "name": {"eng": "Sample Friend"}}], "level": 3, "memo": {"eng": "Sample Memo"}},
+            {"neighbor": [{"ref": "neighbor.2", "name": {"eng": "Other Friend"}}], "level": 3, "memo": {"eng": "Other Memo"}},
+            {"neighbor": [{"ref": "neighbor.1", "name": {"eng": "Sample Friend"}}], "level": 4, "memo": {"eng": "Next Memo"}},
+        ]}]}
+        def response(path, **params):
+            self.assertNotIn("q", params)
+            return {"status": "ok", "data": index if path == "/datasets" else raw}
+        with patch.object(catalogue, "fetch", side_effect=response) as lookup:
+            tables = await lookup_game_reference(query="bond")
+            self.assertEqual(tables["entries"][0]["table"], "bond-levels")
+            answer = await lookup_game_reference("bond-levels", "Sample Friend", limit=1)
+            self.assertEqual(answer["total_matches"], 2)
+            self.assertEqual(answer["next_offset"], 1)
+            self.assertEqual(answer["entries"][0]["fields"]["neighbor"], [{"name": "Sample Friend", "ref": "neighbor.1"}])
+            self.assertEqual(answer["entries"][0]["fields"]["level"], 3)
+            second = await lookup_game_reference("bond-levels", "Sample Friend", limit=1, offset=1)
+            self.assertEqual(second["entries"][0]["fields"]["memo"], "Next Memo")
+            self.assertIsNone(second["next_offset"])
+            self.assertEqual(lookup.await_args_list[1].kwargs, {"langs": "eng"})
+
     async def test_news_preserves_official_links_and_marks_community_summaries(self):
         from petit_mcp.server import get_game_news
 

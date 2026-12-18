@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, saved_tasks, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
                                 request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -48,6 +48,7 @@ instructions = (
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
+    "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
@@ -437,6 +438,17 @@ async def get_game_news(since: date | None = None, limit: Annotated[int, Field(g
     """Find recent official Petit Planet announcement links through the public Miracle Parade index, optionally since a calendar date.
     Any supplied summary is from the community index. Read original official notices for exact event periods and participation rules."""
     return await catalogue.recent_news(since, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def lookup_game_reference(table: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,119}$")] | None = None,
+                                query: Name | None = None, section: Name | None = None,
+                                language: Language = "eng", limit: Annotated[int, Field(ge=1, le=40)] = 10,
+                                offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    """Browse and search Miracle Parade's public game tables. Omit table to discover available keys.
+    For a specific table, search by its row text (e.g. bond-levels, query 'Heyu'), and optionally choose a returned section ID.
+    Search text stays local. Keep query, table and section unchanged when paging with next_offset. Use personal readings separately."""
+    return await reference_tables.browse(table, query, section, language, limit, offset)
 
 
 @mcp.tool(annotations=READ_SOURCE)

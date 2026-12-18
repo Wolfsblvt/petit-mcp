@@ -1,0 +1,91 @@
+"""Browse the public game data tables without sending player search terms upstream."""
+
+import json
+
+from . import catalogue, farming
+
+
+def matches(value, query: str | None) -> bool:
+    if not query:
+        return True
+    text = catalogue.name_key(json.dumps(value, ensure_ascii=False))
+    return all(word in text for word in catalogue.name_key(query).split())
+
+
+def page(rows: list[dict], limit: int, offset: int) -> dict:
+    end = offset + limit
+    return {"total_matches": len(rows), "entries": rows[offset:end],
+            "next_offset": end if end < len(rows) else None}
+
+
+def source_changed() -> dict:
+    return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+
+
+async def browse(table: str | None, query: str | None, section: str | None,
+                 language: str, limit: int, offset: int) -> dict:
+    """List available datasets or search one dataset and preserve its column semantics."""
+    if table is None:
+        if section is not None:
+            raise ValueError("Choose a table before selecting a section.")
+        result = await catalogue.fetch("/datasets")
+        if result["status"] != "ok":
+            return result
+        raw = result.pop("data")
+        if not isinstance(raw, list):
+            return source_changed()
+        datasets = []
+        for entry in raw:
+            if not isinstance(entry, dict) or not isinstance(entry.get("key"), str):
+                return source_changed()
+            if matches(entry, query):
+                key = entry["key"]
+                datasets.append({"table": key, "title": catalogue.localized(entry.get("title"), language),
+                                 "description": catalogue.localized(entry.get("intro"), language),
+                                 "url": catalogue.SOURCE + "/data/" + key})
+        return {**result, **page(datasets, limit, offset), "coverage": "Public reference tables. Choose a table key to search its rows."}
+
+    if not catalogue.SEGMENT.fullmatch(table):
+        raise ValueError("Choose a table key returned by the public table index.")
+    result = await catalogue.fetch("/datasets/" + table, langs="eng" if language == "eng" else f"{language},eng")
+    if result["status"] != "ok":
+        return result
+    raw = result.pop("data")
+    if not isinstance(raw, dict) or not isinstance(raw.get("sections"), list):
+        return source_changed()
+    sections, records = [], []
+    for group in raw["sections"]:
+        if not isinstance(group, dict) or not isinstance(group.get("id"), str) or not isinstance(group.get("rows"), list):
+            return source_changed()
+        section_id = group["id"]
+        columns = group.get("columns")
+        if not isinstance(columns, list) or any(not isinstance(c, dict) or not isinstance(c.get("key"), str) for c in columns):
+            return source_changed()
+        # Keep useful reference facts, quantities, dates and item IDs rather than character dialogue.
+        fields = {c["key"]: {"label": catalogue.localized(c.get("label"), language), "type": c.get("type")}
+                  for c in columns if c["key"] != "quip"}
+        sections.append({"id": section_id, "title": catalogue.localized(group.get("title"), language), "columns": fields})
+        if section is not None and section_id != section:
+            continue
+        for row in group["rows"]:
+            if not isinstance(row, dict):
+                return source_changed()
+            if not matches({k: v for k, v in row.items() if k != "quip"}, query):
+                continue
+            values = {}
+            for key, column in fields.items():
+                value = row.get(key)
+                if column["type"] == "items":
+                    values[key] = farming.named(value, language)
+                elif isinstance(value, dict):
+                    values[key] = catalogue.localized(value, language)
+                else:
+                    values[key] = value
+            for key in ("start", "end", "href", "id", "untilClaimed"):
+                if key in row and isinstance(row[key], (str, int, bool)):
+                    values[key] = row[key]
+            records.append({"section": section_id, "fields": values})
+    return {**result, "table": table, "title": catalogue.localized(raw.get("title"), language),
+            "description": catalogue.localized(raw.get("intro"), language), "url": catalogue.SOURCE + "/data/" + table,
+            "sections": sections, **page(records, limit, offset),
+            "coverage": "Community reference rows with their published columns. Empty cells are unknown or unlisted. Search stays local. A listed task, item or event does not establish personal progress, availability or ownership."}
