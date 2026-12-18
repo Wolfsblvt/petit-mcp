@@ -4,6 +4,7 @@
         <h1 id="setup-title"></h1>
         <p id="setup-summary"></p>
         <p id="setup-date" class="source"></p>
+        <p id="setup-feedback" class="source" role="status"></p>
       </header>
       <section aria-label="Required items" id="setup-items"></section>
       <section id="setup-stops" class="seed-stops" hidden></section>
@@ -13,7 +14,41 @@
     const toolName = "plan_setup_requirements";
     const viewName = "setup checklist";
 
-    function setupRow(requirement, match, unresolved, catalogueUnavailable) {
+    function setupRequestMatches(data, args) {
+      if (!data || !args || !samePlanet(data.role, args) || !Array.isArray(data.requirements) || !Array.isArray(args.requirements) ||
+          data.requirements.length !== args.requirements.length || (data.setup_name ?? null) !== (args.setup_name ?? null)) return false;
+      if (data.captured_at ? Date.parse(data.captured_at) !== Date.parse(args.captured_at) : args.captured_at != null) return false;
+      return data.requirements.every((row, index) => {
+        const requested = args.requirements[index];
+        return row.name === requested.name && row.quantity === requested.quantity && (row.item_id ?? null) === (requested.item_id ?? null);
+      });
+    }
+
+    function reviseSetup(data, index, itemID) {
+      if (!hostCapabilities.serverTools || !setupRequestMatches(data, toolArguments)) return;
+      const requirements = data.requirements.map((row, position) => {
+        if (position !== index) return {...row};
+        const {item_id, ...original} = row;
+        return itemID ? {...original, item_id: itemID} : original;
+      });
+      const args = {...toolArguments, requirements};
+      byId("setup-feedback").textContent = "Checking your setup against the bag…";
+      callCardTool(toolName, args, updated => {
+        if (!setupRequestMatches(updated, args)) {
+          byId("setup-feedback").textContent = "Couldn’t confirm that comparison. Try again or ask your assistant.";
+          return;
+        }
+        toolArguments = args;
+        render({structuredContent: updated});
+        byId("setup-feedback").textContent = "Setup comparison updated.";
+        if (hostCapabilities.updateModelContext?.structuredContent) {
+          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
+            setup_name: updated.setup_name, setup_requirements: updated.requirements}}});
+        }
+      });
+    }
+
+    function setupRow(data, index, requirement, match, unresolved, catalogueUnavailable, canChoose) {
       const row = element("article", "", "setup-item");
       const title = element("h2", requirement.name);
       const counted = Number.isSafeInteger(match?.recorded);
@@ -39,6 +74,8 @@
         message = "Catalogue unavailable. Check the item name in game.";
       } else if (unresolved?.reason === "ambiguous") {
         message = "Several catalogue items match. Check the exact item.";
+      } else if (unresolved?.reason === "selection_unavailable") {
+        message = "The selected item no longer matches this name. Choose again.";
       } else if (unresolved?.reason === "repeated_item") {
         message = "Repeated item in the setup. Check its required total.";
       } else {
@@ -48,10 +85,27 @@
       if (counted) row.append(element("p", "Counted " + seenAt(match.observed_at) +
         (match.count_source === "screenshot" ? " · Screenshot" : " · Player report"), "source"));
       if (match?.clue) row.append(element("p", match.clue, "source"));
-      if (unresolved?.reason === "ambiguous" && unresolved.candidates?.length) {
-        const options = element("ul", "", "setup-options");
-        for (const candidate of unresolved.candidates) options.append(element("li", candidate.name + " · " + candidate.id));
+      if (["ambiguous", "selection_unavailable"].includes(unresolved?.reason) && unresolved.candidates?.length) {
+        const options = element(canChoose ? "div" : "ul", "", canChoose ? "options setup-options" : "setup-options");
+        for (const candidate of unresolved.candidates) {
+          const label = [candidate.name, candidate.kind, candidate.catalogNo, candidate.id].filter(Boolean).join(" · ");
+          if (!canChoose) { options.append(element("li", label)); continue; }
+          const button = element("button", label, "goal-choice");
+          button.type = "button";
+          button.setAttribute("aria-label", "Choose " + candidate.name + " " + candidate.id);
+          button.onclick = () => reviseSetup(data, index, candidate.id);
+          options.append(button);
+        }
         row.append(options);
+      }
+      if (requirement.item_id) {
+        row.append(element("p", "Selected item · " + requirement.item_id, "source"));
+        if (canChoose) {
+          const clear = element("button", "Clear item choice", "goal-choice");
+          clear.type = "button";
+          clear.onclick = () => reviseSetup(data, index, null);
+          row.append(clear);
+        }
       }
       return row;
     }
@@ -61,13 +115,13 @@
       if (result?.isError || !Array.isArray(data?.requirements) || !data.requirements.length) {
         return status("Ask your assistant to read the required items and quantities from a setup screenshot.");
       }
-      const named = new Map((data.name_resolution?.matched ?? []).map(item => [item.displayed_name, item.id]));
-      const unresolved = new Map((data.name_resolution?.unresolved ?? []).map(item => [item.name, item]));
+      const named = new Map((data.name_resolution?.matched ?? []).map(item => [item.row_index, item.id]));
+      const unresolved = new Map((data.name_resolution?.unresolved ?? []).map(item => [item.row_index, item]));
       const items = new Map((data.gathering?.items ?? []).map(item => [item.item_id, item]));
       const catalogueUnavailable = data.status === "catalogue_unavailable";
-      const rows = data.requirements.map(requirement => {
-        const match = items.get(named.get(requirement.name));
-        return {requirement, match, unresolved: unresolved.get(requirement.name)};
+      const rows = data.requirements.map((requirement, index) => {
+        const match = items.get(named.get(index));
+        return {requirement, match, unresolved: unresolved.get(index), index};
       });
       const covered = rows.filter(({match}) => match?.needed === 0).length;
       const gaps = rows.filter(({match}) => Number.isSafeInteger(match?.needed) && match.needed > 0).length;
@@ -76,8 +130,10 @@
       byId("setup-summary").textContent = [covered && covered + " covered by recorded counts", gaps && gaps + " short",
         unknown && unknown + " to check"].filter(Boolean).join(" · ");
       byId("setup-date").textContent = "Screenshot · " + (data.captured_at ? seenAt(data.captured_at) : "Capture date unknown");
-      byId("setup-items").replaceChildren(...rows.map(({requirement, match, unresolved}) =>
-        setupRow(requirement, match, unresolved, catalogueUnavailable)));
+      byId("setup-feedback").textContent = "";
+      const canChoose = Boolean(hostCapabilities.serverTools && setupRequestMatches(data, toolArguments));
+      byId("setup-items").replaceChildren(...rows.map(({requirement, match, unresolved, index}) =>
+        setupRow(data, index, requirement, match, unresolved, catalogueUnavailable, canChoose)));
 
       const stops = byId("setup-stops");
       stops.replaceChildren();

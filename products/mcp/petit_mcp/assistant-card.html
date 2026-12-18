@@ -103,6 +103,7 @@
     .setup-covered { color: var(--leaf); font-weight: 650; }
     .setup-check { font-weight: 650; }
     .setup-options { font-size: .85rem; }
+    .setup-card #setup-feedback:empty { display: none; }
     @media (min-width: 700px) {
       .setup-card:not([hidden]):has(#setup-stops:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 1.6rem; }
       .setup-card > header, .setup-card > #setup-coverage { grid-column: 1 / -1; }

@@ -670,10 +670,12 @@ async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: 
                                   setup_name: Name | None = None) -> dict[str, Any]:
     """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
     Compare exact catalogue names with this planet's dated bag counts and published gathering locations. Supply the screenshot
-    capture time with offset and setup name when known. Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
+    capture time with offset and setup name when known. For an ambiguous row, pass item_id only after the player identifies a candidate.
+    Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
     book = journal()
-    return await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
-                                      reports=visits.GiftReports(book.gift_times(uid, server)))
+    result = await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
+                                        reports=visits.GiftReports(book.gift_times(uid, server)))
+    return {**result, "role": {"uid": uid, "server": server}}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))

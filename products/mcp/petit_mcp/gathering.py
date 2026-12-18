@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from . import catalogue
 from .collection import Name
+from .ingredients import ItemId
 from .visits import GiftReports
 
 Target = Annotated[int, Field(gt=0, le=2**63 - 1, strict=True)]
@@ -18,6 +19,7 @@ Targets = Annotated[dict[str, Target], Field(min_length=1, max_length=50)]
 class SetupRequirement(BaseModel):
     name: Name
     quantity: Target
+    item_id: ItemId | None = Field(default=None, description="Exact catalogue candidate chosen by the player for this row.")
 
 
 SetupRequirements = Annotated[list[SetupRequirement], Field(min_length=1, max_length=50)]
@@ -27,7 +29,7 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
                      captured_at: datetime | None = None, *, setup_name: str | None = None,
                      reports: GiftReports | None = None) -> dict:
     """Resolve visible setup rows without treating their required quantities as inventory observations."""
-    result = {"requirements": [row.model_dump() for row in requirements],
+    result = {"requirements": [row.model_dump(exclude_none=True) for row in requirements],
               "setup_name": setup_name,
               "captured_at": captured_at.isoformat() if captured_at else None,
               "coverage": "Setup requirements are from the supplied screen. Bag counts are dated player reports. "
@@ -37,20 +39,33 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
         return {**result, "status": "catalogue_unavailable", "name_resolution": reference}
 
     matched = reference.pop("matched")
-    unresolved = reference.pop("unresolved")
-    occurrences = Counter(matched[row.name]["id"] for row in requirements if row.name in matched)
+    uncertain = {row["name"]: row for row in reference.pop("unresolved")}
+    resolved = []
+    unresolved = []
+    for index, row in enumerate(requirements):
+        exact = matched.get(row.name)
+        options = [exact] if exact else uncertain[row.name]["candidates"]
+        if row.item_id:
+            chosen = next((item for item in options if item["id"] == row.item_id), None)
+            reason = "selection_unavailable"
+        else:
+            chosen = exact
+            reason = uncertain[row.name]["reason"] if not exact else None
+        if chosen:
+            resolved.append((index, row, chosen))
+        else:
+            unresolved.append({"row_index": index, "name": row.name, "reason": reason, "candidates": options})
+
+    occurrences = Counter(item["id"] for _, _, item in resolved)
     targets = {}
     names = {}
-    for row in requirements:
-        item = matched.get(row.name)
-        if not item:
-            continue
+    for index, row, item in resolved:
         item_id = item["id"]
         if occurrences[item_id] != 1:
-            unresolved.append({"name": row.name, "reason": "repeated_item", "candidates": [item]})
+            unresolved.append({"row_index": index, "name": row.name, "reason": "repeated_item", "candidates": [item]})
             continue
         targets[item_id] = row.quantity
-        names[item_id] = {**item, "displayed_name": row.name}
+        names[item_id] = {**item, "displayed_name": row.name, "row_index": index}
 
     selected_records = [{**row, "name": names[row["item_id"]]["name"]} for row in records if row["item_id"] in names]
     comparison = await plan(targets, selected_records, language, reports=reports) if targets else None

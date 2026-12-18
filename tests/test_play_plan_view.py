@@ -4690,14 +4690,22 @@ async def setup_browser_specimen(preview: Path | None = None):
              {"id": "furniture.3", "name": "Lantern"}, {"id": "furniture.4", "name": "Lantern"},
              {"id": "forage.5", "name": "Reeds"}]
     records = [{"item_id": item, "quantity": quantity, "observed_at": stamp} for item, quantity in
-               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5)]]
+               [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2)]]
     place = {"id": "planetoid.fixture", "kind": "planetoid"}
     entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
                 {"id": "forage.5", "name": "Reeds", "locations": [place]}]
-    with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
-            {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
-        result = await gathering.plan_setup(requirements, records, "eng", datetime.fromisoformat(stamp), setup_name="Pocket Park",
-            reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
+    role = {"uid": "42", "server": "fixture"}
+    async def fixture_plan(rows):
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
+            plan = await gathering.plan_setup(rows, records, "eng", datetime.fromisoformat(stamp), setup_name="Pocket Park",
+                reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
+            return {**plan, "role": role}
+
+    result = await fixture_plan(requirements)
+    selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row for row in requirements]
+    selected_result = await fixture_plan(selected)
+    request = {**role, "requirements": result["requirements"], "setup_name": "Pocket Park", "captured_at": stamp}
 
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
@@ -4719,9 +4727,11 @@ async def setup_browser_specimen(preview: Path | None = None):
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
-                        <script>onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
-                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{},hostContext:{theme:'light'}}},'*');
+                        <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
                         else if(m.method==='ui/notifications/initialized')window.ready=true;
+                        else if(m.method==='tools/call')window.calls.push(m);
+                        else if(m.method==='ui/update-model-context')window.updates.push(m);
                         else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
@@ -4730,6 +4740,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                         await iframe.evaluate("(f,data)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent:data}},'*')", data)
 
                     frame = page.frame_locator("iframe")
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", request)
                     await deliver(result)
                     await frame.get_by_role("heading", name="Pocket Park").wait_for()
                     assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
@@ -4750,6 +4761,25 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().left >= document.querySelector('#setup-items').getBoundingClientRect().right")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    async def choose_and_reply(label, response, expected):
+                        await frame.get_by_role("button", name=label, exact=True).click()
+                        await page.wait_for_function("calls.length===1")
+                        call = await page.evaluate("calls.shift()")
+                        assert call["params"] == {"name": "plan_setup_requirements", "arguments": expected}, call
+                        await iframe.evaluate("(f,message)=>f.contentWindow.postMessage(message,'*')",
+                            {"jsonrpc": "2.0", "id": call["id"], "result": {"structuredContent": response}})
+
+                    selected_args = {**request, "requirements": selected_result["requirements"]}
+                    await choose_and_reply("Choose Lantern furniture.4", {**selected_result, "role": {"uid": "43", "server": "fixture"}}, selected_args)
+                    await frame.get_by_text("Couldn’t confirm that comparison", exact=False).wait_for()
+                    assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
+                    await choose_and_reply("Choose Lantern furniture.4", selected_result, selected_args)
+                    await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    assert (await page.evaluate("updates.shift().params.structuredContent.setup_requirements")) == selected_result["requirements"]
+                    assert await frame.locator("meter").count() == 3
+                    await choose_and_reply("Clear item choice", result, request)
+                    await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).wait_for()
                     await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
                                    "coverage": result["coverage"]})
                     await frame.get_by_text("5 to check", exact=True).wait_for()

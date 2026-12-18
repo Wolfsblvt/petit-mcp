@@ -1230,12 +1230,14 @@ def application(settings: CommunitySettings, keys=None):
                                       setup_name: Name | None = None) -> dict[str, Any]:
         """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
         Include the setup name and capture time with offset when known. Exact names and published locations come from the public catalogue.
-        Unmatched, repeated and ambiguous requirements need checking in game. Read-only within your workspace."""
+        For an ambiguous row, pass item_id only after the player identifies a candidate. Unmatched and repeated requirements need checking in game.
+        Read-only within your workspace."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)
-        return await gathering.plan_setup(requirements, records, language, captured_at, setup_name=setup_name,
-                                          reports=visits.GiftReports(gifts))
+        result = await gathering.plan_setup(requirements, records, language, captured_at, setup_name=setup_name,
+                                            reports=visits.GiftReports(gifts))
+        return {**result, "role": {"uid": uid, "server": server}}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
