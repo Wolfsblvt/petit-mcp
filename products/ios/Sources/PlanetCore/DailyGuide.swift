@@ -313,7 +313,9 @@ public struct DailyGuide: Decodable, Sendable {
             let remaining = currentOpen(at: now)
             for activity in remaining {
                 lines.append("Unchecked · \(activity.action)")
-                lines += activity.tasks.map { "\($0.details)\nTask ID \(taskID(for: $0))" }
+                lines += activity.tasks.map {
+                    "\($0.details)\nConfirmed open \(lastReported($0).ISO8601Format())\nTask ID \(taskID(for: $0))"
+                }
             }
             if remaining.isEmpty, entries.allSatisfy({ completed.contains($0.id) && !needsRecheck($0, at: now) }) {
                 lines.append("All selected tasks are checked off.")
@@ -323,7 +325,7 @@ public struct DailyGuide: Decodable, Sendable {
                     let previous = completed.contains(entry.id) ? "checked off" : "open"
                     lines.append("Recheck in game · previously \(previous) at \(lastReported(entry).ISO8601Format())\n\(entry.details)\nTask ID \(taskID(for: entry))")
                 } else if completed.contains(entry.id) {
-                    lines.append("Checked off · \(entry.label) · \(entry.action)\nTask ID \(taskID(for: entry))")
+                    lines.append("Checked off · \(entry.label) · \(entry.action)\nConfirmed done \(lastReported(entry).ISO8601Format())\nTask ID \(taskID(for: entry))")
                 }
             }
             if let rewards = Snowfall.Footprints(remaining, savedAt: savedAt) {
