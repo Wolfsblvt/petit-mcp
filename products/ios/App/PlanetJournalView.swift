@@ -76,7 +76,7 @@ struct PlanetJournalView: View {
                     FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("What should I do first?")
+                        Text("Today")
                         if let planet = initial {
                             Text("Saved · \(planet.title)").font(.subheadline).foregroundStyle(.secondary)
                         } else if !planets.isEmpty {
@@ -92,6 +92,14 @@ struct PlanetJournalView: View {
                 .disabled(loading || importing)
                 NavigationLink("Open my journal") {
                     MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+                }
+                .disabled(loading || importing)
+                NavigationLink("Ask Sprout") {
+                    if planets.isEmpty {
+                        PlanetChat(scope: .personal, cards: [], goals: .device)
+                    } else {
+                        SproutJournals(planets: planets, files: journal, cards: cardJournal)
+                    }
                 }
                 .disabled(loading || importing)
                 if !loading && planets.isEmpty {
@@ -118,7 +126,7 @@ struct PlanetJournalView: View {
                     .accessibilityLabel("Explore a sample planet")
                     .accessibilityHint("Try it offline without signing in.")
                 }
-                NavigationLink("Home crop bids") { HomeShopView(screenshots: marketScreenshots) }
+                NavigationLink("Market") { HomeShopView(screenshots: marketScreenshots) }
                     .disabled(clearingSignIn)
                 NavigationLink("Find goals and clues") {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
@@ -163,6 +171,8 @@ struct PlanetJournalView: View {
                         NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+                }
+                Section("Almanac") {
                     NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
                     NavigationLink("Omnidex rewards") {
                         RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
@@ -184,9 +194,9 @@ struct PlanetJournalView: View {
                     }
                     NavigationLink("Web check-in rewards") { WebCheckInView() }
                 }
-                NavigationLink("About Planet Journal") { JournalAboutView() }
+                NavigationLink("About Dear Little Planet") { JournalAboutView() }
             }
-            .navigationTitle("Planet journal")
+            .navigationTitle("Your planet")
             .onAppear {
                 atHome = true
                 reloadPictures()
@@ -329,7 +339,7 @@ struct PlanetJournalView: View {
         }
     }
 
-    private struct PlanetLabel: View {
+    fileprivate struct PlanetLabel: View {
         let role: PlanetReading.Role
         let journal: DeviceJournal
         let updating: Bool
@@ -406,7 +416,7 @@ struct JournalImportButton: View {
             NavigationStack {
                 List {
                     Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
-                    Section("Planet Journal folder") {
+                    Section("This app’s folder") {
                         ForEach(folder.files, id: \.self) { url in
                             Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
                         }
@@ -419,6 +429,63 @@ struct JournalImportButton: View {
         // The app folder was already offered above. Let Files reopen the player's other location.
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
         .onChange(of: listing != nil || browsing || browseAfterDismiss) { choosing?.wrappedValue = $0 }
+    }
+}
+
+private struct SproutJournals: View {
+    let planets: [FirstMoveView.Planet]
+    let files: DeviceJournal
+    let cards: DeviceJournal
+
+    var body: some View {
+        List {
+            NavigationLink("My journal") { PlanetChat(scope: .personal, cards: [], goals: .device) }
+            Section("Planet journals") {
+                ForEach(planets, id: \.self) { planet in
+                    let journal = planet.origin == .planetCard ? cards : files
+                    NavigationLink {
+                        SproutPlanetChat(role: planet.role, journal: journal)
+                    } label: {
+                        PlanetJournalView.PlanetLabel(role: planet.role, journal: journal, updating: false)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Ask Sprout")
+    }
+}
+
+private struct SproutPlanetChat: View {
+    let role: PlanetReading.Role
+    let journal: DeviceJournal
+    @State private var opened: (PlayGoalScope, [PlanetReading])?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let opened {
+                PlanetChat(scope: opened.0, cards: opened.1, goals: .device)
+            } else if failed {
+                VStack {
+                    Text("Couldn’t open this planet.")
+                    Button("Try again") { attempt += 1 }
+                }
+            } else {
+                ProgressView("Opening this planet…")
+            }
+        }
+        .task(id: attempt) {
+            failed = false
+            do {
+                let id = try await journal.journalID()
+                let readings = try await journal.readings(for: role)
+                guard !Task.isCancelled else { return }
+                opened = (.init(journalID: id, role: role), readings)
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
     }
 }
 

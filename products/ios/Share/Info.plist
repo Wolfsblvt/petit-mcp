@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>Planet Journal</string>
+    <string>Dear Little Planet</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>

@@ -48,7 +48,11 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         let lines = words.split(maxSplits: 1, whereSeparator: \.isNewline)
         let first = lines.first.map(String.init) ?? ""
         let reference = ["Tracked quest · ", "Quest · ", "Setup checklist · "].contains(where: first.hasPrefix)
-        let useWords = correction != nil || reference || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let generatedScreenshotTitle = !pictures.isEmpty && ScreenshotText.Subject.allCases.contains {
+            title == $0.rawValue + " · Screenshot"
+        }
+        let useWords = correction != nil || reference || (generatedScreenshotTitle && !first.isEmpty)
+            || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let heading = useWords ? first : title
         var goal = PlayGoal(title: heading)
         goal.journalPageID = id

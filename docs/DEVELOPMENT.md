@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Start with [a first visit in the iPhone simulator](planet-journal/README.md#try-a-first-visit-offline), [a local play plan](#your-first-play-plan) or [the portable Windows build](#portable-windows-build). Planet Journal runs independently on the phone. For a local MCP installation, the stdio client and server run under the same player account.
+Start with [a first visit in the iPhone simulator](planet-journal/README.md#try-a-first-visit-offline), [a local play plan](#your-first-play-plan) or [the portable Windows build](#portable-windows-build). Dear Little Planet runs independently on the phone. For a local MCP installation, the stdio client and server run under the same player account.
 
 ## Start a server
 
