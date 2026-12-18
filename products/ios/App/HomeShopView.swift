@@ -176,7 +176,7 @@ struct HomeShopView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
-    @State private var reviewedLiveDisplay = false
+    @State private var mayEnableLiveChecks = false
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -251,16 +251,20 @@ struct HomeShopView: View {
                                 Text(board.title + " was unavailable during this read.")
                             }
                         }
-                        if automaticGrant != nil || reviewedLiveDisplay {
-                            Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: {
-                                automaticGrant = $0 ? UUID().uuidString : nil
-                            }))
-                            Text("Dear Planet checks while the app is active, every 15 minutes or when a saved period ends. Sprout can check on demand. Checks pause while you review Starmigo and reuse your sign-in and saved board choices.")
-                                .font(.footnote)
-                            if automaticGrant != nil {
-                                if foregroundMarket.checking { ProgressView("Checking prices…") }
-                                else if let message = foregroundMarket.message { Text(message).font(.footnote) }
-                            }
+                        Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: { enabled in
+                            // Keep the reviewed permission available to manage in this visit, including after turning it off.
+                            if automaticGrant != nil { mayEnableLiveChecks = true }
+                            automaticGrant = enabled ? UUID().uuidString : nil
+                        }))
+                        .disabled(automaticGrant == nil && !mayEnableLiveChecks)
+                        if automaticGrant == nil && !mayEnableLiveChecks {
+                            Text("Open Starmigo and save a reviewed display to allow live checks.").font(.footnote)
+                        }
+                        Text("Dear Planet checks while the app is active, every 15 minutes or when a saved period ends. Sprout can check on demand. Checks pause while you review Starmigo and reuse your sign-in and saved board choices.")
+                            .font(.footnote)
+                        if automaticGrant != nil {
+                            if foregroundMarket.checking { ProgressView("Checking prices…") }
+                            else if let message = foregroundMarket.message { Text(message).font(.footnote) }
                         }
                     }
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
@@ -346,7 +350,7 @@ struct HomeShopView: View {
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet(previous: reading) { display in
                 reading = try await journal.save(display)
-                reviewedLiveDisplay = true
+                mayEnableLiveChecks = true
                 sample = nil
                 quantity = ""
                 failure = nil
@@ -389,7 +393,7 @@ struct HomeShopView: View {
                     defer { opening = false }
                     do {
                         reading = try await journal.importFile(url)
-                        reviewedLiveDisplay = false
+                        mayEnableLiveChecks = false
                         sample = nil
                         quantity = ""
                     }
@@ -410,7 +414,7 @@ struct HomeShopView: View {
                 reading = try await journal.clearHistory(of: saved, keepSelected: keepSelected)
                 if !keepSelected {
                     ShopPeriodReminderView.cancelReminder()
-                    reviewedLiveDisplay = false
+                    mayEnableLiveChecks = false
                     quantity = ""
                 }
                 failure = nil

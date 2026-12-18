@@ -2772,7 +2772,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
             at: now, ends: now.addingTimeInterval(3600), bids: [wheat.merging(["unitPrice": 27]) { _, bid in bid }])
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         openJournalRow("Compare my harvest", in: app)
         let quantities = [("Units of Visit wheat", "3"), ("Units of Visit pear", "2"), ("Dough to raise (optional)", "40")]
         for (label, amount) in quantities {
@@ -2862,11 +2862,13 @@ final class JournalNavigationTests: XCTestCase {
         let live = app.switches["Allow live price checks"]
         for _ in 0..<4 where !live.isHittable { app.swipeDown() }
         XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
-        if live.value as? String == "0" { changeSwitch(live, to: "1") }
+        if live.value as? String == "1" { changeSwitch(live, to: "0") }
+        changeSwitch(live, to: "1")
         app.terminate()
 
         // No Market screen is opened before the offline answer in the second visit.
-        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 47)
+        // Leave the newer reading due for another check after a later relaunch, so revocation is observable.
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: now.addingTimeInterval(-1000), price: 47)
         app.launch()
         openJournalRow("Ask Sprout", in: app)
         let personal = app.buttons["My journal"]
@@ -2881,6 +2883,19 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Market", in: app)
         for _ in 0..<4 where !live.isHittable { app.swipeDown() }
         if live.value as? String == "1" { changeSwitch(live, to: "0") }
+        XCTAssertEqual(live.value as? String, "0")
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
+        app.launch()
+        openJournalRow("Market", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0", app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Ask Sprout", in: app)
+        if personal.exists { personal.tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
     }
 
     func testReadStarmigoFromPlanetChatBeforeAskingAboutPrices() throws {
