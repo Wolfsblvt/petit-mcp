@@ -74,6 +74,31 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(late["market"], [])
             self.assertEqual(late["seasons"], [])
 
+    async def test_event_calendar_orders_deadlines_and_preserves_source_precision(self):
+        from petit_mcp.server import get_event_calendar
+
+        def event(name, start, **extra):
+            return {"name": {"eng": name}, "start": start, **extra}
+        data = {"sections": [{"rows": [
+            event("Ongoing rewards", "2026-12-04", untilClaimed="yes"),
+            event("Later event", "2026-12-20", end="2027-01-01"),
+            event("Closed", "2026-12-01", end="2026-12-14"),
+            event("Deadline", "2026-12-04", end="2026-12-15T05:59:59+08:00", href="https://planet.hoyoverse.com/en-us/news?detail=123"),
+            event("Date only", "2026-12-04", end="2026-12-17", href="https://example.test/unsupported"),
+        ]}]}
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": data}) as lookup:
+            result = await get_event_calendar(date(2026, 12, 15))
+            lookup.assert_awaited_once_with("/datasets/events", langs="eng")
+        self.assertEqual([row["name"] for row in result["events"]], ["Deadline", "Date only", "Ongoing rewards", "Later event"])
+        deadline, date_only, ongoing, upcoming = result["events"]
+        self.assertEqual(deadline["ends"], "2026-12-15T05:59:59+08:00")
+        self.assertEqual(deadline["announcement_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
+        self.assertEqual(date_only["ends"], "2026-12-17")
+        self.assertNotIn("announcement_url", date_only)
+        self.assertTrue(ongoing["until_claimed"])
+        self.assertIsNone(ongoing["ends"])
+        self.assertEqual(upcoming["window"], "upcoming")
+
     async def test_guide_search_keeps_source_pages_and_handles_empty_or_invalid_replies(self):
         from petit_mcp.server import search_game_guides
 

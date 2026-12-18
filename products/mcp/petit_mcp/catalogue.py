@@ -9,6 +9,7 @@ import re
 import unicodedata
 from time import monotonic
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -206,6 +207,52 @@ async def recent_news(since: date | None, limit: int, language: str) -> dict:
         announcements.append(item)
     return {**result, "announcements": sorted(announcements, key=lambda item: item["date"], reverse=True)[:limit],
             "coverage": "Official announcement links indexed by Miracle Parade. Community summaries may be missing. Read the original official notice for event dates, eligibility and complete rules. Player progress and participation are unknown."}
+
+
+async def event_calendar(starting: date, limit: int, language: str) -> dict:
+    """Order current published deadlines before open-ended and upcoming events."""
+    reply = await fetch("/datasets/events", langs="eng" if language == "eng" else f"{language},eng")
+    if reply["status"] != "ok":
+        return reply
+    data = reply.pop("data")
+    groups = data.get("sections") if isinstance(data, dict) else None
+    if not isinstance(groups, list) or any(not isinstance(group, dict) or not isinstance(group.get("rows"), list) for group in groups):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    events = []
+    for row in (entry for group in groups for entry in group["rows"]):
+        if not isinstance(row, dict):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        title = localized(row.get("name"), language)
+        until_claimed = row.get("untilClaimed") == "yes"
+        try:
+            start = datetime.fromisoformat(row["start"]).date()
+            end = datetime.fromisoformat(row["end"]).date() if row.get("end") else None
+        except (KeyError, TypeError, ValueError):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if not title or (end and end < start):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if end and end < starting:
+            continue
+        item = {"name": title, "event_id": row.get("id"), "kind": row.get("kind"),
+                "starts": row["start"], "ends": row.get("end"), "until_claimed": until_claimed,
+                "window": "upcoming" if start > starting else "listed_current",
+                "when": localized(row.get("when"), language), "rewards": localized(row.get("rewards"), language)}
+        if not end and not until_claimed:
+            item["window"] = "upcoming" if start > starting else "end_unknown"
+        link = row.get("href")
+        if isinstance(link, str):
+            try:
+                parsed = urlsplit(link)
+                if parsed.scheme == "https" and parsed.netloc in ("planet.hoyoverse.com", "www.instagram.com"):
+                    item["announcement_url"] = link
+            except ValueError:
+                pass
+        rank = (0, end) if start <= starting and end else (1, start) if start <= starting else (2, start)
+        events.append((rank, item))
+    events.sort(key=lambda entry: entry[0])
+    return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
+            "total_matching": len(events), "reference_url": SOURCE + "/data/events",
+            "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; date-only endings have no exact cutoff time. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
 
 
 async def detail(kind: str, slug: str, language: str) -> dict:

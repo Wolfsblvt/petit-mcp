@@ -48,6 +48,7 @@ instructions = (
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
+    "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
     "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
@@ -432,6 +433,14 @@ async def show_game_calendar(starting: date, windows: Annotated[int, Field(ge=1,
                              language: Language = "eng") -> dict[str, Any]:
     """Display published crop rotations and seasons in an interactive calendar. Give an explicit in-game date."""
     return await get_game_calendar(starting, windows, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def get_event_calendar(starting: date, limit: Annotated[int, Field(ge=1, le=30)] = 20,
+                             language: Language = "eng") -> dict[str, Any]:
+    """Find published current and upcoming game events for the player's in-game date. Current fixed deadlines appear first.
+    Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
+    return await catalogue.event_calendar(starting, limit, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
