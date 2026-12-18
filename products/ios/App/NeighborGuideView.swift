@@ -284,6 +284,11 @@ struct NeighborGiftView: View {
                     NeighborGiftComparisonView(visit: visit, sample: sample)
                 }
                 if let hints = visit.hints { GiftClues(hints: hints) }
+                if !visit.profileFacts.isEmpty {
+                    Section("Neighbor profile · Miracle Parade") {
+                        ForEach(visit.profileFacts, id: \.self) { Text($0) }
+                    }
+                }
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
                     let gifts = visit.gifts.filter { $0.reaction == reaction }
                     if !gifts.isEmpty {
@@ -404,6 +409,16 @@ private struct NeighborGiftComparisonView: View {
                         ForEach(hints.lines, id: \.self) { Text($0).font(.subheadline) }
                         HStack { Link("PetitPlanet.tools", destination: hints.guide); Link("Petit Planet Wiki", destination: hints.wiki) }
                             .font(.footnote)
+                    }
+                }
+                let broaderPreferences = visit.profileFacts.filter {
+                    $0.lowercased().hasPrefix("also likes:") || $0.lowercased().hasPrefix("also dislikes:")
+                }
+                if !broaderPreferences.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Miracle Parade preferences").font(.headline)
+                        ForEach(broaderPreferences, id: \.self) { Text($0).font(.subheadline) }
+                        Text("Individual gift reactions still need confirmation.").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if searchRequest != nil { ProgressView("Searching Miracle Parade…") }

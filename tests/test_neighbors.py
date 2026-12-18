@@ -35,7 +35,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
 
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
-                 "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": []}
+                 "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": [],
+                 "galaxy": {"game": "petit-planet", "value": "sample-galaxy"},
+                 "unlock": {"value": {"eng": "Meet during the sample event"}},
+                 "extra": [{"label": {"eng": "Also likes"}, "value": {"eng": "White"}},
+                           {"label": {"eng": "Voyage skills"}, "value": {"eng": "Expert: Harvesting"}}]}
         with patch("petit_mcp.catalogue.detail", side_effect=lambda *a: {
                 "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
         }), patch("petit_mcp.catalogue.describe_items", return_value={}):
@@ -43,9 +47,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(visit["category_hints"]["likes"], ["white", "black", "desserts"])
             self.assertEqual(visit["category_hints"]["avoids"], ["dishes containing fish", "dishes containing seafood"])
             self.assertEqual(visit["gifts"]["unlisted"], [{"id": "sample.white"}])
+            self.assertEqual(visit["neighbor_profile"], {
+                "galaxy": "sample-galaxy", "encounter": "Meet during the sample event",
+                "facts": {"also likes": "White", "voyage skills": "Expert: Harvesting"}})
             self.assertIsNone(visit["suggestion"])
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
             self.assertEqual(journal["category_hints"], visit["category_hints"])
+            self.assertEqual(journal["neighbor_profile"], visit["neighbor_profile"])
             self.assertIsNone(journal["suggestion"])
             self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
             itinerary = {"suggestions": [{"name": "Heyu"}]}

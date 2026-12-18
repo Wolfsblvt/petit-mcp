@@ -33,7 +33,7 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
              ("/v1/neighbor/heyu", ["langs": "eng"]):
             body = ""; code = 503
         case ("/v1/neighbor/orchard-friend", ["langs": "eng"]):
-            body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}]}"#
+            body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}],"galaxy":{"value":"sample-galaxy"},"unlock":{"value":{"eng":"Meet during the sample event"}},"extra":[{"label":{"eng":"Also likes"},"value":{"eng":"White"}},{"label":{"eng":"Voyage skills"},"value":{"eng":"Expert: Harvesting"}}]}"#
             code = 200
         case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3"]):
             body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"sample.2","name":{"eng":"Wooden Bench"}}]"#
@@ -63,11 +63,15 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertEqual(visit.candidates.first?.title, "Sample Table")
         XCTAssertNil(visit.candidates.first?.reaction)
         XCTAssertFalse(visit.gifts.contains { $0.id == "furniture.1" })
+        XCTAssertEqual(visit.profileFacts, ["Galaxy: sample-galaxy", "Encounter: Meet during the sample event",
+                                           "Also likes: White", "Voyage skills: Expert: Harvesting"])
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), neighbors: guide)
         let report = try await session.lookupNeighbor(slug: "orchard-friend", candidateIDs: ["furniture.1"])
         XCTAssertTrue(report.contains("Sample Table [furniture.1] · Unlisted (reaction unknown)"), report)
         XCTAssertTrue(report.contains("Color: White, Black"), report)
         XCTAssertTrue(report.contains("Material: Wood"), report)
+        XCTAssertTrue(report.contains("Also likes: White"), report)
+        XCTAssertTrue(report.contains("Voyage skills: Expert: Harvesting"), report)
         await session.close()
     }
 

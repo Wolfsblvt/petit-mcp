@@ -66,6 +66,7 @@ enum NeighborLookup {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
         }
         if let hints = visit.hints { lines.append(hints.report) }
+        if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
         lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")
         return lines.joined(separator: "\n")
     }

@@ -91,9 +91,16 @@
       byId("gift-date").textContent = (report.observed_at ? (report.source === "https://miracleparade.com" ? "Miracle Parade · " : "") + "Catalogue read " + seenAt(report.observed_at) : "Catalogue reading unavailable")
         + (birthday?.month && birthday?.day ? " · Birthday " + birthday.day + "/" + birthday.month : "");
       const hints = report.category_hints;
+      const profile = report.neighbor_profile?.facts || {};
       const clues = byId("gift-clues");
       clues.replaceChildren();
-      clues.hidden = !hints;
+      clues.hidden = !hints && !profile["also likes"] && !profile["also dislikes"];
+      if (profile["also likes"] || profile["also dislikes"]) {
+        clues.append(element("h2", "Miracle Parade preferences"));
+        if (profile["also likes"]) clues.append(element("p", "Also likes: " + profile["also likes"]));
+        if (profile["also dislikes"]) clues.append(element("p", "Also dislikes: " + profile["also dislikes"]));
+        clues.append(element("p", "Individual reactions still need confirmation.", "source"));
+      }
       if (hints) {
         clues.append(element("h2", "Gift clues"));
         if (hints.likes?.length) clues.append(element("p", "May like " + hints.likes.join(", ") + "."));

@@ -44,6 +44,33 @@ def preferences_for(entry):
     return refs, preferences
 
 
+def neighbor_profile(entry: dict, language: str) -> dict:
+    """Project public encounter and profile facts from the already-fetched entry."""
+    profile = {}
+    galaxy = entry.get("galaxy")
+    if isinstance(galaxy, dict) and isinstance(galaxy.get("value"), str):
+        profile["galaxy"] = galaxy["value"]
+    unlock = entry.get("unlock")
+    if isinstance(unlock, dict):
+        if value := catalogue.localized(unlock.get("value"), language):
+            profile["encounter"] = value
+    relevant = {"role", "also likes", "also dislikes", "bff outfit", "secret recipe",
+                "voyage skills", "luca fruit", "seasonal neighbor", "favorite home style"}
+    facts = {}
+    rows = entry.get("extra")
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            label = catalogue.localized(row.get("label"), "eng")
+            value = catalogue.localized(row.get("value"), language)
+            if isinstance(label, str) and label.casefold() in relevant and isinstance(value, str) and value.strip():
+                facts[label.casefold()] = value
+    if facts:
+        profile["facts"] = facts
+    return profile
+
+
 async def gift_names(refs: list[dict], language: str, *, practice: bool) -> dict:
     """Sample gift references include their own names and must stay off the public catalogue."""
     if practice:
@@ -89,11 +116,12 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
         ranked[preference].append(info)
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
+            "neighbor_profile": neighbor_profile(entry, language),
             "category_hints": None if practice else category_hints(entry.get("slug", slug)),
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
             "selection": "player-supplied candidates" if candidates is not None else "catalogue-listed gifts",
-            "coverage": "Reference preferences for the named Neighbor. Unlisted gifts have unknown reactions. Your roster, Bond and today's gift status are unknown."}
+            "coverage": "Reference preferences and public profile facts for the named Neighbor. Category preferences do not establish individual reactions. Unlisted gifts have unknown reactions. Your roster, Bond, encounter progress and today's gift status are unknown."}
 
 
 def check_gift_count(gift: dict, reports: visits.GiftReports) -> None:
@@ -130,6 +158,7 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
     available.sort(key=lambda gift: "recount" in gift)
     return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
+            "neighbor_profile": plan["neighbor_profile"],
             "category_hints": plan["category_hints"],
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,

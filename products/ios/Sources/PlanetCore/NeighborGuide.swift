@@ -106,6 +106,7 @@ public struct NeighborGuide: Sendable {
         let marketIDs: [String: String]?
         var syntheticExample = false
         public var candidates: [Candidate] = []
+        public var profileFacts: [String] = []
         public var hints: Hints? {
             syntheticExample ? nil : NeighborGuide.giftHints(for: neighbor.slug)
         }
@@ -135,6 +136,10 @@ public struct NeighborGuide: Sendable {
         public var report: String {
             var lines = [neighbor.title]
             if let birthday { lines.append("Birthday: " + birthday) }
+            if !profileFacts.isEmpty {
+                lines.append("Miracle Parade public profile:")
+                lines += profileFacts
+            }
             for reaction in Reaction.allCases {
                 let choices = gifts.filter { $0.reaction == reaction }.map { gift in
                     gift.title == gift.id ? gift.id : "\(gift.title) [\(gift.id)]"
@@ -164,6 +169,42 @@ public struct NeighborGuide: Sendable {
         let name: [String: String]?
         let lovedGifts, likedGifts, dislikedGifts: [Reference]?
         let birthday: Birthday?
+        private struct Galaxy: Decodable { let value: String? }
+        private struct Unlock: Decodable { let value: [String: String]? }
+        let profileFacts: [String]
+
+        private enum CodingKeys: String, CodingKey {
+            case id, kind, slug, name, lovedGifts, likedGifts, dislikedGifts, birthday, galaxy, unlock, extra
+        }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(String.self, forKey: .id)
+            kind = try fields.decode(String.self, forKey: .kind)
+            slug = try fields.decode(String.self, forKey: .slug)
+            name = try fields.decodeIfPresent([String: String].self, forKey: .name)
+            lovedGifts = try fields.decodeIfPresent([Reference].self, forKey: .lovedGifts)
+            likedGifts = try fields.decodeIfPresent([Reference].self, forKey: .likedGifts)
+            dislikedGifts = try fields.decodeIfPresent([Reference].self, forKey: .dislikedGifts)
+            birthday = try fields.decodeIfPresent(Birthday.self, forKey: .birthday)
+            var facts: [String] = []
+            if let galaxy = try? fields.decode(Galaxy.self, forKey: .galaxy), let value = galaxy.value {
+                facts.append("Galaxy: \(value)")
+            }
+            if let unlock = try? fields.decode(Unlock.self, forKey: .unlock), let value = unlock.value?["eng"] {
+                facts.append("Encounter: \(value)")
+            }
+            let relevant = Set(["role", "also likes", "also dislikes", "bff outfit", "secret recipe",
+                                "voyage skills", "luca fruit", "seasonal neighbor", "favorite home style"])
+            let extra = (try? fields.decode([Entity.Fact].self, forKey: .extra)) ?? []
+            for fact in extra {
+                if let label = fact.label?["eng"], relevant.contains(label.lowercased()),
+                   let value = fact.value?["eng"], !value.isEmpty {
+                    facts.append("\(label): \(value)")
+                }
+            }
+            profileFacts = facts
+        }
     }
     private struct Entity: Decodable {
         struct Fact: Decodable { let label, value: [String: String]? }
@@ -353,6 +394,6 @@ public struct NeighborGuide: Sendable {
                      marketIDs: try await reader.marketIDs(for: Set(ids)),
                      candidates: candidates.map { id in
                          Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
-                     })
+                     }, profileFacts: entry.profileFacts)
     }
 }
