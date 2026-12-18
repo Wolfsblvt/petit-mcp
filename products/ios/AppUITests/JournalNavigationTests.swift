@@ -4257,7 +4257,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000091"
         let server = "test_region"
-        let savedCard = "saved-card-\(uid)-\(server)"
+        let savedCard = "Open saved Planet Card"
 
         func launchCard(name: String, region: String, instant: String, dishes: Int) throws {
             app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(

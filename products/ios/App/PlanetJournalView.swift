@@ -36,6 +36,7 @@ struct PlanetJournalView: View {
     @State private var orbitReadingRevision = 0
     private enum OrbitDestination {
         case today, journal, sprout, market
+        case reading(FirstMoveView.Planet)
         case place(PlayGoalScope, String, String)
     }
     @State private var orbitDestination: OrbitDestination?
@@ -370,6 +371,9 @@ struct PlanetJournalView: View {
             else { SproutJournals(planets: planets, files: journal, cards: cardJournal) }
         case .market:
             HomeShopView(screenshots: marketScreenshots)
+        case .reading(let planet):
+            SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal)
+                .onAppear { recentPlanet = planet }
         case .place(let scope, let name, let place):
             DatedPages(scope: scope, name: name, startingAt: place)
         case nil:
@@ -395,6 +399,13 @@ struct PlanetJournalView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(importing || clearingSignIn)
+                } else if let initial {
+                    Button { orbitDestination = .reading(initial) } label: {
+                        OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
+                                        symbol: "doc.text")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(loading || importing)
                 }
                 // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
                 Button { orbitDestination = .sprout } label: {
