@@ -413,10 +413,12 @@ def main():
             cards = [{"observed_at": card["snapshot_observed_at"],
                       "complete_planet_card_at": card["complete_planet_card_at"],
                       "sections": card["sections"]} for card in result["planet_cards"]]
-            print(json.dumps({"status": result["status"], "planet_cards": cards, "market_views": result["market_views"],
-                              "web_check_in_observed_at": result["web_check_in_observed_at"],
-                              "local_refresh": result["local_refresh"],
-                              "collector_refresh": result["collector_refresh"]}, indent=2))
+            receipt = {"status": result["status"], "planet_cards": cards, "market_views": result["market_views"],
+                       "web_check_in_observed_at": result["web_check_in_observed_at"],
+                       "local_refresh": result["local_refresh"], "collector_refresh": result["collector_refresh"]}
+            if "reconnect_actions" in result:
+                receipt["reconnect_actions"] = result["reconnect_actions"]
+            print(json.dumps(receipt, indent=2))
             return
         if args.refresh or args.web_check_in or destination is not None:
             sources = ["web_check_in"] if args.web_check_in else ["planet_card" if page == CARD_PAGE else "market" for page in pages]

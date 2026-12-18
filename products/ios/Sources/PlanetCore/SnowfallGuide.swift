@@ -32,7 +32,7 @@ public enum Snowfall {
 
         public var summary: String {
             if let savedAt {
-                return "Unchecked Footprints list \(potential) Archiboos. Confirm these tasks from \(savedAt.formatted()) are still open."
+                return "Unchecked Footprints list \(potential) Archiboos. Checklist saved \(savedAt.formatted()). Check each reward in game."
             }
             return "Open Footprints list \(potential) Archiboos. Check each reward in game."
         }

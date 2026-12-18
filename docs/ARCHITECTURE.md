@@ -16,6 +16,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `arbor.py` | Match a dated tree level to its next reward and compare named milestones with a player's Luca budget |
 | `memos.py` | Find Memo instructions, match explicitly named prerequisites to their feature unlocks and filter by Neighbor |
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
+| `saved_tasks.py` | Keep a dated personal or planet-specific board in SQLite. Revision checks protect counter edits and full replacements, while the reading-only transfer leaves these reports private |
 | `snowfall.py` | Budget Snowspring Archiboos for a Keepsake and use reported Starsea encounters and Bond levels to plan a seasonal invitation |
 | `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available |
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list |

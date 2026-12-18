@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sqlite3
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from mcp.server.fastmcp import Image
 from pydantic import AwareDatetime, BaseModel, StrictBool
@@ -249,11 +249,67 @@ def export_phone_page(book: Journal, planet: PlanetRole | None, entry_id: UUID, 
     return {"status": "exported", "entry_id": str(entry_id), "pictures": len(pictures), "recall": bool(row["recall"])}
 
 
+def album_date(path: Path) -> datetime | None:
+    """Game album filenames can suggest a UTC instant. Callers explicitly choose to use it."""
+    stem = path.stem
+    if len(stem) != 13 or not stem.isascii() or not stem.isdecimal():
+        return None
+    captured = datetime.fromtimestamp(int(stem) / 1000, tz=UTC)
+    return captured if captured <= datetime.now(UTC) else None
+
+
+def import_moments(book: Journal, planet: PlanetRole | None, selections: list[Path], *,
+                   use_album_dates: bool, happened_at: datetime | None = None,
+                   title: str = "", player_text: str = "", recall: bool = True) -> dict:
+    """Keep one original per page. A retry preserves any page that already has that picture."""
+    files = []
+    for selected in selections:
+        if selected.is_dir():
+            files.extend(sorted(path for path in selected.iterdir() if path.is_file() and
+                                path.suffix.lower() in {".png", ".jpg", ".jpeg"}))
+        else:
+            files.append(selected)
+    receipts = []
+    for path in files:
+        try:
+            encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+            _, _, digest = picture(encoded)
+        except (OSError, ValueError):
+            receipts.append({"file": path.name, "status": "unreadable"})
+            continue
+        with book.open() as db:
+            existing = db.execute("SELECT id,recall FROM journal_pages WHERE scope=? AND image_sha256=? ORDER BY recorded_at,id LIMIT 1",
+                                  (scope(planet), digest)).fetchone()
+        if existing:
+            receipts.append({"file": path.name, "status": "already_saved", "entry_id": existing["id"], "recall": bool(existing["recall"])})
+            continue
+        try:
+            captured = album_date(path) if use_album_dates else happened_at
+            entry = uuid5(NAMESPACE_URL, f"petit-journal-moment:{scope(planet)}:{digest}")
+            saved = save(book, planet, entry, title, player_text, "", captured, encoded, recall=recall)
+            receipts.append({"file": path.name, **saved})
+        except ValueError:
+            receipts.append({"file": path.name, "status": "not_saved"})
+    unreadable = sum(row["status"] == "unreadable" for row in receipts)
+    not_saved = sum(row["status"] == "not_saved" for row in receipts)
+    status = "complete"
+    if not receipts:
+        status = "no_images"
+    elif unreadable or not_saved:
+        status = "partial"
+    return {"status": status, "scope": scope(planet), "files": receipts,
+            "saved": sum(row["status"] == "saved" for row in receipts),
+            "already_saved": sum(row["status"] == "already_saved" for row in receipts),
+            "unreadable": unreadable, "not_saved": not_saved}
+
+
 def main(argv: list[str] | None = None) -> None:
     """Local player capture for clients without an image attachment transport."""
     parser = argparse.ArgumentParser(description="Save a page for your private companion to recall.")
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--image", type=Path, help="PNG or JPEG to copy with its original metadata")
+    parser.add_argument("--moments", type=Path, nargs="+", help="Save separate pages from selected PNG or JPEG files or one level of an album folder")
+    parser.add_argument("--use-album-dates", action="store_true", help="Confirm timestamp filenames as capture dates for the selected moments")
     parser.add_argument("--text", default="", help="Your own words")
     parser.add_argument("--title", default="")
     parser.add_argument("--happened-at", type=datetime.fromisoformat, help="ISO date and time with offset")
@@ -275,9 +331,13 @@ def main(argv: list[str] | None = None) -> None:
     if needs_id and not args.entry_id:
         parser.error("Specify the page with --entry-id.")
     if (args.browse or needs_id) and (
-        args.text or args.title or args.happened_at or args.image
+        args.text or args.title or args.happened_at or args.image or args.moments
     ):
         parser.error("Save a new page separately.")
+    if args.moments and (args.image or args.entry_id):
+        parser.error("Import moments separately from a single-page save.")
+    if args.use_album_dates and (not args.moments or args.happened_at):
+        parser.error("Use album dates only for a batch without a supplied capture time.")
     if args.happened_at and args.happened_at.utcoffset() is None:
         parser.error("Include a timezone offset or leave the event time unknown.")
     if (args.uid is None) != (args.server is None):
@@ -297,6 +357,10 @@ def main(argv: list[str] | None = None) -> None:
             original = open_picture(book, role, args.entry_id, local_player=True).to_image_content()
             write_private(args.copy_picture, base64.b64decode(original.data))
             receipt = {"status": "copied", "entry_id": str(args.entry_id), "type": original.mimeType}
+        elif args.moments:
+            receipt = import_moments(book, role, args.moments, use_album_dates=args.use_album_dates,
+                                     happened_at=args.happened_at, title=args.title, player_text=args.text,
+                                     recall=not args.private)
         else:
             image = base64.b64encode(args.image.read_bytes()).decode() if args.image else None
             receipt = save(book, role, args.entry_id or uuid4(), args.title, args.text, "", args.happened_at,
@@ -304,6 +368,8 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, sqlite3.Error, ValueError) as error:
         parser.exit(1, f"Journal operation failed ({type(error).__name__}). Check the page ID, planet, file and destination.\n")
     print(json.dumps(receipt))
+    if args.moments and receipt["status"] != "complete":
+        parser.exit(1)
 
 
 if __name__ == "__main__":

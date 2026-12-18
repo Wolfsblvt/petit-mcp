@@ -133,7 +133,8 @@ def name_key(text):
     return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
 
 
-async def match_names(names: list[str], language: str, *, kind: str | None = None, inventory_only: bool = False) -> dict:
+async def match_names(names: list[str], language: str, *, kind: str | None = None, inventory_only: bool = False,
+                      selected_ids: set[str] | None = None) -> dict:
     """Resolve displayed names against a language index without sending player text to the source."""
     reference = await fetch("/search-index", lang=language)
     if reference["status"] != "ok":
@@ -144,6 +145,7 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
 
     labels = dict.fromkeys(names)
     index = {name_key(label): {} for label in labels}
+    selected = {}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
             return {"status": "source_schema_changed", "source": SOURCE}
@@ -154,10 +156,14 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
             continue
         if not isinstance(row.get("name"), str) or not row["name"].strip():
             return {"status": "source_schema_changed", "source": SOURCE}
-        for alias in (row["name"], row.get("alt")):
-            if isinstance(alias, str) and (key := name_key(alias)) in index:
-                index[key][item_id] = {field: row[field] for field in ("id", "name", "alt", "kind", "slug", "catalogNo")
-                                       if field in row}
+        keys = {name_key(alias) for alias in (row["name"], row.get("alt")) if isinstance(alias, str)} & index.keys()
+        if not keys and not (selected_ids and item_id in selected_ids):
+            continue
+        summary = {field: row[field] for field in ("id", "name", "alt", "kind", "slug", "catalogNo") if field in row}
+        if selected_ids and item_id in selected_ids:
+            selected[item_id] = summary
+        for key in keys:
+            index[key][item_id] = summary
 
     matched, unresolved = {}, []
     for label in labels:
@@ -167,7 +173,10 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
         else:
             unresolved.append({"name": label, "reason": "ambiguous" if options else "no_exact_match",
                                "candidates": list(options.values())})
-    return {**reference, "matched": matched, "unresolved": unresolved}
+    result = {**reference, "matched": matched, "unresolved": unresolved}
+    if selected_ids:
+        result["selected"] = selected
+    return result
 
 
 def title_keys(value, language):

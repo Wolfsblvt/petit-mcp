@@ -40,6 +40,16 @@ Ask the assistant to “remember this” for a direct save. The `remember_journa
 
 Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` with pages uses `petit-player-v16` and includes pictures and corrections. Restore into a fresh directory. Readings-only exports exclude the pages.
 
+### Keep several moments from the desktop album
+
+Select individual screenshot files, or an album folder containing the pictures you want to keep. The local command imports its immediate PNG and JPEG files, each as its own page. It keeps the original bytes and skips pictures already saved in the same journal. An unreadable file is reported beside the successful saves. Retrying the selection preserves existing pages and their visibility.
+
+```sh
+uv run python -m petit_mcp.pages --state-dir PATH --moments "PhotoAlbum" --use-album-dates
+```
+
+Use `--use-album-dates` only after checking that the game's numeric filenames give the dates you expect. Other filenames leave the capture time unknown. Omit the flag if you want to add dates later, or give `--happened-at` with an offset when all selected pictures share the same capture time. Include `--uid` and `--server` to choose a planet, or omit both for your personal journal. Add `--private` if the entire batch is only for you. Use `--browse` afterwards to find the new page IDs, and ask your connected assistant to recall the saved pages when their visibility allows it.
+
 ### Move a single page to Planet Journal
 
 Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
@@ -117,7 +127,9 @@ When you see **Resume** in the interactive planner, type `resume` to try your la
 
 Type `pause corner` in the interactive planner, choose a goal by number and use `unpause corner` to bring it back. You can also use `uv run --locked petit-plan goal edit garden --pause` and `--reopen`. The time and recipe reservations for that goal become available again, so check the updated surplus before selling. Saved recipes, counts and bookmarks stay intact. For just one visit, use `skip` or `skip keep`.
 
-The Python journal shares goals across your planets. Your assistant can use `list_goals(query="lamp")` to find words in titles, notes, bookmarks, story entries and recipe slugs, including completed goals. Newest bookmarks come first. The visit planner still follows your chosen order, priorities and time. `edit_goal` accepts a `story_entry` with `kind` set to `attempt` or `guess` and `text` containing the player’s words. Full backups with story entries use `petit-player-v17`, and backups with journal pages but no stories use v16. Earlier formats include put-away goals in v15, recipes in v14, bookmarks in v13 and goal notes in v12. Readings-only exports leave goals and their details in the journal.
+The Python journal shares general goals across your planets. A saved setup belongs to the planet identified in that setup. Your assistant can use `list_goals(query="lamp")` to find words in titles, notes, bookmarks, story entries, recipe slugs and setup requirements, including completed goals. Newest bookmarks come first. The visit planner still follows your chosen order, priorities and time. `edit_goal` accepts a `story_entry` with `kind` set to `attempt` or `guess` and `text` containing the player’s words. Full backups with saved setups use `petit-player-v19`. Saved task boards use v18, story entries v17, journal pages v16, put-away goals v15, recipes v14, bookmarks v13 and goal notes v12. Readings-only exports leave goals and saved checklists in the journal.
+
+To keep a pictured setup in the Python journal, use `save_goal` with its `setup` field. Supply `planet` (UID and server), `requirements` (visible names and quantities, plus exact `item_id` choices the player confirmed), and optionally `name`, `captured_at`, and `journal_page_id`. A later `plan_saved_setup_goal(goal_id="garden")` checks the current dated bag for that planet. Changing the setup through `edit_goal` affects the saved checklist without applying any counts. Select the planet when planning a visit with multiple saved planets.
 
 To remember a recipe with a goal, use `uv run --locked petit-plan goal edit picnic --craft "Gingerbread Cookie" 2` after creating the picnic goal. Use the catalogue slug to save offline or an English name for a catalogue lookup. Repeat `--craft` in the same command for more recipes. The new list replaces the old one. Omit the option to keep the list, or use `goal edit picnic --clear-crafts` to remove it. Only slugs and batch counts are saved. The catalogue supplies the ingredients when you check the recipes or plan a sale.
 
@@ -205,7 +217,7 @@ On Linux with Google Chrome, finish any active collector run, then open the offi
 petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome
 ```
 
-Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When each affected page shows your data, close the collector’s Chrome window.
+Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When several sources on one collector report sign-in required, `get_connection_status` and `petit-connect --status` include `reconnect_actions` with the combined route and the sources that reported it. When each affected page shows your data, close the collector’s Chrome window.
 
 The interactive collector command `petit-connect --all --state-dir PATH` opens Starmigo and Planet Card in sequence and saves what it reads. If the sign-in provider rejects that window and you cannot use the Linux Chrome command, close the active collector window and open the affected official page in the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
 

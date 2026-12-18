@@ -93,16 +93,26 @@ def connection_status(directory: Path) -> dict:
         refresh["battle_chronicle"] = [{"tool": "get_planet_snapshot"}]
     upstream = book.refresh_status(imported=True)
     local = book.refresh_status()
-    for attempts in (local, upstream):
+    reconnect = []
+    for name, attempts in (("local_refresh", local), ("collector_refresh", upstream)):
         for source, attempt in attempts.items():
             if action := _recovery_action(source, attempt["status"]):
                 attempt["action"] = action
+        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"]
+        if len(signed_out) > 1:
+            reconnect.append({"attempts": name, "sources": signed_out, "action": (
+                "Several sources on the same collector reported sign-in required. On that collector, open the official pages "
+                "together in regular Chrome using its existing private state directory. On Linux, run "
+                "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome, using the installed Chrome path. "
+                "Sign in on each affected site, close that window and verify new reading dates after collection."
+            )})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream,
             "planet_cards": cards, "market_views": market,
             "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": local,
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
             "refresh_options": refresh,
+            **({"reconnect_actions": reconnect} if reconnect else {}),
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
 
 
@@ -168,7 +178,8 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
             if attempt["status"] == "refreshed":
                 return {**answer, "finished_at": attempt["finished_at"],
                         "action": "The collector finished. No complete new reading was confirmed here. "
-                                  "Use the saved readings with their dates."}
+                                  "Use get_connection_status to check for newer saved readings before retrying. "
+                                  "Keep any earlier readings dated."}
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
