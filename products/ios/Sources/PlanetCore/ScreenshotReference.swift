@@ -3,18 +3,30 @@ import Foundation
 extension ScreenshotText.SetupRequirement {
     public var label: String { "\(name) × \(quantity) required" }
 
-    /// A setup name can refer to a category or variant. Only a unique, identified backpack name supplies a count estimate.
-    public func backpackComparison(in plan: PlayGoals) -> String {
-        let matches = (plan.cropBag + plan.ingredientBag).filter {
-            $0.label.localizedCaseInsensitiveCompare(name) == .orderedSame
-        }
-        guard !matches.isEmpty else { return "No matching count saved. Check this item in game." }
-        let identified = matches.filter { !$0.isPersonalItem }
-        guard identified.count == 1, let stack = identified.first else {
-            return "\(identified.isEmpty ? "Personal label only" : "Several identified stacks match"). Confirm the exact item in game."
+    /// A setup label can refer to a category or variant. A selected public item uses its exact ID, otherwise compare names.
+    public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil) -> String {
+        let stack: BagCrop
+        let identity: String
+        if let item {
+            let ingredient = RecipeIngredient(id: item.id, name: item.name)
+            guard let count = plan.count(for: ingredient, marketID: item.marketGrade?.itemID) else {
+                return "No count saved for the selected item. Check this item in game."
+            }
+            stack = count
+            identity = item.id
+        } else {
+            let matches = (plan.cropBag + plan.ingredientBag).filter {
+                $0.label.localizedCaseInsensitiveCompare(name) == .orderedSame
+            }
+            guard !matches.isEmpty else { return "No matching count saved. Check this item in game." }
+            let identified = matches.filter { !$0.isPersonalItem }
+            guard identified.count == 1, let match = identified.first else {
+                return "\(identified.isEmpty ? "Personal label only" : "Several identified stacks match"). Confirm the exact item in game."
+            }
+            stack = match
+            identity = stack.catalogueItemID ?? stack.itemID
         }
         let date = stack.observedAt.ISO8601Format()
-        let identity = stack.catalogueItemID ?? stack.itemID
         let saved = "\(stack.quantity) counted on \(date) · \(stack.sourceLabel) · ID \(identity)"
         guard !plan.needsRecount(stack, ingredientID: identity) else {
             return saved + " · Recount after a completed recipe or gift."
@@ -97,7 +109,7 @@ extension ScreenshotText {
         for item in items where heading.aligned(item) && !item.isMultiplier {
             if let count = ScreenshotCount.candidate(item.text), let name = ScreenshotText.name(item.text) {
                 list.append("\(name) × \(count.quantity)")
-                requirements.append(SetupRequirement(name: name, quantity: count.quantity))
+                if count.quantity > 0 { requirements.append(SetupRequirement(name: name, quantity: count.quantity)) }
                 continue
             }
             guard item.text.contains(where: \.isLetter) else { continue }
@@ -106,7 +118,7 @@ extension ScreenshotText {
             guard amounts.count == 1, let amount = amounts.first,
                   let count = ScreenshotCount.candidate(amount.text) else { continue }
             list.append(item.text + " " + amount.text)
-            requirements.append(SetupRequirement(name: item.text, quantity: count.quantity))
+            if count.quantity > 0 { requirements.append(SetupRequirement(name: item.text, quantity: count.quantity)) }
         }
         guard !list.isEmpty else { return nil }
         var note = ["Setup checklist · " + title.text] + list

@@ -358,6 +358,7 @@ private struct PlayPlanFiles: View {
                                 }
                             }
                         }
+                        .accessibilityIdentifier("save-both-plan-files")
                         Button("Export this planet’s readings to Files") {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)

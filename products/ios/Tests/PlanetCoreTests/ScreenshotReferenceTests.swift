@@ -80,6 +80,32 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertTrue(photo.automaticStacks().isEmpty)
     }
 
+    func testSelectedSetupItemUsesExactCatalogueIdentity() async throws {
+        let photo = reading([("Pocket park", 0.7, 0.85), ("Setup Checklist", 0.71, 0.78),
+                             ("Bench x2", 0.74, 0.7), ("Requirements", 0.71, 0.4)])
+        let requirement = try XCTUnwrap(photo.setupRequirements.first)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal()
+        let first = try JSONDecoder().decode(CatalogueReader.SearchMatch.self, from:
+            Data(#"{"id":"furniture.1","kind":"furniture","slug":"bench-one","name":"Bench"}"#.utf8))
+        let second = try JSONDecoder().decode(CatalogueReader.SearchMatch.self, from:
+            Data(#"{"id":"furniture.2","kind":"furniture","slug":"bench-two","name":"Bench"}"#.utf8))
+        let firstItem = try await CatalogueReader.shared.backpackItem(first)
+        let secondItem = try await CatalogueReader.shared.backpackItem(second)
+        let time = Date(timeIntervalSince1970: 3600)
+        let one = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 1, confident: true)
+        let two = BackpackSlot(sample: Data(repeating: 200, count: 240), quantity: 4, confident: true)
+        _ = try await journal.identifySlot(one, name: "", grade: nil, catalogueItem: firstItem,
+                                           quantity: 1, replacing: nil, in: scope, takenAt: time)
+        let plan = try await journal.identifySlot(two, name: "", grade: nil, catalogueItem: secondItem,
+                                                  quantity: 4, replacing: nil, in: scope, takenAt: time)
+        XCTAssertTrue(requirement.backpackComparison(in: plan).contains("Several identified stacks match"))
+        XCTAssertTrue(requirement.backpackComparison(in: plan, selected: firstItem).contains("Recorded count is 1 short"))
+        XCTAssertTrue(requirement.backpackComparison(in: plan, selected: secondItem).contains("Recorded count covers this number"))
+        let reread = try await journal.read(scope)
+        XCTAssertEqual(reread.ingredientBag, plan.ingredientBag)
+    }
+
     func testReadsTrackedObjectiveWhenTheTopShortcutsShareAnOCRLine() {
         for shortcuts in ["Planetmaker Backpack", "PlanetmakerBackpack", "Loomix Footprints Backpack"] {
             let photo = reading([
