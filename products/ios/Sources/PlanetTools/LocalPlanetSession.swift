@@ -631,7 +631,7 @@ public struct LocalPlanetSession: Sendable {
         ]
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
         let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
-                                   PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
+                                   PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change, CatalogueLookup.saveVignette]
         let canReadShop = homeShop != nil || shopJournal != nil
         let watchTools = scope == .personal ? [
             Tool(name: "get_reading_coverage", title: "How fresh are my personal readings?",
@@ -891,6 +891,12 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CatalogueLookup.vignetteReport(request.arguments ?? [:], reader: gradeReader,
                     recipes: recipes, goals: goals, scope: scope, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.saveVignette.name {
+                let goal = try await CatalogueLookup.saveVignetteGoal(request.arguments ?? [:], reader: gradeReader,
+                    journal: goals, scope: scope)
+                return .init(content: [.text(text: "Saved in this play plan.\n" + PlayGoalTools.describe(goal),
+                    annotations: nil, _meta: Self.replyMetadata(links: [goal]))])
             }
             if request.name == NeighborLookup.count.name {
                 let report = try await NeighborLookup.recordCount(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)

@@ -50,13 +50,15 @@ public struct SavedSetup: Codable, Equatable, Sendable {
     public let capturedAt: Date?
     public let referenceURL: URL?
     public let referenceReadAt: Date?
+    public let referenceName: String?
     public var items: [Item]
 
-    public init(capturedAt: Date?, items: [Item], referenceURL: URL? = nil, referenceReadAt: Date? = nil) {
+    public init(capturedAt: Date?, items: [Item], referenceURL: URL? = nil, referenceReadAt: Date? = nil, referenceName: String? = nil) {
         self.capturedAt = capturedAt
         self.items = items
         self.referenceURL = referenceURL
         self.referenceReadAt = referenceReadAt
+        self.referenceName = referenceName
     }
 
     public var valid: Bool {

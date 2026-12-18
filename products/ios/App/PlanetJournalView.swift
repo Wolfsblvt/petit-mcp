@@ -1716,7 +1716,7 @@ struct JournalAnswerLinks: View {
         if used.contains("get_game_news") {
             NavigationLink("Open game news") { GameNewsView() }
         }
-        if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette"]) {
+        if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette", "save_vignette_goal"]) {
             NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }
         }
         if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake"]) {

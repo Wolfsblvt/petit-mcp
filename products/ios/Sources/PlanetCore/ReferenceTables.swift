@@ -40,7 +40,7 @@ public struct ReferenceTable: Decodable, Sendable {
             let published = fields.first(where: { $0.id == "items" })?.items ?? []
             var items: [SavedSetup.Item] = []
             for reference in published {
-                guard let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { continue }
+                guard let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { return nil }
                 items.append(.init(reference: reference, quantity: quantity))
             }
             if let flexible = fields.first(where: { $0.id == "other" })?.value {
@@ -48,12 +48,12 @@ public struct ReferenceTable: Decodable, Sendable {
                     let text = part.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard text.range(of: #"^[^,;/\n]+\s[xX×]\s*[0-9]+$"#, options: .regularExpression) != nil,
                           let count = ScreenshotCount.candidate(text), count.quantity > 0,
-                          let label = ScreenshotText.name(text) else { continue }
+                          let label = ScreenshotText.name(text) else { return nil }
                     items.append(.init(requirement: .init(name: label, quantity: count.quantity), selected: nil, requiresChoice: true))
                 }
             }
             guard !items.isEmpty else { return nil }
-            let setup = SavedSetup(capturedAt: nil, items: items, referenceURL: ReferenceTable.source("vignettes"), referenceReadAt: readAt)
+            let setup = SavedSetup(capturedAt: nil, items: items, referenceURL: ReferenceTable.source("vignettes"), referenceReadAt: readAt, referenceName: name)
             guard setup.valid else { return nil }
             var goal = PlayGoal(title: name)
             goal.setup = setup

@@ -56,6 +56,45 @@ enum CatalogueLookup {
                       "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let saveVignette = Tool(name: "save_vignette_goal", title: "Save a published Vignette to my play plan",
+        description: "Only when the player asks to save a named published Vignette, keep its checklist and source in this plan. Use the exact Vignette name from plan_vignette, or look it up by name. Choose a distinct title for another copy. Existing saved choices and notes stay intact on retry. Flexible categories remain unconfirmed. Use the screenshot's visible requirements instead when available.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
+                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160],
+                                     "title": ["type": "string", "minLength": 1, "maxLength": 160]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    private static func vignetteMatches(_ name: String, reader: CatalogueReader) async throws -> [ReferenceTable.Match] {
+        let table = try await reader.referenceTable("vignettes")
+        let matches = table.matches(query: name).filter { row in
+            row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
+        }
+        let exact = matches.filter { row in row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } }
+        return exact.isEmpty ? matches : exact
+    }
+
+    static func saveVignetteGoal(_ arguments: [String: Value], reader: CatalogueReader,
+                                 journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> PlayGoal {
+        guard arguments.keys.allSatisfy(["name", "title"].contains), case .string(let raw) = arguments["name"] else {
+            throw MCPError.invalidParams("Give the published Vignette name and optional goal title.")
+        }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
+        let choices = try await vignetteMatches(name, reader: reader)
+        guard choices.count == 1, var goal = choices.first?.vignetteGoal(readAt: .now) else {
+            throw MCPError.invalidParams("Choose one published Vignette with a readable checklist. Use plan_vignette first.")
+        }
+        if let value = arguments["title"] {
+            guard case .string(let rawTitle) = value else { throw MCPError.invalidParams("Give a goal title.") }
+            let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...160).contains(title.count) else { throw MCPError.invalidParams("Give a goal title.") }
+            goal.title = title
+        }
+        do { return try await journal.savePublishedVignette(goal, in: scope) }
+        catch PlayGoalJournal.InputError.ambiguousGoal {
+            throw MCPError.invalidParams("A different goal already uses that title. Choose a distinct title to keep both.")
+        }
+    }
+
     static func vignetteReport(_ arguments: [String: Value], reader: CatalogueReader, recipes: RecipeGuide,
                                goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) async throws -> String {
         guard arguments.count == 1, case .string(let raw) = arguments["name"] else {
@@ -63,12 +102,7 @@ enum CatalogueLookup {
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
-        let table = try await reader.referenceTable("vignettes")
-        let matches = table.matches(query: name).filter { row in
-            row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
-        }
-        let exact = matches.filter { row in row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } }
-        let choices = exact.isEmpty ? matches : exact
+        let choices = try await vignetteMatches(name, reader: reader)
         guard let match = choices.first, choices.count == 1 else {
             if choices.isEmpty { return "No matching published Vignette." }
             return "Choose a Vignette: " + choices.compactMap { $0.fields.first(where: { $0.id == "name" })?.value }.joined(separator: ", ")

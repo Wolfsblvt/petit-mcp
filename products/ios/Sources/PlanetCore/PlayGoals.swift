@@ -830,6 +830,19 @@ public actor PlayGoalJournal {
     }
 
     @discardableResult
+    public func savePublishedVignette(_ goal: PlayGoal, in scope: PlayGoalScope) throws -> PlayGoal {
+        guard let setup = goal.setup, let referenceName = setup.referenceName, setup.valid else { throw InputError.invalidGoal }
+        let matches = try read(scope).goals.filter { $0.title.caseInsensitiveCompare(goal.title) == .orderedSame }
+        guard matches.count <= 1 else { throw InputError.ambiguousGoal }
+        if let existing = matches.first {
+            guard existing.setup?.referenceName == referenceName else { throw InputError.ambiguousGoal }
+            return existing
+        }
+        _ = try save(goal, in: scope)
+        return goal
+    }
+
+    @discardableResult
     public func save(_ goal: PlayGoal, in scope: PlayGoalScope) throws -> PlayGoals {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
