@@ -4710,10 +4710,11 @@ async def setup_browser_specimen(preview: Path | None = None):
     entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
                 {"id": "forage.5", "name": "Reeds", "locations": [place]}]
     role = {"uid": "42", "server": "fixture"}
-    async def fixture_plan(rows):
+    async def fixture_plan(rows, published=False):
         with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
                 {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
-            plan = await gathering.plan_setup(rows, records, "eng", datetime.fromisoformat(stamp), setup_name="Pocket Park",
+            plan = await gathering.plan_setup(rows, records, "eng", None if published else datetime.fromisoformat(stamp), setup_name="Pocket Park",
+                reference_read_at=datetime.fromisoformat(stamp) if published else None,
                 reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
             return {**plan, "role": role}
 
@@ -4722,6 +4723,8 @@ async def setup_browser_specimen(preview: Path | None = None):
     selected_result = await fixture_plan(selected)
     category_rows = [row.model_copy(update={"item_id": "furniture.6"}) if row.name == "Flower Plant" else row for row in requirements]
     category_result = await fixture_plan(category_rows)
+    published = await fixture_plan(requirements, published=True)
+    published_selected = await fixture_plan(selected, published=True)
     request = {**role, "requirements": result["requirements"], "setup_name": "Pocket Park", "captured_at": stamp}
 
     with TemporaryDirectory() as state:
@@ -4816,6 +4819,18 @@ async def setup_browser_specimen(preview: Path | None = None):
                     saved_context = await page.evaluate("updates.shift().params.structuredContent")
                     assert saved_context["setup_goal_id"] == "park"
                     assert saved_context["setup_requirements"] == selected_result["requirements"]
+                    await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
+                        {"goal_id": "published-park"})
+                    await deliver({**published, "goal_id": "published-park"})
+                    await frame.get_by_text("Miracle Parade · Published checklist · Read", exact=False).wait_for()
+                    await choose_and_reply("Choose Lantern furniture.4", published_selected,
+                        {**role, "requirements": published_selected["requirements"], "language": "eng", "setup_name": "Pocket Park",
+                         "reference_read_at": published["reference_read_at"]})
+                    await frame.get_by_text("Comparison updated. Save the revised choices to the goal through chat.").wait_for()
+                    await page.wait_for_function("updates.length===1")
+                    context_record = await page.evaluate("updates.shift().params.structuredContent")
+                    assert context_record["setup_reference_read_at"] == published["reference_read_at"]
+                    assert context_record["setup_goal_id"] == "published-park"
                     await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
                                    "coverage": result["coverage"]})
                     await frame.get_by_text("5 to check", exact=True).wait_for()

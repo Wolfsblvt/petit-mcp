@@ -730,24 +730,26 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
-    Flexible categories and placement rules need in-game confirmation. For a screenshot checklist use plan_setup_requirements instead."""
+    Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
+    For a screenshot checklist use plan_setup_requirements instead."""
     book = journal()
-    result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)))
+    result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
+                                  planet={"uid": uid, "server": server})
     return {**result, "role": {"uid": uid, "server": server}}
 
 
 @mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
 async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
                                   captured_at: AwareDatetime | None = None, language: Language = "eng",
-                                  setup_name: Name | None = None) -> dict[str, Any]:
+                                  setup_name: Name | None = None, reference_read_at: AwareDatetime | None = None) -> dict[str, Any]:
     """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
     Compare exact catalogue names with this planet's dated bag counts and published gathering locations. Supply the screenshot
     capture time with offset and setup name when known. For an ambiguous row, pass item_id only after the player identifies a candidate.
     For an unmatched category such as Flower Plant, search the public catalogue and pass an item_id only after the player confirms it qualifies in game.
-    Unmatched, repeated and ambiguous requirements need checking in game. Read-only."""
+    Unmatched, repeated and ambiguous requirements need checking in game. For a published Vignette use reference_read_at from plan_vignette. Read-only."""
     book = journal()
     result = await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
-                                        reports=visits.GiftReports(book.gift_times(uid, server)))
+                                        reference_read_at=reference_read_at, reports=visits.GiftReports(book.gift_times(uid, server)))
     return {**result, "role": {"uid": uid, "server": server}}
 
 
@@ -818,7 +820,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
               setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
     """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them.
-    Use setup for the visible requirements of a saved setup screenshot on one planet, including confirmed item IDs.
+    Use setup for a saved screenshot checklist or the setup_draft returned by plan_vignette for one planet.
     A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
