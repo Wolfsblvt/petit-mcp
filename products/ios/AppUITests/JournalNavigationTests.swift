@@ -12,6 +12,42 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testKeepSelectedMomentBatchWithSeparateAlbumDates() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportMoments"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let writeAlong = app.switches["Write along"].firstMatch
+        let restoreWriteAlong = writeAlong.exists && writeAlong.value as? String == "1"
+        if restoreWriteAlong { changeSwitch(writeAlong, to: "0") }
+        let add = app.buttons["Add screenshots"].firstMatch
+        guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
+        add.tap()
+        openJournalSheetRow("Use sample moment batch", in: app)
+        let keep = app.buttons["Keep selected moments"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 45), app.debugDescription)
+        openJournalSheetRow("Keep selected moments", in: app)
+        openJournalSheetRow("Select all moments", in: app)
+        let dates = app.switches["Use the shown album dates"].firstMatch
+        XCTAssertTrue(dates.waitForExistence(timeout: 10), app.debugDescription)
+        changeSwitch(dates, to: "1")
+        openJournalSheetRow("Keep 2 moments", in: app)
+        XCTAssertTrue(app.staticTexts["Kept 2 of 2 selected moments."].waitForExistence(timeout: 20), app.debugDescription)
+        for (index, millis) in [1_797_249_600_000.0, 1_797_163_200_000.0].enumerated() {
+            let row = app.buttons["batch-picture-\(index)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(row.label.contains("Saved to journal"), row.label)
+            row.tap()
+            let captured = app.staticTexts["Captured " + Date(timeIntervalSince1970: millis / 1000).formatted()]
+            XCTAssertTrue(captured.waitForExistence(timeout: 10), app.debugDescription)
+            openJournalSheetRow("Undo page", in: app)
+            openJournalSheetRow("Back to batch", in: app)
+        }
+        closeScreenshotImport(in: app)
+        if restoreWriteAlong { changeSwitch(writeAlong, to: "1") }
+    }
+
     func testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture() {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]

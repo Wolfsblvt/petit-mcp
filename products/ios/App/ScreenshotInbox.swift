@@ -123,6 +123,11 @@ struct ScreenshotInbox: View {
     @State private var savingBatchTime = false
     @State private var batchTimeProblem: String?
     @State private var batchTimeReceipt: String?
+    @State private var choosingMoments = false
+    @State private var chosenMoments = Set<Int>()
+    @State private var useMomentAlbumDates = false
+    @State private var savingMoments = false
+    @State private var momentReceipt: String?
 
     init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil,
          close: @escaping () -> Void) {
@@ -163,6 +168,11 @@ struct ScreenshotInbox: View {
                             Text("Or drop pictures here").foregroundStyle(.secondary)
                             #if targetEnvironment(simulator)
                             let arguments = ProcessInfo.processInfo.arguments
+                            if arguments.contains("-ImportMoments"),
+                               let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
+                               let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
+                                Button("Use sample moment batch") { accept([.document(first), .document(second)]) }
+                            }
                             let sample = arguments.contains("-ImportBalance") ? "sample-backpack-balance" :
                                 (arguments.contains("-ImportSetup") ? "sample-setup-checklist" : "sample-crop-bag")
                             if arguments.contains("-ImportScreenshot"),
@@ -216,6 +226,7 @@ struct ScreenshotInbox: View {
                 Button("OK", role: .cancel) {}
             } message: { Text("Try choosing the pictures again.") }
             .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
+            .sheet(isPresented: $choosingMoments) { momentSheet }
             .task(id: total) {
                 guard total > 0, items.isEmpty else { return }
                 await process()
@@ -262,7 +273,15 @@ struct ScreenshotInbox: View {
                         choosingBatchTime = true
                     }
                 }
+                if !processing && items.count == total && momentCandidates.count > 1 {
+                    Button("Keep selected moments") {
+                        chosenMoments = []
+                        useMomentAlbumDates = false
+                        choosingMoments = true
+                    }
+                }
                 if let batchTimeReceipt { Text(batchTimeReceipt).font(.footnote) }
+                if let momentReceipt { Text(momentReceipt).font(.footnote) }
                 Text("Open a picture to check details or undo. Find drafts in this journal under Unfinished.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text(name) }
@@ -274,6 +293,84 @@ struct ScreenshotInbox: View {
                         .accessibilityIdentifier("batch-picture-\(i)")
                 }
             }
+        }
+    }
+
+    private var momentCandidates: [Int] {
+        items.indices.filter { index in
+            let item = items[index]
+            return item.subject == .memory && item.saved == nil && item.preview != nil && item.problem == nil &&
+                item.draft == nil && !item.draftFailed && item.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private var momentSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Button(chosenMoments.count == momentCandidates.count ? "Clear selection" : "Select all moments") {
+                        if chosenMoments.count == momentCandidates.count { chosenMoments = [] }
+                        else { chosenMoments = Set(momentCandidates) }
+                    }
+                    if momentCandidates.contains(where: { items[$0].albumHint != nil }) {
+                        Toggle("Use the shown album dates", isOn: $useMomentAlbumDates)
+                    }
+                } footer: {
+                    Text("Select the photos you want in this journal. Check the filename dates before using them. Each moment gets its own page.")
+                }
+                ForEach(momentCandidates, id: \.self) { index in
+                    Toggle(isOn: Binding(get: { chosenMoments.contains(index) }, set: { keep in
+                        if keep { chosenMoments.insert(index) } else { chosenMoments.remove(index) }
+                    })) {
+                        VStack(alignment: .leading) {
+                            ScreenshotRow(item: items[index], number: index + 1)
+                            if items[index].hasEventTime {
+                                Text(items[index].time.formatted()).font(.footnote)
+                            } else if let hint = items[index].albumHint {
+                                Text("Album date · " + hint.formatted()).font(.footnote)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("keep-moment-\(index)")
+                }
+            }
+            .navigationTitle("Keep moments")
+            .disabled(savingMoments)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { choosingMoments = false }.disabled(savingMoments)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(savingMoments ? "Saving…" : "Keep \(chosenMoments.count) moments", action: keepMoments)
+                        .disabled(savingMoments || chosenMoments.isEmpty)
+                }
+            }
+            .interactiveDismissDisabled(savingMoments)
+        }
+    }
+
+    private func keepMoments() {
+        let selected = momentCandidates.filter { chosenMoments.contains($0) }
+        savingMoments = true
+        Task { @MainActor in
+            var kept = 0
+            for index in selected {
+                let item = items[index]
+                do {
+                    let original = try await item.original()
+                    if useMomentAlbumDates, !item.hasEventTime, let hint = item.albumHint {
+                        item.time = hint
+                        item.hasEventTime = true
+                    }
+                    try await item.savePage(original)
+                    kept += 1
+                } catch {
+                    item.problem = "Couldn’t save this moment. Open the picture and try again."
+                }
+            }
+            momentReceipt = "Kept \(kept) of \(selected.count) selected moments."
+            savingMoments = false
+            choosingMoments = false
         }
     }
 
@@ -536,6 +633,20 @@ private final class ScreenshotItem: ObservableObject {
                 title: current.title, playerText: current.words, pictures: draft == nil ? [bytes] : nil,
                 happenedAt: current.time, allowsRecall: !current.privatePage, place: place, fromScreenshot: true)
         }
+    }
+
+    func savePage(_ bytes: Data) async throws {
+        try await checkpoint(bytes)
+        if let draft {
+            saved = try await MemoryBook.device.finishDraft(draft, in: scope)
+            self.draft = nil
+        } else {
+            saved = try await MemoryBook.device.save(id: UUID(), in: scope, title: edits.title,
+                playerText: words, pictures: [bytes], happenedAt: edits.time,
+                allowsRecall: !privatePage, place: place)
+        }
+        draftFailed = false
+        problem = nil
     }
 
     func original() async throws -> Data {
@@ -895,17 +1006,7 @@ private struct ScreenshotCard: View {
             defer { busy = false }
             await writer?.value
             do {
-                try await item.checkpoint(bytes)
-                if let draft = item.draft {
-                    item.saved = try await MemoryBook.device.finishDraft(draft, in: scope)
-                    item.draft = nil
-                } else {
-                    item.saved = try await MemoryBook.device.save(id: UUID(), in: scope, title: item.edits.title,
-                        playerText: item.words, pictures: [bytes], happenedAt: item.edits.time,
-                        allowsRecall: !item.privatePage, place: item.place)
-                }
-                item.draftFailed = false
-                item.problem = nil
+                try await item.savePage(bytes)
             } catch { item.problem = "Couldn’t save the page. Check space on this device and try again." }
         }
     }

@@ -422,6 +422,14 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(draft.isOpen)
         XCTAssertNil(draft.bookmark)
         XCTAssertEqual(draft.journalPageID, page.id)
+        let selected = ScreenshotText.QuestEntry(title: "River trip", area: "Planet Outdoors")
+        XCTAssertEqual(page.goalDraft(for: selected).note, draft.note)
+        let other = ScreenshotText.QuestEntry(title: "Collect water jars", area: "Planet Outdoors")
+        let otherDraft = page.goalDraft(for: other)
+        XCTAssertEqual(otherDraft.title, other.title)
+        XCTAssertEqual(otherDraft.journalPageID, page.id)
+        XCTAssertEqual(otherDraft.note, "Screenshot capture time unknown\nVisible quest · Planet Outdoors\nCheck the current objective in game.")
+        XCTAssertTrue(otherDraft.isOpen)
         let corrected = try await book.revise(page, in: .personal, correction: "Try the bridge", allowsRecall: true)
         XCTAssertEqual(corrected.goalDraft().title, "Try the bridge")
         XCTAssertEqual(corrected.goalDraft().note, "Screenshot capture time unknown")
@@ -434,6 +442,8 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(hidden.goalDraft().title, "")
         XCTAssertNil(hidden.goalDraft().note)
         XCTAssertNil(hidden.goalDraft().journalPageID)
+        XCTAssertNil(hidden.goalDraft(for: other).journalPageID)
+        XCTAssertEqual(hidden.goalDraft(for: other).title, "")
         let visible = try await book.recall("", in: .personal)
         XCTAssertFalse(visible.contains { $0.id == draft.journalPageID })
     }
@@ -959,6 +969,32 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testRecallVisibleQuestRowsFromTheOriginalPicture() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-visible-quest-list", withExtension: "png", subdirectory: "Fixtures"))
+        let capture = Date(timeIntervalSince1970: 1_795_000_000)
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot", pictures: [Data(contentsOf: image)], happenedAt: capture)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let request = #"{"entry_id":"\#(page.id)","reference_picture":1}"#
+        let reply = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertEqual(reply.pageIDs, [page.id])
+        XCTAssertTrue(reply.text.contains("Player-supplied screenshot date · " + capture.ISO8601Format()), reply.text)
+        XCTAssertTrue(reply.text.contains("Tracked quest · The warm spring"), reply.text)
+        XCTAssertTrue(reply.text.contains("Travel via the bridge"), reply.text)
+        XCTAssertTrue(reply.text.contains("Collect water jars · Planet Outdoors"), reply.text)
+        XCTAssertTrue(reply.text.contains("Plant a seed · Planet Outdoors"), reply.text)
+        XCTAssertFalse(reply.text.contains("Garden chapter · Planet Outdoors"), reply.text)
+        try await book.revise(page, in: .personal, correction: "", allowsRecall: false)
+        let hidden = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        XCTAssertTrue(hidden.pageIDs.isEmpty)
+        XCTAssertFalse(hidden.text.contains("Collect water jars"), hidden.text)
+        await session.close()
+    }
+
+    @MainActor
     func testReadChecklistFromSavedScreenshotWithoutSavingRecognizedText() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -980,6 +1016,7 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(reference.text.contains("Setup checklist · Pocket Park"), reference.text)
         XCTAssertTrue(reference.text.contains("Garden Bench"), reference.text)
         XCTAssertTrue(reference.text.contains("requirements at capture"), reference.text)
+        XCTAssertTrue(reference.text.contains("Screenshot capture time unknown"), reference.text)
         XCTAssertFalse(reference.text.contains("furniture.999999"))
         let compare = #"{"entry_id":"\#(page.id)","reference_picture":1,"compare_bag":true}"#
         let unknown = try await tools.reply("search_journal_pages", argumentsJSON: compare)
