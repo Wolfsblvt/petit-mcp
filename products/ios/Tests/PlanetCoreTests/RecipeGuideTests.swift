@@ -76,6 +76,9 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/datasets/bond-levels", fields == ["langs": "eng"] {
             body = #"{"title":{"eng":"Bond Levels"},"sections":[{"id":"bond-memos","columns":[{"key":"neighbor","label":{"eng":"Neighbor"}},{"key":"level","label":{"eng":"Reaches Bond level"}},{"key":"memo","label":{"eng":"What to complete"}}],"rows":[{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":3,"memo":{"eng":"Sample Memo"}},{"neighbor":[{"ref":"neighbor.2","name":{"eng":"Other Friend"}}],"level":4,"memo":{"eng":"Other Memo"}},{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":5,"memo":{"eng":"Next Memo"}}]}]}"#
             status = 200
+        } else if url.path == "/v1/datasets/vignettes", fields == ["langs": "eng"] {
+            body = #"{"title":{"eng":"Vignettes"},"sections":[{"id":"more","columns":[{"key":"name","label":{"eng":"Vignette"}},{"key":"size","label":{"eng":"Setup area"}},{"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Other"}}],"rows":[{"name":{"eng":"Sample Garden"},"size":{"eng":"4 x 4"},"items":[{"ref":"crop.001","name":{"eng":"Pear"},"qty":5},{"ref":"forage.77","name":{"eng":"Pear"},"qty":4}],"other":{"eng":"Flower Plant x4"}}]}]}"#
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -254,6 +257,10 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(table.contains("More matches: offset 1"), table)
         let next = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1,"offset":1}"#)
         XCTAssertTrue(next.contains("Next Memo"), next)
+        let vignette = try await tools.perform("plan_vignette", argumentsJSON: #"{"name":"Sample Garden"}"#)
+        XCTAssertTrue(vignette.contains("Flower Plant x4"), vignette)
+        XCTAssertTrue(vignette.contains("Setup area: 4 x 4"), vignette)
+        XCTAssertTrue(vignette.contains("Gather 3"), vignette)
         let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
         let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)

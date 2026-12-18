@@ -576,7 +576,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
-            NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
+            NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering, CatalogueLookup.vignette,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check saved gifts against one bag and see dated community gift clues for unplanned stops. Today follows the device calendar. Visit marks do not confirm gifts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
@@ -885,6 +885,11 @@ public struct LocalPlanetSession: Sendable {
             if request.name == RecipeLookup.gathering.name {
                 let report = try await RecipeLookup.gatheringReport(request.arguments ?? [:], guide: recipes,
                     goals: goals, scope: scope, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.vignette.name {
+                let report = try await CatalogueLookup.vignetteReport(request.arguments ?? [:], reader: gradeReader,
+                    recipes: recipes, goals: goals, scope: scope, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborLookup.count.name {

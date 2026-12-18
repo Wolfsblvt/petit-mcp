@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
                                 request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -49,6 +49,7 @@ instructions = (
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
+    "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
@@ -724,6 +725,15 @@ async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language
 async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
     """Compare desired final bag quantities with this planet's dated counts and group items by catalogue location."""
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+    """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
+    Flexible categories and placement rules need in-game confirmation. For a screenshot checklist use plan_setup_requirements instead."""
+    book = journal()
+    result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)))
+    return {**result, "role": {"uid": uid, "server": server}}
 
 
 @mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})

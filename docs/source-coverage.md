@@ -97,6 +97,8 @@ For detailed questions beyond the specialist tools, `lookup_game_reference` brow
 
 Community reference tables can diverge from the game in a current build. For example, a Vignette's published setup area may differ from its visible in-game requirement. When the two disagree, retain the dated screenshot requirement for the player's plan and surface the discrepancy. Check the game again before changing the plan.
 
+Ask “What do I need to build this Vignette?” `plan_vignette` takes a published setup name and compares its specific item IDs and quantities with this planet's dated bag counts. It also returns the listed setup area, placement rules, flexible item categories and rewards. Flexible requirements remain for you to confirm. Use `plan_setup_requirements` for a visible in-game checklist.
+
 For Heyu, the two guides checked on December 17 agree on white and black items and desserts, and flag dishes that contain fish or seafood. These are leads for checking your bag in game. The gift planner only packs individually listed items with a positive recorded count. [Heyu at PetitPlanet.tools](https://petitplanet.tools/neighbors/heyu#what-to-give-heyu) · [Heyu’s wiki gift preferences](https://petitplanetwiki.net/neighbors/heyu/#gift-preferences)
 
 When you explicitly ask `plan_neighbor_visit` to compare specific public item IDs, its catalogue lookup also returns available `catalogue_traits`, such as color, material, type, style, dish type and ingredients. The assistant can compare these source attributes with a Neighbor's category hints even when the item is unlisted. An unlisted reaction stays unknown. The journal gift planner does not send saved bag IDs to the public catalogue.

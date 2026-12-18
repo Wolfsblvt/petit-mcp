@@ -13,6 +13,20 @@ public struct ReferenceTable: Decodable, Sendable {
 
     public struct Field: Identifiable, Sendable {
         public let id, label, value: String
+        public var items: [ItemReference] = []
+    }
+
+    public struct ItemReference: Decodable, Sendable {
+        private let name: [String: String]?
+        public let ref: String?
+        public let qty: Double?
+
+        public var title: String { name?["eng"] ?? ref ?? "Unnamed item" }
+        public var report: String {
+            let quantity = qty.map { "\($0.formatted(.number.grouping(.never))) × " } ?? ""
+            let identity = ref.map { " [\($0)]" } ?? ""
+            return quantity + title + identity
+        }
     }
 
     public struct Match: Identifiable, Sendable {
@@ -33,20 +47,7 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     private enum Cell: Decodable, Sendable {
-        struct Item: Decodable, Sendable {
-            let name: [String: String]?
-            let ref: String?
-            let qty: Double?
-
-            var report: String {
-                let quantity = qty.map { "\($0.formatted(.number.grouping(.never))) × " } ?? ""
-                let title = name?["eng"] ?? ref ?? "Unnamed item"
-                let identity = ref.map { " [\($0)]" } ?? ""
-                return quantity + title + identity
-            }
-        }
-
-        case text(String), items([Item]), empty, unrecognized
+        case text(String), items([ItemReference]), empty, unrecognized
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
@@ -57,7 +58,7 @@ public struct ReferenceTable: Decodable, Sendable {
                 self = .text(number.formatted(.number.grouping(.never)))
             } else if let words = try? value.decode([String: String].self), let english = words["eng"] {
                 self = .text(english)
-            } else if let items = try? value.decode([Item].self) { self = .items(items) }
+            } else if let items = try? value.decode([ItemReference].self) { self = .items(items) }
             else { self = .unrecognized }
         }
 
@@ -68,6 +69,11 @@ public struct ReferenceTable: Decodable, Sendable {
             case .empty: return nil
             case .unrecognized: return "Unrecognized source value"
             }
+        }
+
+        var itemReferences: [ItemReference] {
+            if case .items(let items) = self { return items }
+            return []
         }
     }
 
@@ -81,8 +87,8 @@ public struct ReferenceTable: Decodable, Sendable {
         sections.filter { section == nil || $0.id == section }.flatMap { group in
             group.rows.enumerated().compactMap { index, row in
                 var fields = group.columns.filter { $0.key != "quip" }.compactMap { column -> Field? in
-                    guard let value = row[column.key]?.report else { return nil }
-                    return Field(id: column.key, label: column.label?["eng"] ?? column.key, value: value)
+                    guard let cell = row[column.key], let value = cell.report else { return nil }
+                    return Field(id: column.key, label: column.label?["eng"] ?? column.key, value: value, items: cell.itemReferences)
                 }
                 for key in ["start", "end", "href", "id", "untilClaimed"] where !fields.contains(where: { $0.id == key }) {
                     if let value = row[key]?.report { fields.append(Field(id: key, label: key.capitalized, value: value)) }

@@ -50,6 +50,50 @@ enum CatalogueLookup {
                                      "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let vignette = Tool(name: "plan_vignette", title: "Plan a Vignette from the public checklist",
+        description: "Look up a named Vignette in Miracle Parade and compare its published specific items against the open planet's dated counts. Flexible categories, actual setup state and placement eligibility need in-game confirmation. Compare visible screenshot requirements separately when available.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
+                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func vignetteReport(_ arguments: [String: Value], reader: CatalogueReader, recipes: RecipeGuide,
+                               goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) async throws -> String {
+        guard arguments.count == 1, case .string(let raw) = arguments["name"] else {
+            throw MCPError.invalidParams("Give a Vignette name.")
+        }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
+        let table = try await reader.referenceTable("vignettes")
+        let matches = table.matches(query: name).filter { row in
+            row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
+        }
+        let exact = matches.filter { row in row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } }
+        let choices = exact.isEmpty ? matches : exact
+        guard let match = choices.first, choices.count == 1 else {
+            if choices.isEmpty { return "No matching published Vignette." }
+            return "Choose a Vignette: " + choices.compactMap { $0.fields.first(where: { $0.id == "name" })?.value }.joined(separator: ", ")
+        }
+        var lines = ["Miracle Parade · \(ReferenceTable.source("vignettes").absoluteString)", match.report]
+        let required = match.fields.first { $0.id == "items" }?.items ?? []
+        var targets: [String: Int] = [:]
+        for item in required {
+            guard let ref = item.ref, RecipeGuide.isGatheringItemID(ref),
+                  let quantity = item.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else {
+                lines.append("Check exact requirement: \(item.report)")
+                continue
+            }
+            let sum = targets[ref, default: 0].addingReportingOverflow(quantity)
+            guard !sum.overflow else { throw MCPError.invalidParams("The published item count is too large to compare.") }
+            targets[ref] = sum.partialValue
+        }
+        if !targets.isEmpty, scope.role != nil {
+            let plan = try await goals.read(scope)
+            lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
+        }
+        lines.append("Published reference only. Use the current screenshot's visible requirements if they differ, and confirm flexible items and placement in game.")
+        return lines.joined(separator: "\n\n")
+    }
+
     static func referenceReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy(["table", "query", "section", "limit", "offset"].contains),
               case .string(let query) = arguments["query"] ?? .string(""), query.count <= 160,

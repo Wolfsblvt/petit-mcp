@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
+from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from . import community_pages
@@ -1239,6 +1239,15 @@ def application(settings: CommunitySettings, keys=None):
         """Group items you still need by catalogue location, using the dated counts for this planet in your workspace."""
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await gathering.plan(targets, records, language)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources. Use the screenshot setup tool for a visible checklist."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        gifts = await journal.gift_times(player, uid, server)
+        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts))
+        return {**result, "role": {"uid": uid, "server": server}}
 
     @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
     async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
