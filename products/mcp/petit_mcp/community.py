@@ -1224,6 +1224,17 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await gathering.plan(targets, records, language)
 
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+                                      captured_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
+        """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
+        Include the capture time with offset when known. Exact names and published locations come from the public catalogue.
+        Unmatched, repeated and ambiguous requirements need checking in game. Read-only within your workspace."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        gifts = await journal.gift_times(player, uid, server)
+        return await gathering.plan_setup(requirements, records, language, captured_at, reports=visits.GiftReports(gifts))
+
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
         """Remove one recorded count in your workspace, returning that count to unknown."""

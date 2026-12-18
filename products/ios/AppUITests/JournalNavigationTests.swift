@@ -203,6 +203,45 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testCompareSavedSetupWithUnknownBackpackCount() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ImportScreenshot", "-ImportSetup", "-importedPlanetJournal", UUID().uuidString,
+                               "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        openJournalRow("Transfer play plan", in: app)
+        openJournalRow("Save both files in Planet Journal", in: app)
+        let receipt = app.staticTexts["plan-file-feedback"]
+        guard receipt.waitForExistence(timeout: 10),
+              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+        else { return XCTFail(app.debugDescription) }
+        app.terminate()
+        app.launch()
+        openJournalRow("Import progress readings", in: app)
+        let file = app.buttons[readings]
+        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        file.tap()
+        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                                                      "Mooncake", "fixture", "Little Dipper")).firstMatch
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        guard planet.isHittable else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        openJournalRow("Add screenshots", in: app)
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let save = app.buttons["save-screenshot"]
+        guard save.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        guard save.isHittable else { return XCTFail(app.debugDescription) }
+        save.tap()
+        openJournalSheetRow("Compare with my bag", in: app)
+        XCTAssertTrue(app.staticTexts["Garden Bench × 2 required"].waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["No matching count saved. Check this item in game."].exists)
+    }
+
     func testSaveJournalNoteDirectlyFromPlanetChat() {
         continueAfterFailure = false
         let app = XCUIApplication()

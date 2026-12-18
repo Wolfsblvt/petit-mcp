@@ -1350,6 +1350,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     theirs = await answer(bob, "plan_gathering_trip", target)
                 self.assertIsNone(mine["items"][0]["needed"])
                 self.assertEqual(theirs["items"][0]["needed"], 3)
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {
+                        "status": "ok", "data": [{"id": "forage.1", "name": "Fixture reeds"}]
+                        if path == "/search-index" else []}):
+                    setup = {**role, "requirements": [{"name": "Fixture reeds", "quantity": 3}]}
+                    mine = await answer(reader, "plan_setup_requirements", setup)
+                    theirs = await answer(bob, "plan_setup_requirements", setup)
+                self.assertIsNone(mine["gathering"]["items"][0]["needed"])
+                self.assertEqual(theirs["gathering"]["items"][0]["needed"], 3)
                 await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
                 def gift_reference(*_):
                     return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",

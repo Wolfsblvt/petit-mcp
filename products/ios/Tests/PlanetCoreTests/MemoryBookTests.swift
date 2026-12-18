@@ -966,7 +966,13 @@ final class MemoryBookTests: XCTestCase {
         let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-setup-checklist", withExtension: "png", subdirectory: "Fixtures"))
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let page = try await book.save(id: UUID(), in: scope, title: "Garden idea", pictures: [Data(contentsOf: image)])
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), memories: book)
+        let journal = PlayGoalJournal()
+        let slot = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 1, confident: true)
+        let match = try JSONDecoder().decode(CatalogueReader.SearchMatch.self, from:
+            Data(#"{"id":"furniture.999999","kind":"furniture","slug":"garden-bench","name":"Garden Bench"}"#.utf8))
+        let identified = try await CatalogueReader.shared.backpackItem(match)
+        let date = Date(timeIntervalSince1970: 3600)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, memories: book)
         let tools = try await session.catalogue()
         let request = #"{"entry_id":"\#(page.id)","reference_picture":1}"#
         let reference = try await tools.reply("search_journal_pages", argumentsJSON: request)
@@ -974,12 +980,25 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(reference.text.contains("Setup checklist · Pocket Park"), reference.text)
         XCTAssertTrue(reference.text.contains("Garden Bench"), reference.text)
         XCTAssertTrue(reference.text.contains("requirements at capture"), reference.text)
+        XCTAssertFalse(reference.text.contains("furniture.999999"))
+        let compare = #"{"entry_id":"\#(page.id)","reference_picture":1,"compare_bag":true}"#
+        let unknown = try await tools.reply("search_journal_pages", argumentsJSON: compare)
+        XCTAssertTrue(unknown.text.contains("No matching count saved"), unknown.text)
+        let originalPlan = try await journal.identifySlot(slot, name: "", grade: nil, catalogueItem: identified,
+                                                          quantity: 1, replacing: nil, in: scope, takenAt: date)
+        let comparison = try await tools.reply("search_journal_pages", argumentsJSON: compare)
+        XCTAssertTrue(comparison.text.contains("1 counted on " + date.ISO8601Format()), comparison.text)
+        XCTAssertTrue(comparison.text.contains("furniture.999999"), comparison.text)
+        XCTAssertTrue(comparison.text.contains("Recorded count is 1 short"), comparison.text)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.ingredientBag, originalPlan.ingredientBag)
         let saved = try await book.pages(in: scope)
         XCTAssertEqual(saved, [page])
         _ = try await book.revise(page, in: scope, correction: "", allowsRecall: false)
-        let hidden = try await tools.reply("search_journal_pages", argumentsJSON: request)
+        let hidden = try await tools.reply("search_journal_pages", argumentsJSON: compare)
         XCTAssertTrue(hidden.pageIDs.isEmpty)
         XCTAssertFalse(hidden.text.contains("Garden Bench"), hidden.text)
+        XCTAssertFalse(hidden.text.contains("furniture.999999"), hidden.text)
         await session.close()
     }
 
