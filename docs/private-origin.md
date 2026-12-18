@@ -30,6 +30,8 @@ Open a dish, enter how many times you want to make it and choose **Check my bag*
 
 ## Read a play plan
 
+See the first suggested move and the remaining route at a glance. Tap an upcoming move to open its details without asking the assistant to rebuild the plan. Known time estimates appear beside each move. When a saved offer expires, the route changes locally and keeps the remaining actions available.
+
 Ask “I saw a small shadow in the river at 10 pm in the rain. Give me a hint.” To keep the observation, say “Save those clues as Look near the bridge.” In **What did I see?** you can also choose **Keep these clues**, enter a title and choose **Save as a goal**. Saving requires write access and creates a goal across your planets. To find it again, open **Find saved goals** in the play plan, type “bridge” and choose **Show goals**. Choose **Check saved clues** to see how many creatures could fit. You can also do this in the visit preview in **What changed?**. The check needs tool access and leaves your journal alone. Choose **Show possible names** when you want them.
 
 In **Find saved goals** on the play card or the visit preview in **What changed?**, choose **Ask about this goal**. Edit the draft, then choose **Send to chat** if your assistant offers it. Otherwise copy the question into chat. The draft includes the goal ID so the assistant can use `list_goals(goal_id="garden")` with the selected ID to read its current notes and bookmark. The question leaves your visit order alone.

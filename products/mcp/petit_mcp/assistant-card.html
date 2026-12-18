@@ -38,6 +38,21 @@
     .visit-following[open] > ol > li { padding-block: .3rem .6rem; }
     .visit-following[open] > ol > li + li { border-top: 1px solid var(--rule); }
     .visit-following > ol > li::marker { color: var(--leaf); font-weight: 650; }
+    .visit-preview { list-style: none; padding: .3rem 0 0; margin: .25rem 0 .7rem; counter-reset: visit-step 1; }
+    .visit-route:has(.visit-following[open]) .visit-preview { display: none; }
+    .visit-preview li { counter-increment: visit-step; padding: 0; }
+    .visit-preview li + li { margin-top: .25rem; }
+    .visit-preview-move { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center;
+      gap: .65rem; width: 100%; min-height: 44px; padding: .5rem .6rem; border: 0; border-radius: .6rem;
+      color: var(--ink); background: transparent; text-align: start; font: inherit; cursor: pointer; }
+    .visit-preview-move::before { content: counter(visit-step); display: grid; place-items: center;
+      width: 1.7rem; height: 1.7rem; border-radius: 50%; font-size: .8rem; font-weight: 700;
+      background: light-dark(#e0eadc, #30483e); color: var(--leaf); }
+    .visit-preview-move:hover, .visit-preview-move:focus-visible { background: light-dark(#edf2e8, #273c38); }
+    .visit-preview-move small { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .visit-preview-arrow { grid-column: 4; color: var(--leaf); font-size: 1.25rem; line-height: 1; }
+    .visit-following h2:focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; }
+
     @media (forced-colors: active) {
       .visit-opening { border-color: CanvasText; }
     }
