@@ -4,6 +4,42 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testRefreshCardUpdatesLaterOperationsAndExactReadingEvidence() async throws {
+        let role = PlanetReading.Role(uid: "card-fixture", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let older = PlanetReading(role: role, source: "Card", observedAt: Date(timeIntervalSince1970: 1000.25),
+                                  counters: ["profile.level": 2])
+        let newer = PlanetReading(role: role, source: "Card", observedAt: Date(timeIntervalSince1970: 1000.75),
+                                  counters: ["profile.level": 3])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [older], goals: PlayGoalJournal(),
+            cardRefresh: { .init(receipt: "Fresh Card fixture", readings: [older, newer]) })
+        let catalogue = try await session.catalogue()
+        XCTAssertTrue(catalogue.contains("refresh_planet_card"))
+        let initial = try await session.reply("latest_planet_reading")
+        XCTAssertEqual(initial.observations.first?.latest, older)
+        let refreshed = try await catalogue.reply("refresh_planet_card", argumentsJSON: "{}")
+        XCTAssertEqual(refreshed.text, "Fresh Card fixture")
+        XCTAssertEqual(refreshed.observations.first?.latest, newer)
+        let latest = try await session.reply("latest_planet_reading")
+        XCTAssertEqual(latest.observations.first?.latest, newer)
+        let comparison = try await session.reply("compare_planet_readings")
+        XCTAssertEqual(comparison.observations.first?.earlier, older)
+        XCTAssertEqual(comparison.observations.first?.latest, newer)
+        await session.close()
+
+        let wrongRole = PlanetReading(role: .init(uid: "another", server: "fixture"), source: "Card",
+                                      observedAt: newer.observedAt, counters: ["profile.level": 9])
+        let wrong = try await LocalPlanetSession.open(in: scope, readings: [older], goals: PlayGoalJournal(),
+            cardRefresh: { .init(receipt: "Wrong fixture", readings: [wrongRole]) })
+        let wrongTools = try await wrong.catalogue()
+        let refused = try await wrongTools.reply("refresh_planet_card", argumentsJSON: "{}")
+        XCTAssertTrue(refused.text.contains("no matching planet"), refused.text)
+        XCTAssertTrue(refused.observations.isEmpty)
+        let preserved = try await wrong.reply("latest_planet_reading")
+        XCTAssertEqual(preserved.observations.first?.latest, older)
+        await wrong.close()
+    }
+
     func testDiscoverSavedRecipeAfterListingGoalsAndPriceOnlyTheSurplus() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))

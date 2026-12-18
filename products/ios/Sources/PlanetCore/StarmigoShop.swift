@@ -15,12 +15,16 @@ public enum StarmigoShop {
     }
 
     @MainActor public static func read(from browser: WKWebView, includingBoard: Bool = false,
-                                       includingSeeds: Bool = false) async throws -> HomeShopReading {
+                                       includingSeeds: Bool = false,
+                                       timeoutMilliseconds: Int? = nil) async throws -> HomeShopReading {
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         let script = """
             if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
+            const controller = new AbortController();
+            if (timeoutMilliseconds > 0) setTimeout(() => controller.abort(), timeoutMilliseconds);
             const options = {
-                method: "GET", credentials: "include", cache: "no-store", redirect: "error", referrerPolicy: "origin"
+                method: "GET", credentials: "include", cache: "no-store", redirect: "error", referrerPolicy: "origin",
+                signal: controller.signal
             };
             const response = await fetch("https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/shop/home", options);
             if (response.status === 401) return "sign_in";
@@ -76,7 +80,8 @@ public enum StarmigoShop {
             """
         let raw = try await browser.callAsyncJavaScript(script, arguments: [
             "expectedOrigin": "https://act.hoyoverse.com", "expectedPath": page.path,
-            "includingBoard": includingBoard, "includingSeeds": includingSeeds
+            "includingBoard": includingBoard, "includingSeeds": includingSeeds,
+            "timeoutMilliseconds": timeoutMilliseconds ?? 0
         ], in: nil, contentWorld: .defaultClient)
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         guard let value = raw as? String else { throw Failure.unavailable }

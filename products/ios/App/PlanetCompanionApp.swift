@@ -126,6 +126,7 @@ actor DeviceJournal {
     private let automaticRefreshKey = "keepViewedPlanetCardCurrent"
     private var automaticRefreshGeneration = UUID()
     private var nextCardCheck: [PlanetReading.Role: Date] = [:]
+    private var activeCardChecks = Set<PlanetReading.Role>()
 
     init(_ origin: Origin) { self.origin = origin }
 
@@ -161,6 +162,11 @@ actor DeviceJournal {
 
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
         try open().removeReadings(for: role, matching: reviewed)
+        if origin == .planetCard, activeCardChecks.contains(role) {
+            automaticRefreshGeneration = UUID()
+            activeCardChecks.removeAll()
+            nextCardCheck.removeAll()
+        }
     }
 
     func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
@@ -181,13 +187,21 @@ actor DeviceJournal {
     }
 
     /// Keep a second window or a quick return to the same visit from opening the provider twice.
-    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval) throws -> UUID? {
-        guard origin == .planetCard, automaticCardChecksEnabled, let latest = try latest(for: role) else { return nil }
+    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval, force: Bool = false) throws -> UUID? {
+        guard origin == .planetCard, automaticCardChecksEnabled, !activeCardChecks.contains(role),
+              let latest = try latest(for: role) else { return nil }
         let now = Date.now
-        guard now.timeIntervalSince(latest.observedAt) >= interval,
-              nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        if !force {
+            guard now.timeIntervalSince(latest.observedAt) >= interval,
+                  nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        }
         nextCardCheck[role] = now.addingTimeInterval(interval)
+        activeCardChecks.insert(role)
         return automaticRefreshGeneration
+    }
+
+    func finishAutomaticCardCheck(for role: PlanetReading.Role, generation: UUID) {
+        if generation == automaticRefreshGeneration { activeCardChecks.remove(role) }
     }
 
     func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID) throws -> [PlanetReading]? {
@@ -203,6 +217,7 @@ actor DeviceJournal {
         UserDefaults.standard.set(false, forKey: automaticRefreshKey)
         automaticRefreshGeneration = UUID()
         nextCardCheck.removeAll()
+        activeCardChecks.removeAll()
     }
 
     private var automaticCardChecksEnabled: Bool {
