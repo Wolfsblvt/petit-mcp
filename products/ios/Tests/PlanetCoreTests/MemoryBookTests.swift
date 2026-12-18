@@ -953,12 +953,14 @@ final class MemoryBookTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let book = MemoryBook(directory: directory)
         let image = try XCTUnwrap(Bundle.module.url(forResource: "sample-visible-quest-list", withExtension: "png", subdirectory: "Fixtures"))
-        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot", pictures: [Data(contentsOf: image)])
+        let capture = Date(timeIntervalSince1970: 1_795_000_000)
+        let page = try await book.save(id: UUID(), in: .personal, title: "Quest · Screenshot", pictures: [Data(contentsOf: image)], happenedAt: capture)
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
         let tools = try await session.catalogue()
         let request = #"{"entry_id":"\#(page.id)","reference_picture":1}"#
         let reply = try await tools.reply("search_journal_pages", argumentsJSON: request)
         XCTAssertEqual(reply.pageIDs, [page.id])
+        XCTAssertTrue(reply.text.contains("Player-supplied screenshot date · " + capture.ISO8601Format()), reply.text)
         XCTAssertTrue(reply.text.contains("Tracked quest · The warm spring"), reply.text)
         XCTAssertTrue(reply.text.contains("Travel via the bridge"), reply.text)
         XCTAssertTrue(reply.text.contains("Collect water jars · Planet Outdoors"), reply.text)
@@ -993,6 +995,7 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(reference.text.contains("Setup checklist · Pocket Park"), reference.text)
         XCTAssertTrue(reference.text.contains("Garden Bench"), reference.text)
         XCTAssertTrue(reference.text.contains("requirements at capture"), reference.text)
+        XCTAssertTrue(reference.text.contains("Screenshot capture time unknown"), reference.text)
         XCTAssertFalse(reference.text.contains("furniture.999999"))
         let compare = #"{"entry_id":"\#(page.id)","reference_picture":1,"compare_bag":true}"#
         let unknown = try await tools.reply("search_journal_pages", argumentsJSON: compare)
