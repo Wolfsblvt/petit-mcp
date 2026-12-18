@@ -38,17 +38,23 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
         let script = """
             if (location.origin !== "https://act.hoyolab.com" || location.pathname !== "/app/hyg-game-record/index.html")
                 return "unavailable";
-            const response = await fetch("https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info?act_id=e202611201450041&lang=en-us", {
-                method: "GET", headers: {"x-rpc-signgame": "hyg"}, credentials: "include",
-                cache: "no-store", redirect: "error", referrerPolicy: "origin"
-            });
-            if (response.status === 401) return "sign_in";
-            if (!response.ok) return "unavailable";
-            const {retcode, data} = await response.json();
-            if (retcode === -100) return "sign_in";
-            if (retcode !== 0 || typeof data?.is_sign !== "boolean" ||
-                !Number.isSafeInteger(data.total_sign_day) || data.total_sign_day < 0) return "unavailable";
-            return JSON.stringify({checkedIn: data.is_sign, daysClaimed: data.total_sign_day});
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 12000);
+            try {
+                const response = await fetch("https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info?act_id=e202611201450041&lang=en-us", {
+                    method: "GET", headers: {"x-rpc-signgame": "hyg"}, credentials: "include",
+                    cache: "no-store", redirect: "error", referrerPolicy: "origin", signal: controller.signal
+                });
+                if (response.status === 401) return "sign_in";
+                if (!response.ok) return "unavailable";
+                const {retcode, data} = await response.json();
+                if (retcode === -100) return "sign_in";
+                if (retcode !== 0 || typeof data?.is_sign !== "boolean" ||
+                    !Number.isSafeInteger(data.total_sign_day) || data.total_sign_day < 0) return "unavailable";
+                return JSON.stringify({checkedIn: data.is_sign, daysClaimed: data.total_sign_day});
+            } finally {
+                clearTimeout(timeout);
+            }
             """
         let raw = try await browser.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .defaultClient)
         guard onCard(), let value = raw as? String else { throw Failure.unavailable }

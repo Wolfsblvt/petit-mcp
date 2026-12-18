@@ -7,6 +7,11 @@ extension HomeShopJournal {
     static let appDisplay: HomeShopJournal = {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            let environment = ProcessInfo.processInfo.environment
+            if let fixtureID = environment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"], let id = UUID(uuidString: fixtureID) {
+                return HomeShopJournal(file: URL.temporaryDirectory.appendingPathComponent("review-shop-" + id.uuidString + ".json"),
+                                       automaticRefreshGrantKey: deviceRefreshGrantKey)
+            }
             return HomeShopJournal(file: URL.temporaryDirectory.appendingPathComponent("review-sample-shop.json"))
         }
         #endif
@@ -169,6 +174,9 @@ struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
+    @State private var mayEnableLiveChecks = false
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -191,6 +199,10 @@ struct HomeShopView: View {
         guard case .shop(let end?) = requests.pending else { return }
         requests.pending = nil
         reminderEnd = end
+    }
+
+    private var acceptsAutomaticDisplay: Bool {
+        scenePhase == .active && sample == nil && !connecting && !opening && automaticGrant != nil
     }
 
     var body: some View {
@@ -238,6 +250,21 @@ struct HomeShopView: View {
                             ForEach(reading.unavailableBoards ?? [], id: \.self) { board in
                                 Text(board.title + " was unavailable during this read.")
                             }
+                        }
+                        Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: { enabled in
+                            // Keep the reviewed permission available to manage in this visit, including after turning it off.
+                            if automaticGrant != nil { mayEnableLiveChecks = true }
+                            automaticGrant = enabled ? UUID().uuidString : nil
+                        }))
+                        .disabled(automaticGrant == nil && !mayEnableLiveChecks)
+                        if automaticGrant == nil && !mayEnableLiveChecks {
+                            Text("Open Starmigo and save a reviewed display to allow live checks.").font(.footnote)
+                        }
+                        Text("Dear Planet checks while the app is active, every 15 minutes or when a saved period ends. Sprout can check on demand. Checks pause while you review Starmigo and reuse your sign-in and saved board choices.")
+                            .font(.footnote)
+                        if automaticGrant != nil {
+                            if foregroundMarket.checking { ProgressView("Checking prices…") }
+                            else if let message = foregroundMarket.message { Text(message).font(.footnote) }
                         }
                     }
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
@@ -323,10 +350,15 @@ struct HomeShopView: View {
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet(previous: reading) { display in
                 reading = try await journal.save(display)
+                mayEnableLiveChecks = true
                 sample = nil
                 quantity = ""
                 failure = nil
             }
+        }
+        .onChange(of: foregroundMarket.saved) { saved in
+            guard acceptsAutomaticDisplay, let saved, saved.observedAt > (reading?.observedAt ?? .distantPast) else { return }
+            self.reading = saved
         }
         .task(id: scenePhase) {
             guard scenePhase == .active, sample == nil, !connecting, !opening else { return }
@@ -361,6 +393,7 @@ struct HomeShopView: View {
                     defer { opening = false }
                     do {
                         reading = try await journal.importFile(url)
+                        mayEnableLiveChecks = false
                         sample = nil
                         quantity = ""
                     }
@@ -381,6 +414,7 @@ struct HomeShopView: View {
                 reading = try await journal.clearHistory(of: saved, keepSelected: keepSelected)
                 if !keepSelected {
                     ShopPeriodReminderView.cancelReminder()
+                    mayEnableLiveChecks = false
                     quantity = ""
                 }
                 failure = nil
@@ -538,7 +572,8 @@ private struct HomePriceHistoryView: View {
 }
 
 private struct PriceWatchesView: View {
-    let reading: HomeShopReading?
+    @State var reading: HomeShopReading?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     let journal: PlayGoalJournal
     let sample: Bool
     var initialGrade: String?
@@ -558,6 +593,9 @@ private struct PriceWatchesView: View {
             Section {
                 if let reading, !crops.isEmpty {
                     Picker("Crop grade", selection: $selected) {
+                        if !selected.isEmpty, !crops.contains(where: { $0.itemID == selected }) {
+                            Text("Previously selected grade · not in current display").tag(selected)
+                        }
                         ForEach(crops, id: \.itemID) { bid in
                             if let id = bid.itemID { Text("\(bid.label) [\(id)]").tag(id) }
                         }
@@ -613,6 +651,11 @@ private struct PriceWatchesView: View {
         }
         .disabled(busy)
         .navigationTitle("Price watches")
+        .onChange(of: foregroundMarket.saved) { display in
+            guard !sample, let display, display.observedAt > (reading?.observedAt ?? .distantPast) else { return }
+            reading = display
+            if selected.isEmpty { selected = initialGrade ?? display.watchableCrops.first?.itemID ?? "" }
+        }
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: selected) { id in
             minimum = targets.first { $0.itemID == id }.map { String($0.minimum) } ?? ""
@@ -683,6 +726,7 @@ private struct HarvestView: View {
     @State private var travel = SaleTravel()
     @State private var target = ""
     @State private var readingShop = false
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var retainedCrops: [HomeShopReading.Bid] = []
     private var validTarget: Bool { target.isEmpty || (Int(target) ?? 0) > 0 }
     @FocusState private var editing: HarvestField?
@@ -720,14 +764,22 @@ private struct HarvestView: View {
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: reading) { display in
                 let saved = try await HomeShopJournal.appDisplay.save(display)
-                retainedCrops = choices.filter { !(amounts[$0.itemID ?? $0.label] ?? "").isEmpty }
-                reading = saved
-                updated(saved)
+                acceptDisplay(saved)
             }
+        }
+        .onChange(of: foregroundMarket.saved) { display in
+            guard !sample, !readingShop, let display, display.observedAt > reading.observedAt else { return }
+            acceptDisplay(display)
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = nil } }
         }
+    }
+
+    private func acceptDisplay(_ display: HomeShopReading) {
+        retainedCrops = choices.filter { !(amounts[$0.itemID ?? $0.label] ?? "").isEmpty }
+        reading = display
+        updated(display)
     }
 
     @ViewBuilder private var quantities: some View {

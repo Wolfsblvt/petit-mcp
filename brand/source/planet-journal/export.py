@@ -1,4 +1,4 @@
-"""Package the approved Sprout artwork for Planet Journal and its install page."""
+"""Package the approved Sprout artwork for Dear Little Planet and its install page."""
 
 import hashlib
 import json
@@ -48,7 +48,7 @@ def export() -> None:
     }
     manifest = {
         "schemaVersion": 1,
-        "brand": {"id": "planet-journal", "displayName": "Planet Journal"},
+        "brand": {"id": "planet-journal", "displayName": "Dear Little Planet"},
         "source": {
             "repository": "Wolfsblvt/petit-mcp",
             "commit": commit,

@@ -1,5 +1,7 @@
 import AppIntents
+import BackgroundTasks
 import SwiftUI
+import UIKit
 import UserNotifications
 import PlanetCore
 
@@ -17,6 +19,114 @@ struct PlanetCompanionApp: App {
                         JournalRequest.shared.pending = .widgetLandmark
                     }
                 }
+        }
+        .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
+            await BackgroundReadings.refresh()
+        }
+    }
+}
+
+/// Use the system's opportunistic runtime without starting another sign-in or collection loop.
+@MainActor enum BackgroundReadings {
+    nonisolated static let identifier = "com.wolfsblvt.petitplanet.journal.readings"
+    nonisolated static let enabledKey = "allowBackgroundReadingChecks"
+    nonisolated static let cardKey = "backgroundReadingCard"
+    nonisolated static let lastOpportunityKey = "lastBackgroundReadingOpportunity"
+
+    static func roleData(_ role: PlanetReading.Role) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(role)) ?? Data()
+    }
+
+    @discardableResult static func schedule() -> Bool {
+        let scheduler = BGTaskScheduler.shared
+        guard UserDefaults.standard.bool(forKey: enabledKey) else {
+            scheduler.cancel(taskRequestWithIdentifier: identifier)
+            return true
+        }
+        guard UIApplication.shared.backgroundRefreshStatus == .available else { return false }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
+        do {
+            try scheduler.submit(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func refresh() async {
+        guard UserDefaults.standard.bool(forKey: enabledKey), !Task.isCancelled else { return }
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastOpportunityKey)
+        schedule()
+        async let market: Void = ForegroundMarket.shared.checkOnceIfDue()
+        async let card: Void = refreshCard()
+        _ = await (market, card)
+    }
+
+    private static func refreshCard() async {
+        let journal = DeviceJournal.connectedCards
+        guard let roles = try? await journal.roles(), !Task.isCancelled,
+              UserDefaults.standard.bool(forKey: enabledKey) else { return }
+        let data = UserDefaults.standard.data(forKey: cardKey) ?? Data()
+        let selected = try? JSONDecoder().decode(PlanetReading.Role.self, from: data)
+        let role = data.isEmpty && roles.count == 1 ? roles.first : selected.flatMap { roles.contains($0) ? $0 : nil }
+        guard let role else { return }
+        await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal)
+    }
+}
+
+struct ReadingRefreshSettings: View {
+    let roles: [PlanetReading.Role]
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(BackgroundReadings.enabledKey) private var enabled = false
+    @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
+    @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
+    @State private var schedulingUnavailable = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Allow background reading checks", isOn: $enabled)
+                        .accessibilityIdentifier("allow-background-readings")
+                    if enabled, roles.count > 1 {
+                        Picker("Planet Card", selection: $selectedCard) {
+                            Text("Choose a Card").tag(Data())
+                            ForEach(roles, id: \.self) { role in
+                                Text(FirstMoveView.Planet(origin: .planetCard, role: role).title)
+                                    .tag(BackgroundReadings.roleData(role))
+                            }
+                        }
+                    }
+                    if enabled, schedulingUnavailable {
+                        Text("Background refresh is currently unavailable. Check Background App Refresh in iOS Settings. You can still refresh readings while using the app.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if lastOpportunity > 0 {
+                        LabeledContent("Last background opportunity", value: Date(timeIntervalSince1970: lastOpportunity).formatted())
+                    } else if enabled {
+                        Text("Waiting for iOS to grant a background opportunity.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("While you’re away")
+                } footer: {
+                    Text("When iOS gives Dear Planet time, it can check a saved Planet Card and your opted-in Market. It uses the existing game sign-ins. The system chooses when to run these checks. Confirm the reading time before using a price.")
+                }
+                Section("During play") {
+                    Text("Your connected Card and opted-in Market continue to refresh while you use Dear Planet. Sprout can also request a live reading from chat.")
+                }
+            }
+            .navigationTitle("Reading refresh")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear {
+                if !roles.contains(where: { BackgroundReadings.roleData($0) == selectedCard }) { selectedCard = Data() }
+                schedulingUnavailable = UIApplication.shared.backgroundRefreshStatus != .available
+            }
+            .onChange(of: enabled) { _ in schedulingUnavailable = !BackgroundReadings.schedule() }
         }
     }
 }
@@ -138,6 +248,11 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
 /// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
 actor DeviceJournal {
     static let connectedCards = DeviceJournal(.planetCard)
+    static let cardDidChange = Notification.Name("DeviceJournal.cardDidChange")
+    struct CardUpdate: Sendable {
+        let scope: PlayGoalScope
+        let readings: [PlanetReading]
+    }
     enum Origin: String, Sendable { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
     enum RefreshError: Error { case differentPlanet, missingPlanet }
     let origin: Origin
@@ -145,6 +260,7 @@ actor DeviceJournal {
     private let automaticRefreshKey = "keepViewedPlanetCardCurrent"
     private var automaticRefreshGeneration = UUID()
     private var nextCardCheck: [PlanetReading.Role: Date] = [:]
+    private var activeCardChecks = Set<PlanetReading.Role>()
 
     init(_ origin: Origin) { self.origin = origin }
 
@@ -180,12 +296,20 @@ actor DeviceJournal {
 
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
         try open().removeReadings(for: role, matching: reviewed)
+        if origin == .planetCard, activeCardChecks.contains(role) {
+            automaticRefreshGeneration = UUID()
+            activeCardChecks.removeAll()
+            nextCardCheck.removeAll()
+        }
     }
 
     func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
         let store = try open()
         try store.remember(card)
-        if origin == .planetCard { UserDefaults.standard.set(true, forKey: automaticRefreshKey) }
+        if origin == .planetCard {
+            UserDefaults.standard.set(true, forKey: automaticRefreshKey)
+            notifyCardChange(accountID: store.accountID, role: card.role, readings: try store.readings(for: card.role))
+        }
         return try store.roles()
     }
 
@@ -196,17 +320,35 @@ actor DeviceJournal {
         guard !(try store.readings(for: role, limit: 1)).isEmpty else { throw RefreshError.missingPlanet }
         try store.remember(card)
         UserDefaults.standard.set(true, forKey: automaticRefreshKey)
-        return try store.readings(for: role)
+        let readings = try store.readings(for: role)
+        notifyCardChange(accountID: store.accountID, role: role, readings: readings)
+        return readings
+    }
+
+    private func notifyCardChange(accountID: UUID, role: PlanetReading.Role, readings: [PlanetReading]) {
+        let update = CardUpdate(scope: .init(journalID: accountID, role: role), readings: readings)
+        NotificationCenter.default.post(name: Self.cardDidChange, object: update)
     }
 
     /// Keep a second window or a quick return to the same visit from opening the provider twice.
-    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval) throws -> UUID? {
-        guard origin == .planetCard, automaticCardChecksEnabled, let latest = try latest(for: role) else { return nil }
+    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval, force: Bool = false) throws -> UUID? {
+        guard origin == .planetCard, automaticCardChecksEnabled, !activeCardChecks.contains(role),
+              let latest = try latest(for: role) else { return nil }
         let now = Date.now
-        guard now.timeIntervalSince(latest.observedAt) >= interval,
-              nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        if !force {
+            guard now.timeIntervalSince(latest.observedAt) >= interval,
+                  nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        }
         nextCardCheck[role] = now.addingTimeInterval(interval)
+        activeCardChecks.insert(role)
         return automaticRefreshGeneration
+    }
+
+    func finishAutomaticCardCheck(for role: PlanetReading.Role, generation: UUID, interrupted: Bool = false) {
+        if generation == automaticRefreshGeneration {
+            activeCardChecks.remove(role)
+            if interrupted { nextCardCheck.removeValue(forKey: role) }
+        }
     }
 
     func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID) throws -> [PlanetReading]? {
@@ -222,6 +364,7 @@ actor DeviceJournal {
         UserDefaults.standard.set(false, forKey: automaticRefreshKey)
         automaticRefreshGeneration = UUID()
         nextCardCheck.removeAll()
+        activeCardChecks.removeAll()
     }
 
     private var automaticCardChecksEnabled: Bool {

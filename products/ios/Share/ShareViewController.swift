@@ -58,9 +58,9 @@ final class ShareViewController: UIViewController {
                 saved = true
                 let receipt = accepted == pictures.count ? "Saved on this device."
                     : "Kept \(accepted) of \(pictures.count) pictures. Some couldn’t be opened."
-                message.text = receipt + " Open Planet Journal to choose a destination."
+                message.text = receipt + " Open Dear Planet to choose a destination."
             } catch {
-                message.text = "Couldn’t keep these pictures. Try again or choose them inside Planet Journal."
+                message.text = "Couldn’t keep these pictures. Try again or choose them inside Dear Planet."
             }
             close.setTitle(saved ? "Done" : "Close", for: .normal)
             close.isHidden = false
