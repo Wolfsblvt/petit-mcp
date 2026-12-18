@@ -18,6 +18,8 @@ Use **Connection → Sprout chat provider** to choose what opens from **Ask Spro
 
 Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
 
+Choose **Refresh market now** to use the existing live-price connection after enabling it in Market. The status screen follows new saved market and Card readings as they arrive. **Reading refresh settings** opens the existing controls for background opportunities.
+
 ## Take a little outing
 
 Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.

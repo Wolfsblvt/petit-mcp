@@ -2498,10 +2498,16 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReadingStatusOpensTheSourcesWithoutSigningIn() {
         let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
         app.launch()
         openJournalRow("Reading status", in: app)
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["Open HoYoLAB Planet Card"].waitForExistence(timeout: 8))
+        let refresh = app.buttons["Refresh market now"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 8))
+        if !refresh.isHittable { app.swipeUp() }
+        refresh.tap()
+        XCTAssertTrue(app.staticTexts["Live checks are unavailable for the sample display."].waitForExistence(timeout: 8))
         let market = app.buttons["Open Starmigo market"]
         XCTAssertTrue(market.waitForExistence(timeout: 8))
         if !market.isHittable { app.swipeUp() }
@@ -2514,6 +2520,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 8))
         check.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].exists)
+        let settings = app.buttons["Reading refresh settings"]
+        if !settings.isHittable { app.swipeUp() }
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 8))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
     }
 
     func testReadingStatusShowsSectionCoverageForSavedCard() throws {

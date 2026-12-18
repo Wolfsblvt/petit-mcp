@@ -356,7 +356,8 @@ struct PlanetJournalView: View {
                 NavigationLink("Reading status") {
                     ReadingStatusView(cards: cardJournal,
                         screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal),
-                        cardOpen: showingCard, openCard: openPlanetCard)
+                        cardOpen: showingCard, cardRevision: orbitReadingRevision,
+                        openCard: openPlanetCard, openSettings: { showingReadingSettings = true })
                 }
                 .disabled(clearingSignIn)
                 if !planets.isEmpty {
@@ -878,7 +879,9 @@ private struct ReadingStatusView: View {
     let cards: DeviceJournal
     let screenshots: ScreenshotButton
     let cardOpen: Bool
+    let cardRevision: Int
     let openCard: () -> Void
+    let openSettings: () -> Void
     @State private var readings: [CardStatus] = []
     @State private var shop: HomeShopReading?
     @State private var checkIn: WebCheckInReading?
@@ -887,6 +890,9 @@ private struct ReadingStatusView: View {
     @State private var checkInError = false
     @State private var loading = true
     @State private var check = 0
+    @ObservedObject private var marketRefresh = ForegroundMarket.shared
+    @State private var refreshingMarket = false
+    @State private var refreshMessage: String?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -926,6 +932,21 @@ private struct ReadingStatusView: View {
                         marketRow(shelf.id + " shelf", seen: shelf.observedAt, end: shelf.endsAt)
                     }
                 } else { Text("No saved market display") }
+                if marketRefresh.checking || refreshingMarket {
+                    ProgressView("Checking Starmigo…")
+                } else if let message = refreshMessage ?? marketRefresh.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Refresh market now") {
+                    refreshingMarket = true
+                    refreshMessage = nil
+                    Task { @MainActor in
+                        refreshMessage = await marketRefresh.refreshNow()
+                        refreshingMarket = false
+                        check += 1
+                    }
+                }
+                .disabled(loading || refreshingMarket || marketRefresh.checking)
                 NavigationLink("Open Starmigo market") { HomeShopView(screenshots: screenshots) }
             } header: { Text("Starmigo market") } footer: {
                 Text("The shop display has no planet identifier. Check the recorded price period before traveling.")
@@ -938,6 +959,7 @@ private struct ReadingStatusView: View {
             } header: { Text("HoYoLAB web check-in") }
             Section {
                 Button("Check saved readings") { check += 1 }.disabled(loading)
+                Button("Reading refresh settings", action: openSettings)
             } footer: {
                 Text("These dates describe saved observations. Open the source to check sign-in and obtain a new reading.")
             }
@@ -946,6 +968,11 @@ private struct ReadingStatusView: View {
         .task(id: check) { await reload() }
         .onChange(of: phase) { value in if value == .active { check += 1 } }
         .onChange(of: cardOpen) { value in if !value { check += 1 } }
+        .onChange(of: cardRevision) { _ in check += 1 }
+        .onChange(of: marketRefresh.saved) { _ in check += 1 }
+        .onChange(of: marketRefresh.checking) { value in
+            if value && !refreshingMarket { refreshMessage = nil }
+        }
     }
 
     private func dateRow(_ title: String, _ seen: Date?) -> some View {
