@@ -15,7 +15,7 @@ enum PlayGoalTools {
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let setTask = Tool(name: "set_saved_task_done", title: "Check or reopen a saved task",
-                              description: "When asked, set one local checkmark by task_id from list_saved_tasks. Ask which board if unclear. Shared objectives can have separate counters. Never changes the game or claims rewards.",
+                              description: "When asked, set one local checkmark by task_id from list_saved_tasks. Use done=false to confirm a counter the player has rechecked as open, including a previously unchecked counter that needs rechecking. Ask which board if unclear. Shared objectives can have separate counters. Never changes the game or claims rewards.",
                               inputSchema: ["type": "object", "additionalProperties": false, "required": ["task_id", "done"],
                                             "properties": ["task_id": ["type": "string"], "done": ["type": "boolean"]]],
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))

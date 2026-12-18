@@ -123,7 +123,9 @@ struct DailyGuideView: View {
             }
             if openIDs.isEmpty, let checklist {
                 NavigationLink("Saved checklist") {
-                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
+                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample) {
+                        self.checklist = $0.checklist
+                    }
                 }
             }
             if let addedSummary { Text(addedSummary).font(.footnote) }
@@ -275,7 +277,9 @@ struct DailyGuideView: View {
             }
             if let checklist {
                 NavigationLink("Saved checklist") {
-                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
+                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample) {
+                        self.checklist = $0.checklist
+                    }
                 }
             }
         } header: {
@@ -432,18 +436,14 @@ struct ChecklistMove: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let activity = checklist.open.first {
-                if Calendar.current.isDateInToday(checklist.savedAt) {
-                    Text(activity.action).font(.headline)
-                    Text("Check each counter in game. Your time budget stays the same.").font(.footnote)
-                    ForEach(activity.tasks) { entry in
-                        Button("Mark done · \(entry.label)") { change(entry, done: true) }
-                    }
-                } else if let reminder = checklist.advice() {
-                    Text(reminder)
+            if let activity = checklist.currentOpen().first {
+                Text(activity.action).font(.headline)
+                Text("Check each counter in game. Your time budget stays the same.").font(.footnote)
+                ForEach(activity.tasks) { entry in
+                    Button("Mark done · \(entry.label)") { change(entry, done: true) }
                 }
             } else {
-                Text("All selected tasks are checked off.")
+                Text(checklist.advice() ?? "All selected tasks are checked off.")
             }
             if let entry = lastChecked, checklist.completed.contains(entry.id), checklist.entries.contains(entry) {
                 Button("Undo · \(entry.label)") { change(entry, done: false) }
@@ -456,21 +456,21 @@ struct ChecklistMove: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Check the latest saved selection and try again.") }
         NavigationLink("Saved checklist") {
-            SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
+            SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample, updated: updated)
         }
         .disabled(saving)
     }
 
     private func change(_ entry: DailyGuide.Entry, done: Bool) {
         guard !saving else { return }
-        guard !done || Calendar.current.isDateInToday(checklist.savedAt) else { failed = true; return }
+        guard !done || !checklist.needsRecheck(entry) else { failed = true; return }
         saving = true
         Task {
             defer { saving = false }
             do {
                 let next = checklist.changing(entry.id, done: done)
                 updated(try await journal.saveChecklist(next, replacing: checklist, in: scope))
-                lastChecked = done ? entry : nil
+                lastChecked = done ? next.entries.first(where: { $0.id == entry.id }) : nil
             } catch { failed = true }
         }
     }
@@ -492,18 +492,23 @@ struct SavedChecklistView: View {
     let scope: PlayGoalScope
     @State var checklist: DailyGuide.Checklist
     var sample = false
+    var updated: (PlayGoals) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
     @State private var clearing = false
     @State private var failed = false
 
     var body: some View {
+        let now = Date.now
+        let current = checklist.currentOpen(at: now)
+        let old = checklist.entries.filter { checklist.needsRecheck($0, at: now) }
+        let checked = checklist.entries.filter { checklist.completed.contains($0.id) && !checklist.needsRecheck($0, at: now) }
         List {
             Section {
-                Text(checklist.advice() ?? "All selected tasks are checked off.").font(.headline)
+                Text(checklist.advice(at: now) ?? "All selected tasks are checked off.").font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
                 if let notice = checklist.offlineNotice { Text(notice).font(.footnote) }
-                if let footprints = Snowfall.Footprints(checklist.open, savedAt: checklist.savedAt) {
+                if let footprints = Snowfall.Footprints(current, savedAt: checklist.savedAt) {
                     NavigationLink("Compare unchecked Footprints") {
                         SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
                     }
@@ -511,14 +516,19 @@ struct SavedChecklistView: View {
             } footer: {
                 Text("Check your boards after a reset. These checkmarks only change this plan.")
             }
-            ForEach(checklist.open) { activity in
+            ForEach(current) { activity in
                 Section(activity.action) {
                     ForEach(activity.tasks) { entry in row(entry, done: false) }
                 }
             }
-            if !checklist.completed.isEmpty {
+            if !old.isEmpty {
+                Section("Check in game") {
+                    ForEach(old) { entry in row(entry, done: checklist.completed.contains(entry.id), recheck: true) }
+                }
+            }
+            if !checked.isEmpty {
                 Section("Checked off") {
-                    ForEach(checklist.entries.filter { checklist.completed.contains($0.id) }) { entry in
+                    ForEach(checked) { entry in
                         row(entry, done: true)
                     }
                 }
@@ -539,19 +549,33 @@ struct SavedChecklistView: View {
         } message: { Text("Reopen the checklist to see the latest saved selection.") }
     }
 
-    private func row(_ entry: DailyGuide.Entry, done: Bool) -> some View {
+    private func row(_ entry: DailyGuide.Entry, done: Bool, recheck: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.label)
             if !entry.note.isEmpty { Text(entry.note).font(.footnote).foregroundStyle(.secondary) }
             if !entry.prizes.isEmpty { Text(entry.prizes).font(.footnote).foregroundStyle(.secondary) }
-            if done { Text(entry.action).foregroundStyle(.secondary) }
-            Button(done ? "Reopen" : "Mark done") { apply(checklist.changing(entry.id, done: !done)) }
-                .buttonStyle(.borderless)
-                .accessibilityLabel((done ? "Reopen " : "Mark done ") + entry.label)
+            if recheck {
+                Text("Previously \(done ? "checked off" : "open") · \(checklist.lastReported(entry).formatted())")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text(entry.action).foregroundStyle(.secondary)
+                HStack {
+                    checkButton("Confirm open", entry: entry, done: false)
+                    checkButton("Mark done", entry: entry, done: true)
+                }
+            } else {
+                if done { Text(entry.action).foregroundStyle(.secondary) }
+                checkButton(done ? "Reopen" : "Mark done", entry: entry, done: !done)
+            }
         }
         .swipeActions(allowsFullSwipe: false) {
             Button("Remove", role: .destructive) { apply(checklist.removing(entry.id)) }
         }
+    }
+
+    private func checkButton(_ title: String, entry: DailyGuide.Entry, done: Bool) -> some View {
+        Button(title) { apply(checklist.changing(entry.id, done: done)) }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(title + " " + entry.label)
     }
 
     private func apply(_ next: DailyGuide.Checklist?) {
@@ -559,8 +583,9 @@ struct SavedChecklistView: View {
         Task {
             defer { saving = false }
             do {
-                try await journal.saveChecklist(next, replacing: checklist, in: scope)
+                let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
                 if let next { checklist = next } else { dismiss() }
+                updated(plan)
             } catch { failed = true }
         }
     }

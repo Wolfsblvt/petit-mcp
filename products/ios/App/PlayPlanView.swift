@@ -102,7 +102,9 @@ struct PlayPlanView: View {
                 }
                 if let checklist = plan.checklist {
                     NavigationLink {
-                        SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
+                        SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample) {
+                            self.plan = $0
+                        }
                     } label: {
                         LabeledContent("Saved checklist", value: "\(checklist.completed.count) of \(checklist.entries.count) done")
                     }
