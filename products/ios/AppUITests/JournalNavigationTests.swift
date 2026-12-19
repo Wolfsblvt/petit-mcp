@@ -4968,6 +4968,39 @@ final class JournalNavigationTests: XCTestCase {
         waitForExpectations(timeout: 8)
     }
 
+    func testFirstCardReceiptCanUndoItsReading() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000096", region: "test_region", name: "Paper Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let receipt = app.descendants(matching: .any)["planet-card-kept"].firstMatch
+        let undo = app.buttons["undo-planet-card-save"].firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), app.debugDescription)
+        let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        kept.name = "First Planet Card kept on Orbit"
+        kept.lifetime = .keepAlways
+        add(kept)
+
+        undo.tap()
+        let start = app.buttons["Open HoYoLAB Planet Card"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(receipt.exists)
+        XCTAssertFalse(undo.exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(receipt.exists)
+    }
+
     func testClosePlanetCardWithoutSavingAReading() {
         let app = XCUIApplication()
         app.launch()
