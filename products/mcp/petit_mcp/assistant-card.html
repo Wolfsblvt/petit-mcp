@@ -160,7 +160,8 @@
     .connection-record span { color: var(--muted); font-size: .86rem; }
     .connection-record .source { grid-column: 1 / -1; margin: 0; }
     .connection-record .connection-expired { color: light-dark(#865326, #f2c091); }
-    .connection-attempt[data-status="sign_in_required"] { color: light-dark(#814721, #ffd4b1); background: light-dark(#f5e0ce, #5c3e2e); }
+    .connection-attempt:is([data-status="sign_in_required"], [data-status="regular_chrome_sign_in_required"],
+      [data-status="planet_card_unverified"]) { color: light-dark(#814721, #ffd4b1); background: light-dark(#f5e0ce, #5c3e2e); }
     .connection-attempt[data-status="refreshed"] { color: light-dark(#284628, #d9edbd); background: light-dark(#d9eac8, #34533b); }
     .connection-panel button, #connection-check { min-height: 44px; padding: .55rem .8rem; font: inherit; font-weight: 600; color: var(--leaf); background: var(--paper); border: 1px solid var(--rule); border-radius: .65rem; cursor: pointer; }
     .connection-panel button:disabled, #connection-check:disabled { opacity: .6; cursor: default; }
@@ -543,6 +544,17 @@
     function seenAt(stamp) {
       return stamp && Number.isFinite(Date.parse(stamp))
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
+    }
+
+    function latestReadingAttempt(data, source) {
+      const local = data?.local_refresh?.[source];
+      const upstream = data?.collector_refresh?.[source];
+      if (!local || !upstream) return local ?? upstream;
+      return Date.parse(upstream.finished_at) > Date.parse(local.finished_at) ? upstream : local;
+    }
+
+    function needsReadingSignIn(status) {
+      return status === "sign_in_required" || status === "regular_chrome_sign_in_required";
     }
 
     function ingredientLabel(slot) {

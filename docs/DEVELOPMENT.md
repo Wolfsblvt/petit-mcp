@@ -213,6 +213,8 @@ Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the
 
 #### Sign in or reconnect the collector
 
+The experimental [regular Chrome collector](#regular-chrome-planet-card-preview) reads a selected Planet Card from an existing sign-in. The dedicated collector below still handles the market and web check-in.
+
 On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
 
 ```bash
@@ -357,6 +359,25 @@ exit "$result"
 For example, use a systemd user timer to start this Bash script at login and 15 minutes after each run finishes. Use absolute paths in the service. When both accounts are on one machine, use the authorized local receiver command in place of SSH. Keep the installation private to one player. The separate web check-in request reads the reward status without claiming anything. Each successful source travels even if another fails.
 
 Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. If the collector’s date has advanced and the MCP still shows the old date, check the export and import step. For an expired login, pause the timer, let the current run finish, [reconnect](#sign-in-or-reconnect-the-collector) and resume the timer after closing the sign-in window.
+
+#### Regular Chrome collector preview
+
+This Linux preview uses the existing sign-ins in regular Chrome. It opens inactive tabs for the official Planet Card, web check-in and Starmigo. It reads the configured planet and region from the Card and then reads check-in status for that HoYoLAB account. Starmigo has its own sign-in. Taking over a collecting tab stops collection and leaves the tab with you. Chrome keeps the sign-ins. The extension sends selected fields through [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) to the local player journal.
+
+From a persistent source checkout, use an existing private collector directory and a fresh extension directory. Run the first command, then load that directory with **Load unpacked** in `chrome://extensions`. Use that extension’s exact ID in the second command along with the intended planet and Chrome user-data directory. In `chrome://version`, take the parent of **Profile Path**. For example, if it ends in `google-chrome/Profile 1`, pass `google-chrome`. For Chrome started with a custom user-data directory, use that directory.
+
+```bash
+uv run --locked python -m petit_mcp.chrome_collector stage . /private/petit-browser
+uv run --locked python -m petit_mcp.chrome_collector register /path/to/chrome/user-data /private/player PLANET_UID SERVER EXTENSION_ID
+```
+
+In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Open Starmigo and check that it shows your intended game's shop. Then choose **Read game data** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. Use `petit-connect --status --state-dir /private/player` to confirm which dates advanced. If a board read fails, the new home quote remains usable. A board saved from an earlier visit is excluded from that price comparison.
+
+While Chrome is running, the extension’s native host can also receive **Refresh now** requests on the private `refresh.sock`. With a shared player directory, the host listens there and writes directly to the journal. If the collector and MCP use separate private directories on the same host, pass `--refresh-state /private/mcp-player` to `register`. The Chrome user needs access to both and must own the socket directory with mode 0700. The host transfers readings through the existing same-player import, including refresh results. Use one listener per directory. If there is a separate listener already running, it retains the socket until you stop it using its own service controls.
+
+The preview still needs independent review and a read through a signed-in regular Chrome installation.
+
+To remove the connection, remove the extension in Chrome, then remove its exact `com.wolfsblvt.petit_planet.json` manifest from the Chrome user-data directory’s `NativeMessagingHosts` directory and the `petit-chrome-host` launcher from the private player directory. Keep the saved readings.
 
 ### Refresh on demand
 

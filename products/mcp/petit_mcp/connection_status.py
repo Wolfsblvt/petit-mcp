@@ -22,6 +22,14 @@ COLLECTOR_RECONNECT = (
 
 
 def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    if source == "web_check_in" and status == "planet_card_unverified":
+        return "Read the selected Planet Card on the collector first, then retry web check-in. The last confirmed reward status is still shown if available."
+    if status == "regular_chrome_sign_in_required":
+        page = COLLECTOR_PAGES.get(source, "the official HoYoLAB page")
+        return (f"Open {page} in the collector’s regular Chrome and sign in there. "
+                "Check the selected account and use the extension’s Read game data action.")
+    if source == "planet_card" and status == "different_planet":
+        return "Open the planet selected for this collector in regular Chrome, then read the Planet Card again."
     if status == "sign_in_required":
         if imported and source in COLLECTOR_PAGES:
             return f"The collector reported sign-in required for {COLLECTOR_PAGES[source]}. " + COLLECTOR_RECONNECT
@@ -111,13 +119,17 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
         for source, attempt in attempts.items():
             if action := _recovery_action(source, attempt["status"], imported=imported):
                 attempt["action"] = action
-        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"]
+        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") in
+                      {"sign_in_required", "regular_chrome_sign_in_required"}]
         if len(signed_out) > 1:
-            action = ("Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT if imported else
-                      "Several local sources reported sign-in required. Open their official pages in the local collector’s "
-                      "configured browser. For the dedicated Linux Chrome connector, run "
-                      "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome with the installed Chrome path. "
-                      "Finish sign-in and verify the new reading dates after collection.")
+            regular_chrome = any(attempts[source]["status"] == "regular_chrome_sign_in_required" for source in signed_out)
+            if imported or regular_chrome:
+                action = "Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT
+            else:
+                action = ("Several local sources reported sign-in required. Open their official pages in the local collector’s "
+                          "configured browser. For the dedicated Linux Chrome connector, run "
+                          "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome with the installed Chrome path. "
+                          "Finish sign-in and verify the new reading dates after collection.")
             reconnect.append({"attempts": name, "sources": signed_out, "action": action})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream,
@@ -169,10 +181,11 @@ def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
 
 
 async def request_collection(directory: Path, source: str, *, wait_seconds: float = 25) -> dict:
-    """Signal a separate collector and verify new observations in this server's journal."""
+    """Signal the collector and verify new observations in this server's journal."""
     initial = connection_status(directory)
     before = reading_times(initial, source)
-    previous = initial["collector_refresh"].get(source)
+    lanes = ("local_refresh", "collector_refresh")
+    previous = {lane: initial.get(lane, {}).get(source) for lane in lanes}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
             sender.setblocking(False)
@@ -186,8 +199,9 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
         answer = refresh_progress(before, status, source)
         if answer["status"] != "refresh_unconfirmed":
             return answer
-        attempt = status["collector_refresh"].get(source)
-        if attempt and attempt != previous:
+        changed = [attempt for lane in lanes if (attempt := status.get(lane, {}).get(source)) and attempt != previous[lane]]
+        if changed:
+            attempt = max(changed, key=lambda row: datetime.fromisoformat(row["finished_at"]))
             if attempt["status"] == "refreshed":
                 return {**answer, "finished_at": attempt["finished_at"],
                         "action": "The collector finished. No complete new reading was confirmed here. "
@@ -196,7 +210,9 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
-            return {**answer, "previous_attempt_at": previous["finished_at"] if previous else None,
+            previous_at = max((row["finished_at"] for row in previous.values() if row),
+                              key=datetime.fromisoformat, default=None)
+            return {**answer, "previous_attempt_at": previous_at,
                     "action": "The collector may still be working. Use get_connection_status to check for new "
                     "readings or a newer collector attempt before retrying. Keep saved readings dated."}
         await asyncio.sleep(1)

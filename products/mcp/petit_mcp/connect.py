@@ -61,6 +61,21 @@ def save(path: Path, payload: dict) -> None:
         temp.unlink(missing_ok=True)
 
 
+def save_market(directory: Path, journal: Journal, record: dict) -> None:
+    """Keep the saved Starmigo display and its home history consistent across collectors."""
+    kind = record["kind"]
+    path = directory / (kind + ".json")
+    if kind == "shop":
+        with journal.open() as db:
+            if path.is_file():
+                previous = json.loads(path.read_text(encoding="utf-8"))
+                price_history.remember(db, previous)
+                shop_stock.remember(db, shop_stock.from_shop(previous))
+            price_history.remember(db, record)
+            shop_stock.remember(db, shop_stock.from_shop(record))
+    save(path, record)
+
+
 @contextmanager
 def reserve_browser_profile(directory: Path):
     """Keep regular Chrome and automated visits from launching against the same profile."""
@@ -223,16 +238,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                     if record is None:
                         return
                     record["visit"] = visit
-                    path = directory / (kind + ".json")
-                    if kind == "shop":
-                        with card.journal.open() as db:
-                            if path.is_file():
-                                previous = json.loads(path.read_text(encoding="utf-8"))
-                                price_history.remember(db, previous)
-                                shop_stock.remember(db, shop_stock.from_shop(previous))
-                            price_history.remember(db, record)
-                            shop_stock.remember(db, shop_stock.from_shop(record))
-                    save(path, record)
+                    save_market(directory, card.journal, record)
                     if completed_readings is not None and kind in {"shop", "crop_list", "seed_list"}:
                         market_views[kind] = record
                     saved.add(kind)

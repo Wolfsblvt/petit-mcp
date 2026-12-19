@@ -4561,7 +4561,7 @@ async def browser_specimen():
                     assert request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
                     before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector.",
+                        "source": "market", "status": "regular_chrome_sign_in_required", "action": "Sign in again on the collector.",
                         "finished_at": before, "observed_at": {"shop": before}}})
                     await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 1
@@ -4595,8 +4595,8 @@ async def browser_specimen():
                     request = await page.evaluate("requests[3]")
                     assert request["params"]["name"] == "get_connection_status"
                     after = "2026-03-01T08:01:00Z"
-                    status["collector_refresh"]["market"] = {
-                        "finished_at": after, "status": "sign_in_required", "action": "Sign in again on the collector."}
+                    status["local_refresh"] = {"market": {
+                        "finished_at": after, "status": "regular_chrome_sign_in_required", "action": "Sign in again on the collector."}}
                     await deliver(id=request["id"], result={"structuredContent": status})
                     await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
                     await check.click()
@@ -5234,7 +5234,8 @@ async def connection_browser_specimen(preview: Path | None = None):
             "crop_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": True},
             "seed_list": {"observed_at": old, "period_expired": True, "same_visit_as_shop": False}},
         "web_check_in_observed_at": old, "local_refresh": {}, "collector_refresh": {
-            "planet_card": {"status": "sign_in_required", "finished_at": new, "action": "Sign back in on the collector."}},
+             "planet_card": {"status": "regular_chrome_sign_in_required", "finished_at": new, "action": "Sign back in on the collector."},
+             "web_check_in": {"status": "planet_card_unverified", "finished_at": new, "action": "Read the selected Planet Card."}},
         "refresh_options": {source: [{"tool": "refresh_player_data", "arguments": {"source": source}}]
                             for source in ("planet_card", "market", "web_check_in")},
         "coverage": "Saved readings do not establish a current login."}
@@ -5285,6 +5286,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
                     await frame.locator("#connection-overview").get_by_text("Last attempt needed sign-in", exact=True).wait_for()
                     assert await frame.locator("#connection-overview li").count() == 3
+                    await frame.locator("#connection-overview").get_by_text("Waiting for Planet Card", exact=True).wait_for()
                     assert not await frame.locator("#connection-sources").is_visible()
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview))
@@ -5300,7 +5302,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await page.wait_for_function("updates.length===1")
                     assert (await page.evaluate("updates.shift().params.structuredContent.connection_status.market_views.shop.observed_at")) == new
                     await frame.get_by_role("button", name="Refresh Planet Card").click()
-                    await reply("refresh_player_data", {"source": "planet_card"}, {"source": "planet_card", "status": "sign_in_required"})
+                    await reply("refresh_player_data", {"source": "planet_card"}, {"source": "planet_card", "status": "regular_chrome_sign_in_required"})
                     await reply("get_connection_status", {}, partial)
                     await frame.get_by_text("Sign-in required. No new complete reading confirmed.").wait_for()
                     await frame.get_by_role("button", name="Check saved readings").click()
