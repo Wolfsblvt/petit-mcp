@@ -21,6 +21,29 @@ def deliver(original: str, path: str) -> dict:
     return {"path": path, "byteCount": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def paired_artwork(role: str, height: int, minimum_width: int, evidence: str) -> dict:
+    """Deliver approved lettering in both background appearances."""
+    directory = role.replace(".", "-")
+    variants = []
+    for background in ("light", "dark"):
+        appearance = f"on-{background}"
+        stem = f"{directory}/{appearance}"
+        svg = deliver(f"{stem}.svg", f"assets/{stem}.svg")
+        png = deliver(f"{stem}-2400x{height}.png", f"assets/{stem}-2400x{height}.png")
+        variants.append({
+            "appearance": appearance,
+            "colorMode": "full-color",
+            "minimumWidthPx": minimum_width,
+            "qualifiedBackgrounds": [background],
+            "qualificationEvidence": {"sourcePath": evidence},
+            "representations": [
+                {"format": "svg", "motion": "static", "file": svg},
+                {"format": "png", "motion": "static", "file": png, "width": 2400, "height": height, "pixelDensity": 1},
+            ],
+        })
+    return {"role": role, "label": "Dear Little Planet", "variants": variants}
+
+
 def export() -> None:
     """Export from the most recent committed change to the master files."""
     source = SOURCE.relative_to(ROOT).as_posix()
@@ -48,13 +71,18 @@ def export() -> None:
     }
     manifest = {
         "schemaVersion": 1,
-        "brand": {"id": "planet-journal", "displayName": "Planet Journal"},
+        "brand": {"id": "planet-journal", "displayName": "Dear Little Planet"},
         "source": {
             "repository": "Wolfsblvt/petit-mcp",
             "commit": commit,
             "exporter": f"{source}/export.py",
         },
-        "assets": [{"role": "icon.application", "label": "Sprout", "variants": [variant]}],
+        "assets": [
+            {"role": "icon.application", "label": "Sprout", "variants": [variant]},
+            paired_artwork("wordmark", 267, 180, f"{source}/wordmark/qualification.png"),
+            paired_artwork("lockup.default", 325, 180, f"{source}/lockup-qualification.png"),
+            paired_artwork("lockup.compact", 1222, 190, f"{source}/lockup-qualification.png"),
+        ],
     }
     # This manifest uses ASCII strings and integers only.
     canonical = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
