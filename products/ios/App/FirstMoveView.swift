@@ -674,7 +674,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     Button("Add goal") { editing = PlayGoal(title: "") }
                         .accessibilityIdentifier("first-move-add-goal")
                         .disabled(updating)
-                    if !sample {
+                    if !sample && !inBook {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
                             attempt += 1
                         }
@@ -797,7 +797,12 @@ private struct FirstMoveDetails<Controls: View>: View {
             controls()
             planetReading
             marketReading(at: now)
-            if inBook, let saved { bagGap(for: saved) }
+            if inBook, let saved {
+                bagGap(for: saved)
+                if let checklist = saved.plan.checklist {
+                    taskReadings(checklist, at: now)
+                }
+            }
             suggestions(at: now, visit: visit, agenda: agenda)
         }
     }
