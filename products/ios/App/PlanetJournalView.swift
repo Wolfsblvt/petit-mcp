@@ -65,6 +65,7 @@ struct PlanetJournalView: View {
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
     @GestureState private var todayPull: CGFloat = 0
+    @GestureState private var todayClosePull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
         case readings, devicePlan, journal, shop, copies, sprout, about
@@ -511,6 +512,7 @@ struct PlanetJournalView: View {
         switch orbitDestination {
         case .today:
             FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+                .safeAreaInset(edge: .top, spacing: 0) { todayDock }
         case .journal:
             MemoryBookView(files: journal, cards: cardJournal, planets: planets)
         case .sprout(let focusDraft):
@@ -871,6 +873,46 @@ struct PlanetJournalView: View {
     private func openTodayFromOrbit() {
         guard !loading, !importing, orbitDestination == nil else { return }
         orbitDestination = .today
+    }
+
+    private var todayDock: some View {
+        let closeDistance: CGFloat = 72
+        return ZStack {
+            Capsule()
+                .fill(.secondary.opacity(todayClosePull >= closeDistance ? 0.9 : 0.45))
+                .frame(width: 32, height: 4)
+                .accessibilityHidden(true)
+            HStack {
+                Button {
+                    orbitDestination = nil
+                } label: {
+                    Image("OrbitWorld")
+                        .resizable().scaledToFit()
+                        .frame(width: 40, height: 40)
+                        .frame(minWidth: 48, minHeight: 48)
+                        .background(OrbitPalette.sky, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Return to Orbit")
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .background(.regularMaterial)
+        .offset(y: reduceMotion ? 0 : min(todayClosePull * 0.25, 18))
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 14)
+            .updating($todayClosePull) { value, state, _ in
+                let drop = value.translation.height
+                state = drop > abs(value.translation.width) ? drop : 0
+            }
+            .onEnded { value in
+                let drop = value.translation.height
+                if drop >= closeDistance && drop > abs(value.translation.width) {
+                    orbitDestination = nil
+                }
+            })
     }
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,

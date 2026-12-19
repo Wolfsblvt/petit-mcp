@@ -264,10 +264,17 @@ final class JournalNavigationTests: XCTestCase {
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
 
-        goBack(in: app)
+        let orbit = app.buttons["Return to Orbit"]
+        XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
+        orbit.tap()
         XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
         today.tap()
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+
+        let grip = orbit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: app.frame.midX - orbit.frame.midX, dy: 0))
+        grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 116)))
+        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testOrbitOpensEachPrimaryRoomIndependently() {
