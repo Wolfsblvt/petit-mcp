@@ -965,7 +965,7 @@ class ReturningBrief(TypedDict):
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
                                server: Region | None = None, source: ReadingSource | None = None,
                                collection_offset: ReportOffset = 0) -> ReturningBrief:
-    """Compare progress, Neighbor names, bids and shelves. Give since for named player collection reports too.
+    """Compare progress, Neighbor names and reported favor, bids and shelves. Give since for named player collection reports too.
     Source filters only planet counters. For more reports keep the planet and since, and pass next_offset as collection_offset."""
     book = journal()
     card = get_saved_planet(uid, server)
