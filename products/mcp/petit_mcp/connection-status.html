@@ -3,8 +3,8 @@
         <p class="reading-eyebrow">Reading status</p>
         <h1 id="connection-summary"></h1>
       </header>
+      <section id="connection-reconnect" class="reading-reconnect" hidden></section>
       <ul id="connection-overview" class="reading-overview"></ul>
-      <section id="connection-reconnect" class="gift-clues" hidden></section>
       <p id="connection-feedback" class="source" role="status"></p>
       <div class="reading-actions">
         <button id="connection-check" class="goal-choice" type="button" hidden>Check saved readings</button>
@@ -31,8 +31,10 @@
       return {web_check_in: data.web_check_in_observed_at};
     }
     function latestAttempt(data, source) {
-      return [data.local_refresh?.[source], data.collector_refresh?.[source]].filter(Boolean)
-        .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
+      return ["local_refresh", "collector_refresh"].flatMap(channel => {
+        const attempt = data[channel]?.[source];
+        return attempt ? [{...attempt, channel}] : [];
+      }).sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
     }
     function record(label, stamp, note = "") {
       const row = element("div", "", "connection-record");
@@ -66,10 +68,9 @@
       row.append(note);
       return row;
     }
-    function sourcePanel(data, source) {
+    function sourcePanel(data, source, attempt) {
       const panel = element("section", "", "connection-panel");
       const header = element("div", "", "setup-item-header");
-      const attempt = latestAttempt(data, source);
       const status = attempt?.status === "sign_in_required" ? "Last attempt needed sign-in" : attempt?.status === "refreshed" ? "Last attempt succeeded"
         : attempt ? "Check last attempt" : "No attempt recorded";
       const badge = element("span", status, "gift-reaction connection-attempt");
@@ -110,8 +111,7 @@
         }
       } else panel.append(record("Reward status", data.web_check_in_observed_at));
       if (attempt) panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + " · " + attempt.status.replaceAll("_", " "), "source"));
-      const grouped = data.reconnect_actions?.some(action => action.sources?.includes(source));
-      if (attempt?.action && !grouped) panel.append(element("p", attempt.action, "source"));
+      if (attempt?.action && attempt.status !== "sign_in_required") panel.append(element("p", attempt.action, "source"));
       const refresh = data.refresh_options?.[source]?.some(option => option.tool === "refresh_player_data");
       if (refresh && hostCapabilities.serverTools) {
         const button = element("button", "Refresh " + sourceLabels[source], "goal-choice");
@@ -124,9 +124,28 @@
       }
       return panel;
     }
+    function showReconnect(data, attempts, signedOut) {
+      const reconnect = byId("connection-reconnect");
+      reconnect.replaceChildren();
+      reconnect.hidden = signedOut.length === 0;
+      if (reconnect.hidden) return;
+      reconnect.append(element("h2", "Reconnect on the collector"));
+      const remaining = new Set(signedOut);
+      for (const action of data.reconnect_actions ?? []) {
+        if (!action.sources?.length || !action.action || !action.sources.every(source =>
+          remaining.has(source) && attempts[source]?.channel === action.attempts)) continue;
+        reconnect.append(element("p", action.action));
+        action.sources.forEach(source => remaining.delete(source));
+      }
+      for (const source of remaining) {
+        reconnect.append(element("p", attempts[source]?.action ||
+          "Sign in again for " + sourceLabels[source] + " on its configured collector."));
+      }
+    }
     function showConnection(data) {
       connectionReport = data;
-      const signedOut = Object.keys(sourceLabels).filter(source => latestAttempt(data, source)?.status === "sign_in_required");
+      const attempts = Object.fromEntries(Object.keys(sourceLabels).map(source => [source, latestAttempt(data, source)]));
+      const signedOut = Object.keys(sourceLabels).filter(source => attempts[source]?.status === "sign_in_required");
       byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
         : signedOut.length > 1 ? "Some sources need sign-in."
         : data.status === "no_saved_observations" ? "No readings saved yet." : "Here are your last saved readings.";
@@ -134,12 +153,12 @@
         const times = observationTimes(data, source);
         const stamp = source === "market" ? times.shop : Object.values(times)
           .filter(value => Number.isFinite(Date.parse(value))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-        const attempt = latestAttempt(data, source);
+        const attempt = attempts[source];
         const row = element("li");
         const words = element("div");
         words.append(element("strong", label));
         if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
-        else if (source === "market") {
+        if (source === "market") {
           const shop = data.market_views.shop;
           const expiry = element("small", "");
           expiry.hidden = true;
@@ -153,14 +172,8 @@
         row.append(words, time);
         return row;
       }));
-      byId("connection-sources").replaceChildren(...Object.keys(sourceLabels).map(source => sourcePanel(data, source)));
-      const reconnect = byId("connection-reconnect");
-      reconnect.replaceChildren();
-      if (data.reconnect_actions?.length) {
-        reconnect.append(element("h2", "Reconnect on the collector"));
-        for (const action of data.reconnect_actions) reconnect.append(element("p", action.action));
-      }
-      reconnect.hidden = !reconnect.childElementCount;
+      byId("connection-sources").replaceChildren(...Object.keys(sourceLabels).map(source => sourcePanel(data, source, attempts[source])));
+      showReconnect(data, attempts, signedOut);
       byId("connection-check").hidden = !hostCapabilities.serverTools;
       byId("connection-coverage").textContent = data.coverage;
       byId("card").hidden = false;

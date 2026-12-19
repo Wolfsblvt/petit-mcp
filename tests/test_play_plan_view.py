@@ -5408,6 +5408,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.locator("#connection-overview").get_by_text("Last attempt needed sign-in", exact=True).wait_for()
                     assert await frame.locator("#connection-overview li").count() == 3
                     assert not await frame.locator("#connection-sources").is_visible()
+                    assert await frame.get_by_text("Sign back in on the collector.", exact=True).is_visible()
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview))
                     await frame.get_by_role("button", name="Reading details").click()
@@ -5434,6 +5435,20 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("button", name="Check saved readings").click()
                     await reply("get_connection_status", {}, partial)
                     await frame.get_by_text("Saved reading dates checked.").wait_for()
+                    grouped = {**before, "collector_refresh": {**before["collector_refresh"],
+                        "market": {"status": "sign_in_required", "finished_at": new, "action": "Sign in to Starmigo."}},
+                        "reconnect_actions": [{"attempts": "collector_refresh", "sources": ["planet_card", "market"],
+                            "action": "Reconnect the Planet Card and Starmigo together."}]}
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": grouped}})
+                    await frame.get_by_role("heading", name="Some sources need sign-in.").wait_for()
+                    assert await frame.get_by_text("Reconnect the Planet Card and Starmigo together.", exact=True).is_visible()
+                    assert await frame.locator("#connection-overview").get_by_text("Home crop bids expired", exact=True).is_visible()
+                    recovered = {**grouped, "local_refresh": {
+                        "market": {"status": "refreshed", "finished_at": "2026-03-08T11:02:00Z"}}}
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": recovered}})
+                    await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
+                    assert await frame.get_by_text("Sign back in on the collector.", exact=True).is_visible()
+                    assert await frame.get_by_text("Reconnect the Planet Card and Starmigo together.", exact=True).count() == 0
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()
