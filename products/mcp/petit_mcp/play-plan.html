@@ -4,6 +4,7 @@
         <div class="visit-reading-dates" id="visit-reading-dates" role="group" aria-label="Readings used in this plan" hidden></div>
         <div id="first"></div>
         <p id="time" hidden></p>
+        <p id="visit-change" class="visit-change" role="status" aria-atomic="true"></p>
       </div>
       <div id="first-choice"></div>
       <div class="visit-route">
@@ -160,6 +161,7 @@
     </section>
     <script>
     const toolName = "what_should_i_do_next";
+    let previousVisitSchedule = null;
     const viewName = "play plan";
     const minutesInput = document.getElementById("minutes");
     const roundStart = document.getElementById("round-start");
@@ -2281,7 +2283,30 @@
       byId("status").querySelector("button").focus();
     }
 
-    function render(result, selected) {
+    function showVisitChange(plan, rows, replanned) {
+      const scope = JSON.stringify((plan.matching_planets ?? []).map(planetLabel).sort());
+      const titles = new Map(rows.filter(row => row.source === "player goal" && row.goal_id)
+        .map(row => [row.goal_id, row.action]));
+      const order = plan.session_plan?.ordered_goal_ids ?? [...titles.keys()];
+      const prior = previousVisitSchedule;
+      previousVisitSchedule = Array.isArray(order) && order.every(id => titles.has(id)) ? {scope, order, titles} : null;
+      const notice = byId("visit-change");
+      notice.textContent = "";
+      if (!replanned || !prior || !previousVisitSchedule || prior.scope !== scope) return;
+
+      const added = order.filter(id => !prior.order.includes(id));
+      const leftOut = prior.order.filter(id => !order.includes(id));
+      const list = new Intl.ListFormat("en");
+      const changes = [];
+      if (added.length) changes.push("Added " + list.format(added.map(id => `“${titles.get(id)}”`)) + " to this visit.");
+      if (leftOut.length) changes.push("Left " + list.format(leftOut.map(id => `“${prior.titles.get(id)}”`)) + " out of this visit.");
+      if (!changes.length && order.some((id, index) => id !== prior.order[index])) {
+        changes.push(order[0] !== prior.order[0] ? `“${titles.get(order[0])}” is now the first saved goal.` : "The later goals changed order.");
+      }
+      notice.textContent = changes.join(" ");
+    }
+
+    function render(result, selected, replanned = false) {
       const plan = result?.structuredContent;
       if (result?.isError || !Array.isArray(plan?.recommendations)) {
         status("The play plan couldn’t be displayed. Ask for your next move again.");
@@ -2290,6 +2315,7 @@
       const rows = plan.recommendations.filter(row => typeof row?.action === "string" && row.action);
       if (!rows.length && plan.action) rows.push({action: plan.action});
       if (!rows.length) { status("This plan has no suggested moves."); return; }
+      showVisitChange(plan, rows, replanned);
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       const skipped = (plan.skipped_goals ?? []).map(goal => goal.goal_id);
       const skippedList = byId("skipped");
