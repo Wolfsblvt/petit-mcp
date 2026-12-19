@@ -1280,7 +1280,7 @@ def application(settings: CommunitySettings, keys=None):
         return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
                                                 await journal.gift_times(player, uid, server))
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                        crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
                                        find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:

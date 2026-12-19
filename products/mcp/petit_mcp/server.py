@@ -791,7 +791,7 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
     return journal().forget_ingredient(uid, server, item_id)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
                                    find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:

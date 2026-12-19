@@ -3790,6 +3790,7 @@ async def browser_specimen():
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     uri = tools["find_dishes_from_my_bag"].meta["ui"]["resourceUri"]
                     assert tools["plan_dish_discoveries"].meta["ui"]["resourceUri"] == uri
+                    assert tools["plan_recipe_from_journal"].meta["ui"]["resourceUri"] == uri
                     assert tools["plan_crafting_session"].outputSchema["type"] == "object"
                     source = (await client.read_resource(uri)).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
@@ -3899,6 +3900,32 @@ async def browser_specimen():
                     assert "counts_for_this_check" not in args
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": updated}})
                     await frame.get_by_text("1 unaccounted for · Check your bag", exact=True).wait_for()
+                    await page.evaluate("requests.splice(6)")
+                    # A recipe asked directly in chat opens the answer, without the discovery menu.
+                    recipe_args = {**role, "slug": "pear-tart", "crafts": 2, "language": "eng",
+                                   "counts_for_this_check": {"forage.8": 1}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": recipe_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**batch,
+                        "name": "Pear Tart", "stock_comparison": preview}})
+                    await frame.get_by_role("heading", level=1, name="Counted stacks cover this").wait_for()
+                    assert not await frame.locator("#card").is_visible()
+                    answer = frame.locator("#recipe-answer")
+                    await answer.get_by_text("2 × Pear Tart", exact=True).wait_for()
+                    await answer.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**batch,
+                        "name": "Other planet", "stock_comparison": {**preview, "role": {**role, "server": "other"}}}})
+                    await frame.get_by_text("Couldn’t confirm the recipe and counts.", exact=False).wait_for()
+                    assert not await answer.is_visible()
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": role})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**ideas, "menu": filtered,
+                        "ingredient": {"item": pear}, "dishes": [{**dish, "ingredient_match": "ingredient_label"}]}})
+                    await frame.get_by_text("Pear Tart", exact=True).click()
+                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await check.click()
+                    request_id, _ = await dish_request(7, "plan_recipe_from_journal")
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
+                    await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
                     await page.evaluate("requests.splice(6)")
                     await frame.get_by_role("button", name="Compare with my bag").click()
                     request_id, args = await dish_request(7, "find_dishes_from_my_bag")

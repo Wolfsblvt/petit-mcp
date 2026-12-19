@@ -441,7 +441,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     with patch("petit_mcp.catalogue.search", return_value={"status": "ok", "matches": [{"id": "furniture.2", "name": "Sample Stool"}]}):
                         found = await session.call_tool("search_catalogue", {"query": "Sample Stool"})
                         self.assertEqual(found.structuredContent["matches"][0]["id"], "furniture.2")
-                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag"):
+                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag", "plan_recipe_from_journal"):
                         uri = tools[name].meta["ui"]["resourceUri"]
                         self.assertEqual(uri, "ui://petit-planet/dishes-v1.html")
                         self.assertEqual(tools[name].meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
