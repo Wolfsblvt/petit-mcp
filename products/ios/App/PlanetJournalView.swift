@@ -59,6 +59,7 @@ struct PlanetJournalView: View {
         case sample
         case sprout(focusDraft: Bool)
         case reading(FirstMoveView.Planet)
+        case readingStatus
         case place(PlayGoalScope, String, String)
     }
     @State private var orbitDestination: OrbitDestination?
@@ -361,6 +362,9 @@ struct PlanetJournalView: View {
             Menu("Connection") {
                 Button("Your planet", action: openPlanetOverview)
                     .accessibilityIdentifier("open-planet-overview")
+                Button("Reading status") { orbitDestination = .readingStatus }
+                    .accessibilityIdentifier("open-reading-status")
+                    .disabled(clearingSignIn)
                 Picker("Sprout chat provider", selection: $sproutEntry) {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
@@ -681,6 +685,8 @@ struct PlanetJournalView: View {
         case .reading(let planet):
             SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal)
                 .onAppear { recentPlanet = planet }
+        case .readingStatus:
+            readingStatus(planets: planets)
         case .place(let scope, let name, let place):
             DatedPages(scope: scope, name: name, startingAt: place)
         case nil:

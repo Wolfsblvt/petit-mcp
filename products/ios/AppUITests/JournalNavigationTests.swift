@@ -3001,6 +3001,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
         app.launch()
+        XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Connection"].tap()
+        app.buttons["open-reading-status"].tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
         openJournalRow("Reading status", in: app)
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Open HoYoLAB Planet Card"].waitForExistence(timeout: 8))
