@@ -97,7 +97,7 @@ async def browser_specimen():
                         onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
                           jsonrpc:'2.0',id:m.id,result:{hostCapabilities:capabilities}},'*');
                           else if(m.method==='ui/notifications/initialized')window.ready=true;
-                          else if(['tools/call','ui/update-model-context','ui/message'].includes(m.method))requests.push(m)}
+                          else if(['tools/call','ui/update-model-context','ui/message','ui/open-link'].includes(m.method))requests.push(m)}
                         </script><iframe></iframe>""")
                     iframe = page.locator("iframe")
                     async def deliver(**message):
@@ -3731,7 +3731,7 @@ async def browser_specimen():
                     }""")
 
                     source = (await client.read_resource("ui://petit-planet/web-check-in-v1.html")).contents[0].text
-                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await page.evaluate("window.ready=false; window.requests=[]; window.capabilities.openLinks={}")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
                     calendar = [{"claim_number": i, "name": item, "amount": i} for i, item in
@@ -3746,6 +3746,18 @@ async def browser_specimen():
                     assert await count.input_value() == ""
                     await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
                     await frame.get_by_text("Web check-in refresh failed. Sign back in to HoYoLAB.").wait_for()
+                    open_check_in = frame.get_by_role("button", name="Open HoYoLAB check-in")
+                    await open_check_in.click()
+                    await page.wait_for_function("requests.length === 1")
+                    opened = await page.evaluate("requests.shift()")
+                    assert opened["method"] == "ui/open-link"
+                    assert opened["params"] == {"url": "https://act.hoyolab.com/planet/mx-community/signin/index.html"
+                                                       "#/pages/index?act_id=e202611201450041&biz=planet"}
+                    assert await open_check_in.is_disabled()
+                    await deliver(id=opened["id"], error={"code": -1, "message": "Link denied"})
+                    await frame.get_by_text("Couldn’t open HoYoLAB here.", exact=False).wait_for()
+                    assert await open_check_in.is_enabled()
+                    assert await count.input_value() == ""
                     wanted = frame.get_by_label("Find a reward")
                     await wanted.select_option("Tea")
                     await frame.get_by_text("Claim 1 · First appearance this month").wait_for()

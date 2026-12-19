@@ -1578,7 +1578,8 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     @app.resource(CHECK_IN_VIEW, title="Web check-in", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def check_in_view() -> str:
         """Browse the returned calendar and compare claim counts inside the card."""
-        return _assistant_card("web-check-in.html").replace('"get_web_check_in"', f'"{check_in_tool}"')
+        card = _assistant_card("web-check-in.html")
+        return card.replace('"get_web_check_in"', f'"{check_in_tool}"').replace("__CHECK_IN_PAGE__", checkin.PAGE)
 
     @app.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def play_plan_view() -> str:
