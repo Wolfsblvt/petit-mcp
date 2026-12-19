@@ -1161,7 +1161,9 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 12), .completed, app.debugDescription)
         }
         expectOrientation(landscape: false)
-        openJournalRow("Open my journal", in: app)
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        journal.tap()
         app.buttons["Add screenshots"].firstMatch.tap()
         let sample = app.buttons["Use sample screenshot"]
         XCTAssertTrue(sample.waitForExistence(timeout: 10))
