@@ -38,6 +38,7 @@ struct PlanetJournalView: View {
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
@@ -405,7 +406,9 @@ struct PlanetJournalView: View {
 
     private func tabletBookPages(cardInBook: Bool, planets: [FirstMoveView.Planet],
                                  initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
-        VStack(spacing: 6) {
+        let edge = RoundedRectangle(cornerRadius: 28)
+        let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
+        return VStack(spacing: 6) {
             bookNavigation
             if cardInBook && showingCard {
                 planetCard(inBook: true)
@@ -421,8 +424,9 @@ struct PlanetJournalView: View {
             }
         }
         .padding(8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
-        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .background(fill, in: edge)
+        .clipShape(edge)
+        .overlay { edge.strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
         .environment(\.colorScheme, .dark)
     }
 
@@ -1015,7 +1019,8 @@ struct PlanetJournalView: View {
                     Label(room.rawValue, systemImage: room.symbol)
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(bookRoom == room ? Color.primary.opacity(0.13) : .clear, in: Capsule())
+                        .foregroundStyle(bookRoom == room ? OrbitPalette.honeyInk : .primary)
+                        .background(bookRoom == room ? Color.white : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -1024,7 +1029,7 @@ struct PlanetJournalView: View {
             }
         }
         .padding(4)
-        .background(.thinMaterial, in: Capsule())
+        .background(.white.opacity(0.12), in: Capsule())
     }
 
     @ViewBuilder
@@ -1730,6 +1735,7 @@ private struct FirstEveningBook: View {
                         step(3, "Review the reading", "Check the planet and its details before keeping the reading on this device.")
                         Button("Plan on this device", action: openDevicePlan)
                             .buttonStyle(.bordered)
+                            .tint(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 16) {
