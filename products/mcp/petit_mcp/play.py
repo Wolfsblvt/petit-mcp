@@ -135,6 +135,12 @@ def display_changes(brief: dict, *, interactive: bool = False) -> str:
                 details.append(f"{field}: {change['from']} to {change['to']}")
             else:
                 details.append(f"{plain(change.get('name') or change['id'])}: {change['before']} to {change['after']} Dough each")
+        for change in section.get("favor_level_changes", []):
+            details.append(f"{plain(change['name'])} · Reported favor: {change['before']} to {change['after']}")
+        if progress := section.get("record_card_omnidex_progress"):
+            before_label = plain(progress["from"]) if progress["from"] is not None else "not reported"
+            after_label = plain(progress["to"]) if progress["to"] is not None else "not reported"
+            details.append(f"Record card · Omnidex progress: {before_label} to {after_label}")
         for key, label in [("newly_listed", "Newly listed"), ("no_longer_listed", "No longer listed"),
                            ("unconfirmed_additions", "Possibly newly listed"), ("unconfirmed_removals", "Possibly no longer listed"),
                            ("only_in_earlier", "Count only in earlier reading"), ("only_in_latest", "Count only in latest reading"),

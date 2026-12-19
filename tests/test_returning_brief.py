@@ -217,10 +217,12 @@ class ReturningBrief(unittest.TestCase):
             self.book.remember({"role": {"uid": "123", "server": "test"},
                                 "source": "HoYoLAB Planet Card" if day % 2 else "HoYoLAB Battle Chronicle",
                                 "observed_at": f"2026-03-0{day}T08:00:00Z",
-                                "facts": {"profile": {"level": day}, "omnidex": omnidex}})
+                                "facts": {"profile": {"level": day}, "omnidex": omnidex,
+                                          "record_card": {"omnidex_progress": "12/20"} if day == 1 else {}}})
         with redirect_stdout(StringIO()) as output:
             play.main(["changes", "--source", "HoYoLAB Planet Card"])
         self.assertIn("Profile / Level: 1 to 3", output.getvalue())
+        self.assertIn("Record card · Omnidex progress: 12/20 to not reported", output.getvalue())
         self.assertIn("plants · 3 of 10", output.getvalue())
         self.assertNotIn("may count differently", output.getvalue())
         self.assertIn("may count differently", play.display_changes(get_returning_player_brief()))
@@ -231,9 +233,9 @@ class ReturningBrief(unittest.TestCase):
         def remember(day, entries, uid="42"):
             self.book.remember({"role": {**role, "uid": uid}, "observed_at": f"2026-03-0{day}T08:00:00Z",
                                 "facts": {"neighbors": {"entries": entries}} if entries is not None else {}})
-        remember(1, [{"npc_name": "Aster"}, {"name": "Vale"}, {}])
+        remember(1, [{"npc_name": "Aster"}, {"name": "Vale", "favor_level": 0}, {}])
         remember(2, None)
-        remember(3, [{"name": "Rue"}, {"name": " VALE "}])
+        remember(3, [{"name": "Rue", "favor_level": 3}, {"name": " VALE ", "favor_level": 2}])
         remember(4, [{"name": "Other planet"}], uid="43")
         remember(4, None)
         since = datetime.fromisoformat("2026-03-02T09:00:00+01:00")
@@ -241,6 +243,11 @@ class ReturningBrief(unittest.TestCase):
         self.assertEqual((diff["newly_listed"], diff["no_longer_listed"]), (["Rue"], ["Aster"]))
         self.assertEqual((diff["earlier_unnamed_rows"], diff["latest_unnamed_rows"]), (1, 0))
         self.assertEqual((diff["compared_with"], diff["observed_at"]), ("2026-03-01T08:00:00Z", "2026-03-03T08:00:00Z"))
+        with redirect_stdout(StringIO()) as output:
+            play.main(["--uid", "42", "--server", "test", "changes", "--since", since.isoformat()])
+        self.assertIn("VALE · Reported favor: 0 to 2", output.getvalue())
+        self.assertNotIn("Rue · Reported favor", output.getvalue())
+        self.assertNotIn("Other planet", output.getvalue())
         self.assertEqual(get_returning_player_brief()["neighbor_roster"]["status"], "choose_role")
         remember(5, [])
         empty = get_returning_player_brief(**role)["neighbor_roster"]
