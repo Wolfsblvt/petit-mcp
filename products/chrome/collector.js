@@ -1,4 +1,4 @@
-importScripts("read-planet-card.js");
+importScripts("read-planet-card.js", "read-market.js");
 
 const cardPage = "https://act.hoyolab.com/app/hyg-game-record/index.html";
 const nativeHost = "com.wolfsblvt.petit_planet";
@@ -94,6 +94,7 @@ async function collect() {
         result = {status: "browser_unavailable"};
     }
     const receipt = await chrome.runtime.sendNativeMessage(nativeHost, {operation: "record", result});
+    const statuses = [receipt?.status];
     if (receipt?.status === "refreshed" && settings.check_in) {
         const {page, info, event} = settings.check_in;
         let checkIn;
@@ -104,9 +105,21 @@ async function collect() {
         }
         const checkInReceipt = await chrome.runtime.sendNativeMessage(nativeHost,
             {operation: "record_check_in", result: checkIn});
-        return checkInReceipt?.status ?? "browser_unavailable";
+        statuses.push(checkInReceipt?.status);
     }
-    return receipt?.status ?? "browser_unavailable";
+    if (settings.market && !statuses.includes("browser_in_use")) {
+        const {page, api} = settings.market;
+        let market;
+        try {
+            market = await readTab(page, readStarmigo, [page, api], [], false);
+        } catch {
+            market = {status: "browser_unavailable"};
+        }
+        const marketReceipt = await chrome.runtime.sendNativeMessage(nativeHost,
+            {operation: "record_market", result: market});
+        statuses.push(marketReceipt?.status);
+    }
+    return statuses.map(status => status ?? "browser_unavailable").find(status => status !== "refreshed") ?? "refreshed";
 }
 
 function refresh() {
@@ -114,7 +127,7 @@ function refresh() {
     collecting = collect().catch(() => "browser_unavailable").then(async status => {
         const badge = status === "refreshed" ? "" : status === "regular_chrome_sign_in_required" ? "Sign" : "!";
         await chrome.action.setBadgeText({text: badge});
-        await chrome.action.setTitle({title: badge ? "HoYoLAB · " + status.replaceAll("_", " ") : "Read HoYoLAB"});
+        await chrome.action.setTitle({title: badge ? "Dear Little Planet · " + status.replaceAll("_", " ") : "Read game data"});
     }).finally(() => { collecting = null; });
     return collecting;
 }

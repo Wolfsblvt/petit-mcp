@@ -10,6 +10,7 @@ import unittest
 from petit_mcp import checkin, chrome_collector
 from petit_mcp.connection_status import connection_status
 from petit_mcp.journal import Journal
+from petit_mcp.market import crop_quotes, saved_market
 
 
 class ChromeCollector(unittest.TestCase):
@@ -65,6 +66,25 @@ class ChromeCollector(unittest.TestCase):
         self.assertIs(reading["checked_in"], False)
         self.assertEqual(reading["days_claimed"], 0)
 
+    def test_market_uses_only_boards_from_the_same_visit_as_the_home_quote(self):
+        wheat = {"item_id": "1", "name": "Wheat", "price": 10}
+        board = {"entries": [{"item": {**wheat, "price": 30}, "stale_period": False, "visit_code": "FIXTURE"}]}
+        operation = {"operation": "record_market"}
+        first = {"status": "ok", "shop": {"crops": [wheat]}, "crop_list": board, "seed_list": {"entries": []}}
+        chrome_collector.record({**operation, "result": first}, self.role, self.journal)
+        shop = saved_market(self.state, "shop", None)
+        earlier_board = saved_market(self.state, "crop_list", None)
+        self.assertEqual(shop["visit"], earlier_board["visit"])
+        self.assertEqual(crop_quotes(shop, earlier_board, "Wheat")["board_bids"][0]["unit_price"], 30)
+
+        second = {"status": "ok", "shop": {"crops": [{**wheat, "price": 12}]}}
+        chrome_collector.record({**operation, "result": second}, self.role, self.journal)
+        shop = saved_market(self.state, "shop", None)
+        self.assertEqual(saved_market(self.state, "crop_list", None)["visit"], earlier_board["visit"])
+        self.assertNotEqual(shop["visit"], earlier_board["visit"])
+        self.assertEqual(crop_quotes(shop, earlier_board, "Wheat")["home_unit_bid"], 12)
+        self.assertEqual(crop_quotes(shop, earlier_board, "Wheat")["board_bids"], [])
+
     def test_staged_extension_reuses_the_existing_reader_without_its_webkit_call(self):
         output = self.state / "browser-extension"
         chrome_collector.stage_extension(Path(__file__).resolve().parents[1], output)
@@ -72,7 +92,8 @@ class ChromeCollector(unittest.TestCase):
         self.assertIn("function readDisplayedCard(", reader)
         self.assertNotIn("return JSON.stringify(await readDisplayedCard", reader)
         manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["host_permissions"], ["https://act.hoyolab.com/*"])
+        self.assertEqual(manifest["host_permissions"], ["https://act.hoyolab.com/*", "https://act.hoyoverse.com/*"])
+        self.assertTrue((output / "read-market.js").is_file())
         self.assertNotIn("externally_connectable", manifest)
 
     def test_registration_allows_only_the_selected_extension_and_refuses_replacement(self):
