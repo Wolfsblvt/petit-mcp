@@ -18,6 +18,8 @@ struct PlanetJournalView: View {
     @State private var savedCards: [PlanetReading.Role] = []
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
+    @State private var showingPlanetOverview = false
+    @State private var overviewPage: PlanetOverviewPage = .readings
     @State private var managingData = false
     @State private var showingReadingSettings = false
     @State private var confirmingSignOut = false
@@ -60,6 +62,10 @@ struct PlanetJournalView: View {
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
 
+    private enum PlanetOverviewPage: Hashable {
+        case readings, devicePlan, journal, shop, copies, sprout, about
+    }
+
     private enum BookRoom: String, CaseIterable, Identifiable {
         case today = "Today", journal = "Journal", market = "Market", almanac = "Almanac"
         var id: Self { self }
@@ -94,7 +100,7 @@ struct PlanetJournalView: View {
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
-              !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil else { return nil }
+              !showingPlanetOverview, !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil else { return nil }
         return requests.pending
     }
 
@@ -126,6 +132,8 @@ struct PlanetJournalView: View {
                                 bookNavigation
                                 if cardInBook && showingCard {
                                     planetCard(inBook: true)
+                                } else if cardInBook && showingPlanetOverview {
+                                    planetOverview(planets: planets, initial: initial, inBook: true)
                                 } else {
                                     NavigationStack {
                                         bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
@@ -151,6 +159,9 @@ struct PlanetJournalView: View {
                 }
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
                     planetCard(inBook: false)
+                }
+                .sheet(isPresented: Binding(get: { showingPlanetOverview && !cardInBook }, set: { showingPlanetOverview = $0 })) {
+                    planetOverview(planets: planets, initial: initial, inBook: false)
                 }
             }
             .navigationTitle("Your planet")
@@ -215,6 +226,8 @@ struct PlanetJournalView: View {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
                 Menu("Connection") {
+                    Button("Your planet", action: openPlanetOverview)
+                        .accessibilityIdentifier("open-planet-overview")
                     Picker("Sprout chat provider", selection: $sproutEntry) {
                         ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                     }
@@ -247,10 +260,10 @@ struct PlanetJournalView: View {
                     }
                 }
             } message: { Text("This clears website data and the saved web check-in. Your saved planet readings, shop display and play plans stay on this device.") }
-            .sheet(isPresented: $managingData) {
+            .sheet(isPresented: Binding(get: { managingData && !showingPlanetOverview }, set: { managingData = $0 })) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
             }
-            .sheet(isPresented: $showingReadingSettings) {
+            .sheet(isPresented: Binding(get: { showingReadingSettings && !showingPlanetOverview }, set: { showingReadingSettings = $0 })) {
                 ReadingRefreshSettings(roles: savedCards)
             }
             .navigationDestination(for: PlanetReading.Role.self) { role in
@@ -293,7 +306,7 @@ struct PlanetJournalView: View {
                 }
                 #endif
             }
-            .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil && !showingPlanetOverview }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
@@ -452,6 +465,7 @@ struct PlanetJournalView: View {
                 NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
             }
             Section("Almanac") {
+                Button("Your planet", action: openPlanetOverview)
                 NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
                 NavigationLink("Omnidex rewards") {
                     RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
@@ -507,7 +521,14 @@ struct PlanetJournalView: View {
     private func openPlanetCard() {
         websiteReset = .idle
         tookBackCard = false
+        showingPlanetOverview = false
         showingCard = true
+    }
+
+    private func openPlanetOverview() {
+        showingCard = false
+        overviewPage = .readings
+        showingPlanetOverview = true
     }
 
     private func planetCard(inBook: Bool) -> some View {
@@ -578,17 +599,235 @@ struct PlanetJournalView: View {
         .transition(.opacity)
     }
 
+    private func planetOverview(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, inBook: Bool) -> some View {
+        Group {
+            if inBook {
+                GeometryReader { book in
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 10) {
+                                Button {
+                                    showingPlanetOverview = false
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .frame(width: 44, height: 44)
+                                        .background(.white.opacity(0.10), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Close Your planet")
+                                Text("Your planet").font(.headline).accessibilityAddTraits(.isHeader)
+                                Spacer(minLength: 0)
+                            }
+                            .padding([.top, .horizontal], 10)
+                            overviewList(initial: initial, inBook: true)
+                                .listStyle(.plain)
+                                .scrollContentBackground(.hidden)
+                        }
+                        .frame(width: min(book.size.width * 0.46, 335))
+                        Rectangle().fill(.white.opacity(0.15)).frame(width: 1)
+                        NavigationStack {
+                            overviewDestination(overviewPage, planets: planets)
+                                .scrollContentBackground(.hidden)
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbarBackground(.hidden, for: .navigationBar)
+                        }
+                        .id(overviewPage)
+                    }
+                }
+                .background(Color(red: 0.11, green: 0.14, blue: 0.32))
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+            } else {
+                NavigationStack {
+                    overviewList(initial: initial)
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+                        .background { OrbitPalette.sky.ignoresSafeArea() }
+                        .navigationTitle("Your planet")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbarBackground(.hidden, for: .navigationBar)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { showingPlanetOverview = false }
+                            }
+                        }
+                        .navigationDestination(for: PlanetOverviewPage.self) { page in
+                            overviewDestination(page, planets: planets)
+                                .scrollContentBackground(.hidden)
+                                .background { OrbitPalette.sky.ignoresSafeArea() }
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbarBackground(.hidden, for: .navigationBar)
+                        }
+                }
+                .environment(\.colorScheme, .dark)
+            }
+        }
+        .sheet(isPresented: $managingData) {
+            SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
+        }
+        .sheet(isPresented: $showingReadingSettings) {
+            ReadingRefreshSettings(roles: savedCards)
+        }
+        .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK") { errorMessage = nil }
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private func overviewList(initial: FirstMoveView.Planet?, inBook: Bool = false) -> some View {
+        List {
+            Section {
+                Group {
+                    if let initial {
+                        overviewPlanetLabel(initial)
+                    } else if savedCards.isEmpty && roles.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("No planet yet")
+                                .font(.system(inBook ? .title2 : .largeTitle, design: .serif, weight: .semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            Text("Your personal journal and device plan are available here.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 8)
+                    }
+                }
+                .listRowBackground(Color.clear)
+            }
+            Section("Kept on this device") {
+                overviewLink(.readings, inBook: inBook) { Text("Planet readings") }
+                overviewLink(.devicePlan, inBook: inBook) { Text("My device plan") }
+                overviewLink(.shop, inBook: inBook) { Text("Shop history") }
+                overviewLink(.journal, inBook: inBook) { Text("My journal") }
+            }
+            Section("Copies") {
+                overviewLink(.copies, inBook: inBook) { Text("Save or bring in a copy") }
+                    .accessibilityIdentifier("planet-overview-copies")
+            }
+            Section("Sprout") {
+                overviewLink(.sprout, inBook: inBook) {
+                    LabeledContent("Who answers", value: sproutEntry.rawValue)
+                }
+                .accessibilityIdentifier("planet-overview-sprout")
+            }
+            Section("Game sign-ins") {
+                Button("Reading refresh settings") { showingReadingSettings = true }
+                    .listRowBackground(Color.clear)
+            }
+            Section("This app") {
+                overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
+                Button("Manage saved data") { managingData = true }
+                    .disabled(loading || importing || clearingSignIn)
+                    .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    @ViewBuilder private func overviewLink<Title: View>(_ page: PlanetOverviewPage, inBook: Bool,
+                                                        @ViewBuilder title: () -> Title) -> some View {
+        if inBook {
+            let selected = overviewPage == page
+            Button { overviewPage = page } label: {
+                HStack(spacing: 8) {
+                    title()
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .listRowBackground(selected ? Color.white.opacity(0.16) : .clear)
+        } else {
+            NavigationLink(value: page) {
+                title().frame(minHeight: 44, alignment: .leading)
+            }
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder private func overviewDestination(_ page: PlanetOverviewPage, planets: [FirstMoveView.Planet]) -> some View {
+        switch page {
+        case .readings:
+            List {
+                if planets.isEmpty { Text("No planet readings have been kept here.").foregroundStyle(.secondary) }
+                ForEach(planets, id: \.self) { planet in
+                    let source = planet.origin == .planetCard ? cardJournal : journal
+                    NavigationLink {
+                        SavedPlanetView(role: planet.role, journal: source)
+                            .onAppear { recentPlanet = planet }
+                    } label: {
+                        overviewPlanetLabel(planet)
+                    }
+                }
+            }
+            .navigationTitle("Planet readings")
+        case .devicePlan:
+            PlayPlanView(journal: .device, scope: .personal)
+        case .journal:
+            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+        case .shop:
+            HomeShopView(screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal))
+        case .copies:
+            List {
+                Section("Save or restore") {
+                    NavigationLink("Device plan copies") {
+                        PlayPlanFiles(journal: .device, scope: .personal, readings: []) { _ in }
+                    }
+                    ForEach(planets, id: \.self) { planet in
+                        let source = planet.origin == .planetCard ? cardJournal : journal
+                        NavigationLink {
+                            PlanetOverviewCopies(planet: planet, source: source)
+                        } label: {
+                            overviewPlanetLabel(planet)
+                        }
+                    }
+                }
+                Section("Bring in readings") {
+                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
+                                        select: importReadings, choosing: $choosingFile)
+                        .disabled(loading || importing)
+                }
+            }
+            .navigationTitle("Copies")
+        case .sprout:
+            Form {
+                Section {
+                    Picker("Sprout chat provider", selection: $sproutEntry) {
+                        ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
+                    }
+                    .accessibilityIdentifier("planet-overview-provider")
+                } footer: {
+                    Text("This is the starting choice when you open Sprout from Orbit. You can check the provider in chat before sending a question.")
+                }
+            }
+            .navigationTitle("Who answers")
+        case .about:
+            JournalAboutView()
+        }
+    }
+
+    private func overviewPlanetLabel(_ planet: FirstMoveView.Planet) -> some View {
+        let isCard = planet.origin == .planetCard
+        return VStack(alignment: .leading, spacing: 5) {
+            PlanetLabel(role: planet.role, journal: isCard ? cardJournal : journal, updating: false)
+            Text(isCard ? "HoYoLAB Planet Card" : "Imported from Files")
+                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        }
+    }
+
     private var bookNavigation: some View {
         HStack(spacing: 4) {
             ForEach(BookRoom.allCases) { room in
                 Button {
                     showingCard = false
+                    showingPlanetOverview = false
                     bookRoom = room
                 } label: {
                     Label(room.rawValue, systemImage: room.symbol)
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(bookRoom == room ? Color.primary.opacity(0.13) : .clear, in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(bookRoom == room ? .isSelected : [])
@@ -789,6 +1028,44 @@ struct PlanetJournalView: View {
 }
 
 /// Files copied into this app’s shared Documents folder can be opened locally, including offline.
+private struct PlanetOverviewCopies: View {
+    let planet: FirstMoveView.Planet
+    let source: DeviceJournal
+    @State private var content: (scope: PlayGoalScope, readings: [PlanetReading])?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let content {
+                PlayPlanFiles(journal: .device, scope: content.scope, readings: content.readings) { _ in }
+            } else if failed {
+                VStack(spacing: 12) {
+                    Text("Couldn’t open this planet’s saved files.")
+                    Button("Try again") { attempt += 1 }
+                }
+                .navigationTitle("Copies")
+            } else {
+                ProgressView("Opening saved files…")
+                    .navigationTitle("Copies")
+            }
+        }
+        .task(id: attempt) {
+            failed = false
+            do {
+                let id = try await source.journalID()
+                let readings = try await source.readings(for: planet.role)
+                try Task.checkCancellation()
+                content = (.init(journalID: id, role: planet.role), readings)
+            } catch is CancellationError {
+                return
+            } catch {
+                failed = true
+            }
+        }
+    }
+}
+
 struct JournalImportButton: View {
     let title: String
     let select: (Result<URL, Error>) -> Void
