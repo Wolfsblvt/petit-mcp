@@ -585,9 +585,9 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func journalRoom(planets: [FirstMoveView.Planet]) -> some View {
+    private func journalRoom(planets: [FirstMoveView.Planet], inBook: Bool = false) -> some View {
         let count = batches.reduce(0) { $0 + $1.pictures.count }
-        return JournalRoom(files: journal, cards: cardJournal, planets: planets,
+        return JournalRoom(files: journal, cards: cardJournal, planets: planets, inBook: inBook,
                            pendingScreenshots: loading || sharedPicturesUnavailable ? 0 : count,
                            screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
             List {
@@ -604,6 +604,7 @@ struct PlanetJournalView: View {
         let files: DeviceJournal
         let cards: DeviceJournal
         let planets: [FirstMoveView.Planet]
+        let inBook: Bool
         let pendingScreenshots: Int
         let screenshotsUnavailable: Bool
         @ViewBuilder let review: () -> Review
@@ -630,7 +631,7 @@ struct PlanetJournalView: View {
                     .padding(.horizontal, 12)
                     .accessibilityIdentifier("open-shared-journal-screenshots")
                 }
-                MemoryBookView(files: files, cards: cards, planets: planets)
+                MemoryBookView(files: files, cards: cards, planets: planets, inBook: inBook)
             }
             .navigationTitle("My journal")
             .navigationDestination(isPresented: $showingReview, destination: review)
@@ -1044,7 +1045,7 @@ struct PlanetJournalView: View {
                               inBook: true, planChanged: { orbitReadingRevision += 1 })
             }
         case .journal:
-            journalRoom(planets: planets)
+            journalRoom(planets: planets, inBook: true)
         case .market:
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:

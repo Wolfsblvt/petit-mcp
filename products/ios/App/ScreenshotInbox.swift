@@ -116,7 +116,8 @@ struct ScreenshotInbox: View {
     let scope: PlayGoalScope
     let name: String
     let place: String?
-    // Close only the import sheet, even when it opens over a pushed navigation destination.
+    let inBook: Bool
+    // Close only this import, preserving the journal or chat that opened it.
     let close: () -> Void
     @State private var photos: [PhotosPickerItem] = []
     @State private var sources: [ScreenshotSource]
@@ -142,11 +143,12 @@ struct ScreenshotInbox: View {
     @State private var savingMoments = false
     @State private var momentReceipt: String?
 
-    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil,
+    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil, inBook: Bool = false,
          close: @escaping () -> Void) {
         self.scope = scope
         self.name = name
         self.place = place
+        self.inBook = inBook
         self.close = close
         _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
     }
@@ -155,6 +157,7 @@ struct ScreenshotInbox: View {
         self.scope = scope
         self.name = name
         place = nil
+        inBook = false
         self.close = close
         _sources = State(initialValue: [.pasted(picture)])
     }
@@ -162,94 +165,98 @@ struct ScreenshotInbox: View {
     private var total: Int { sources.count }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if total == 0 {
-                    ScrollView {
-                        VStack(spacing: 20) {
-                            Text(name).font(.headline)
-                            if let place, place != name { Text("Place · " + place) }
-                            Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
-                                .font(.footnote)
-                            Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
-                                 : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
-                            PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
-                                         matching: .images, preferredItemEncoding: .current)
-                                .buttonStyle(.borderedProminent)
-                            Button("Choose from Files") { choosingFiles = true }
-                            PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }
-                            Text("Or drop pictures here").foregroundStyle(.secondary)
-                            #if targetEnvironment(simulator)
-                            let arguments = ProcessInfo.processInfo.arguments
-                            if arguments.contains("-ImportMoments"),
-                               let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
-                               let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
-                                Button("Use sample moment batch") { accept([.document(first), .document(second)]) }
-                            }
-                            let sample: String = if arguments.contains("-ImportBalance") { "sample-backpack-balance" }
-                                else if arguments.contains("-ImportSetup") { "sample-setup-checklist" }
-                                else if arguments.contains("-ImportGrid") { "sample-backpack-grid" }
-                                else { "sample-crop-bag" }
-                            if arguments.contains("-ImportScreenshot"),
-                               let url = Bundle.main.url(forResource: sample, withExtension: "png") {
-                                Button("Use sample screenshot") {
-                                    accept([.document(url)])
-                                }
-                                Button("Use sample batch") {
-                                    if let data = try? Data(contentsOf: url) {
-                                        accept([.pasted(data), .pasted(Data())])
-                                    }
-                                }
-                            }
-                            #endif
+        if inBook {
+            contents.navigationBarBackButtonHidden()
+        } else {
+            // Match the native sheet background and toolbar to the journal controls.
+            NavigationStack { contents }.preferredColorScheme(colorScheme)
+        }
+    }
+
+    private var contents: some View {
+        Group {
+            if total == 0 {
+                ScrollView {
+                    VStack(spacing: 20) {
+                        Text(name).font(.headline)
+                        if let place, place != name { Text("Place · " + place) }
+                        Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
+                            .font(.footnote)
+                        Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
+                             : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
+                        PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
+                                     matching: .images, preferredItemEncoding: .current)
+                            .buttonStyle(.borderedProminent)
+                        Button("Choose from Files") { choosingFiles = true }
+                        PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }
+                        Text("Or drop pictures here").foregroundStyle(.secondary)
+                        #if targetEnvironment(simulator)
+                        let arguments = ProcessInfo.processInfo.arguments
+                        if arguments.contains("-ImportMoments"),
+                           let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
+                           let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
+                            Button("Use sample moment batch") { accept([.document(first), .document(second)]) }
                         }
-                        .multilineTextAlignment(.center).padding()
-                        .frame(maxWidth: .infinity)
+                        let sample: String = if arguments.contains("-ImportBalance") { "sample-backpack-balance" }
+                            else if arguments.contains("-ImportSetup") { "sample-setup-checklist" }
+                            else if arguments.contains("-ImportGrid") { "sample-backpack-grid" }
+                            else { "sample-crop-bag" }
+                        if arguments.contains("-ImportScreenshot"),
+                           let url = Bundle.main.url(forResource: sample, withExtension: "png") {
+                            Button("Use sample screenshot") {
+                                accept([.document(url)])
+                            }
+                            Button("Use sample batch") {
+                                if let data = try? Data(contentsOf: url) {
+                                    accept([.pasted(data), .pasted(Data())])
+                                }
+                            }
+                        }
+                        #endif
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .dropDestination(for: DroppedScreenshot.self) { items, _ in
-                        guard sources.isEmpty else { return false }
-                        accept(items.map { .pasted($0.data) })
-                        return !items.isEmpty
-                    }
-                } else if let selected {
-                    ScreenshotCard(item: items[selected], name: name, busy: $reviewing, writing: $writing,
-                                   done: total == 1 ? "Done" : "Back to batch") {
-                        if total == 1 { close() } else { self.selected = nil }
-                    }.id(selected)
-                } else {
-                    batch
+                    .multilineTextAlignment(.center).padding()
+                    .frame(maxWidth: .infinity)
                 }
-            }
-            .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close", action: close)
-                    .accessibilityIdentifier("close-screenshot-import")
-                    .disabled(reviewing || processing || writing)
-            } }
-            .interactiveDismissDisabled(reviewing || processing || writing)
-            .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }
-            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
-                switch $0 {
-                case .success(let urls): accept(urls.map(ScreenshotSource.document))
-                case .failure: fileSelectionFailed = true
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .dropDestination(for: DroppedScreenshot.self) { items, _ in
+                    guard sources.isEmpty else { return false }
+                    accept(items.map { .pasted($0.data) })
+                    return !items.isEmpty
                 }
-            }
-            .alert("Couldn’t open Files", isPresented: $fileSelectionFailed) {
-                Button("OK", role: .cancel) {}
-            } message: { Text("Try choosing the pictures again.") }
-            .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
-            .sheet(isPresented: $choosingMoments) { momentSheet }
-            .task(id: total) {
-                guard total > 0, items.isEmpty else { return }
-                await process()
+            } else if let selected {
+                ScreenshotCard(item: items[selected], name: name, inBook: inBook, busy: $reviewing, writing: $writing,
+                               done: total == 1 ? "Done" : "Back to batch") {
+                    if total == 1 { close() } else { self.selected = nil }
+                }.id(selected)
+            } else {
+                batch
             }
         }
-        // The journal can set a local appearance. Apply it to the native sheet as well
-        // so its background and toolbar agree with the screenshot controls.
-        .preferredColorScheme(colorScheme)
+        .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) {
+            Button("Close", action: close)
+                .accessibilityIdentifier("close-screenshot-import")
+                .disabled(reviewing || processing || writing)
+        } }
+        .interactiveDismissDisabled(reviewing || processing || writing)
+        .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
+            switch $0 {
+            case .success(let urls): accept(urls.map(ScreenshotSource.document))
+            case .failure: fileSelectionFailed = true
+            }
+        }
+        .alert("Couldn’t open Files", isPresented: $fileSelectionFailed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Try choosing the pictures again.") }
+        .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
+        .sheet(isPresented: $choosingMoments) { momentSheet }
+        .task(id: total) {
+            guard total > 0, items.isEmpty else { return }
+            await process()
+        }
     }
 
     private func accept(_ selection: [ScreenshotSource]) {
@@ -808,6 +815,9 @@ private final class ScreenshotItem: ObservableObject {
 private struct ScreenshotCard: View {
     @ObservedObject var item: ScreenshotItem
     let name: String
+    let inBook: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var editing: MemoryPage?
     @Binding var busy: Bool
     @Binding var writing: Bool
@@ -821,57 +831,38 @@ private struct ScreenshotCard: View {
     private var scope: PlayGoalScope { item.scope }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(name).font(.headline)
-                if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
-                if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
-                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
-                    Button("View full screenshot") { viewingOriginal = true }
-                        .fullScreenCover(isPresented: $viewingOriginal) {
-                            ScreenshotDetail(image: image) { viewingOriginal = false }
+        GeometryReader { available in
+            let spread = inBook && available.size.width >= 580 && !textSize.isAccessibilitySize
+            let layout = spread ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            ScrollView {
+                layout {
+                    pictureLeaf
+                        .padding(spread ? 18 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    reviewLeaf
+                        .padding(spread ? 18 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(spread && item.saved != nil ? OrbitPalette.honeyInk : .primary)
+                .tint(spread && item.saved != nil ? OrbitPalette.honeyInk : .accentColor)
+                .background(spread ? spreadFill : .clear, in: RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    if spread {
+                        Rectangle()
+                            .fill((item.saved == nil ? Color.white : OrbitPalette.honeyInk).opacity(0.18))
+                            .frame(width: 1)
+                            .allowsHitTesting(false)
+                        if item.saved == nil {
+                            RoundedRectangle(cornerRadius: 16)
+                                .strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                                .allowsHitTesting(false)
                         }
-                    if let source = slotImage {
-                        BackpackStrip(source: source, slots: item.slots, scope: scope,
-                                      known: item.bag + item.otherStacks, ingredients: item.ingredients,
-                                      time: bagCountTime) { plan in
-                            item.refreshBag(plan)
-                            item.reviewed = true
-                        }
                     }
                 }
-                if let applied = item.applied {
-                    ForEach(applied.applied) { row in
-                        Text("\(row.label) × \(row.quantity) · Added to bag automatically")
-                    }
-                    Button("Undo automatic counts") { undo(applied) }
-                }
-                if let status = item.status { Text(status).foregroundStyle(.secondary) }
-                if !item.repeatedStacks.isEmpty {
-                    Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
-                }
-                inventoryReview
-                if let saved = item.saved {
-                    Text("Saved to \(name)").font(.headline)
-                    if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
-                    if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
-                    Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
-                    if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
-                        JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
-                    }
-                    DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
-                    SetupBagReviewButton(scope: scope, page: saved)
-                    Button("Review journal page") { editing = saved }
-                    Button("Undo page") { forget(saved) }
-                } else if !busy, let data {
-                    editor(data)
-                }
-                if busy { ProgressView("Working on this device…") }
-                if let problem = item.problem { Text(problem).foregroundStyle(.red) }
-                if !busy {
-                    Button(done, action: advance).disabled(writing)
-                }
-            }.padding().frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .disabled(busy)
         .scrollDismissesKeyboard(.interactively)
@@ -906,6 +897,69 @@ private struct ScreenshotCard: View {
                     item.shop = try? await HomeShopReading.forJournal(sample: false)
                 }
             } catch { item.problem = "Couldn’t reopen this picture or bag. Check the original and try again." }
+        }
+    }
+
+    private var spreadFill: Color {
+        if item.saved != nil { return OrbitPalette.paper }
+        return reduceTransparency ? OrbitPalette.night : .white.opacity(0.09)
+    }
+
+    private var pictureLeaf: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(name).font(.headline)
+            if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
+            if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
+                Button("View full screenshot") { viewingOriginal = true }
+                    .fullScreenCover(isPresented: $viewingOriginal) {
+                        ScreenshotDetail(image: image) { viewingOriginal = false }
+                    }
+                if let source = slotImage {
+                    BackpackStrip(source: source, slots: item.slots, scope: scope,
+                                  known: item.bag + item.otherStacks, ingredients: item.ingredients,
+                                  time: bagCountTime) { plan in
+                        item.refreshBag(plan)
+                        item.reviewed = true
+                    }
+                }
+            }
+        }
+    }
+
+    private var reviewLeaf: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let applied = item.applied {
+                ForEach(applied.applied) { row in
+                    Text("\(row.label) × \(row.quantity) · Added to bag automatically")
+                }
+                Button("Undo automatic counts") { undo(applied) }
+            }
+            if let status = item.status { Text(status).foregroundStyle(.secondary) }
+            if !item.repeatedStacks.isEmpty {
+                Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
+            }
+            inventoryReview
+            if let saved = item.saved {
+                Text("Saved to \(name)").font(.headline)
+                if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
+                if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
+                Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
+                if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
+                    JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
+                }
+                DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
+                SetupBagReviewButton(scope: scope, page: saved)
+                Button("Review journal page") { editing = saved }
+                Button("Undo page") { forget(saved) }
+            } else if !busy, let data {
+                editor(data)
+            }
+            if busy { ProgressView("Working on this device…") }
+            if let problem = item.problem { Text(problem).foregroundStyle(.red) }
+            if !busy {
+                Button(done, action: advance).disabled(writing)
+            }
         }
     }
 

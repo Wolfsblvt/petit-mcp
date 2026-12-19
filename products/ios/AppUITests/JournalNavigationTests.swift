@@ -1193,7 +1193,9 @@ final class JournalNavigationTests: XCTestCase {
         let journal = app.buttons["Journal"].firstMatch
         XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
         journal.tap()
-        app.buttons["Add screenshots"].firstMatch.tap()
+        let addScreenshot = app.buttons["Add screenshots to this journal"]
+        XCTAssertTrue(addScreenshot.waitForExistence(timeout: 10), app.debugDescription)
+        addScreenshot.tap()
         let sample = app.buttons["Use sample screenshot"]
         XCTAssertTrue(sample.waitForExistence(timeout: 10))
         sample.tap()
@@ -1213,6 +1215,13 @@ final class JournalNavigationTests: XCTestCase {
             expectOrientation(landscape: orientation == .landscapeLeft)
             XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(input.value as? String, words)
+            if orientation == .landscapeLeft {
+                let picture = app.images["Selected screenshot"]
+                XCTAssertTrue(picture.exists, app.debugDescription)
+                // The review stays beside Orbit, with the screenshot at the left of the words.
+                XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.exists, app.debugDescription)
+                XCTAssertGreaterThan(input.frame.minX, picture.frame.minX, app.debugDescription)
+            }
             XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = orientation == .landscapeLeft ? "Draft in landscape" : "Draft in portrait"
