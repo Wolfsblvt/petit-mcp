@@ -41,14 +41,30 @@
       if (note) row.append(element("p", note, note.startsWith("Expired") ? "source connection-expired" : "source"));
       return row;
     }
-    function marketNote(view, kind, shelf = "crops") {
-      if (!view?.observed_at) return "";
+    function expireBid(label) {
+      label.textContent = label.dataset.expiredMessage;
+      label.classList.add("connection-expired");
+      label.hidden = false;
+    }
+    function trackBidEnd(label, timing, message) {
+      label.dataset.expiredMessage = message;
+      if (timing?.period_expired === true) expireBid(label);
+      else if (Number.isFinite(timing?.period_ends_unix)) label.dataset.bidEnd = timing.period_ends_unix;
+    }
+    function marketRecord(label, view, kind, shelf = "crops") {
+      const row = record(label, view?.observed_at);
+      if (!view?.observed_at) return row;
       const timing = kind === "shop" ? view[shelf] : view;
-      const expired = timing?.period_expired;
       const end = Number.isFinite(timing?.period_ends_unix) ? new Date(timing.period_ends_unix * 1000) : null;
       const deadline = end && Number.isFinite(end.getTime()) ? seenAt(end.toISOString()) : "";
-      return [expired === true ? "Expired" : expired === false ? "Period current at last check" : "Period unverified",
-        deadline && "Ends " + deadline, kind !== "shop" && !view.same_visit_as_shop && "Different visit from shop"].filter(Boolean).join(" · ");
+      const note = element("p", "", "source");
+      const status = element("span", timing?.period_expired === false ? "Period current at last check" : "Period unverified");
+      trackBidEnd(status, timing, "Expired");
+      note.append(status);
+      if (deadline) note.append(" · Ends " + deadline);
+      if (kind !== "shop" && !view.same_visit_as_shop) note.append(" · Different visit from shop");
+      row.append(note);
+      return row;
     }
     function sourcePanel(data, source) {
       const panel = element("section", "", "connection-panel");
@@ -86,12 +102,11 @@
         }
       } else if (source === "market") {
         const shop = data.market_views.shop;
-        panel.append(record("Home crop bids", shop?.observed_at, marketNote(shop, "shop")));
-        if (shop?.seeds) panel.append(record("Home seed shelf", shop.observed_at, marketNote(shop, "shop", "seeds")));
-        if (shop?.goods) panel.append(record("Home goods shelf", shop.observed_at, marketNote(shop, "shop", "goods")));
+        panel.append(marketRecord("Home crop bids", shop, "shop"));
+        if (shop?.seeds) panel.append(marketRecord("Home seed shelf", shop, "shop", "seeds"));
+        if (shop?.goods) panel.append(marketRecord("Home goods shelf", shop, "shop", "goods"));
         for (const [kind, label] of [["crop_list", "Crop buyer board"], ["seed_list", "Seed board"]]) {
-          const view = data.market_views[kind];
-          panel.append(record(label, view?.observed_at, marketNote(view, kind)));
+          panel.append(marketRecord(label, data.market_views[kind], kind));
         }
       } else panel.append(record("Reward status", data.web_check_in_observed_at));
       if (attempt) panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + " · " + attempt.status.replaceAll("_", " "), "source"));
@@ -124,8 +139,13 @@
         const words = element("div");
         words.append(element("strong", label));
         if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
-        else if (source === "market" && data.market_views.shop?.crop_period_expired === true)
-          words.append(element("small", "Home crop bids expired"));
+        else if (source === "market") {
+          const shop = data.market_views.shop;
+          const expiry = element("small", "");
+          expiry.hidden = true;
+          trackBidEnd(expiry, shop?.crops ?? {period_expired: shop?.crop_period_expired}, "Home crop bids expired");
+          words.append(expiry);
+        }
         const date = Date.parse(stamp);
         const known = Number.isFinite(date);
         const time = element("span", known ? seenAt(stamp) : "Not read yet", "reading-time");
@@ -145,6 +165,7 @@
       byId("connection-coverage").textContent = data.coverage;
       byId("card").hidden = false;
       byId("status").hidden = true;
+      checkPrices();
     }
     function setConnectionBusy(value, message) {
       connectionBusy = value;
