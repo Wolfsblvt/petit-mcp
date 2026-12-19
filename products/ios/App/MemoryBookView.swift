@@ -228,23 +228,6 @@ struct DatedPages: View {
                     }
                 }
             }
-            #if canImport(FoundationModels) && compiler(>=6.4)
-            if #available(iOS 27, *) {
-                WriteAlongSwitch(scope: scope, writing: $writing)
-            }
-            #endif
-            NavigationLink("Back up or restore pages") {
-                MemoryTransferView(scope: scope, name: name)
-            }
-            NavigationLink("Make a keepsake") {
-                JournalKeepsakeView(scope: scope)
-            }
-            NavigationLink("Traveling invitations") {
-                TravelingInvitationView(scope: scope)
-            }
-            NavigationLink("Paired postcards") {
-                TravelingPostcardView(scope: scope)
-            }
             if failure {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
             } else if pages.isEmpty {
@@ -261,6 +244,25 @@ struct DatedPages: View {
                             Button("Open page") { editing = page }
                         }
                     }
+                }
+            }
+            Section("Keep or share") {
+                #if canImport(FoundationModels) && compiler(>=6.4)
+                if #available(iOS 27, *) {
+                    WriteAlongSwitch(scope: scope, writing: $writing)
+                }
+                #endif
+                NavigationLink("Back up or restore pages") {
+                    MemoryTransferView(scope: scope, name: name)
+                }
+                NavigationLink("Make a keepsake") {
+                    JournalKeepsakeView(scope: scope)
+                }
+                NavigationLink("Traveling invitations") {
+                    TravelingInvitationView(scope: scope)
+                }
+                NavigationLink("Paired postcards") {
+                    TravelingPostcardView(scope: scope)
                 }
             }
         }

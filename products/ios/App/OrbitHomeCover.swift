@@ -26,8 +26,10 @@ enum OrbitPalette {
     static let honey = Color(red: 1, green: 0.81, blue: 0.36)
     static let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
 
+    static let night = Color(red: 0.10, green: 0.12, blue: 0.29)
+
     static var sky: LinearGradient {
-        LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.29),
+        LinearGradient(colors: [night,
                                 Color(red: 0.16, green: 0.22, blue: 0.44),
                                 Color(red: 0.08, green: 0.34, blue: 0.39)], startPoint: .top, endPoint: .bottom)
     }

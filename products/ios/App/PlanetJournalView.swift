@@ -158,6 +158,9 @@ struct PlanetJournalView: View {
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(phoneRoom == nil ? AnyShapeStyle(Material.bar) : AnyShapeStyle(OrbitPalette.night), for: .navigationBar)
+            .toolbarBackground(phoneRoom == nil ? .automatic : .visible, for: .navigationBar)
+            .toolbarColorScheme(phoneRoom == nil ? nil : .dark, for: .navigationBar)
             .onAppear {
                 atHome = true
                 orbitReadingRevision += 1
@@ -937,8 +940,12 @@ struct PlanetJournalView: View {
                     .tag(BookRoom.market)
                 List {
                     almanacSection
+                    Section("Plans") {
+                        NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+                    }
                     NavigationLink("About Dear Little Planet") { JournalAboutView() }
                 }
+                .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("phone-almanac")
                 .tag(BookRoom.almanac)
             }
