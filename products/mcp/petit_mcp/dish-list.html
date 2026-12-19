@@ -165,61 +165,65 @@
           appendSlots(output, stock, requirements);
           const capacity = stock.batch_capacity;
           if (capacity) output.append(element("p", "Crafts from counted stacks · " + capacity.crafts_from_counted_stacks));
-          offerCountPreview(output, requirements);
+          offerCountPreview(output, requirements, countsForCheck, next => {
+            countsForCheck = next;
+            compareBatch(false);
+          });
           finishComparison(output, result.gathering, [{slug: dish.slug, requirements}], compareBatch);
         });
       }
 
-      function offerCountPreview(output, requirements) {
-        const choices = new Map();
-        for (const {alternatives, stock} of requirements) {
-          for (const {id, name} of alternatives) {
-            if (stock.unfilled > 0 || Object.hasOwn(countsForCheck, id)) choices.set(id, name || id);
-          }
-        }
-        if (!choices.size) return;
-        const controls = element("fieldset", "", "recipe-count-preview");
-        controls.append(element("legend", "Give a count for this check"));
-        const ingredientLabel = element("label", "Ingredient ");
-        const ingredient = element("select", "");
-        for (const [id, name] of choices) {
-          const option = element("option", name);
-          option.value = id;
-          ingredient.append(option);
-        }
-        ingredientLabel.append(ingredient);
-        const quantityLabel = element("label", "Quantity ");
-        const quantity = element("input", "");
-        quantity.type = "number";
-        quantity.min = "0";
-        quantity.max = String(Number.MAX_SAFE_INTEGER);
-        quantity.step = "1";
-        const setQuantity = () => { quantity.value = countsForCheck[ingredient.value] ?? ""; };
-        ingredient.onchange = setQuantity;
-        setQuantity();
-        quantityLabel.append(quantity);
-        const retry = element("button", "Check this count", "goal-choice");
-        retry.type = "button";
-        retry.onclick = () => {
-          if (!quantity.reportValidity()) return;
-          const next = {...countsForCheck};
-          if (quantity.value === "") delete next[ingredient.value];
-          else next[ingredient.value] = quantity.valueAsNumber;
-          countsForCheck = next;
-          compareBatch(false);
-        };
-        quantity.onkeydown = event => {
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          retry.click();
-        };
-        const fields = element("div", "", "options");
-        fields.append(ingredientLabel, quantityLabel, retry);
-        controls.append(fields,
-          element("p", "Leave the quantity blank to use saved counts again.", "source"));
-        output.append(controls);
-      }
       return form;
+    }
+
+    function offerCountPreview(output, requirements, countsForCheck, apply) {
+      const choices = new Map();
+      for (const {alternatives, stock} of requirements) {
+        for (const {id, name} of alternatives) {
+          if (stock.unfilled > 0 || Object.hasOwn(countsForCheck, id)) choices.set(id, name || id);
+        }
+      }
+      if (!choices.size) return;
+      const controls = element("fieldset", "", "recipe-count-preview goal-choice");
+      controls.append(element("legend", "Give a count for this check"));
+      const ingredientLabel = element("label", "Ingredient ");
+      const ingredient = element("select", "");
+      for (const [id, name] of choices) {
+        const option = element("option", name);
+        option.value = id;
+        ingredient.append(option);
+      }
+      ingredientLabel.append(ingredient);
+      const quantityLabel = element("label", "Quantity ");
+      const quantity = element("input", "");
+      quantity.type = "number";
+      quantity.inputMode = "numeric";
+      quantity.min = "0";
+      quantity.max = String(Number.MAX_SAFE_INTEGER);
+      quantity.step = "1";
+      const setQuantity = () => { quantity.value = countsForCheck[ingredient.value] ?? ""; };
+      ingredient.onchange = setQuantity;
+      setQuantity();
+      quantityLabel.append(quantity);
+      const retry = element("button", "Check this count", "goal-choice");
+      retry.type = "button";
+      retry.onclick = () => {
+        if (!quantity.reportValidity()) return;
+        const next = {...countsForCheck};
+        if (quantity.value === "") delete next[ingredient.value];
+        else next[ingredient.value] = quantity.valueAsNumber;
+        apply(next);
+      };
+      quantity.onkeydown = event => {
+        if (event.key !== "Enter" || retry.disabled) return;
+        event.preventDefault();
+        retry.click();
+      };
+      const fields = element("div", "", "options");
+      fields.append(ingredientLabel, quantityLabel, retry);
+      controls.append(fields,
+        element("p", "Leave the quantity blank to use saved counts again.", "source"));
+      output.append(controls);
     }
 
     function appendDishes(rows, dishes, role, menu, editable, cooking) {

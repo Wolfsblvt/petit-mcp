@@ -28,6 +28,11 @@
       </fieldset>
       <p class="source" id="coverage"></p>
     </section>
+    <section id="recipe-answer" hidden>
+      <p class="label">Recipe check · Miracle Parade</p>
+      <div id="recipe-comparison"></div>
+      <p id="recipe-feedback" role="status" class="source"></p>
+    </section>
       <!-- recipe check -->
       <!-- dish list -->
     <style>
@@ -115,8 +120,62 @@
       };
     }
 
+    function validRecipeAnswer(result, role, crafts) {
+      const stock = result?.stock_comparison;
+      return stock?.role && (!role || samePlanet(stock.role, role)) && result.crafts === crafts &&
+        Array.isArray(stock.records_used) && Array.isArray(stock.slots) &&
+        Array.isArray(result.requirements) && result.requirements.length === stock.slots.length;
+    }
+
+    function renderRecipeAnswer(result, input) {
+      const crafts = input?.crafts ?? result?.crafts;
+      if (!validRecipeAnswer(result, input, crafts)) {
+        return status("Couldn’t confirm the recipe and counts. Check this dish in game.");
+      }
+      const output = byId("recipe-comparison");
+      const feedback = byId("recipe-feedback");
+      const editable = Boolean(hostCapabilities.serverTools && input?.slug);
+      const {role} = result.stock_comparison;
+      const slug = input?.slug;
+      let counts = input?.counts_for_this_check ?? {};
+
+      function readAgain(next, findStops = false) {
+        const args = {...role, slug, crafts};
+        if (input.language) args.language = input.language;
+        if (Object.keys(next).length) args.counts_for_this_check = next;
+        if (findStops) args.find_stops = true;
+        feedback.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
+        callCardTool("plan_recipe_from_journal", args, refreshed => {
+          if (!validRecipeAnswer(refreshed, role, crafts) || refreshed.recipe_id !== result.recipe_id) {
+            feedback.textContent = "Couldn’t check those quantities. The earlier comparison is still shown.";
+            return;
+          }
+          counts = next;
+          draw(refreshed);
+          feedback.textContent = "Recipe checked again.";
+        });
+      }
+
+      function draw(data) {
+        const stock = data.stock_comparison;
+        showComparison(output, stock, "h1");
+        output.append(element("p", crafts + " × " + (data.name || data.recipe_id || "this recipe")));
+        const requirements = data.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
+        appendSlots(output, stock, requirements);
+        if (editable) offerCountPreview(output, requirements, counts, readAgain);
+        finishComparison(output, data.gathering, [{slug, requirements}], editable ? () => readAgain(counts, true) : null);
+      }
+
+      feedback.textContent = "";
+      byId("status").hidden = true;
+      byId("recipe-answer").hidden = false;
+      draw(result);
+    }
+
     function render(result, cooking) {
-      const data = result?.structuredContent;
+      const data = result?.isError ? null : result?.structuredContent;
+      byId("recipe-answer").hidden = byId("card").hidden = true;
+      if (data?.stock_comparison || toolArguments?.slug) return renderRecipeAnswer(data, toolArguments);
       if (result?.isError || !data?.menu || !data.role) return status("Couldn’t open the dish guide. Ask again later.");
       const {role, menu} = data;
       if (toolArguments && !samePlanet(role, toolArguments)) return status("Check the selected planet and ask again.");
