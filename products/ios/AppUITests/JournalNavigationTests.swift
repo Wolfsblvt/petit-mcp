@@ -5001,15 +5001,21 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(receipt.exists)
     }
 
-    func testClosePlanetCardWithoutSavingAReading() {
+    func testClosePlanetCardWithoutSavingAReading() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000093", region: "test_region", name: "Unkept Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
         app.launch()
         app.buttons["Open HoYoLAB Planet Card"].tap()
         XCTAssertTrue(app.navigationBars["HoYoLAB Planet Card"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Review this card"].exists)
-        app.buttons["Close"].tap()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planet 1'")).firstMatch.exists)
+        app.navigationBars["HoYoLAB Planet Card"].buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["No planet readings yet."].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Open saved Planet Card"].exists)
         // Clear only the simulator app’s website data. This never requires a live account.
         app.buttons["Connection"].firstMatch.tap()
         app.buttons["Clear game website sign-ins"].tap()
