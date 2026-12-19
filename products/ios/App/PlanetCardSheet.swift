@@ -402,7 +402,7 @@ struct PlanetCardSheet: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                         .padding(.horizontal)
                     if let expectedRole {
                         Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
