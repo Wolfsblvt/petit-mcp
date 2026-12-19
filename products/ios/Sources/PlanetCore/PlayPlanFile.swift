@@ -81,6 +81,8 @@ private extension PlayGoals {
     var hasValidRecords: Bool {
         guard checklist?.valid != false, minutes.map({ (1...1440).contains($0) }) != false,
               Set(goals.map(\.id)).count == goals.count else { return false }
+        guard Set(personalSteps.map(\.id)).count == personalSteps.count,
+              personalSteps.allSatisfy(\.valid) else { return false }
         guard Set(collectionNotes.map(\.id)).count == collectionNotes.count,
               collectionNotes.allSatisfy({ !$0.name.isEmpty && $0.name == $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return false

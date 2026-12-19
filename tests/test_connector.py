@@ -269,8 +269,9 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                     "role": {"uid": "42", "server": "test"}, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-03T10:00:00Z",
                     "facts": {"profile": {"level": 1}, "omnidex": {"score": 10}}}]
                 ready = await request_collection(path, "planet_card", wait_seconds=0)
-            self.assertIn("HoYoLAB", web["action"])
-            self.assertIn("web_check_in", web["action"])
+            self.assertEqual(web["source"], "web_check_in")
+            self.assertIn("HoYoLAB web check-in", web["action"])
+            self.assertNotIn("--sign-in-browser", web["action"])
             self.assertEqual(failed["status"], "sign_in_required")
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])
@@ -414,9 +415,12 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             receipt = json.loads(output.call_args.args[0])
             market = receipt["collector_refresh"]["market"]
             self.assertEqual(market["status"], "sign_in_required")
-            self.assertIn("--sign-in-browser", market["action"])
+            self.assertIn("Starmigo market", market["action"])
+            self.assertNotIn("--sign-in-browser", market["action"])
             self.assertEqual(receipt["local_refresh"]["planet_card"]["status"], "refreshed")
             self.assertNotIn("reconnect_actions", receipt)
+            warnings = refresh_warnings(book, market="2026-03-01T10:00:00Z")
+            self.assertEqual(warnings["refresh_warnings"]["market"]["action"], market["action"])
 
             book.finish_refresh("planet_card", "sign_in_required")
             packet["collector_refresh"]["web_check_in"] = {
@@ -430,7 +434,8 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             grouped = receipt["reconnect_actions"][0]
             self.assertEqual(grouped["attempts"], "collector_refresh")
             self.assertEqual(grouped["sources"], ["market", "web_check_in"])
-            self.assertIn("petit-connect --all", grouped["action"])
+            self.assertNotIn("petit-connect", grouped["action"])
+            self.assertIn("--sign-in-browser", receipt["local_refresh"]["planet_card"]["action"])
 
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
@@ -459,12 +464,14 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
                 attempt = await request_collection(path, "planet_card", wait_seconds=0)
             self.assertEqual(attempt["status"], "profile_in_use")
-            self.assertIn("close that window", attempt["action"])
+            self.assertIn("active read or reconnect", attempt["action"])
+            self.assertNotIn("close", attempt["action"])
             with patch("petit_mcp.server.private_dir", return_value=path):
                 status = get_connection_status()
-            self.assertEqual(status["local_refresh"]["market"]["action"], attempt["action"])
+            local = status["local_refresh"]["market"]["action"]
+            self.assertIn("close that window", local)
             warnings = refresh_warnings(book, market="2026-03-01T10:00:00Z")
-            self.assertEqual(warnings["refresh_warnings"]["market"]["action"], attempt["action"])
+            self.assertEqual(warnings["refresh_warnings"]["market"]["action"], local)
 
     async def test_repeat_visits_each_source_after_a_failed_pass(self):
         sources = ["market", "planet_card"]

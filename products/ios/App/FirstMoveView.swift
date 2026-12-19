@@ -71,16 +71,21 @@ struct FirstMoveView: View {
     private let initialGoalID: UUID?
     private let cardJournal: DeviceJournal?
     private let cardsChanged: (([PlanetReading]) -> Void)?
+    private let inBook: Bool
+    private let planChanged: (() -> Void)?
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
-    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "") {
+    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
+         inBook: Bool = false, planChanged: (() -> Void)? = nil) {
         goals = .device
         sample = false
         initialGoalID = nil
         cardJournal = cards
         cardsChanged = nil
+        self.inBook = inBook
+        self.planChanged = planChanged
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -101,6 +106,8 @@ struct FirstMoveView: View {
         planets = []
         self.cardJournal = cardJournal
         self.cardsChanged = cardsChanged
+        inBook = false
+        planChanged = nil
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
             return (scope, try await cardJournal.readings(for: role))
@@ -112,7 +119,7 @@ struct FirstMoveView: View {
         let connected = planets.isEmpty || planet?.origin == .planetCard ? cardJournal : nil
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
-                         visitMinutes: $visitMinutes) {
+                         inBook: inBook, planChanged: planChanged, visitMinutes: $visitMinutes) {
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -152,6 +159,8 @@ private struct FirstMoveDetails<Controls: View>: View {
     let initialGoalID: UUID?
     let cardJournal: DeviceJournal?
     let cardsChanged: (([PlanetReading]) -> Void)?
+    let inBook: Bool
+    let planChanged: (() -> Void)?
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
     private struct Visit {
@@ -185,8 +194,13 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var failed = false
     @State private var attempt = 0
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkingCard = false
     @State private var cardCheckMessage: String?
+    @State private var changingSteps = false
+    @State private var inlineStep: PersonalVisitStep?
+    @State private var sheetStep: PersonalVisitStep?
+    @State private var stepFailed = false
 
     @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
         if saved.scope == .personal, let shop, let end = shop.endsAt {
@@ -211,7 +225,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @ViewBuilder private func marketReading(at now: Date) -> some View {
-        if !sample, saved?.usesShop == true {
+        if let saved, showsMarket(for: saved) {
             Section("Market for this visit") {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
@@ -226,10 +240,18 @@ private struct FirstMoveDetails<Controls: View>: View {
                 } else {
                     Text(shopFailed ? "Couldn’t open the saved shop display." : "No home bids saved on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    if inBook {
+                        Text("Open Starmigo to read home prices and the current buyer board.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Button("Read current Starmigo prices") { readingShop = true }
             }
         }
+    }
+
+    private func showsMarket(for visit: Visit) -> Bool {
+        !sample && (visit.usesShop || (inBook && visit.scope.role != nil))
     }
 
     @ViewBuilder private var planetReading: some View {
@@ -436,7 +458,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                visit: suggestion, focus: focus,
                                                                rosterCard: saved.rosterCard,
-                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst)
+                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst,
+                                                               includeCollectionLine: !inBook)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
@@ -467,6 +490,15 @@ private struct FirstMoveDetails<Controls: View>: View {
                         tryEstimate(agenda.selected[index])
                         skipOptions(for: agenda.selected[index], onPlanet: saved.scope.role != nil)
                     }
+                    ForEach(agenda.skipped) { goal in
+                        Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
+                    }
+                    if agenda.skipped.count > 1 {
+                        Button("Bring back what I left out") {
+                            skipped.subtract(agenda.skipped.map(\.id))
+                        }
+                        .disabled(updating)
+                    }
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
                             self.saved?.plan = $0
@@ -483,8 +515,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                         .disabled(updating)
                     }
+                    if inBook, let suggestion {
+                        collectionReading(suggestion, focus: focus, leading: leading && wanted == nil)
+                    }
                     ForEach(Array(advice.enumerated().dropFirst(agenda.selected.count)), id: \.offset) { index, line in
-                        Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
+                        let leads = index == 0 && leading && wanted == nil && (!inBook || suggestion == nil)
+                        Text(line).font(leads ? .headline : .body)
                             .textSelection(.enabled)
                     }
                     if let suggestion {
@@ -557,9 +593,6 @@ private struct FirstMoveDetails<Controls: View>: View {
                                         skipped: skipped, firstGoalID: firstGoalID, reserveGoalIDs: $reserveGoalIDs)
                         }
                     }
-                    ForEach(agenda.skipped) { goal in
-                        Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
-                    }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
                         if goal.id != firstGoalID { tryEstimate(goal) }
@@ -619,17 +652,33 @@ private struct FirstMoveDetails<Controls: View>: View {
     var body: some View {
         let minutes = Int(visitMinutes) ?? saved?.plan.minutes
         let visit = saved?.plan.forVisit(estimates: estimates)
-        let agenda = validMinutes(visitMinutes)
-            ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID,
-                            reserveGoalIDs: reserveGoalIDs) : nil
-        let updates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
         let now = Date.now
-        TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
-            List {
-                controls()
-                planetReading
-                marketReading(at: context.date)
-                suggestions(at: context.date, visit: visit, agenda: agenda)
+        let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda(for: visit, at: now) : nil) ?? []
+        let dayChange = saved != nil ? Calendar.current.dateInterval(of: .day, for: now)?.end : nil
+        TimelineView(.explicit([now] + (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.sorted())) { context in
+            let agenda = agenda(for: visit, at: context.date)
+            if inBook {
+                GeometryReader { book in
+                    if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: 6) {
+                            List {
+                                controls()
+                                suggestions(at: context.date, visit: visit, agenda: agenda)
+                                  personalSteps(at: context.date, agenda: agenda, inline: true)
+                            }
+                            .scrollContentBackground(.hidden)
+                            .frame(width: book.size.width * 0.55)
+                            List {
+                                bookReadings(at: context.date)
+                            }
+                            .scrollContentBackground(.hidden)
+                        }
+                    } else {
+                        visitList(at: context.date, visit: visit, agenda: agenda)
+                    }
+                }
+            } else {
+                visitList(at: context.date, visit: visit, agenda: agenda)
             }
         }
         .toolbar {
@@ -638,13 +687,16 @@ private struct FirstMoveDetails<Controls: View>: View {
                     Button("Add goal") { editing = PlayGoal(title: "") }
                         .accessibilityIdentifier("first-move-add-goal")
                         .disabled(updating)
-                    if !sample {
+                    if !sample && !inBook {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
                             attempt += 1
                         }
                     }
                 }
             }
+        }
+        .onChange(of: saved?.plan) { plan in
+            if plan != nil { planChanged?() }
         }
         .onChange(of: saved?.plan.goals.filter(\.isPutAway).map(\.id)) { paused in
             guard let paused else { return }
@@ -673,6 +725,15 @@ private struct FirstMoveDetails<Controls: View>: View {
                                    estimates[goal.id] = nil
                                    self.saved?.plan = plan
                                })
+            }
+        }
+        .sheet(item: $sheetStep) { step in
+            NavigationStack {
+                Form {
+                    personalEditor(step) { sheetStep = nil }
+                }
+                .navigationTitle("A step of your own")
+                .navigationBarTitleDisplayMode(.inline)
             }
         }
         .sheet(isPresented: $readingShop) {
@@ -706,8 +767,11 @@ private struct FirstMoveDetails<Controls: View>: View {
         .alert("Couldn’t update this goal", isPresented: $changeFailed) {
             Button("Reload plan") { attempt += 1 }
         } message: { Text("Your visit time is unchanged. Check the saved plan and try again.") }
+        .alert("Couldn’t update your step", isPresented: $stepFailed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Your saved steps are unchanged. Try again.") }
         .onChange(of: foregroundMarket.saved) { display in
-            guard !sample, saved?.usesShop == true, !readingShop, let display,
+            guard let saved, showsMarket(for: saved), !readingShop, let display,
                   display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
             shop = display
             shopFailed = false
@@ -728,7 +792,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: cards) }
                 let plan = try await goals.read(scope)
                 let loadedVisit = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
-                if loadedVisit.usesShop {
+                if showsMarket(for: loadedVisit) {
                     do {
                         let display = try await HomeShopReading.forJournal(sample: sample)
                         if shop == nil || (display?.observedAt ?? .distantPast) >= (shop?.observedAt ?? .distantPast) { shop = display }
@@ -753,6 +817,219 @@ private struct FirstMoveDetails<Controls: View>: View {
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
             }
+        }
+    }
+
+    private func visitList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
+        List {
+            controls()
+            planetReading
+            marketReading(at: now)
+            if inBook, let saved {
+                bagGap(for: saved)
+                if let checklist = saved.plan.checklist {
+                    taskReadings(checklist, at: now)
+                }
+            }
+            suggestions(at: now, visit: visit, agenda: agenda)
+            personalSteps(at: now, agenda: agenda, inline: false)
+        }
+    }
+
+    private func agenda(for visit: PlayGoals?, at date: Date) -> PlayAgenda? {
+        guard validMinutes(visitMinutes) else { return nil }
+        return visit?.agenda(availableMinutes: Int(visitMinutes), skipping: skipped, firstGoalID: firstGoalID,
+                             reserveGoalIDs: reserveGoalIDs, on: date)
+    }
+
+    @ViewBuilder private func personalSteps(at date: Date, agenda: PlayAgenda?, inline: Bool) -> some View {
+        if let saved {
+            Section("A step of your own") {
+                let steps = changingSteps ? saved.plan.personalSteps : saved.plan.personalSteps(on: date)
+                ForEach(steps) { step in
+                    let due = step.occurs(on: date)
+                    let done = step.isCompleted(on: date)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            if due {
+                                Button {
+                                    updatePersonalSteps { journal, scope in
+                                        try await journal.setPersonalStepCompleted(!done, id: step.id, in: scope)
+                                    }
+                                } label: {
+                                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(done ? "Undo completion of \(step.title)" : "Complete \(step.title)")
+                            }
+                            Text(step.title).strikethrough(done)
+                        }
+                        let time = step.minutes == 0 ? "No time" : "\(step.minutes) min"
+                        Text(["You said", step.repeats.label, done ? "Done" : time].joined(separator: " · "))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if changingSteps {
+                            HStack {
+                                Button("Change") { openPersonalEditor(step, inline: inline) }
+                                Button("Remove", role: .destructive) {
+                                    updatePersonalSteps { journal, scope in
+                                        try await journal.removePersonalStep(step.id, in: scope)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                if let agenda, agenda.personalOverage > 0 {
+                    Text("Your own steps stay in today’s plan. They need \(agenda.personalOverage) more minutes than you have.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if let agenda, agenda.personalMinutes > 0 {
+                    Text("\(agenda.personalMinutes) min set aside for your own steps.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if inline, let inlineStep {
+                    personalEditor(inlineStep) { self.inlineStep = nil }
+                        .id(inlineStep.id)
+                } else {
+                    Button("Add your own") { openPersonalEditor(PersonalVisitStep(), inline: inline) }
+                    if !saved.plan.personalSteps.isEmpty {
+                        Button(changingSteps ? "Done changing" : "Change the plan") { changingSteps.toggle() }
+                    }
+                }
+            }
+            .disabled(updating)
+        }
+    }
+
+    private func openPersonalEditor(_ step: PersonalVisitStep, inline: Bool) {
+        if inline { inlineStep = step }
+        else { sheetStep = step }
+    }
+
+    private func personalEditor(_ step: PersonalVisitStep, close: @escaping () -> Void) -> some View {
+        let existing = saved?.plan.personalSteps.contains { $0.id == step.id } == true
+        return PersonalStepEditor(step: step, existing: existing, cancel: close) { edited in
+            // A draft left open overnight still means the day the player presses Add.
+            let entry = existing ? edited : PersonalVisitStep(title: edited.title, minutes: edited.minutes,
+                                                              repeats: edited.repeats)
+            updatePersonalSteps({ journal, scope in
+                try await journal.savePersonalStep(entry, in: scope, editing: existing)
+            }, after: close)
+        }
+        .disabled(updating)
+    }
+
+    private func updatePersonalSteps(_ change: @escaping @MainActor (PlayGoalJournal, PlayGoalScope) async throws -> PlayGoals,
+                                     after: @escaping () -> Void = {}) {
+        guard let scope = saved?.scope, !updating else { return }
+        updating = true
+        Task { [after] in
+            defer { updating = false }
+            do {
+                let plan = try await change(goals, scope)
+                guard saved?.scope == scope else { return }
+                saved?.plan = plan
+                after()
+            } catch { stepFailed = true }
+        }
+    }
+
+    private func collectionReading(_ reading: CollectionVisit, focus: CollectionFocus, leading: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Open \(reading.category.capitalized) in your Omnidex")
+                .font(leading ? .title3.weight(.semibold) : .headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("today-collection-action")
+            Text("\(reading.collected) of \(reading.total) discoveries")
+                .font(.subheadline)
+                .accessibilityIdentifier("today-collection-count")
+            if reading.total > 0 {
+                ProgressView(value: Double(reading.collected), total: Double(reading.total))
+                    .tint(OrbitPalette.honey)
+                    .accessibilityHidden(true)
+            }
+            Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                .font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("today-collection-source")
+            Text("\(focus.title) · Time needed is unknown")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 7)
+        .textSelection(.enabled)
+        .listRowBackground(Color.white.opacity(0.10))
+    }
+
+    @ViewBuilder private func bookReadings(at now: Date) -> some View {
+        if let saved {
+            if cardJournal == nil || saved.readings.isEmpty {
+                Section("Planet readings") {
+                    if let date = saved.readings.first?.observedAt {
+                        LabeledContent("Imported", value: date.formatted())
+                    } else {
+                        Text("No Planet Card for this visit.").foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                planetReading
+            }
+            marketReading(at: now)
+            bagGap(for: saved)
+            if let checklist = saved.plan.checklist {
+                taskReadings(checklist, at: now)
+            }
+        }
+    }
+
+    @ViewBuilder private func bagGap(for visit: Visit) -> some View {
+        let doughID = visit.plan.dough?.itemID
+        if visit.scope.role != nil, visit.plan.cropBag.isEmpty,
+           !visit.plan.ingredientBag.contains(where: { $0.itemID != doughID }) {
+            Section("Backpack") {
+                Text("No backpack counts saved for this planet.")
+                Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
+                                 title: "Add a backpack screenshot") { attempt += 1 }
+            }
+        }
+    }
+
+    private func taskReadings(_ checklist: DailyGuide.Checklist, at now: Date) -> some View {
+        let progress = checklist.boardProgress(at: now)
+        let hasOpenTasks = progress.contains { $0.recordedToday > $0.checkedToday }
+        return Section {
+            ForEach(progress) { board in
+                HStack(spacing: 12) {
+                    if board.recordedToday > 0 {
+                        ZStack {
+                            Circle().strokeBorder(.white.opacity(0.20), lineWidth: 3)
+                            Circle()
+                                .trim(from: 0, to: CGFloat(board.checkedToday) / CGFloat(board.recordedToday))
+                                .stroke(OrbitPalette.honey, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 26, height: 26)
+                        .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(board.board.label).font(.subheadline.weight(.semibold))
+                        if board.recordedToday > 0 {
+                            Text("\(board.checkedToday) of \(board.recordedToday) checked off")
+                                .font(.footnote)
+                        }
+                        if board.toRecheck > 0 {
+                            Text("\(board.toRecheck) to recheck in game")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .listRowBackground(Color.white.opacity(0.10))
+            }
+        } header: {
+            Text(hasOpenTasks ? "Still open today" : "Your checklist")
+        } footer: {
+            Text("From your saved checklist. Check the game for tasks you haven’t recorded.")
         }
     }
 
@@ -786,6 +1063,52 @@ private struct FirstMoveDetails<Controls: View>: View {
                 finished = completed ? (goal, before, minutes) : nil
                 if visitMinutes == before { visitMinutes = minutes }
             } catch { changeFailed = true }
+        }
+    }
+}
+
+private struct PersonalStepEditor: View {
+    @State var step: PersonalVisitStep
+    @FocusState private var editingTitle: Bool
+    let existing: Bool
+    let cancel: () -> Void
+    let save: (PersonalVisitStep) -> Void
+
+    private var timeChoices: [Int] {
+        Set([0, 3, 5, 10, step.minutes]).sorted()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(existing ? "Change your step" : "Something of your own")
+                .font(.headline)
+            TextField("What", text: $step.title, prompt: Text("Rearrange the porch"))
+                .textFieldStyle(.roundedBorder)
+                .focused($editingTitle)
+                .submitLabel(.done)
+                .onSubmit { editingTitle = false }
+                .accessibilityIdentifier("personal-step-title")
+            Picker("How long", selection: $step.minutes) {
+                ForEach(timeChoices, id: \.self) { time in
+                    Text(time == 0 ? "No time" : "\(time) min").tag(time)
+                }
+            }
+            Picker("How often", selection: $step.repeats) {
+                ForEach(PersonalVisitStep.Repeat.allCases) { choice in
+                    Text(choice.label).tag(choice)
+                }
+            }
+            HStack {
+                Button("Not now", action: cancel)
+                    .buttonStyle(.borderless)
+                Spacer()
+                let label = existing ? "Save" : "Add to today"
+                Button(label) { save(step) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(OrbitPalette.honey)
+                    .foregroundStyle(OrbitPalette.honeyInk)
+                    .disabled(step.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
     }
 }

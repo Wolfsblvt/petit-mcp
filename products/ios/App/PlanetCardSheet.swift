@@ -16,24 +16,45 @@ struct ProfileNameRows: View {
 /// The review and the saved reading show the same dated facts.
 struct ProfileActivitySection: View {
     let activity: PlanetReading.Activity
+    var valueColor: Color = .secondary
 
     var body: some View {
         if !activity.isEmpty {
             Section {
                 if let date = activity.registeredAt {
-                    LabeledContent("Registered", value: date.formatted())
+                    PlanetCardFact("Registered", value: date.formatted(), color: valueColor)
                 }
                 if let date = activity.lastLoginAt {
-                    LabeledContent("Last login", value: date.formatted())
+                    PlanetCardFact("Last login", value: date.formatted(), color: valueColor)
                 }
                 if let online = activity.onlineAtObservation {
-                    LabeledContent("When checked", value: online ? "Online" : "Offline")
+                    PlanetCardFact("When checked", value: online ? "Online" : "Offline", color: valueColor)
                 }
             } header: {
                 Text("Profile activity")
             } footer: {
                 Text("As reported on this reading. Times use your device time zone. This does not show current presence.")
             }
+        }
+    }
+}
+
+private struct PlanetCardFact: View {
+    let title: String
+    let value: String
+    let color: Color
+
+    init(_ title: String, value: String, color: Color) {
+        self.title = title
+        self.value = value
+        self.color = color
+    }
+
+    var body: some View {
+        LabeledContent {
+            Text(value).foregroundStyle(color)
+        } label: {
+            Text(title)
         }
     }
 }
@@ -118,7 +139,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         providerPage(url) && url?.host == Self.page.host && url?.path == Self.page.path
     }
 
-    private func response(expecting role: PlanetReading.Role?) async throws -> String {
+    private func response(expecting role: PlanetReading.Role?, allowed: (@Sendable () -> Bool)?) async throws -> String {
         #if targetEnvironment(simulator)
         if let fixture { return fixture }
         #endif
@@ -126,15 +147,16 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
               let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { throw CardError.noCard }
         let script = try String(contentsOf: file, encoding: .utf8)
         let expected = role.map { ["uid": $0.uid, "server": $0.server] as Any } ?? NSNull()
-        let result = try await view.callAsyncJavaScript(script, arguments: ["expectedRole": expected], in: nil, contentWorld: .defaultClient)
+        let result = try await ReadingScript.run(script, in: view, arguments: ["expectedRole": expected], allowed: allowed)
         guard let json = result as? String else { throw CardError.unavailable }
         return json
     }
 
-    func read(expecting role: PlanetReading.Role?) async throws -> PlanetReading {
+    func read(expecting role: PlanetReading.Role?, allowed: (@Sendable () -> Bool)? = nil) async throws -> PlanetReading {
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
-        let json = try await response(expecting: role)
+        let json = try await response(expecting: role, allowed: allowed)
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
+        if reply.status == "interrupted" { throw CancellationError() }
         if ["no_card", "no_region"].contains(reply.status) { throw CardError.noCard }
         if reply.status == "card_changed" { throw CardError.cardChanged }
         if reply.status == "different_planet" { throw CardError.differentPlanet }
@@ -163,23 +185,24 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// Check the selected saved Card while the app or its connected view is active, using the journal's shared interval.
-    static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal, update: (Update) -> Void) async {
+    static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal,
+                            allowed: @escaping @Sendable () -> Bool = { true }, update: (Update) -> Void) async {
         guard let role = scope.role else { return }
         let interval: TimeInterval = 15 * 60
-        while !Task.isCancelled {
+        while !Task.isCancelled, allowed() {
             var delay = interval
             do {
                 guard let cards = try await journal.connectedReadings(in: scope), let latest = cards.first else { return }
                 try Task.checkCancellation()
                 update(.readings(cards))
-                guard canCheckAutomatically else { return }
+                guard allowed(), canCheckAutomatically else { return }
                 let untilDue = latest.observedAt.addingTimeInterval(interval).timeIntervalSinceNow
                 if untilDue > 0 {
                     delay = min(interval, max(1, untilDue))
                 } else if let generation = try await journal.beginAutomaticCardCheck(for: role, interval: interval) {
                     update(.checking)
                     defer { update(.finished) }
-                    if let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
+                    if let updated = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed),
                        !Task.isCancelled {
                         update(.readings(updated))
                     }
@@ -193,11 +216,14 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
 
-    private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID) async throws -> [PlanetReading]? {
+    private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
+                                     allowed: @escaping @Sendable () -> Bool = { true }) async throws -> [PlanetReading]? {
         do {
             try Task.checkCancellation()
-            let card = try await checkAutomatically(for: role)
-            let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation)
+            guard allowed() else { throw CancellationError() }
+            let card = try await checkAutomatically(for: role, allowed: allowed)
+            let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation, allowed: allowed)
+            if updated == nil && !allowed() { throw CancellationError() }
             await journal.finishAutomaticCardCheck(for: role, generation: generation)
             return updated
         } catch {
@@ -208,11 +234,11 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// The system may grant a short background opportunity. Check one due Card with the same role and permission boundary.
-    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal) async {
-        guard canCheckAutomatically, !Task.isCancelled else { return }
+    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal, allowed: @escaping @Sendable () -> Bool) async {
+        guard allowed(), canCheckAutomatically, !Task.isCancelled else { return }
         do {
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60) else { return }
-            _ = try await checkAndSave(for: role, journal: journal, generation: generation)
+            _ = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed)
         } catch {
             // The existing dated reading remains usable. Reopen the Card in the app to see connection errors.
             if !Task.isCancelled { NSLog("Background Planet Card check could not complete.") }
@@ -235,30 +261,32 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                 return .init(receipt: "This Card is no longer connected to the selected journal.")
             }
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60, force: true) else {
-                return .init(receipt: "A Card check is already running or live checks are unavailable. Open HoYoLAB Planet Card to check the connection.")
+                return .init(receipt: "A Card check may already be running, or live checks may be off. Try again shortly or tap Refresh Planet Card to check it yourself.")
             }
             guard let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
                   let latest = updated.first else {
-                return .init(receipt: "The Card connection changed during refresh. Use the last saved reading or reconnect.")
+                return .init(receipt: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection.")
             }
             return .init(receipt: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.",
                          readings: includeNames ? updated : updated.map(\.withoutProfileNames))
         } catch CardError.differentPlanet {
-            return .init(receipt: "The provider shows another planet or region. Open the matching Planet Card to reconnect.")
+            return .init(receipt: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page.")
         } catch {
-            return .init(receipt: "Couldn’t read this Card right now. Open HoYoLAB Planet Card to check sign-in. The saved readings remain available.")
+            return .init(receipt: "Couldn’t read this Card right now. Tap Refresh Planet Card to check your sign-in. You can still use the saved readings.")
         }
     }
 
     /// Wait for HoYoLAB to display its usual card. Account or planet selection stays visible and manual.
-    static func checkAutomatically(for role: PlanetReading.Role) async throws -> PlanetReading {
+    static func checkAutomatically(for role: PlanetReading.Role, allowed: @escaping @Sendable () -> Bool = { true }) async throws -> PlanetReading {
+        guard allowed() else { throw CancellationError() }
         let browser = PlanetCardBrowser(interactive: false)
         defer { browser.view.stopLoading() }
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while true {
             try Task.checkCancellation()
+            guard allowed() else { throw CancellationError() }
             if browser.notice != nil { throw CardError.noCard }
-            do { return try await browser.read(expecting: role) }
+            do { return try await browser.read(expecting: role, allowed: allowed) }
             catch CardError.noCard where ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(500))
             }
@@ -330,81 +358,204 @@ struct RefreshPlanetCardButton: View {
 
 struct PlanetCardSheet: View {
     var expectedRole: PlanetReading.Role? = nil
+    var endBookReading: (() -> Void)? = nil
     let save: (PlanetReading) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = PlanetCardBrowser()
     @State private var reviewed: PlanetReading?
     @State private var busy = false
     @State private var message: String?
+    @Environment(\.colorScheme) private var providerScheme
+    private var inBook: Bool { endBookReading != nil }
+    private let midnight = Color(red: 20 / 255, green: 26 / 255, blue: 72 / 255)
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading) {
-                if let reviewed {
-                    List {
-                        Section(expectedRole == nil ? "Card to save" : "New reading for this planet") {
-                            ProfileNameRows(reading: reviewed)
-                            LabeledContent("Planet UID", value: reviewed.role.uid)
-                            LabeledContent("Region", value: reviewed.role.server)
-                            LabeledContent("Observed", value: reviewed.observedAt.formatted())
-                        }
-                        ProfileActivitySection(activity: reviewed.activity)
-                        Button("Save to this device") {
-                            busy = true
-                            Task { @MainActor in
-                                defer { busy = false }
-                                do { try await save(reviewed); dismiss() }
-                                catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
-                                catch { message = "Couldn’t save the reading. Your card is still open." }
+            VStack(alignment: .leading, spacing: 0) {
+                stages.padding(.horizontal).padding(.bottom, 12)
+                if inBook {
+                    HStack(spacing: 0) {
+                        providerPane
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if let reviewed {
+                            reviewPane(reviewed)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Find your planet")
+                                    .font(.system(.title2, design: .serif, weight: .semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                                    .padding(.horizontal)
+                                readControls
+                                Spacer(minLength: 0)
                             }
-                        }.disabled(busy)
-                        Button("Back to card") { self.reviewed = nil }.disabled(busy)
-                        if let roster = reviewed.roster {
-                            Section("Residents on this card") {
-                                ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
-                            }
-                        }
-                        if !reviewed.counters.isEmpty || reviewed.emptyCategoryList {
-                            Section("Progress on this card") {
-                                if reviewed.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
-                                ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
-                                    LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
-                                }
-                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }
                     }
+                } else if let reviewed {
+                    reviewPane(reviewed)
                 } else {
-                    Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-                    if let expectedRole {
-                        Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
-                            .font(.subheadline).padding(.horizontal)
-                    }
-                    ProviderPage(browser: browser)
-                    if let notice = browser.notice {
-                        Text(notice).font(.footnote).padding(.horizontal)
-                    }
-                    HStack {
-                        Button("Reopen card") { browser.openCard() }
-                        Spacer()
-                        Button(busy ? "Reading…" : "Review this card") {
-                            busy = true
-                            Task { @MainActor in
-                                defer { busy = false }
-                                do { reviewed = try await browser.read(expecting: expectedRole) }
-                                catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
-                                catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
-                                catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
-                                catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
-                            }
-                        }.buttonStyle(.borderedProminent)
-                    }.padding(.horizontal).disabled(busy)
+                    providerPane
+                    readControls
                 }
             }
+            .background { midnight.ignoresSafeArea(edges: inBook ? [] : .all) }
+            .environment(\.colorScheme, .dark)
             .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbarBackground(midnight, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
             .alert("Planet Card", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
+    }
+
+    private func reviewPane(_ reading: PlanetReading) -> some View {
+        // The wide book can sit inside a light UIKit environment. Use the review surface's own value color.
+        let valueColor = Color.white.opacity(0.88)
+        return VStack(spacing: 0) {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("From the game · Planet Card")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(reading.planetName ?? "Planet \(reading.role.uid)")
+                            .font(.system(.title, design: .serif, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .padding(.vertical, 6)
+                    if let galaxy = reading.galaxyName { PlanetCardFact("Galaxy", value: galaxy, color: valueColor) }
+                    PlanetCardFact("Planet UID", value: reading.role.uid, color: valueColor)
+                    PlanetCardFact("Region", value: reading.role.server, color: valueColor)
+                    PlanetCardFact("Observed", value: reading.observedAt.formatted(), color: valueColor)
+                } footer: {
+                    Text("This reading is for the planet that was open on the game’s page.")
+                }
+                .listRowBackground(Color.white.opacity(0.06))
+                ProfileActivitySection(activity: reading.activity, valueColor: valueColor)
+                    .listRowBackground(Color.white.opacity(0.06))
+                if let roster = reading.roster {
+                    Section("Residents on this card") {
+                        ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
+                    }
+                    .listRowBackground(Color.white.opacity(0.06))
+                }
+                if !reading.counters.isEmpty || reading.emptyCategoryList {
+                    Section("Progress on this card") {
+                        if reading.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
+                        ForEach(reading.counters.keys.sorted(), id: \.self) { key in
+                            PlanetCardFact(PlanetReading.counterLabel(key),
+                                           value: String(reading.counters[key, default: 0]), color: valueColor)
+                        }
+                    }
+                    .listRowBackground(Color.white.opacity(0.06))
+                }
+            }
+            .scrollContentBackground(.hidden)
+            footer("Here is what I read. Nothing is kept yet.") {
+                Button("Back to card") { reviewed = nil }
+                    .buttonStyle(.bordered).tint(.white)
+                let keepTitle = inBook ? "Keep on this device" : "Keep on this iPhone"
+                Button(busy ? "Keeping…" : keepTitle) {
+                    busy = true
+                    Task { @MainActor in
+                        defer { busy = false }
+                        do { try await save(reading); close() }
+                        catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
+                        catch { message = "Couldn’t save the reading. Your card is still open." }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(OrbitPalette.honey)
+                .foregroundStyle(OrbitPalette.honeyInk)
+                .accessibilityIdentifier("Save to this device")
+            }
+        }
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, inBook ? 0 : 12)
+    }
+
+    private var readControls: some View {
+        footer(browser.notice ?? "This is the game’s own page. Sign in there if asked, then open the planet you want to read.") {
+            Button("Reopen card") { browser.openCard() }
+            Button(busy ? "Reading…" : "Read this card") {
+                busy = true
+                Task { @MainActor in
+                    defer { busy = false }
+                    do { reviewed = try await browser.read(expecting: expectedRole) }
+                    catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
+                    catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
+                    catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
+                    catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("Review this card")
+        }
+    }
+
+    private var providerPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label(browser.host, systemImage: "lock")
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            if let expectedRole {
+                Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
+                    .font(.subheadline).padding(8)
+            }
+            ProviderPage(browser: browser)
+                .environment(\.colorScheme, providerScheme)
+                .allowsHitTesting(reviewed == nil)
+                .accessibilityHidden(reviewed != nil)
+        }
+        .padding(.horizontal)
+    }
+
+    private func close() {
+        if let endBookReading { endBookReading() } else { dismiss() }
+    }
+
+    private var stages: some View {
+        HStack(alignment: .top, spacing: 8) {
+            stage("Open your planet", current: reviewed == nil, complete: reviewed != nil)
+            stage("Check the reading", current: reviewed != nil, complete: false)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(reviewed == nil ? "Step 1 of 2. Open your planet" : "Step 2 of 2. Check the reading")
+    }
+
+    private func stage(_ title: String, current: Bool, complete: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Capsule().fill(current ? OrbitPalette.honey : complete ? Color.green : Color.secondary.opacity(0.3))
+                .frame(height: 3)
+            Text(title).font(.footnote.weight(current ? .bold : .medium))
+                .foregroundStyle(current ? .primary : .secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func footer<Actions: View>(_ guidance: String, @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(guidance).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack { actions() }
+                VStack(alignment: .leading) { actions() }
+            }
+            .controlSize(.large).disabled(busy)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal).padding(.vertical, 12)
+        .background(.regularMaterial)
     }
 }

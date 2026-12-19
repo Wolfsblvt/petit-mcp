@@ -1,6 +1,9 @@
     <section id="card" hidden>
-      <p class="label" id="interval"></p>
-      <h1>What changed?</h1>
+      <header class="visit-opening">
+        <p class="label" id="interval"></p>
+        <h1 id="visit-headline"></h1>
+        <ul id="visit-highlights" hidden></ul>
+      </header>
       <div id="refresh-notices"></div>
       <details id="comparison-start" class="comparison" hidden>
         <summary>Change start date</summary>
@@ -97,6 +100,59 @@
     function counterChange(change) {
       return counter(change.field) + " · " + change.from + " → " + change.to;
     }
+    function comparedReading(data) {
+      return ["ok", "compared"].includes(data?.status);
+    }
+    function visitHighlights(brief, compareShop) {
+      const {planet_progress: planet, neighbor_roster: neighbors, home_crop_bids: bids, home_shelves: shelves} = brief;
+      const highlights = [];
+      const checked = [planet, neighbors];
+      if (compareShop) checked.push(bids, shelves.seeds, shelves.goods);
+
+      const count = comparedReading(planet) ? planet.changes?.length ?? 0 : 0;
+      const record = planet.record_card_omnidex_progress;
+      const labelChanged = comparedReading(planet) && record?.from != null && record?.to != null && record.from !== record.to;
+      if (count || labelChanged) {
+        let text = count === 1 ? "One planet counter differs" : count + " planet counters differ";
+        if (labelChanged) text = count ? text + " and the record card label changed" : "The record card’s Omnidex label changed";
+        if (planet.comparison_note) text += " · Sources may count differently";
+        highlights.push(text);
+      }
+
+      if (comparedReading(neighbors)) {
+        const namesChanged = neighbors.newly_listed?.length || neighbors.no_longer_listed?.length;
+        const favorChanged = neighbors.favor_level_changes?.length;
+        if (namesChanged || favorChanged) {
+          highlights.push([namesChanged && "The displayed Neighbor list changed",
+            favorChanged && "Reported Neighbor favor changed"].filter(Boolean).join(" · "));
+        }
+      }
+
+      const planetHighlights = highlights.length;
+      if (compareShop) {
+        const prices = comparedReading(bids) ? bids.changes?.length ?? 0 : 0;
+        const changedShelves = [["seeds", shelves.seeds], ["goods", shelves.goods]].filter(([, shelf]) =>
+          comparedReading(shelf) && (shelf.newly_listed?.length || shelf.no_longer_listed?.length));
+        if (prices || changedShelves.length) {
+          const parts = [];
+          if (prices) parts.push(prices === 1 ? "One crop bid changed" : prices + " crop bids changed");
+          if (changedShelves.length) parts.push("Listings changed for " + changedShelves.map(([label]) => label).join(" and "));
+          highlights.push(parts.join(" · "));
+        }
+      }
+
+      const shopChanged = highlights.length > planetHighlights;
+      const headline = shopChanged && planetHighlights ? "Planet and shop readings changed"
+        : shopChanged ? "Your saved shop readings changed"
+        : planetHighlights ? "Your saved planet readings changed"
+        : planet.status === "choose_role" ? "Choose a planet to compare"
+        : checked.some(comparedReading) ? "No confirmed changes in the readings compared"
+        : "There aren’t two comparable readings yet";
+      byId("visit-headline").textContent = headline;
+      const list = byId("visit-highlights");
+      list.replaceChildren(...highlights.map(text => element("li", text)));
+      list.hidden = highlights.length === 0;
+    }
     function showRows(section, rows, label) {
       for (const row of rows.slice(0, 3)) section.append(element("p", row));
       if (rows.length <= 3) return;
@@ -128,7 +184,7 @@
         }
         section.append(label);
       }
-      if (!["ok", "compared"].includes(data.status)) {
+      if (!comparedReading(data)) {
         section.append(element("p", gaps[data.status] ?? "Comparison unavailable."));
         return section;
       }
@@ -145,6 +201,9 @@
       }
       list(rows, "Newly listed", data.newly_listed);
       list(rows, "No longer listed", data.no_longer_listed);
+      for (const change of data.favor_level_changes ?? []) {
+        rows.push(change.name + " · Reported favor " + change.before + " → " + change.after);
+      }
       list(notes, "Possibly new", data.unconfirmed_additions);
       list(notes, "Possibly gone", data.unconfirmed_removals);
       list(notes, "Earlier reading only", data.only_in_earlier, counter);
@@ -804,6 +863,7 @@
       byId("refresh-notices").replaceChildren(...refreshMessages(brief));
       byId("interval").textContent = brief.requested_since
         ? "Requested since " + when(brief.requested_since) : "Latest two readings per section";
+      visitHighlights(brief, compareShop);
       const planet = byId("planet");
       const role = progress.role;
       const labels = (brief.shops ?? []).map(shop => shop.label);

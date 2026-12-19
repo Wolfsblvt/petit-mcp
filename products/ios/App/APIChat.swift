@@ -114,7 +114,7 @@ private struct ProviderSetup: View {
                 Text("\(provider.rawValue) receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Each request can incur API charges, including follow-ups after a tool runs.")
                 Toggle("Include this journal", isOn: $includeJournal)
                 if includeJournal {
-                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. The assistant can check the connected Planet Card and, if enabled in Market, current prices when needed for your question. Changes you request are saved in this plan.")
+                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. The assistant can check your connected Planet Card, the current status of the signed-in HoYoLAB check-in account, and any live prices enabled in Market. Changes you request are saved in this plan.")
                 } else {
                     Text("Public guides only. The model can’t read or change your saved journal.")
                 }

@@ -33,6 +33,7 @@ struct PlanetChat: View {
     var targetDough: Int?
     var travel = SaleTravel()
     var entry = SproutEntry.device
+    var focusDraftOnOpen = false
     @State private var showingQuestions = false
     @State private var showingAnswer = false
     @State private var providerSetup: SproutEntry?
@@ -97,7 +98,8 @@ struct PlanetChat: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: currentCards, goals: goals, sample: sample, provider: .device,
-                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue, draft: openingQuestion)
+                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
+                                focusDraftOnOpen: focusDraftOnOpen && entry == .device, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
@@ -889,7 +891,7 @@ private struct CloudConversation: View {
                         Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
                         Toggle("Include this journal", isOn: $includeJournal)
                         if includeJournal {
-                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. Sprout can check the connected Planet Card and, if enabled in Market, current prices when needed for your question. Changes you request are saved in the same journal on this phone.")
+                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. Sprout can check your connected Planet Card, the current status of the signed-in HoYoLAB check-in account, and any live prices enabled in Market. Changes you request are saved in the same journal on this phone.")
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }
@@ -926,6 +928,9 @@ private struct ApplePlanetChat: View {
     var offlineAnswer: Button<Text>? = nil
     var savedGoal: PlayGoal?
     var clue: CollectionSearch?
+    var focusDraftOnOpen = false
+    @FocusState private var draftFocused: Bool
+    @State private var openedDraft = false
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var connectionCards: [PlanetReading] = []
@@ -996,6 +1001,7 @@ private struct ApplePlanetChat: View {
                               text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                         .disabled(captureBusy)
+                        .focused($draftFocused)
                         .accessibilityIdentifier("planet-chat-draft")
                     if let response { Button("Stop response") { response.cancel() } }
                     else if canKeepJournalPage {
@@ -1033,6 +1039,11 @@ private struct ApplePlanetChat: View {
         }
         #endif
         .task(id: attempt) { await connect() }
+        .onChange(of: catalogue != nil) { _, available in
+            guard available, focusDraftOnOpen, !openedDraft else { return }
+            openedDraft = true
+            draftFocused = true
+        }
         .onDisappear {
             response?.cancel()
             if let connection { Task { await connection.close() } }

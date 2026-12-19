@@ -8,6 +8,8 @@ This page describes what Dear Little Planet stores and sends on iPhone and iPad,
 
 Your journal holds the pages, original pictures, unfinished drafts, plans, bag counts, and dated game readings you choose to keep. Pictures can be read on your device for visible words and, with a supported on-device model, scene descriptions. The Share extension leaves a local copy for the app to review. It does not send the batch to a server. A saved original can include capture metadata and visible names or account details.
 
+The temporary Share inbox is excluded from device backups. The saved journal, original pictures, drafts and readings can be included in regular backups according to your device settings. [Apple’s file storage guidance](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
+
 **Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal and you can choose to include it in a keepsake. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
 
 ## When the app connects
@@ -19,7 +21,9 @@ Your journal holds the pages, original pictures, unfinished drafts, plans, bag c
 | Apple Private Cloud Compute | Apple receives the cloud conversation, tool instructions and results used to answer it. The ordinary on-device chat is a separate conversation. [Apple Private Cloud Compute security guide](https://security.apple.com/documentation/private-cloud-compute/) |
 | OpenAI or Claude API chat | The provider you choose receives your API key for authentication and the messages, conversation context, tool instructions and results needed for the request. If you choose to retain the key, the app saves it in this device’s Keychain. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Anthropic commercial data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
 
-If you enable **Connection → Reading refresh settings → Allow background reading checks**, the app can also request a short background opportunity from iOS. During that opportunity it uses the same game sign-ins and source permissions to check your chosen connected Card and opted-in Market. It records the last background opportunity locally. Turning the setting off cancels future scheduled requests; clearing game website sign-ins also turns it off. These checks do not ask a cloud assistant to process the readings.
+**Connection → Reading refresh settings** lets you allow the app to check the selected connected Card from the opening. This uses the existing sign-in and is off until you enable it. Turning it off keeps the sign-in and saved readings. Card checks from a visit or Sprout and manual refresh remain available.
+
+**Allow background reading checks** lets the app request a short background opportunity from iOS. During that opportunity it uses the same game sign-ins and source permissions to check the chosen connected Card and opted-in Market. It records the last background opportunity locally. Turning it off cancels future requests and prevents a pending background result from being saved. These checks do not send the readings to a cloud assistant.
 
 Cloud conversations start with public guides. **Include this journal** can also send saved or live tool results, such as planet identifiers, activity times, inventory, notes, buyer codes or account-level web check-in status and claim count from the personal journal. Details you type into a message go with that message even when this option is off. The receiving provider determines its handling and retention.
 

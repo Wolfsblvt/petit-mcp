@@ -8,9 +8,13 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Start here
 
-- **Try it without signing in.** Tap **Explore a sample planet → Try a 15-minute visit**, then **Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
-- **Use your own planet.** Tap **Open HoYoLAB Planet Card**, sign in on the game page and open your planet. Tap **Review this card → Save to this device**. Back home, tap **Today** and check the planet, region and **Observed** date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
+- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **Try a 15-minute visit → Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
+- **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
+
+On iPhone in preview build 70, pull up on the room controls to open **Today**. To return to the opening, tap the small planet or pull down on the handle above the plan. Pull down on the large planet to open **Ask Sprout**. You can also tap **Today** or **Ask Sprout**.
+
+With a keyboard on iPad in the current preview, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
@@ -44,10 +48,12 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. If you open **Add screenshots** inside a journal, that journal is already selected. Check the name at the top of the importer before you continue.
 
+Tap **View full screenshot** to read small text or inspect a slot in a wide capture. Pinch or use **Zoom in**, then tap **Done** to return to the same picture and continue your review.
+
 Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
-- From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. Open Dear Planet, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
-- In Shortcuts, use **Take Screenshot**, then **Queue Planet Screenshot** with that image as its input. This keeps the original in the same private inbox without opening the app or changing your bag. Open **Shared screenshots** later to choose the journal and review it. Shortcuts itself still needs a physical-device test.
+- From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. Open **Journal → Review shared screenshots** in the design preview and tap the batch to choose its destination. The button appears while there are pictures to review. In build 70, open **Shared screenshots** from the opening screen. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
+- In Shortcuts, use **Take Screenshot**, then **Queue Planet Screenshot** with that image as its input. This keeps the original in the same private inbox without opening the app or changing your bag. Use the same review route when you return to Dear Planet. Shortcuts itself still needs a physical-device test.
 - In Dear Little Planet, tap **Add screenshots** from the home screen, Saved data, **Market**, **Today**, or an open planet, journal, plan, collection, crop bag, packing list or Ask Sprout. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
@@ -198,7 +204,7 @@ Choose **Preview printable book** to look through the book in the app, then tap 
 </p>
 <p align="center"><em>First launch and a sample planet in the iPhone simulator.</em></p>
 
-1. Tap **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
+1. Tap **Sample planet** on the opening screen or **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
 2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the pear trees**. It appears on both Footprints and Mingle.
 3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
 4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
@@ -247,7 +253,11 @@ In **Shortcuts**, look for **Dear Planet → Plan My First Move**. Try setting *
 
 Choose **Add goal** in the First Move toolbar to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
 
+In development builds with **A step of your own** in Today, tap **Add your own** for something like “Rearrange the porch.” Choose a duration or leave it untimed, then choose just today, daily, or weekly. The plan reserves the time for your open steps before fitting suggested goals. Tap a circle to check off that occurrence. Use **Change the plan** to edit or remove your steps.
+
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
+
+Use **Skip goal for now** to free time in this visit while keeping the goal on your plan. Use **Bring back** beside the goal to reconsider it. In previews with **Bring back what I left out**, you can restore several skipped goals at once. Today recalculates what fits in the same visit budget.
 
 ### Pick up where you left off
 

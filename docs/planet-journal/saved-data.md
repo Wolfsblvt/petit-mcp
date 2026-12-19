@@ -6,7 +6,9 @@ A saved Planet Card and an import from Files can describe the same planet. The j
 
 ## Connect a planet or import readings
 
-To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
+On the opening screen, choose **Find my planet**. If the game page asks you to sign in, do that there, then open the planet you want to keep. Tap **Read this card**, check the name, region and reading date, then choose **Keep on this iPhone** or **Keep on this device**. Older development builds call these buttons **Open HoYoLAB Planet Card**, **Review this card**, and **Save to this device**.
+
+The saved Card is available offline. It records the planet you opened. Account ownership and other roles are still unverified. If the game page fails to load the Card, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
 
 To update a previously saved HoYoLAB card, open its planet and tap **Saved readings → Refresh Planet Card**. Open the saved planet on the HoYoLAB page, review the new reading, and save it to return to the same timeline. The app checks both UID and region before reading and saving. To add a different planet, use **Open HoYoLAB Planet Card** on the home screen.
 
@@ -75,6 +77,8 @@ For a planet, **Save both files to this app’s folder** saves a copy of the rea
 To choose another location for the readings, use **Export this planet’s readings to Files** on the same screen. This second file holds the selected planet’s saved dates, sources, progress counters, observed resident names and favor levels and any profile activity, including login times. You can keep these exports in the app’s folder in Files and share them from Files, or save them to another private location. On the new installation, choose **Import progress readings** from the journal home screen. In Files, use **Browse** to open the folder where you saved or received the readings file. Select it to add the planet under **Imported planets**.
 
 Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
+
+Development builds that support personal steps include those steps and their checkmarks in the play-plan file. Look for **Your steps in this file** before restoring. An older file without the steps replaces the current plan with an empty list of personal steps.
 
 When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in the app’s folder. Open the same private folder for both files so you can find them together.
 

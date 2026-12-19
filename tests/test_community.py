@@ -441,7 +441,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     with patch("petit_mcp.catalogue.search", return_value={"status": "ok", "matches": [{"id": "furniture.2", "name": "Sample Stool"}]}):
                         found = await session.call_tool("search_catalogue", {"query": "Sample Stool"})
                         self.assertEqual(found.structuredContent["matches"][0]["id"], "furniture.2")
-                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag"):
+                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag", "plan_recipe_from_journal"):
                         uri = tools[name].meta["ui"]["resourceUri"]
                         self.assertEqual(uri, "ui://petit-planet/dishes-v1.html")
                         self.assertEqual(tools[name].meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
@@ -1320,6 +1320,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(old["status"], "newer_count_preserved")
                 with patch("petit_mcp.recipes.plan", return_value=recipe):
                     a, b = await asyncio.gather(*(answer(t, "plan_recipe_from_journal", {**role, "slug": "fixture"}) for t in (reader, bob)))
+                    preview = await answer(reader, "plan_recipe_from_journal", {**role, "slug": "fixture",
+                                           "counts_for_this_check": {item["item_id"]: 5}})
+                    self.assertEqual(preview["stock_comparison"]["status"], "covered_by_recorded_counts")
+                    self.assertEqual(preview["stock_comparison"]["records_used"][0]["source"], "this_check")
                 self.assertEqual(a["stock_comparison"]["slots"][0]["unfilled"], 3)
                 self.assertEqual(b["stock_comparison"]["status"], "covered_by_recorded_counts")
                 self.assertEqual(b["stock_comparison"]["batch_capacity"]["crafts_from_counted_stacks"], 1)

@@ -4,13 +4,14 @@ import test from "node:test";
 
 const source = await readFile(new URL("../../App/read-planet-card.js", import.meta.url), "utf8");
 const AsyncFunction = (async () => {}).constructor;
-const read = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", source);
+const read = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", "permissionHandler", "window", source);
 const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
 async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {},
-                      residents = [], npcs, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
+                      residents = [], npcs, permitRequest, duringResponse,
+                      codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
     card.querySelectorAll = selector => {
@@ -35,11 +36,27 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         const data = url.pathname.endsWith("/index")
             ? {codex, npc_list: npcs}
             : {main_land_name: "  Pebble  ", galaxy_name: "Little Dipper", nickname: "private name", level: "24", ...profile};
-        return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
+        return {ok: true, json: async () => {
+            if (duringResponse) await duringResponse(calls.length);
+            return {retcode: declined ? -1 : 0, data};
+        }};
     }
-    const result = await read(origin, document, {getEntriesByType: () => resources}, fetch, expectedRole);
+    const window = {webkit: {messageHandlers: {testPermission: {postMessage: permitRequest}}}};
+    const result = await read(origin, document, {getEntriesByType: () => resources}, fetch, expectedRole,
+                              permitRequest ? "testPermission" : null, window);
     return {result: JSON.parse(result), calls};
 }
+
+test("revoking a Card check during the first response admits no next request", async () => {
+    let revision = 1;
+    const startedRevision = revision;
+    const {result, calls} = await visit({
+        permitRequest: async () => revision === startedRevision,
+        duringResponse: async () => { revision += 2; }
+    });
+    assert.deepEqual(result, {status: "interrupted"});
+    assert.equal(calls.length, 1);
+});
 
 test("favor follows unique portraits across reordered lists without exporting assets or IDs", async () => {
     const a = "https://example.test/a", b = "https://example.test/b";

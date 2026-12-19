@@ -1,6 +1,6 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
 // Only return the fields shown in the review.
-async function readDisplayedCard(expected) {
+async function readDisplayedCard(expected, permitRequest) {
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
     function displayedUID() {
@@ -83,6 +83,8 @@ async function readDisplayedCard(expected) {
     const facts = {};
     let npcs;
     for (const [section, target] of resources) {
+        if (permitRequest && !await permitRequest()) return {status: "interrupted"};
+        if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
         let data;
         try {
             const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store"});
@@ -127,4 +129,7 @@ async function readDisplayedCard(expected) {
     return {status: "ok", reading: {role: {uid, server}, source: "HoYoLAB Planet Card",
                                      observed_at: new Date().toISOString(), facts}};
 }
-return JSON.stringify(await readDisplayedCard(expectedRole));
+const permitRequest = typeof permissionHandler === "string"
+    ? () => window.webkit.messageHandlers[permissionHandler].postMessage(null)
+    : null;
+return JSON.stringify(await readDisplayedCard(expectedRole, permitRequest));

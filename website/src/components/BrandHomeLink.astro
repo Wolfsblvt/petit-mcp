@@ -1,0 +1,11 @@
+---
+import { getImage } from "astro:assets";
+import artwork from "../../../brand/bundle/planet-journal/assets/lockup-default/on-light-2400x325.png";
+
+const { href = "/" } = Astro.props;
+const lockup = await getImage({ src: artwork, width: 576, format: "png" });
+---
+
+<a class="name name-lockup" href={href}>
+  <img src={lockup.src} {...lockup.attributes} alt="Dear Little Planet" />
+</a>

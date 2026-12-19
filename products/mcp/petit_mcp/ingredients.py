@@ -82,19 +82,20 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
                       set_aside: dict[str, int] | None = None, batch_size: int | None = None,
-                      reports: "GiftReports | None" = None) -> dict:
-    """Include just the dated records used by this recipe in the player's answer."""
+                      reports: "GiftReports | None" = None, counts_for_this_check: dict[str, int] | None = None) -> dict:
+    """Compare relevant dated records and optional one-off counts without saving them."""
     slots = recipe["requirements"]
     relevant = {}
     for slot in slots:
         for item in slot["alternatives"]:
             item_id = item["id"]
             relevant[item_id] = item.get("name") or relevant.get(item_id)
-    selected = []
-    for row in records:
-        item_id = row["item_id"]
+    selected_by_item = {row["item_id"]: row for row in records if row["item_id"] in relevant}
+    for item_id, quantity in (counts_for_this_check or {}).items():
         if item_id in relevant:
-            selected.append({**row, "name": relevant[item_id]} if relevant[item_id] else row)
+            selected_by_item[item_id] = {"item_id": item_id, "quantity": quantity, "source": "this_check"}
+    selected = [{**row, "name": relevant[item_id]} if relevant[item_id] else row
+                for item_id, row in selected_by_item.items()]
     counts = available_counts(selected, set_aside)
     comparison = compare_stock(slots, counts, batch_size=batch_size)
     if reports and reports.latest:
@@ -103,7 +104,7 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
         checks = []
         for row in selected:
             item = row["item_id"]
-            if not counts[item] or (item not in used and not comparison.get("batch_capacity")):
+            if row.get("source") == "this_check" or not counts[item] or (item not in used and not comparison.get("batch_capacity")):
                 continue
             if gifted := reports.after_count(item, row.get("name"), row["observed_at"]):
                 label = f"{row['name']} [{item}]" if row.get("name") else item
@@ -111,7 +112,9 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
                                "action": f"Recount {label} before cooking. A later gift may have used this stack."})
         if checks:
             comparison["recount_before_cooking"] = checks
-    return {**recipe, "stock_comparison": {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
+    has_temporary_count = any(row.get("source") == "this_check" for row in selected)
+    source = "includes one-off player counts" if has_temporary_count else "player-recorded counts"
+    return {**recipe, "stock_comparison": {"source": source, "role": {"uid": uid, "server": server},
             "records_used": selected, **comparison}}
 
 

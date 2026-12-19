@@ -31,21 +31,44 @@ extension HomeShopReading {
     }
 }
 
+private enum HarvestSlipPalette {
+    static let paper = Color(red: 1, green: 0.96, blue: 0.83)
+    static let ink = Color(red: 0.23, green: 0.14, blue: 0.22)
+    static let honey = Color(red: 1, green: 0.83, blue: 0.42)
+}
+
 /// Keep the copy action beside the recommendation that selected its destination.
 struct MarketAdviceView: View {
     let advice: MarketAdvice
     var travel: Binding<SaleTravel>?
+    var receipt = false
     @State private var copiedCode: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private func copyButton(_ code: String, backup: Bool = false) -> some View {
+    @ViewBuilder private func copyButton(_ code: String, backup: Bool = false) -> some View {
         let title = backup ? "Copy backup Star Code" : "Copy Star Code"
         let confirmation = backup ? "Backup Star Code copied" : "Star Code copied"
-        return Button(copiedCode == code ? confirmation : title) {
+        let button = Button {
             UIPasteboard.general.string = code
             copiedCode = code
+        } label: {
+            if receipt && !backup {
+                Text(copiedCode == code ? confirmation : title)
+                    .foregroundStyle(HarvestSlipPalette.paper)
+            } else {
+                Text(copiedCode == code ? confirmation : title)
+            }
         }
-        .buttonStyle(.borderless)
         .accessibilityValue(code)
+        if receipt && !backup {
+            if #available(iOS 26, *) {
+                button.buttonStyle(.glassProminent).tint(HarvestSlipPalette.ink)
+            } else {
+                button.buttonStyle(.borderedProminent).tint(HarvestSlipPalette.ink)
+            }
+        } else {
+            button.buttonStyle(.borderless)
+        }
     }
 
     private func alternative(_ option: HarvestBreakdown.Alternative) -> some View {
@@ -61,7 +84,10 @@ struct MarketAdviceView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let sale = advice.harvest {
                 if let total = sale.total {
-                    Text(total).font(.title2.bold()).monospacedDigit().textSelection(.enabled)
+                    Text(total).font(receipt ? .system(.largeTitle, design: .rounded, weight: .bold) : .title2.bold())
+                        .monospacedDigit().textSelection(.enabled)
+                        .contentTransition(receipt && !reduceMotion ? .numericText() : .identity)
+                        .animation(receipt && !reduceMotion ? .easeOut(duration: 0.18) : nil, value: total)
                 }
                 Text(sale.headline).font(.headline).textSelection(.enabled)
                 Text("Period ends \(sale.endsAt.formatted(date: .abbreviated, time: .standard))").font(.subheadline)
@@ -173,10 +199,12 @@ private struct ShopShelvesView: View {
 struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton
+    private let receivesReminders: Bool
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
-    @State private var mayEnableLiveChecks = false
+    @State private var reviewedForLiveChecks: UUID?
+    private var mayEnableLiveChecks: Bool { reviewedForLiveChecks == foregroundMarket.reviewEligibilityRevision }
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -190,13 +218,15 @@ struct HomeShopView: View {
     @State private var reminderEnd: Date?
     @State private var loadingDisplay = true
 
-    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton()) {
+    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton(), receivesReminders: Bool = true) {
         _reminderEnd = State(initialValue: reminderEnd)
         self.screenshots = screenshots
+        self.receivesReminders = receivesReminders
     }
 
     private func receiveReminder() {
-        guard case .shop(let end?) = requests.pending else { return }
+        // The phone book keeps this page mounted while another room is visible. Its root routes reminders.
+        guard receivesReminders, case .shop(let end?) = requests.pending else { return }
         requests.pending = nil
         reminderEnd = end
     }
@@ -253,7 +283,8 @@ struct HomeShopView: View {
                         }
                         Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: { enabled in
                             // Keep the reviewed permission available to manage in this visit, including after turning it off.
-                            if automaticGrant != nil { mayEnableLiveChecks = true }
+                            if automaticGrant != nil { reviewedForLiveChecks = foregroundMarket.reviewEligibilityRevision }
+                            guard !enabled || mayEnableLiveChecks else { return }
                             automaticGrant = enabled ? UUID().uuidString : nil
                         }))
                         .disabled(automaticGrant == nil && !mayEnableLiveChecks)
@@ -350,7 +381,7 @@ struct HomeShopView: View {
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet(previous: reading) { display in
                 reading = try await journal.save(display)
-                mayEnableLiveChecks = true
+                reviewedForLiveChecks = foregroundMarket.reviewEligibilityRevision
                 sample = nil
                 quantity = ""
                 failure = nil
@@ -393,7 +424,7 @@ struct HomeShopView: View {
                     defer { opening = false }
                     do {
                         reading = try await journal.importFile(url)
-                        mayEnableLiveChecks = false
+                        reviewedForLiveChecks = nil
                         sample = nil
                         quantity = ""
                     }
@@ -414,7 +445,7 @@ struct HomeShopView: View {
                 reading = try await journal.clearHistory(of: saved, keepSelected: keepSelected)
                 if !keepSelected {
                     ShopPeriodReminderView.cancelReminder()
-                    mayEnableLiveChecks = false
+                    reviewedForLiveChecks = nil
                     quantity = ""
                 }
                 failure = nil
@@ -719,8 +750,8 @@ private struct HarvestView: View {
     let sample: Bool
     let goals: PlayGoalJournal
     let updated: (HomeShopReading) -> Void
-    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
     @State private var travel = SaleTravel()
@@ -745,21 +776,43 @@ private struct HarvestView: View {
         }
     }
 
+    private var entries: [HarvestStack] {
+        choices.compactMap { bid -> HarvestStack? in
+            let key = bid.itemID ?? bid.label
+            guard let text = amounts[key], !text.isEmpty else { return nil }
+            return HarvestStack(crop: key, quantity: Int(text) ?? 0)
+        } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
+            HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
+        }
+    }
+
     var body: some View {
-        Group {
-            if width == .regular && !typeSize.isAccessibilitySize {
-                HStack(spacing: 0) {
-                    List { quantities }
-                    Divider()
-                    List { comparison }
-                }
-            } else {
-                List {
-                    quantities
-                    comparison
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 720 && !typeSize.isAccessibilitySize
+            let harvest = entries
+            TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
+                let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                let advice = validTarget && !harvest.isEmpty
+                    ? reading.harvestAdvice(harvest, at: at, targetDough: Int(target), travel: travel) : nil
+                if wide {
+                    HStack(alignment: .top, spacing: 28) {
+                        ScrollView { quantities.padding(.vertical, 18) }
+                            .frame(maxWidth: 435)
+                        ScrollView { comparison(advice, entries: harvest).padding(.vertical, 18) }
+                    }
+                } else {
+                    compact(advice, entries: harvest)
                 }
             }
+            .padding(.horizontal, wide ? 28 : 18)
+            .frame(maxWidth: 1250)
+            .frame(maxWidth: .infinity)
+            .scrollDismissesKeyboard(.interactively)
         }
+        .background { OrbitPalette.sky.ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
+        .tint(HarvestSlipPalette.honey)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationTitle("Compare my harvest")
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: reading) { display in
@@ -776,77 +829,142 @@ private struct HarvestView: View {
         }
     }
 
+    private func compact(_ advice: MarketAdvice?, entries: [HarvestStack]) -> some View {
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    quantities
+                    comparison(advice, entries: entries)
+                        .id("harvest-comparison")
+                }
+                .padding(.vertical, 18)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 8) {
+                if editing == nil, let total = advice?.harvest?.total {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                            page.scrollTo("harvest-comparison", anchor: .top)
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("See sale estimate").font(.caption.weight(.semibold))
+                                Text(total).font(.headline).monospacedDigit()
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.down").accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 44)
+                        .background(HarvestSlipPalette.honey, in: RoundedRectangle(cornerRadius: 16))
+                        .foregroundStyle(HarvestSlipPalette.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("harvest-result-jump")
+                    .accessibilityLabel("See sale estimate")
+                    .accessibilityValue(total)
+                }
+            }
+        }
+    }
+
     private func acceptDisplay(_ display: HomeShopReading) {
         retainedCrops = choices.filter { !(amounts[$0.itemID ?? $0.label] ?? "").isEmpty }
         reading = display
         updated(display)
     }
 
-    @ViewBuilder private var quantities: some View {
-        Section {
-            ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
-                let key = bid.itemID ?? bid.label
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(bid.label)
-                        if let id = bid.itemID { Text(id).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    Spacer()
-                    TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
-                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        .accessibilityLabel("Units of \(bid.label)").focused($editing, equals: .crop(key))
-                }
-            }
-            ForEach($others) { $other in
-                VStack(alignment: .leading) {
-                    TextField("Crop name or item ID", text: $other.crop)
-                        .focused($editing, equals: .extraCrop(other.id))
-                    TextField("Units to sell", text: $other.amount).keyboardType(.numberPad)
-                        .focused($editing, equals: .extraQuantity(other.id))
-                }
-            }.onDelete { others.remove(atOffsets: $0) }
-            Button("Add another crop") { others.append(ExtraCrop()) }
-        } header: {
+    private var quantities: some View {
+        VStack(alignment: .leading, spacing: 14) {
             Text(sample ? "Sample harvest" : "My harvest")
-        } footer: {
+                .font(.system(.title2, design: .rounded, weight: .bold))
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
+                    let key = bid.itemID ?? bid.label
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    layout {
+                        VStack(alignment: .leading) {
+                            Text(bid.label).font(.body.weight(.semibold))
+                            if let id = bid.itemID, choices.filter({ $0.label == bid.label }).count > 1 {
+                                Text(id).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                        TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }),
+                                  prompt: Text("Units").foregroundColor(.white.opacity(0.78)))
+                            .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            .monospacedDigit().padding(10)
+                            .frame(minWidth: 78, maxWidth: typeSize.isAccessibilitySize ? .infinity : 110, minHeight: 44)
+                            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityLabel("Units of \(bid.label)").focused($editing, equals: .crop(key))
+                    }
+                    .padding(.vertical, 9)
+                    Divider()
+                }
+                ForEach($others) { $other in
+                    let id = other.id
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("Crop name or item ID", text: $other.crop)
+                            .focused($editing, equals: .extraCrop(id))
+                        TextField("Units to sell", text: $other.amount).keyboardType(.numberPad)
+                            .focused($editing, equals: .extraQuantity(id))
+                        Button("Remove crop", role: .destructive) { others.removeAll { $0.id == id } }
+                            .font(.subheadline)
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.vertical, 12)
+                    Divider()
+                }
+                Button("Add another crop") { others.append(ExtraCrop()) }
+                    .font(.body.weight(.semibold)).padding(.vertical, 12)
+            }
+            .padding(.horizontal, 16)
+            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 24))
             Text("Enter the quantities available to sell. Leave other crops blank.")
+                .font(.footnote).foregroundStyle(.secondary)
+            TextField("Dough to raise (optional)", text: $target,
+                      prompt: Text("Dough to raise (optional)").foregroundColor(.white.opacity(0.78)))
+                .keyboardType(.numberPad).focused($editing, equals: .target)
+                .padding(14).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+            Text("Leave blank to compare every available stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
-        HarvestTarget(target: $target, editing: $editing)
+        .foregroundStyle(.white)
     }
 
-    private var comparison: some View {
-        Section("Where to sell") {
-            if !sample {
-                Button("Read current Starmigo prices") {
-                    editing = nil
-                    readingShop = true
+    private func comparison(_ advice: MarketAdvice?, entries: [HarvestStack]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Where to sell").font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 14) {
+                if !sample {
+                    Button("Read current Starmigo prices") {
+                        editing = nil
+                        readingShop = true
+                    }
+                    LabeledContent("Observed", value: reading.observedAt.formatted())
                 }
-                LabeledContent("Observed", value: reading.observedAt.formatted())
-            }
-            let entries = choices.compactMap { bid -> HarvestStack? in
-                let key = bid.itemID ?? bid.label
-                guard let text = amounts[key], !text.isEmpty else { return nil }
-                return HarvestStack(crop: key, quantity: Int(text) ?? 0)
-            } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
-                HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
-            }
-            if !validTarget { Text("Enter a positive whole Dough target.") }
-            else if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
-            else {
-                let dates = [Date.now] + reading.priceChanges()
-                TimelineView(.explicit(dates.sorted())) { context in
-                    let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
-                    MarketAdviceView(advice: reading.harvestAdvice(entries, at: at, targetDough: Int(target), travel: travel),
-                                     travel: $travel)
-                }
-                if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
-                if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-                    NavigationLink("Ask about this harvest") {
-                        PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries,
-                                   targetDough: Int(target), travel: travel)
+                if !validTarget { Text("Enter a positive whole Dough target.") }
+                else if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
+                else if let advice {
+                    if advice.harvest != nil { Text("Worked out, not kept").font(.caption.weight(.semibold)) }
+                    MarketAdviceView(advice: advice, travel: $travel, receipt: true)
+                    if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
+                    if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                        NavigationLink("Ask about this harvest") {
+                            PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries,
+                                       targetDough: Int(target), travel: travel)
+                        }
                     }
                 }
             }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(HarvestSlipPalette.paper, in: RoundedRectangle(cornerRadius: 24))
+            .foregroundStyle(HarvestSlipPalette.ink)
+            .environment(\.colorScheme, .light)
+            .tint(HarvestSlipPalette.ink)
         }
     }
 }

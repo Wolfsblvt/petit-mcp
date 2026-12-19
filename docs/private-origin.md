@@ -6,7 +6,7 @@ The private HTTP origin is a single-player MCP server for an operator who contro
 
 ## Check connection and freshness
 
-Ask “Are my planet and market readings current?” The **Reading status** card shows the last complete Planet Card, newer partial snapshots, the saved date of each planet section, home market shelves, visiting boards and web reward status separately. It also shows the most recent recorded refresh attempt and whether a market period has expired.
+Ask “Are my planet and market readings current?” The **Reading status** card shows the last saved date for the complete Planet Card, Starmigo home shop and HoYoLAB web check-in. Open **Reading details** for partial snapshots, per-section dates, market shelves and visiting boards, and the most recent recorded attempt for each source.
 
 When the collector offers a refresh action, choose the source you need. The card checks saved reading dates afterward and reports whether new readings were actually confirmed. **Check saved readings** checks the dates without requesting another refresh. If sign-in is required, follow the collector's reconnect instructions and check again after signing in.
 
@@ -240,7 +240,7 @@ ChatGPT Sites can also publish an MCP server as a plugin, with separate permissi
 | --- | --- |
 | The tool is missing or the server rejects the request | Check the MCP entry in this client and the OAuth account allowed by the installation. Use a fresh chat after reconnecting the assistant. |
 | `no_saved_observations` | Tool access worked. Check whether a collector has written to this installation’s journal. |
-| A collector result says `sign_in_required` | The assistant reached the MCP. Reconnect the affected source on the collector host using its existing browser profile. Close the sign-in window, then refresh that source and check that its saved date advances. [Reconnect the collector](DEVELOPMENT.md#sign-in-or-reconnect-the-collector) |
+| A collector result says `sign_in_required` | The assistant reached the MCP. Reconnect the affected source through the collector’s configured sign-in route, then check that a newer reading appears. A separate collector’s receipt identifies the affected source. Its operator can confirm which browser session it uses. [Reconnect a dedicated collector](DEVELOPMENT.md#sign-in-or-reconnect-the-collector) |
 | Dates for only some sources, or dates outside the current price period | Check collector status and use a [targeted refresh](#refresh-during-play). The shop and each board report their own timestamps. |
 | Recent readings for the intended planet and shop | Try “I have fifteen minutes. What should I do first?” |
 

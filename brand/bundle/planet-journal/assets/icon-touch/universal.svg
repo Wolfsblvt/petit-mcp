@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+<title>Planet Journal · Daybreak · Sprout</title>
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#363775"/><stop offset=".45" stop-color="#259fb8"/><stop offset="1" stop-color="#115478"/></linearGradient>
+ <linearGradient id="sun" x2=".2" y2="1"><stop stop-color="#fffa9a"/><stop offset=".64" stop-color="#ffb331"/><stop offset="1" stop-color="#ff7440"/></linearGradient>
+ <linearGradient id="land" x2=".8" y2=".6"><stop stop-color="#eff57d"/><stop offset=".48" stop-color="#9cdf55"/><stop offset="1" stop-color="#4fbe70"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#72e4ce"/><stop offset="1" stop-color="#118bbb"/></linearGradient>
+ <linearGradient id="pages"><stop stop-color="#ffdf91"/><stop offset=".4" stop-color="#fff5c3"/><stop offset=".5" stop-color="#dc8a47"/><stop offset=".56" stop-color="#ffe17f"/><stop offset="1" stop-color="#fff3ac"/></linearGradient>
+ <path id="shape" d="M75 199Q162 155 256 216Q345 155 437 199V349Q345 324 256 383Q156 322 75 349Z"/>
+ <path id="fir" d="M0 -88Q-8 -56 -28 -31L-16 -32L-38 0H38L16 -32L28 -31Q8 -56 0 -88" stroke-linejoin="round" stroke-width="8"/>
+</defs>
+<path fill="url(#sky)" d="M0 0H512V512H0Z"/>
+<circle cx="256" cy="191" r="138" fill="#ffffc7" opacity=".14"/>
+<ellipse cx="256" cy="151" rx="175" ry="45" transform="rotate(-4 256 151)" stroke="#ffcc6a" stroke-width="14" fill="none"/>
+<circle cx="256" cy="191" r="119" fill="url(#sun)"/>
+<path d="M253 91Q247 37 189 42Q187 91 253 91" fill="#53c477"/>
+<path d="M253 91Q257 27 332 31Q322 94 253 91" fill="#bbf571"/>
+<path d="M255 90Q277 69 297 56" fill="none" stroke="#55c469" stroke-width="9" stroke-linecap="round"/>
+<g fill="#512b41"><ellipse cx="193" cy="139" rx="13" ry="19"/><ellipse cx="319" cy="139" rx="13" ry="19"/></g>
+<g fill="#fffbd0"><circle cx="190" cy="132" r="4"/><circle cx="316" cy="132" r="4"/></g>
+<ellipse cx="171" cy="169" rx="21" ry="11" fill="#ff7972"/>
+<ellipse cx="341" cy="169" rx="21" ry="11" fill="#ff7972"/>
+<path d="M234 150Q256 155 278 150Q276 181 256 181Q236 181 234 150" fill="#692a43"/>
+<path d="M242 174Q256 163 270 174Q256 189 242 174" fill="#ff8c77"/>
+<path d="M81 151A175 45 0 0 0 431 151" transform="rotate(-4 256 151)" stroke="#fff5c3" stroke-width="14" fill="none"/>
+<path fill="#fff9cd" d="M75 64q4 23 25 27q-21 4 -25 27q-4 -23 -25 -27q21 -4 25 -27M416 41q3 19 21 22q-18 3 -21 22q-3 -19 -21 -22q18 -3 21 -22"/>
+<path fill="#093d55" opacity=".7" d="M55 231Q139 182 256 244Q360 182 457 231L457 399Q456 418 437 414Q344 388 273 438Q255 450 239 438Q162 390 74 414Q54 418 55 398Z"/>
+<use href="#shape" transform="translate(0 41)" fill="url(#pages)" stroke="#ff693d" stroke-width="33" stroke-linejoin="round"/>
+<use href="#shape" transform="translate(0 32)" fill="url(#pages)" stroke="#ffda87" stroke-width="12" stroke-linejoin="round"/>
+<use href="#shape" transform="translate(0 16)" fill="url(#pages)" stroke="#fff4cc" stroke-width="15" stroke-linejoin="round"/>
+<use href="#shape" fill="url(#land)" stroke="#fffbe0" stroke-width="15" stroke-linejoin="round"/>
+
+<path fill="#249f66" d="M75 245Q150 193 270 292Q358 204 437 226V349Q345 324 256 383Q156 322 75 349Z"/>
+<path fill="#147262" d="M75 294Q169 247 256 333Q350 254 437 272V349Q345 324 256 383Q156 322 75 349Z"/>
+<use href="#fir" transform="translate(133 268) scale(.98)" fill="#096a59" stroke="#096a59"/>
+<use href="#fir" transform="translate(94 290) scale(.65)" fill="#065355" stroke="#065355"/>
+<use href="#fir" transform="translate(402 244) scale(1.05)" fill="#0b7860" stroke="#0b7860"/>
+<use href="#fir" transform="translate(360 252) scale(.64)" fill="#065355" stroke="#065355"/>
+<path fill="url(#sea)" stroke="#adf8d3" stroke-width="5" d="M256 378Q110 318 226 291C313 270 267 255 227 241Q357 277 269 304Q209 323 310 352Q280 363 256 378Z"/>
+<path d="M256 217V382" stroke="#122c51" opacity=".19" stroke-width="6"/>
+<path d="M335 356Q360 348 379 349V431L356 416L335 440Z" fill="#ed4939"/>
+</svg>

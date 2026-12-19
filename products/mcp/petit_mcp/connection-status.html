@@ -1,13 +1,17 @@
-    <section id="card" hidden>
-      <header class="gift-intro">
-        <p class="label">Your connections</p>
-        <h1>Reading status</h1>
+    <section id="card" class="reading-status" hidden>
+      <header>
+        <p class="reading-eyebrow">Reading status</p>
+        <h1 id="connection-summary"></h1>
       </header>
-      <div id="connection-sources"></div>
+      <ul id="connection-overview" class="reading-overview"></ul>
       <section id="connection-reconnect" class="gift-clues" hidden></section>
-      <button id="connection-check" class="goal-choice" type="button" hidden>Check saved readings</button>
       <p id="connection-feedback" class="source" role="status"></p>
-      <p id="connection-coverage" class="source"></p>
+      <div class="reading-actions">
+        <button id="connection-check" class="goal-choice" type="button" hidden>Check saved readings</button>
+        <button id="connection-details" type="button" aria-controls="connection-sources" aria-expanded="false">Reading details</button>
+      </div>
+      <div id="connection-sources" hidden></div>
+      <p id="connection-coverage" class="source" hidden></p>
     </section>
     <script>
     const toolName = "get_connection_status";
@@ -107,6 +111,28 @@
     }
     function showConnection(data) {
       connectionReport = data;
+      const signedOut = Object.keys(sourceLabels).filter(source => latestAttempt(data, source)?.status === "sign_in_required");
+      byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
+        : signedOut.length > 1 ? "Some sources need sign-in."
+        : data.status === "no_saved_observations" ? "No readings saved yet." : "Here are your last saved readings.";
+      byId("connection-overview").replaceChildren(...Object.entries(sourceLabels).map(([source, label]) => {
+        const times = observationTimes(data, source);
+        const stamp = source === "market" ? times.shop : Object.values(times)
+          .filter(value => Number.isFinite(Date.parse(value))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+        const attempt = latestAttempt(data, source);
+        const row = element("li");
+        const words = element("div");
+        words.append(element("strong", label));
+        if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
+        else if (source === "market" && data.market_views.shop?.crop_period_expired === true)
+          words.append(element("small", "Home crop bids expired"));
+        const date = Date.parse(stamp);
+        const known = Number.isFinite(date);
+        const time = element("span", known ? seenAt(stamp) : "Not read yet", "reading-time");
+        time.dataset.known = String(known);
+        row.append(words, time);
+        return row;
+      }));
       byId("connection-sources").replaceChildren(...Object.keys(sourceLabels).map(source => sourcePanel(data, source)));
       const reconnect = byId("connection-reconnect");
       reconnect.replaceChildren();
@@ -165,6 +191,12 @@
         if (connectionBusy) return;
         setConnectionBusy(true, "Checking saved readings…");
         checkReadings();
+      };
+      byId("connection-details").onclick = () => {
+        const details = byId("connection-sources");
+        details.hidden = !details.hidden;
+        byId("connection-coverage").hidden = details.hidden;
+        byId("connection-details").setAttribute("aria-expanded", String(!details.hidden));
       };
       showConnection(data);
       setConnectionBusy(false, "");

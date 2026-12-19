@@ -31,6 +31,7 @@ struct ScreenshotButton: View {
     var cards: DeviceJournal?
     var shared: SharedScreenshots.Batch?
     var place: String?
+    var title: String?
     var changed: () -> Void = {}
     @State private var presenting = false
     @State private var target: FirstMoveView.Planet?
@@ -69,8 +70,12 @@ struct ScreenshotButton: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            Label("Add screenshots", systemImage: "photo.badge.plus")
-                .labelStyle(.iconOnly)
+            if let title {
+                Label(title, systemImage: "photo.badge.plus")
+            } else {
+                Label("Add screenshots", systemImage: "photo.badge.plus")
+                    .labelStyle(.iconOnly)
+            }
         }
     }
 }
@@ -807,6 +812,7 @@ private struct ScreenshotCard: View {
     let advance: () -> Void
     @State private var data: Data?
     @State private var slotImage: CGImage?
+    @State private var viewingOriginal = false
     @State private var started = false
     private var scope: PlayGoalScope { item.scope }
 
@@ -817,6 +823,10 @@ private struct ScreenshotCard: View {
                 if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
                 if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
+                    Button("View full screenshot") { viewingOriginal = true }
+                        .fullScreenCover(isPresented: $viewingOriginal) {
+                            ScreenshotDetail(image: image) { viewingOriginal = false }
+                        }
                     if let source = slotImage {
                         BackpackStrip(source: source, slots: item.slots, scope: scope,
                                       known: item.bag + item.otherStacks, ingredients: item.ingredients,
@@ -1048,6 +1058,46 @@ private struct ScreenshotCard: View {
             } catch { item.problem = "Check the bag. A later edit may have changed these counts." }
         }
     }
+}
+
+private struct ScreenshotDetail: View {
+    let image: UIImage
+    let close: () -> Void
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geometry in
+                let viewport = geometry.size
+                let fit = min(viewport.width / image.size.width, viewport.height / image.size.height)
+                let scale = fit * bounded(zoom * pinch)
+                ScrollView([.horizontal, .vertical]) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .frame(width: image.size.width * scale, height: image.size.height * scale)
+                        .accessibilityLabel("Original screenshot")
+                        .frame(minWidth: viewport.width, minHeight: viewport.height)
+                        .simultaneousGesture(MagnificationGesture()
+                            .updating($pinch) { value, state, _ in state = value }
+                            .onEnded { value in zoom = bounded(zoom * value) })
+                }
+                .background(.black)
+            }
+            .navigationTitle("Screenshot")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done", action: close) }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("Fit screenshot") { zoom = 1 }.disabled(zoom == 1)
+                    Spacer()
+                    Button("Zoom in") { zoom = bounded(zoom * 2) }.disabled(zoom >= 6)
+                }
+            }
+        }
+    }
+
+    private func bounded(_ value: CGFloat) -> CGFloat { min(max(value, 1), 6) }
 }
 
 private extension CGImage {

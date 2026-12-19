@@ -1,10 +1,13 @@
     <section id="card" hidden>
       <header class="gift-intro">
-        <p class="label">Game calendar</p>
-        <h1 id="calendar-headline">Plan ahead</h1>
+        <p class="label" id="calendar-kind">Game calendar</p>
+        <h1 id="calendar-headline"></h1>
         <p id="calendar-date-label"></p>
         <p id="calendar-observed" class="source"></p>
       </header>
+      <section id="calendar-week" aria-label="Deadlines in the next seven game days" hidden>
+        <ol class="calendar-timeline" id="calendar-week-events"></ol>
+      </section>
       <form id="calendar-form" class="calendar-date options" hidden>
         <label for="calendar-date">In-game date</label>
         <input id="calendar-date" type="date" required>
@@ -19,6 +22,7 @@
         <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
       </section>
       <section id="calendar-event-section" hidden>
+        <h2 id="calendar-other-heading" hidden>Other event windows</h2>
         <ol class="calendar-timeline" id="calendar-events"></ol>
         <p id="calendar-event-coverage" class="source"></p>
       </section>
@@ -31,6 +35,34 @@
     let mode = "rotation";
 
     function dateLabel(value) { return value.replace("T", " "); }
+    function publishedDay(value) { return Date.parse((value ?? "").slice(0, 10) + "T00:00:00Z"); }
+    function eventWeek(report) {
+      // Compare published calendar days. Neither an offset nor the viewer's time zone moves the listed day.
+      const start = publishedDay(report.starting);
+      const end = start + 7 * 86400000;
+      return report.events.filter(event => {
+        const day = publishedDay(event.ends);
+        return day >= start && day < end;
+      }).sort((a, b) => publishedDay(a.ends) - publishedDay(b.ends));
+    }
+    function answer(report, deadlines) {
+      if (mode === "rotation") {
+        const windows = report.market.filter(row => row.start.slice(0, 10) <= report.starting &&
+                                                   row.end.slice(0, 10) >= report.starting);
+        if (windows.length > 1) return "The featured crop window changes on this game date.";
+        const crops = windows[0]?.featured_crops ?? [];
+        if (crops.length === 0) return "Featured crops are unknown for this game date.";
+        if (crops.length > 3) return crops.length + " crops are featured on this game date.";
+        const names = new Intl.ListFormat("en").format(crops);
+        return names + (crops.length === 1 ? " is featured" : " are featured") + " on this game date.";
+      }
+
+      const partial = report.total_matching > report.events.length;
+      if (deadlines === 0) return partial ? "See the published dates in this list." : "No published deadlines in the next 7 game days.";
+      const count = deadlines === 1 ? "1 published deadline" : deadlines + " published deadlines";
+      return (partial ? "At least " : "") + count + " in the next 7 game days.";
+    }
+
     function drawWindows(id, rows, day, name) {
       const list = byId(id);
       list.replaceChildren();
@@ -44,14 +76,22 @@
       }
       if (!rows.length) list.append(element("li", "No published windows from this date.", "source"));
     }
-    function drawEvents(report) {
+    const weekday = new Intl.DateTimeFormat("en", {weekday: "short", timeZone: "UTC"});
+
+    function drawEvents(report, week) {
       const list = byId("calendar-events");
+      const weekList = byId("calendar-week-events");
+      const weekSet = new Set(week);
+      const remaining = report.events.filter(event => !weekSet.has(event));
+      weekList.replaceChildren();
       list.replaceChildren();
-      for (const event of report.events) {
+      for (const event of [...week, ...remaining]) {
         const entry = element("li", "");
+        const thisWeek = weekSet.has(event);
         const current = event.window === "listed_current";
-        entry.dataset.overlap = String(current);
-        const label = event.window === "upcoming" ? "Upcoming · " + dateLabel(event.starts)
+        entry.dataset.overlap = String(thisWeek || current);
+        const label = thisWeek ? weekday.format(publishedDay(event.ends)) + " · Deadline"
+          : event.window === "upcoming" ? "Upcoming · " + dateLabel(event.starts)
           : event.window === "end_unknown" ? "End unknown" : event.ends ? "Published deadline" : "Until claimed";
         let ending = event.ends ? "Ends " + dateLabel(event.ends) : event.until_claimed ? "Check remaining reward eligibility in game" : "End date unknown";
         entry.append(element("p", label, "label"), element("h3", event.name), element("p", ending, "source"));
@@ -76,12 +116,14 @@
           };
           entry.append(link);
         }
-        list.append(entry);
+        (thisWeek ? weekList : list).append(entry);
       }
       if (!report.events.length) list.append(element("li", "No published event windows from this date.", "source"));
       if (Number.isInteger(report.total_matching) && report.total_matching > report.events.length)
         list.append(element("li", `Showing ${report.events.length} of ${report.total_matching} published events.`, "source"));
       byId("calendar-event-coverage").textContent = report.coverage;
+      byId("calendar-week").hidden = week.length === 0;
+      byId("calendar-other-heading").hidden = week.length === 0 || remaining.length === 0;
     }
     function showCalendar(report) {
       byId("calendar-date-label").textContent = "From " + report.starting;
@@ -89,9 +131,12 @@
       dateField.value = report.starting;
       byId("calendar-rotations").hidden = mode === "events";
       byId("calendar-event-section").hidden = mode !== "events";
-      byId("calendar-headline").textContent = mode === "events" ? "Event deadlines" : "Plan ahead";
-      if (mode === "events") drawEvents(report);
+      byId("calendar-kind").textContent = mode === "events" ? "Event deadlines" : "Game calendar";
+      const week = mode === "events" ? eventWeek(report) : [];
+      byId("calendar-headline").textContent = answer(report, week.length);
+      if (mode === "events") drawEvents(report, week);
       else {
+        byId("calendar-week").hidden = true;
         drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
         drawWindows("calendar-seasons", report.seasons, report.starting, row => row.season.charAt(0).toUpperCase() + row.season.slice(1));
       }

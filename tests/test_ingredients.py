@@ -16,6 +16,27 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_recipe_uses_temporary_counts_without_replacing_dated_stacks(self):
+        role = {"uid": "42", "server": "garden"}
+        recipe = {"status": "ok", "requirements": [slot("Wheat", 4, "crop.1"), slot("Eggs", 2, "pantry.2")]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch.object(recipes, "plan", return_value=recipe):
+            server.record_bag_counts(**role, counts={"crop.1": 4})
+            server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.fromisoformat("2099-01-01T10:00:00Z"), gift="crop.1")
+            before = server.list_ingredient_counts(**role)
+            args = {**role, "slug": "loaf"}
+            checked = await server.plan_recipe_from_journal(**args, counts_for_this_check={"pantry.2": 2, "crop.9": 1})
+            stock = checked["stock_comparison"]
+            self.assertEqual(stock["status"], "covered_by_recorded_counts")
+            self.assertEqual([row["item_id"] for row in stock["recount_before_cooking"]], ["crop.1"])
+            self.assertEqual({row["item_id"]: row["source"] for row in stock["records_used"]},
+                             {"crop.1": "player_report", "pantry.2": "this_check"})
+            zero = await server.plan_recipe_from_journal(**args, counts_for_this_check={"pantry.2": 0})
+            self.assertEqual(zero["stock_comparison"]["status"], "need_more_ingredients")
+            saved = await server.plan_recipe_from_journal(**args)
+            self.assertEqual(saved["stock_comparison"]["status"], "check_unrecorded_counts")
+            self.assertEqual(server.list_ingredient_counts(**role), before)
+
     async def test_matching_goals_share_each_stack_and_include_even_nonmatching_recipes(self):
         role = {"uid": "42", "server": "garden"}
         def fixture(slug, crafts, language):

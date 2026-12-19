@@ -257,7 +257,7 @@ extension View {
     }
 }
 
-private struct PlayPlanFiles: View {
+struct PlayPlanFiles: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let readings: [PlanetReading]
@@ -277,6 +277,18 @@ private struct PlayPlanFiles: View {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
                     Text("On this device: " + summary(preview.current))
+                    if !preview.incoming.personalSteps.isEmpty {
+                        DisclosureGroup("Your steps in this file") {
+                            ForEach(preview.incoming.personalSteps) { step in
+                                Text(step.title + " · " + step.repeats.label)
+                            }
+                        }
+                    }
+                    if !preview.current.personalSteps.isEmpty {
+                        Text(preview.incoming.personalSteps.isEmpty
+                             ? "This file has no personal steps. Restoring clears the steps you added."
+                             : "Restoring replaces the steps you added, including their checkmarks.")
+                    }
                     if !preview.incoming.collectionNotes.isEmpty || !preview.current.collectionNotes.isEmpty {
                         DisclosureGroup("Collection notes in file (\(preview.incoming.collectionNotes.count))") {
                             ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description) }
@@ -339,7 +351,7 @@ private struct PlayPlanFiles: View {
                     }
                     JournalImportButton(title: "Import a plan from Files", select: readPlan)
                 } footer: {
-                    Text("The file contains this plan’s goals, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
+                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
                 }
                 if let role = scope.role, !readings.isEmpty {
                     Section {
@@ -402,7 +414,7 @@ private struct PlayPlanFiles: View {
     }
 
     private func summary(_ plan: PlayGoals) -> String {
-        "\(plan.goals.count) goals · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
+        "\(plan.goals.count) goals · \(plan.personalSteps.count) personal steps · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
             + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
     }
 }

@@ -1,12 +1,19 @@
     <section id="card" class="setup-card" hidden>
       <header class="visit-opening">
         <p class="label">Setup checklist</p>
-        <h1 id="setup-title"></h1>
+        <h1 id="setup-verdict"></h1>
+        <h2 id="setup-title"></h2>
         <p id="setup-summary"></p>
         <p id="setup-date" class="source"></p>
         <p id="setup-feedback" class="source" role="status"></p>
       </header>
-      <section aria-label="Required items" id="setup-items"></section>
+      <section aria-label="Required items" id="setup-items">
+        <div id="setup-first-items"></div>
+        <details id="setup-more" hidden>
+          <summary></summary>
+          <div id="setup-more-items"></div>
+        </details>
+      </section>
       <section id="setup-stops" class="seed-stops" hidden></section>
       <p class="source" id="setup-coverage"></p>
     </section>
@@ -126,6 +133,21 @@
       return row;
     }
 
+    function setupPriority({match}) {
+      if (match?.recount) return 0;
+      if (match?.needed > 0) return 1;
+      return match?.needed === 0 ? 3 : 2;
+    }
+
+    function setupVerdict(rows, catalogueUnavailable) {
+      if (catalogueUnavailable) return "Check the requirements in game";
+      const {requirement, match} = rows[0];
+      if (match?.recount) return "Recount " + requirement.name + " before gathering";
+      if (match?.needed > 0) return "Gather " + match.needed + " × " + requirement.name;
+      if (match?.needed === 0) return "Recorded counts cover this setup";
+      return "Check " + requirement.name + " first";
+    }
+
     function render(result) {
       const data = result?.structuredContent;
       if (toolArguments?.goal_id && !setupRequestMatches(data, toolArguments)) {
@@ -143,19 +165,28 @@
         const namedItem = named.get(index);
         const match = items.get(namedItem?.id);
         return {requirement, match, namedItem, unresolved: unresolved.get(index), index};
-      });
+      }).sort((left, right) => setupPriority(left) - setupPriority(right));
       const covered = rows.filter(({match}) => match?.needed === 0).length;
       const gaps = rows.filter(({match}) => Number.isSafeInteger(match?.needed) && match.needed > 0).length;
       const unknown = rows.length - covered - gaps;
-      byId("setup-title").textContent = data.setup_name || "Gather for your setup";
+      byId("setup-verdict").textContent = setupVerdict(rows, catalogueUnavailable);
+      byId("setup-title").textContent = data.setup_name || "";
+      byId("setup-title").hidden = !data.setup_name;
       byId("setup-summary").textContent = [covered && covered + " covered by recorded counts", gaps && gaps + " short",
         unknown && unknown + " to check"].filter(Boolean).join(" · ");
       byId("setup-date").textContent = data.reference_read_at ? "Miracle Parade · Published checklist · Read " + seenAt(data.reference_read_at)
-        : "Screenshot · " + (data.captured_at ? seenAt(data.captured_at) : "Capture date unknown");
+        : data.captured_at ? "Screenshot · " + seenAt(data.captured_at) : "Checklist supplied in chat · Capture date unknown";
       byId("setup-feedback").textContent = "";
       const canChoose = Boolean(hostCapabilities.serverTools && setupRequestMatches(data, toolArguments));
-      byId("setup-items").replaceChildren(...rows.map(({requirement, match, namedItem, unresolved, index}) =>
-        setupRow(data, index, requirement, match, namedItem, unresolved, catalogueUnavailable, canChoose)));
+      const cards = rows.map(({requirement, match, namedItem, unresolved, index}) =>
+        setupRow(data, index, requirement, match, namedItem, unresolved, catalogueUnavailable, canChoose));
+      byId("setup-first-items").replaceChildren(...cards.slice(0, 3));
+      const additional = cards.slice(3);
+      const more = byId("setup-more");
+      more.hidden = additional.length === 0;
+      more.querySelector("summary").textContent =
+        additional.length === 1 ? "1 more requirement" : additional.length + " more requirements";
+      byId("setup-more-items").replaceChildren(...additional);
 
       const stops = byId("setup-stops");
       stops.replaceChildren();

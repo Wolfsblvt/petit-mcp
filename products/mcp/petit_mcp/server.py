@@ -791,17 +791,19 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
     return journal().forget_ingredient(uid, server, item_id)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
-                                   find_stops: bool = False) -> dict[str, Any]:
-    """Compare a recipe with dated counts and show the largest counted batch. Set find_stops for missing ingredient locations."""
+                                   find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:
+    """Compare a recipe with dated counts. If the player gives a count in follow-up, pass it by catalogue item ID
+    in counts_for_this_check to use it for this answer without saving it. Zero is a reported count.
+    Set find_stops for missing ingredient locations."""
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
         return recipe
     book = journal()
     plan = plan_from_records(recipe, uid, server, book.ingredient_counts(uid, server), batch_size=crafts,
-                             reports=visits.GiftReports(book.gift_times(uid, server)))
+                             reports=visits.GiftReports(book.gift_times(uid, server)), counts_for_this_check=counts_for_this_check)
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
@@ -965,7 +967,7 @@ class ReturningBrief(TypedDict):
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
                                server: Region | None = None, source: ReadingSource | None = None,
                                collection_offset: ReportOffset = 0) -> ReturningBrief:
-    """Compare progress, Neighbor names, bids and shelves. Give since for named player collection reports too.
+    """Compare progress, Neighbor names and reported favor, bids and shelves. Give since for named player collection reports too.
     Source filters only planet counters. For more reports keep the planet and since, and pass next_offset as collection_offset."""
     book = journal()
     card = get_saved_planet(uid, server)
@@ -1576,7 +1578,8 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     @app.resource(CHECK_IN_VIEW, title="Web check-in", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def check_in_view() -> str:
         """Browse the returned calendar and compare claim counts inside the card."""
-        return _assistant_card("web-check-in.html").replace('"get_web_check_in"', f'"{check_in_tool}"')
+        card = _assistant_card("web-check-in.html")
+        return card.replace('"get_web_check_in"', f'"{check_in_tool}"').replace("__CHECK_IN_PAGE__", checkin.PAGE)
 
     @app.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def play_plan_view() -> str:
