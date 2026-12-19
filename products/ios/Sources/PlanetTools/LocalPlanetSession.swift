@@ -1412,7 +1412,7 @@ public struct LocalPlanetSession: Sendable {
     /// Use the same ranked visit for the advice, wanted item and native shortcut.
     public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
                                   focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool = false,
-                                  lowestFavorFirst: Bool = false) -> [String] {
+                                  lowestFavorFirst: Bool = false, includeCollectionLine: Bool = true) -> [String] {
         let firstPackingID = agenda.packingGoals.first?.id
         let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
                                   lowestFavorFirst: lowestFavorFirst)
@@ -1441,14 +1441,14 @@ public struct LocalPlanetSession: Sendable {
             if let task { lines.append(task) }
             if let wanted { lines.append(wanted.wantedAdvice) }
         }
-        if let visit {
+        if includeCollectionLine, let visit {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
         }
         if !interactiveRows, let suggestion = round?.additionalVisit {
             let order = lowestFavorFirst ? " Lowest recorded favor first among extra stops. Unknown levels last." : ""
             lines.append(suggestion + order + " Time needed is unknown.")
         }
-        if lines.isEmpty && task == nil && wanted == nil && round?.additionalStop == nil {
+        if lines.isEmpty && visit == nil && task == nil && wanted == nil && round?.additionalStop == nil {
             if let goal = agenda.needsEstimate.first {
                 lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
             } else if agenda.outsideBudget.isEmpty {

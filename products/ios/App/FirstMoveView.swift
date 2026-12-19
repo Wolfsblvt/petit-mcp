@@ -450,7 +450,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                visit: suggestion, focus: focus,
                                                                rosterCard: saved.rosterCard,
-                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst)
+                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst,
+                                                               includeCollectionLine: !inBook)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
@@ -497,8 +498,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                         .disabled(updating)
                     }
+                    if inBook, let suggestion {
+                        collectionReading(suggestion, focus: focus, leading: leading && wanted == nil)
+                    }
                     ForEach(Array(advice.enumerated().dropFirst(agenda.selected.count)), id: \.offset) { index, line in
-                        Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
+                        let leads = index == 0 && leading && wanted == nil && (!inBook || suggestion == nil)
+                        Text(line).font(leads ? .headline : .body)
                             .textSelection(.enabled)
                     }
                     if let suggestion {
@@ -794,6 +799,31 @@ private struct FirstMoveDetails<Controls: View>: View {
             if inBook, let saved { bagGap(for: saved) }
             suggestions(at: now, visit: visit, agenda: agenda)
         }
+    }
+
+    private func collectionReading(_ reading: CollectionVisit, focus: CollectionFocus, leading: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Open \(reading.category.capitalized) in your Omnidex")
+                .font(leading ? .title3.weight(.semibold) : .headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("today-collection-action")
+            Text("\(reading.collected) of \(reading.total) discoveries")
+                .font(.subheadline)
+                .accessibilityIdentifier("today-collection-count")
+            if reading.total > 0 {
+                ProgressView(value: Double(reading.collected), total: Double(reading.total))
+                    .tint(OrbitPalette.honey)
+                    .accessibilityHidden(true)
+            }
+            Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                .font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("today-collection-source")
+            Text("\(focus.title) · Time needed is unknown")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 7)
+        .textSelection(.enabled)
+        .listRowBackground(Color.white.opacity(0.10))
     }
 
     @ViewBuilder private func bookReadings(at now: Date) -> some View {
