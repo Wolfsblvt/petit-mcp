@@ -4,11 +4,21 @@ import XCTest
 final class JournalNavigationTests: XCTestCase {
     func testYourPlanetOpensCopiesAndSproutWithoutConnecting() throws {
         continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
         let app = XCUIApplication()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launch()
 
         XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            let window = app.windows.firstMatch
+            let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.frame.width > window.frame.height
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
+        }
         app.buttons["Connection"].tap()
         app.buttons["open-planet-overview"].tap()
 
@@ -26,7 +36,12 @@ final class JournalNavigationTests: XCTestCase {
         if !sprout.isHittable { goBack(in: app) }
         XCTAssertTrue(sprout.waitForExistence(timeout: 10), app.debugDescription)
         sprout.tap()
-        XCTAssertTrue(app.buttons["Sprout chat provider"].waitForExistence(timeout: 10), app.debugDescription)
+        let provider = app.descendants(matching: .any)["planet-overview-provider"].firstMatch
+        XCTAssertTrue(provider.waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertLessThan(sprout.frame.midX, provider.frame.midX)
+            XCTAssertTrue(app.buttons["Close Your planet"].exists)
+        }
     }
 
     func testIPadPlanetCardStaysBesideItsReading() throws {

@@ -19,7 +19,7 @@ struct PlanetJournalView: View {
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
     @State private var showingPlanetOverview = false
-    @State private var overviewPage: PlanetOverviewPage? = .readings
+    @State private var overviewPage: PlanetOverviewPage = .readings
     @State private var managingData = false
     @State private var showingReadingSettings = false
     @State private var confirmingSignOut = false
@@ -602,18 +602,51 @@ struct PlanetJournalView: View {
     private func planetOverview(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, inBook: Bool) -> some View {
         Group {
             if inBook {
-                NavigationSplitView {
-                    overviewList(initial: initial, selection: $overviewPage)
-                        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
-                } detail: {
-                    overviewDestination(overviewPage ?? .readings, planets: planets, initial: initial)
+                GeometryReader { book in
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 10) {
+                                Button {
+                                    showingPlanetOverview = false
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .frame(width: 44, height: 44)
+                                        .background(.white.opacity(0.10), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Close Your planet")
+                                Text("Your planet").font(.headline).accessibilityAddTraits(.isHeader)
+                                Spacer(minLength: 0)
+                            }
+                            .padding([.top, .horizontal], 10)
+                            overviewList(initial: initial, inBook: true)
+                                .listStyle(.plain)
+                                .scrollContentBackground(.hidden)
+                        }
+                        .frame(width: min(book.size.width * 0.46, 335))
+                        Rectangle().fill(.white.opacity(0.15)).frame(width: 1)
+                        NavigationStack {
+                            overviewDestination(overviewPage, planets: planets)
+                                .scrollContentBackground(.hidden)
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbarBackground(.hidden, for: .navigationBar)
+                        }
+                        .id(overviewPage)
+                    }
                 }
-                .navigationSplitViewStyle(.balanced)
+                .background(Color(red: 0.11, green: 0.14, blue: 0.32))
+                .clipShape(RoundedRectangle(cornerRadius: 18))
             } else {
                 NavigationStack {
-                    overviewList(initial: initial, selection: nil)
+                    overviewList(initial: initial)
+                        .navigationTitle("Your planet")
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { showingPlanetOverview = false }
+                            }
+                        }
                         .navigationDestination(for: PlanetOverviewPage.self) { page in
-                            overviewDestination(page, planets: planets, initial: initial)
+                            overviewDestination(page, planets: planets)
                         }
                 }
             }
@@ -629,54 +662,74 @@ struct PlanetJournalView: View {
         } message: { Text(errorMessage ?? "") }
     }
 
-    private func overviewList(initial: FirstMoveView.Planet?, selection: Binding<PlanetOverviewPage?>?) -> some View {
-        List(selection: selection) {
+    private func overviewList(initial: FirstMoveView.Planet?, inBook: Bool = false) -> some View {
+        List {
             Section {
-                if let initial {
-                    overviewPlanetLabel(initial)
-                } else if savedCards.isEmpty && roles.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("No planet yet").font(.system(.title2, design: .serif, weight: .semibold))
-                        Text("Your personal journal and device plan are available here.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                Group {
+                    if let initial {
+                        overviewPlanetLabel(initial)
+                    } else if savedCards.isEmpty && roles.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("No planet yet").font(.system(.title2, design: .serif, weight: .semibold))
+                            Text("Your personal journal and device plan are available here.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
+                .listRowBackground(inBook ? Color.clear : nil)
             }
             Section("Kept on this device") {
-                NavigationLink("Planet readings", value: PlanetOverviewPage.readings)
-                NavigationLink("My device plan", value: PlanetOverviewPage.devicePlan)
-                NavigationLink("Shop history", value: PlanetOverviewPage.shop)
-                NavigationLink("My journal", value: PlanetOverviewPage.journal)
+                overviewLink(.readings, inBook: inBook) { Text("Planet readings") }
+                overviewLink(.devicePlan, inBook: inBook) { Text("My device plan") }
+                overviewLink(.shop, inBook: inBook) { Text("Shop history") }
+                overviewLink(.journal, inBook: inBook) { Text("My journal") }
             }
             Section("Copies") {
-                NavigationLink("Save or bring in a copy", value: PlanetOverviewPage.copies)
+                overviewLink(.copies, inBook: inBook) { Text("Save or bring in a copy") }
                     .accessibilityIdentifier("planet-overview-copies")
             }
             Section("Sprout") {
-                NavigationLink(value: PlanetOverviewPage.sprout) {
+                overviewLink(.sprout, inBook: inBook) {
                     LabeledContent("Who answers", value: sproutEntry.rawValue)
                 }
                 .accessibilityIdentifier("planet-overview-sprout")
             }
             Section("Game sign-ins") {
                 Button("Reading refresh settings") { showingReadingSettings = true }
+                    .listRowBackground(inBook ? Color.clear : nil)
             }
             Section("This app") {
-                NavigationLink("About Dear Little Planet", value: PlanetOverviewPage.about)
+                overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
-            }
-        }
-        .navigationTitle("Your planet")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { showingPlanetOverview = false }
+                    .listRowBackground(inBook ? Color.clear : nil)
             }
         }
     }
 
-    @ViewBuilder private func overviewDestination(_ page: PlanetOverviewPage, planets: [FirstMoveView.Planet],
-                                                   initial: FirstMoveView.Planet?) -> some View {
+    @ViewBuilder private func overviewLink<Title: View>(_ page: PlanetOverviewPage, inBook: Bool,
+                                                        @ViewBuilder title: () -> Title) -> some View {
+        if inBook {
+            let selected = overviewPage == page
+            Button { overviewPage = page } label: {
+                HStack(spacing: 8) {
+                    title()
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .listRowBackground(selected ? Color.white.opacity(0.16) : .clear)
+        } else {
+            NavigationLink(value: page) { title() }
+        }
+    }
+
+    @ViewBuilder private func overviewDestination(_ page: PlanetOverviewPage, planets: [FirstMoveView.Planet]) -> some View {
         switch page {
         case .readings:
             List {
@@ -726,6 +779,7 @@ struct PlanetJournalView: View {
                     Picker("Sprout chat provider", selection: $sproutEntry) {
                         ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                     }
+                    .accessibilityIdentifier("planet-overview-provider")
                 } footer: {
                     Text("This is the starting choice when you open Sprout from Orbit. You can check the provider in chat before sending a question.")
                 }
