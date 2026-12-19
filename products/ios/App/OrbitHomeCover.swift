@@ -48,7 +48,7 @@ private struct OrbitVisitCue: View {
     @State private var watches: [PriceWatch] = []
     @State private var market: HomeShopReading?
 
-    private struct Refresh: Hashable {
+    private struct Refresh: Equatable {
         let phase: ScenePhase
         let reading: Int
         let market: Date?
@@ -78,7 +78,7 @@ private struct OrbitVisitCue: View {
         .task(id: Refresh(phase: phase, reading: readingRevision, market: foregroundMarket.saved?.observedAt)) {
             guard phase == .active else { return }
             let saved = try? await PlayGoalJournal.device.read(scope)
-            let personal = scope == .personal ? saved : try? await PlayGoalJournal.device.read(.personal)
+            let personal = try? await PlayGoalJournal.device.read(.personal)
             let display = try? await HomeShopJournal.appDisplay.read()
             guard !Task.isCancelled else { return }
             plan = saved
@@ -126,6 +126,7 @@ struct OrbitHomeCover<Actions: View>: View {
     }
 
     @State private var scope = PlayGoalScope.personal
+    @State private var displayedPlanet: FirstMoveView.Planet?
     @State private var reading: PlanetReading?
     @State private var landmarks: [JournalLandmark] = []
     @GestureState private var drag = 0.0
@@ -190,13 +191,14 @@ struct OrbitHomeCover<Actions: View>: View {
             let selectedPlaces = (try? await MemoryBook.device.landmarks(in: chosenScope)) ?? []
             guard !Task.isCancelled else { return }
             scope = chosenScope
+            displayedPlanet = initial
             reading = chosenReading
             landmarks = selectedPlaces
         }
     }
 
     @ViewBuilder private var visitCue: some View {
-        if showVisitCue, let initial, reading?.role == initial.role {
+        if showVisitCue, let initial, displayedPlanet == initial, reading?.role == initial.role {
             OrbitVisitCue(scope: scope, readingRevision: readingRevision, openToday: openToday, openMarket: openMarket)
                 .id(scope)
         }
