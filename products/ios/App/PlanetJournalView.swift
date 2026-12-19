@@ -57,13 +57,14 @@ struct PlanetJournalView: View {
     @State private var undoingCard = false
     @State private var tookBackCard = false
     private enum OrbitDestination {
-        case today, journal, market, sample
+        case sample
         case sprout(focusDraft: Bool)
         case reading(FirstMoveView.Planet)
         case place(PlayGoalScope, String, String)
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
+    @State private var phoneRoom: BookRoom?
     @GestureState private var todayPull: CGFloat = 0
     @GestureState private var todayClosePull: CGFloat = 0
 
@@ -74,6 +75,14 @@ struct PlanetJournalView: View {
     private enum BookRoom: String, CaseIterable, Identifiable {
         case today = "Today", journal = "Journal", market = "Market", almanac = "Almanac"
         var id: Self { self }
+        var navigationTitle: String {
+            switch self {
+            case .today: "First move"
+            case .journal: "My journal"
+            case .market: "Home crop bids"
+            case .almanac: "Almanac"
+            }
+        }
         var shortcut: KeyEquivalent {
             switch self {
             case .today: "1"
@@ -113,7 +122,8 @@ struct PlanetJournalView: View {
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
-              !showingPlanetOverview, !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil else { return nil }
+              !showingPlanetOverview, !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil,
+              phoneRoom == nil else { return nil }
         return requests.pending
     }
 
@@ -125,7 +135,7 @@ struct PlanetJournalView: View {
         NavigationStack {
             GeometryReader { geometry in
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
-                ScrollViewReader { scroll in
+                Group {
                     if geometry.size.width >= 600 {
                         let wide = geometry.size.width >= 860 && geometry.size.width >= geometry.size.height * 1.05
                         let stackHeight = min(geometry.size.height * 0.44, 380)
@@ -136,7 +146,7 @@ struct PlanetJournalView: View {
                                 orbitCover(planets: planets, initial: initial, bookNavigation: true,
                                            landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
                                            landscapeBesideActions: portraitCover,
-                                           findingPlanetInBook: cardInBook && showingCard) {}
+                                           findingPlanetInBook: cardInBook && showingCard)
                                 .frame(maxWidth: .infinity)
                             }
                             .frame(width: wide ? min(geometry.size.width * 0.43, 520) : nil,
@@ -165,9 +175,17 @@ struct PlanetJournalView: View {
                         .background { OrbitPalette.sky.ignoresSafeArea() }
                         .toolbarColorScheme(.dark, for: .navigationBar)
                     } else {
-                        homeList(planets: planets, initial: initial, cover: true) {
-                            scroll.scrollTo("home-almanac", anchor: .top)
+                        ZStack {
+                            homeList(planets: planets, initial: initial, cover: true)
+                                .allowsHitTesting(phoneRoom == nil)
+                                .accessibilityHidden(phoneRoom != nil)
+                            if let phoneRoom {
+                                phoneBook(room: phoneRoom, planets: planets, initial: initial,
+                                          marketScreenshots: marketScreenshots)
+                                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                            }
                         }
+                        .clipped()
                     }
                 }
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
@@ -176,8 +194,14 @@ struct PlanetJournalView: View {
                 .sheet(isPresented: Binding(get: { showingPlanetOverview && !cardInBook }, set: { showingPlanetOverview = $0 })) {
                     planetOverview(planets: planets, initial: initial, inBook: false)
                 }
+                .onChange(of: geometry.size.width >= 600) { _, isWide in
+                    if isWide, let phoneRoom {
+                        bookRoom = phoneRoom
+                        self.phoneRoom = nil
+                    }
+                }
             }
-            .navigationTitle("Your planet")
+            .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 atHome = true
@@ -203,7 +227,7 @@ struct PlanetJournalView: View {
             .navigationDestination(isPresented: Binding(get: { orbitDestination != nil }, set: {
                 if !$0 { orbitDestination = nil }
             })) {
-                orbitPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                orbitPage(planets: planets)
             }
             .safeAreaInset(edge: .bottom) {
                 if clearingSignIn {
@@ -363,11 +387,10 @@ struct PlanetJournalView: View {
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                          cover: Bool = false,
-                          openAlmanac: @escaping () -> Void = {}) -> some View {
+                          cover: Bool = false) -> some View {
         List {
             if cover {
-                orbitCover(planets: planets, initial: initial, openAlmanac: openAlmanac)
+                orbitCover(planets: planets, initial: initial)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -507,22 +530,14 @@ struct PlanetJournalView: View {
     }
 
     @ViewBuilder
-    private func orbitPage(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                           marketScreenshots: ScreenshotButton) -> some View {
+    private func orbitPage(planets: [FirstMoveView.Planet]) -> some View {
         switch orbitDestination {
-        case .today:
-            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
-                .safeAreaInset(edge: .top, spacing: 0) { todayDock }
-        case .journal:
-            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
         case .sprout(let focusDraft):
             if planets.isEmpty {
                 PlanetChat(scope: .personal, cards: [], goals: .device, entry: sproutEntry, focusDraftOnOpen: focusDraft)
             } else {
                 SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry, focusDraftOnOpen: focusDraft)
             }
-        case .market:
-            HomeShopView(screenshots: marketScreenshots)
         case .sample:
             SamplePlanetView()
         case .reading(let planet):
@@ -870,16 +885,66 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func openTodayFromOrbit() {
-        guard !loading, !importing, orbitDestination == nil else { return }
-        orbitDestination = .today
+    private func setPhoneRoom(_ room: BookRoom?) {
+        guard orbitDestination == nil else { return }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.16) : .easeInOut(duration: 0.42)) {
+            phoneRoom = room
+        }
+        if room == nil {
+            orbitReadingRevision += 1
+            reloadPictures()
+        }
     }
 
-    private var todayDock: some View {
+    private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                           marketScreenshots: ScreenshotButton) -> some View {
+        VStack(spacing: 0) {
+            phoneBookDock
+            TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
+                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+                    .tag(BookRoom.today)
+                MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+                    .tag(BookRoom.journal)
+                HomeShopView(screenshots: marketScreenshots)
+                    .tag(BookRoom.market)
+                homeList(planets: planets, initial: initial)
+                    .tag(BookRoom.almanac)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollContentBackground(.hidden)
+            .accessibilityIdentifier("orbit-room-pages")
+            HStack(spacing: 7) {
+                compactOrbitRooms(selected: room)
+                Button {
+                    orbitDestination = .sprout(focusDraft: false)
+                } label: {
+                    HStack(spacing: 4) {
+                        if let mark = Self.sproutMarkOnDark {
+                            Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
+                                .frame(width: 26, height: 26).accessibilityHidden(true)
+                        }
+                        Text("Ask").font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 48)
+                    .background(.regularMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ask Sprout")
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(loading || importing)
+            }
+            .padding(8)
+        }
+        .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var phoneBookDock: some View {
         let closeDistance: CGFloat = 72
         return HStack(spacing: 0) {
             Button {
-                orbitDestination = nil
+                setPhoneRoom(nil)
             } label: {
                 Image("OrbitWorld")
                     .resizable().scaledToFit()
@@ -902,7 +967,7 @@ struct PlanetJournalView: View {
                     .onEnded { value in
                         let drop = value.translation.height
                         if drop >= closeDistance && drop > abs(value.translation.width) {
-                            orbitDestination = nil
+                            setPhoneRoom(nil)
                         }
                     })
                 .accessibilityHidden(true)
@@ -916,8 +981,7 @@ struct PlanetJournalView: View {
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
-                            findingPlanetInBook: Bool = false,
-                            openAlmanac: @escaping () -> Void) -> some View {
+                            findingPlanetInBook: Bool = false) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
@@ -989,39 +1053,38 @@ struct PlanetJournalView: View {
                 .disabled(!canAskSprout)
                 .accessibilityLabel("Ask Sprout")
                 if !bookNavigation {
-                    compactOrbitRooms(openAlmanac: openAlmanac)
+                    compactOrbitRooms()
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: cardReceipt?.reading.observedAt)
         }
     }
 
-    private func compactOrbitRooms(openAlmanac: @escaping () -> Void) -> some View {
+    private func compactOrbitRooms(selected: BookRoom? = nil) -> some View {
         let openDistance: CGFloat = 72
         return VStack(spacing: 0) {
-            Capsule().fill(.white.opacity(todayPull >= openDistance ? 0.9 : 0.45))
-                .frame(width: 32, height: 4).frame(height: 12)
-                .accessibilityHidden(true)
+            if selected == nil {
+                Capsule().fill(.white.opacity(todayPull >= openDistance ? 0.9 : 0.45))
+                    .frame(width: 32, height: 4).frame(height: 12)
+                    .accessibilityHidden(true)
+            }
             HStack(spacing: 4) {
                 ForEach(BookRoom.allCases) { room in
                     Button {
-                        switch room {
-                        case .today: openTodayFromOrbit()
-                        case .journal: orbitDestination = .journal
-                        case .market: orbitDestination = .market
-                        case .almanac: openAlmanac()
-                        }
+                        setPhoneRoom(selected == .today && room == .today ? nil : room)
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: room.symbol).accessibilityHidden(true)
                             Text(room.rawValue).font(.caption.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
+                        .background(selected == room ? Color.primary.opacity(0.13) : .clear, in: Capsule())
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(room.shortcut, modifiers: .command)
                     .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
+                    .accessibilityAddTraits(selected == room ? .isSelected : [])
                     .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
                 }
             }
@@ -1033,11 +1096,13 @@ struct PlanetJournalView: View {
         .simultaneousGesture(DragGesture(minimumDistance: 14)
             .updating($todayPull) { value, state, _ in
                 let rise = -value.translation.height
-                state = !loading && !importing && rise > abs(value.translation.width) ? rise : 0
+                state = selected == nil && !loading && !importing && rise > abs(value.translation.width) ? rise : 0
             }
             .onEnded { value in
                 let rise = -value.translation.height
-                if rise >= openDistance && rise > abs(value.translation.width) { openTodayFromOrbit() }
+                if selected == nil, !loading, !importing, rise >= openDistance, rise > abs(value.translation.width) {
+                    setPhoneRoom(.today)
+                }
             })
     }
 

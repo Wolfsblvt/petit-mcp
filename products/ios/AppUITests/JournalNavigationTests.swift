@@ -258,6 +258,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
 
         let today = app.buttons["Today"].firstMatch
+        let opening = app.staticTexts["orbit-planet-name"]
         XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
         let start = today.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -116)))
@@ -268,14 +269,54 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertLessThan(orbit.frame.maxX, app.frame.midX, app.debugDescription)
         orbit.tap()
-        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(opening.waitForExistence(timeout: 10), app.debugDescription)
         today.tap()
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
 
         let grip = orbit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .withOffset(CGVector(dx: app.frame.midX - orbit.frame.midX, dy: 0))
         grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 116)))
+        XCTAssertTrue(opening.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPhoneBookSlidesBetweenRoomsWithoutReturningToOrbit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launch()
+
+        let today = app.buttons["Today"].firstMatch
         XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        today.tap()
+        let dock = app.buttons["Return to Orbit"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.textFields["Minutes for this visit"].waitForExistence(timeout: 10), app.debugDescription)
+        let plan = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        plan.name = "Phone book - Today"
+        plan.lifetime = .keepAlways
+        add(plan)
+
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.83, dy: 0.58))
+        let finish = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.58))
+        start.press(forDuration: 0.05, thenDragTo: finish)
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(dock.isHittable, app.debugDescription)
+        XCTAssertTrue(app.buttons["Open my journal"].firstMatch.isSelected, app.debugDescription)
+        let journal = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        journal.name = "Phone book - Journal"
+        journal.lifetime = .keepAlways
+        add(journal)
+
+        app.buttons["Market"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Almanac"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+        dock.tap()
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testOrbitOpensEachPrimaryRoomIndependently() {
@@ -286,7 +327,8 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
             openJournalRow(button, in: app)
             XCTAssertTrue(app.navigationBars[destination].waitForExistence(timeout: 10), app.debugDescription)
-            goBack(in: app)
+            let dock = app.buttons["Return to Orbit"]
+            if dock.isHittable { dock.tap() } else { goBack(in: app) }
         }
     }
 
