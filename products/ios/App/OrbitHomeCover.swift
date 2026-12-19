@@ -35,6 +35,7 @@ struct OrbitHomeCover<Actions: View>: View {
     @Binding var bearing: Double
     let loading: Bool
     let readingRevision: Int
+    var landscapeHeight: CGFloat = 246
     let openPlace: (PlayGoalScope, String, String) -> Void
     @ViewBuilder let actions: () -> Actions
     private struct ReadingSelection: Hashable {
@@ -158,7 +159,7 @@ struct OrbitHomeCover<Actions: View>: View {
                     }
                 })
         }
-        .frame(height: 246)
+        .frame(height: landscapeHeight)
     }
 
     private func orbitRing(diameter: CGFloat, front: Bool) -> some View {

@@ -96,18 +96,21 @@ struct PlanetJournalView: View {
                 ScrollViewReader { scroll in
                     if geometry.size.width >= 600 {
                         let wide = geometry.size.width >= 860 && geometry.size.width >= geometry.size.height * 1.05
+                        let stackHeight = min(geometry.size.height * 0.44, 380)
                         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
                         layout {
                             ScrollView {
-                                orbitCover(planets: planets, initial: initial, bookNavigation: true) {}
+                                orbitCover(planets: planets, initial: initial, bookNavigation: true,
+                                           landscapeHeight: wide ? 246 : max(88, stackHeight - 208)) {}
                                 .frame(maxWidth: .infinity)
                             }
                             .frame(width: wide ? min(geometry.size.width * 0.43, 520) : nil,
-                                   height: wide ? nil : min(geometry.size.height * 0.44, 380))
+                                   height: wide ? nil : stackHeight)
                             VStack(spacing: 6) {
                                 bookNavigation
                                 NavigationStack {
                                     bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                                        .scrollContentBackground(.hidden)
                                         .navigationBarTitleDisplayMode(.inline)
                                 }
                                 .id(bookRoom)
@@ -115,9 +118,11 @@ struct PlanetJournalView: View {
                             .padding(8)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
                             .clipShape(RoundedRectangle(cornerRadius: 28))
+                            .environment(\.colorScheme, .dark)
                         }
                         .padding(12)
                         .background { OrbitPalette.sky.ignoresSafeArea() }
+                        .toolbarColorScheme(.dark, for: .navigationBar)
                     } else {
                         homeList(planets: planets, initial: initial, cover: true) {
                             scroll.scrollTo("home-almanac", anchor: .top)
@@ -512,9 +517,11 @@ struct PlanetJournalView: View {
     }
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
+                            landscapeHeight: CGFloat = 246,
                             openAlmanac: @escaping () -> Void) -> some View {
         OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
-                       loading: loading, readingRevision: orbitReadingRevision, openPlace: { scope, name, place in
+                       loading: loading, readingRevision: orbitReadingRevision, landscapeHeight: landscapeHeight,
+                       openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)
                        }) {
             VStack(spacing: 10) {
