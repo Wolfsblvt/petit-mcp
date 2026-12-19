@@ -641,9 +641,10 @@ private struct FirstMoveDetails<Controls: View>: View {
         let agenda = validMinutes(visitMinutes)
             ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID,
                             reserveGoalIDs: reserveGoalIDs) : nil
-        let updates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
+        let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
         let now = Date.now
-        TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
+        let dayChange = inBook && saved?.plan.checklist != nil ? Calendar.current.dateInterval(of: .day, for: now)?.end : nil
+        TimelineView(.explicit([now] + (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.sorted())) { context in
             if inBook {
                 GeometryReader { book in
                     if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
@@ -841,6 +842,9 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
             marketReading(at: now)
             bagGap(for: saved)
+            if let checklist = saved.plan.checklist {
+                taskReadings(checklist, at: now)
+            }
         }
     }
 
@@ -855,6 +859,45 @@ private struct FirstMoveDetails<Controls: View>: View {
                 ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
                                  title: "Add a backpack screenshot") { attempt += 1 }
             }
+        }
+    }
+
+    private func taskReadings(_ checklist: DailyGuide.Checklist, at now: Date) -> some View {
+        let progress = checklist.boardProgress(at: now)
+        let hasOpenTasks = progress.contains { $0.recordedToday > $0.checkedToday }
+        return Section {
+            ForEach(progress) { board in
+                HStack(spacing: 12) {
+                    if board.recordedToday > 0 {
+                        ZStack {
+                            Circle().strokeBorder(.white.opacity(0.20), lineWidth: 3)
+                            Circle()
+                                .trim(from: 0, to: CGFloat(board.checkedToday) / CGFloat(board.recordedToday))
+                                .stroke(OrbitPalette.honey, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 26, height: 26)
+                        .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(board.board.label).font(.subheadline.weight(.semibold))
+                        if board.recordedToday > 0 {
+                            Text("\(board.checkedToday) of \(board.recordedToday) checked off")
+                                .font(.footnote)
+                        }
+                        if board.toRecheck > 0 {
+                            Text("\(board.toRecheck) from another day to recheck")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .listRowBackground(Color.white.opacity(0.10))
+            }
+        } header: {
+            Text(hasOpenTasks ? "Still open today" : "Your checklist")
+        } footer: {
+            Text("From your saved checklist. Check the game for tasks you haven’t recorded.")
         }
     }
 
