@@ -15,12 +15,13 @@ from pydantic import AwareDatetime
 from starlette.responses import JSONResponse
 import uvicorn
 
+from . import pages
 from .attachments import ChatAttachment, read_attachment
 from .ingredients import PlanetRole
 from .server import mcp, remember_journal_page
 
 
-@mcp.tool(meta={"openai/fileParams": ["picture"]},
+@mcp.tool(meta={**pages.KEPT_PAGE_META, "openai/fileParams": ["picture"]},
           annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
 def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "", player_text: str = "",
                                 agent_note: str = "", happened_at: AwareDatetime | None = None,
