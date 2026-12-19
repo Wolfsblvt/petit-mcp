@@ -96,6 +96,7 @@ struct PlanetJournalView: View {
         let marketScreenshots = ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
         NavigationStack {
             GeometryReader { geometry in
+                let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                 ScrollViewReader { scroll in
                     if geometry.size.width >= 600 {
                         let wide = geometry.size.width >= 860 && geometry.size.width >= geometry.size.height * 1.05
@@ -106,19 +107,24 @@ struct PlanetJournalView: View {
                             ScrollView {
                                 orbitCover(planets: planets, initial: initial, bookNavigation: true,
                                            landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
-                                           landscapeBesideActions: portraitCover) {}
+                                           landscapeBesideActions: portraitCover,
+                                           findingPlanetInBook: cardInBook && showingCard) {}
                                 .frame(maxWidth: .infinity)
                             }
                             .frame(width: wide ? min(geometry.size.width * 0.43, 520) : nil,
                                    height: wide ? nil : stackHeight)
                             VStack(spacing: 6) {
                                 bookNavigation
-                                NavigationStack {
-                                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
-                                        .scrollContentBackground(.hidden)
-                                        .navigationBarTitleDisplayMode(.inline)
+                                if cardInBook && showingCard {
+                                    planetCard(inBook: true)
+                                } else {
+                                    NavigationStack {
+                                        bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                                            .scrollContentBackground(.hidden)
+                                            .navigationBarTitleDisplayMode(.inline)
+                                    }
+                                    .id(bookRoom)
                                 }
-                                .id(bookRoom)
                             }
                             .padding(8)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
@@ -133,6 +139,9 @@ struct PlanetJournalView: View {
                             scroll.scrollTo("home-almanac", anchor: .top)
                         }
                     }
+                }
+                .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
+                    planetCard(inBook: false)
                 }
             }
             .navigationTitle("Your planet")
@@ -234,13 +243,6 @@ struct PlanetJournalView: View {
             }
             .sheet(isPresented: $showingReadingSettings) {
                 ReadingRefreshSettings(roles: savedCards)
-            }
-            .sheet(isPresented: $showingCard) {
-                PlanetCardSheet { card in
-                    savedCards = try await cardJournal.save(card)
-                    recentPlanet = .init(origin: .planetCard, role: card.role)
-                    orbitReadingRevision += 1
-                }
             }
             .navigationDestination(for: PlanetReading.Role.self) { role in
                 SavedPlanetView(role: role, journal: journal)
@@ -498,10 +500,21 @@ struct PlanetJournalView: View {
         showingCard = true
     }
 
+    private func planetCard(inBook: Bool) -> some View {
+        PlanetCardSheet(endBookReading: inBook ? { showingCard = false } : nil) { card in
+            savedCards = try await cardJournal.save(card)
+            recentPlanet = .init(origin: .planetCard, role: card.role)
+            orbitReadingRevision += 1
+        }
+    }
+
     private var bookNavigation: some View {
         HStack(spacing: 4) {
             ForEach(BookRoom.allCases) { room in
-                Button { bookRoom = room } label: {
+                Button {
+                    showingCard = false
+                    bookRoom = room
+                } label: {
                     Label(room.rawValue, systemImage: room.symbol)
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -532,6 +545,7 @@ struct PlanetJournalView: View {
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
+                            findingPlanetInBook: Bool = false,
                             openAlmanac: @escaping () -> Void) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
@@ -541,7 +555,16 @@ struct PlanetJournalView: View {
                            orbitDestination = .place(scope, name, place)
                        }) {
             VStack(spacing: 10) {
-                if firstEvening {
+                if findingPlanetInBook {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Finding your planet").font(.headline)
+                        Text("The game’s page is open in the book. Nothing is kept until you say so.")
+                            .font(.subheadline)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
+                } else if firstEvening {
                     VStack(spacing: 4) {
                         Text("No planet readings yet.").font(.subheadline)
                         Button(action: openPlanetCard) {

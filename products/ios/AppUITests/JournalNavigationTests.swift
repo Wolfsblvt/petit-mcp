@@ -2,6 +2,48 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testIPadPlanetCardStaysBesideItsReading() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000099", region: "test_region", name: "Evening Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+        let window = app.windows.firstMatch
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.frame.width > window.frame.height
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        let finding = app.staticTexts["Finding your planet"]
+        let source = app.staticTexts["Sample Planet Card"]
+        XCTAssertTrue(finding.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(source.exists)
+        app.buttons["Review this card"].tap()
+        let preview = app.staticTexts["Evening Garden"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(source.exists)
+        XCTAssertLessThan(source.frame.midX, preview.frame.midX)
+        XCTAssertTrue(finding.exists)
+        let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        spread.name = "Planet Card beside its reading on iPad"
+        spread.lifetime = .keepAlways
+        add(spread)
+
+        app.buttons["Save to this device"].tap()
+        let heading = app.staticTexts["orbit-planet-name"]
+        expectation(for: NSPredicate(format: "label == %@", "Dear Evening Garden,"), evaluatedWith: heading)
+        waitForExpectations(timeout: 20)
+        XCTAssertFalse(source.exists)
+    }
+
     func testFirstOrbitOffersConnectionSampleAndAnOfflinePage() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
