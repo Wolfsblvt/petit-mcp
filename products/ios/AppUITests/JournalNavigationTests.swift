@@ -66,7 +66,13 @@ final class JournalNavigationTests: XCTestCase {
         if isPad {
             XCTAssertLessThan(sprout.frame.midX, provider.frame.midX)
             XCTAssertTrue(app.buttons["Close Your planet"].exists)
+        } else {
+            goBack(in: app)
         }
+        let status = app.descendants(matching: .any)["planet-overview-reading-status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        status.tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testIPadPlanetCardStaysBesideItsReading() throws {

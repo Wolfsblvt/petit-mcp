@@ -70,7 +70,7 @@ struct PlanetJournalView: View {
     @GestureState private var todayClosePull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
-        case readings, devicePlan, journal, shop, copies, sprout, about
+        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, about
     }
 
     private enum BookRoom: String, CaseIterable, Identifiable {
@@ -498,10 +498,7 @@ struct PlanetJournalView: View {
             .disabled(loading || importing)
             Section {
                 NavigationLink("Reading status") {
-                    ReadingStatusView(cards: cardJournal,
-                        screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal),
-                        cardOpen: showingCard, cardRevision: orbitReadingRevision,
-                        openCard: openPlanetCard, openSettings: { showingReadingSettings = true })
+                    readingStatus(planets: planets)
                 }
                 .disabled(clearingSignIn)
                 if !planets.isEmpty {
@@ -881,8 +878,9 @@ struct PlanetJournalView: View {
                 .accessibilityIdentifier("planet-overview-sprout")
             }
             Section("Game sign-ins") {
-                Button("Reading refresh settings") { showingReadingSettings = true }
-                    .listRowBackground(Color.clear)
+                overviewLink(.readingStatus, inBook: inBook) { Text("Reading status") }
+                    .accessibilityIdentifier("planet-overview-reading-status")
+                    .disabled(clearingSignIn)
             }
             Section("This app") {
                 overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
@@ -974,9 +972,18 @@ struct PlanetJournalView: View {
                 }
             }
             .navigationTitle("Who answers")
+        case .readingStatus:
+            readingStatus(planets: planets)
         case .about:
             JournalAboutView()
         }
+    }
+
+    private func readingStatus(planets: [FirstMoveView.Planet]) -> some View {
+        ReadingStatusView(cards: cardJournal,
+            screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal),
+            cardOpen: showingCard, cardRevision: orbitReadingRevision,
+            openCard: openPlanetCard, openSettings: { showingReadingSettings = true })
     }
 
     private func overviewPlanetLabel(_ planet: FirstMoveView.Planet) -> some View {

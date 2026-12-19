@@ -22,7 +22,7 @@ Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sp
 
 Use **Connection → Sprout chat provider** to choose what opens from **Ask Sprout**. It starts **On device** unless you change it. Apple cloud, OpenAI and Claude open their setup screens, where you can choose whether to include the journal before starting a conversation.
 
-Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. In the newer source preview, it’s also under **Connection → Your planet → Reading status**. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
 
 In the newer source preview, Reading status shows age alongside the exact timestamp. A reading can be recent and its recorded bid period can already have ended. Check the bid period before deciding where to sell.
 
