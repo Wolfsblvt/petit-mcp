@@ -10,7 +10,7 @@ Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. From the repo
 
 For a practice connection, have your client run `uv run --locked petit-mcp --sample`. The client should show **Petit Planet (sample)** on initialization. Ask “What changed since yesterday?” or “Who pays at least 20 for Wheat? Give me a backup too.” The sample has a new Neighbor named Dawn and two fictional buyers offering 22 and 20. The account refresh tool is absent. Edits last for one server process, so a client that starts a new process for every question will reset your practice journal between questions. Restart without `--sample` to return to your own data.
 
-Run `uv run python -m unittest discover -s tests` for the offline suite, including a real MCP client session. Run `uv build` to create the wheel and source distribution. For the end-to-end optional browser connector specimen, install the browser extra and Microsoft Edge, then run `uv run --extra browser python tests/test_connector.py`. That test uses a dedicated temporary profile and synthetic shop response.
+Run `uv run --locked --extra community python -m unittest discover -s tests` for the offline suite, including a real MCP client session. The community extra supplies the PostgreSQL driver. Tests that need a live PostgreSQL database skip when one isn’t configured. Run `uv build` to create the wheel and source distribution. For the optional browser connector test, install the browser extra and Microsoft Edge, then run `uv run --extra browser python tests/test_connector.py`. That test uses a dedicated temporary profile and synthetic shop response.
 
 ## Recall a picture in a fresh conversation
 

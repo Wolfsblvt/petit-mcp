@@ -8,4 +8,4 @@ Keep public examples synthetic. Distinguish provider observations, catalogue ref
 
 The maintainer works on main during early development. Squash accepted contributor pull requests. Preserve useful authorship.
 
-Install with `uv sync --locked`. Run the offline suite with `uv run python -m unittest discover -s tests`, package with `uv build`, and serve stdio with `uv run petit-mcp`. See [Development](docs/DEVELOPMENT.md) for private connections.
+Install with `uv sync --locked`. Run the offline suite with `uv run --locked --extra community python -m unittest discover -s tests`, package with `uv build`, and serve stdio with `uv run petit-mcp`. See [Development](docs/DEVELOPMENT.md) for private connections.
