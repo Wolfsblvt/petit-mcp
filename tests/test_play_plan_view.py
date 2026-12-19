@@ -4004,6 +4004,14 @@ async def browser_specimen():
                     await selected.get_by_role("button", name="Find gathering stops").click()
                     request_id, args = await dish_request(11, "plan_crafting_session")
                     assert args == {**together, "find_stops": True}
+                    await selected.get_by_text("Finding gathering stops…", exact=True).wait_for()
+                    assert await selected.get_by_text("1 still needed in this split", exact=True).is_visible()
+                    await deliver(id=request_id, result={"isError": True})
+                    await selected.get_by_text("Couldn’t find gathering stops.", exact=False).wait_for()
+                    assert await selected.get_by_text("1 still needed in this split", exact=True).is_visible()
+                    await selected.get_by_role("button", name="Find gathering stops").click()
+                    request_id, args = await dish_request(12, "plan_crafting_session")
+                    assert args == {**together, "find_stops": True}
                     groceries = {"shop": "Sample store", "subtotal_dough": 14, "coverage": "Check prices in game.",
                                  "items": [{"name": "Pear", "quantity": 2, "unit_dough": 7, "subtotal_dough": 14}]}
                     shopping = {**guide, "shopping_estimate": groceries, "without_location": [
@@ -4015,7 +4023,7 @@ async def browser_specimen():
                     await selected.get_by_text("Pear Tart · 1 × Fruit — Pear or Apple", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await selected.get_by_role("button", name="Try 1 × Pear Tart").click()
-                    request_id, args = await dish_request(12, "plan_crafting_session")
+                    request_id, args = await dish_request(13, "plan_crafting_session")
                     assert args == {**together, "crafts_by_recipe": {"pear-tart": 1, "toast": 1}}
                     def portion(dish, count):
                         filled = {"needed": count, "use": {"forage.7": count}, "unfilled": 0}
@@ -4028,16 +4036,16 @@ async def browser_specimen():
                     await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
                     await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
                     await selected.get_by_role("button", name="Check original quantities").click()
-                    request_id, args = await dish_request(13, "plan_crafting_session")
+                    request_id, args = await dish_request(14, "plan_crafting_session")
                     assert args == together
                     await deliver(id=request_id, result={"structuredContent": split})
                     await selected.get_by_role("button", name="Try 1 × Pear Tart").click()
-                    request_id, args = await dish_request(14, "plan_crafting_session")
+                    request_id, args = await dish_request(15, "plan_crafting_session")
                     await deliver(id=request_id, result={"structuredContent": preview})
                     await selected.get_by_role("button", name="Use preview in cooking list").click()
                     await selected.get_by_text("1 × Pear Tart", exact=True).wait_for()
                     await shared.click()
-                    request_id, updated = await dish_request(15, "plan_crafting_session")
+                    request_id, updated = await dish_request(16, "plan_crafting_session")
                     assert updated == args == {**together, "crafts_by_recipe": {"pear-tart": 1, "toast": 1}}
                     await deliver(id=request_id, result={"structuredContent": preview})
                     await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
@@ -4045,7 +4053,7 @@ async def browser_specimen():
                     await selected.get_by_role("button", name="Remove Pear Tart").click()
                     assert "Orchard" not in await selected.inner_text()
                     assert "Counted stacks cover this" not in await selected.inner_text()
-                    assert await page.evaluate("requests.length") == 15
+                    assert await page.evaluate("requests.length") == 16
 
                     # Check one extra toast against the same picnic from the standalone dish guide and the play card.
                     saved = {"picnic": {"pear-tart": 2, "toast": 1}}
@@ -4064,12 +4072,12 @@ async def browser_specimen():
                             return await operation(**arguments)
 
                     await selected.get_by_role("button", name="Include saved goals").click()
-                    request_id, args = await dish_request(16, "list_goals")
+                    request_id, args = await dish_request(17, "list_goals")
                     assert not args
                     await deliver(id=request_id, result={"isError": True})
                     await selected.get_by_text("Couldn’t read saved recipes", exact=False).wait_for()
                     await selected.get_by_role("button", name="Include saved goals").click()
-                    request_id, _ = await dish_request(17, "list_goals")
+                    request_id, _ = await dish_request(18, "list_goals")
                     entry = picnic_book.list_goals()[0]
                     opened = {"source": "player journal", "query": None, "goals": [
                         entry, {**entry, "id": "finished", "done": True}, {**entry, "id": "later", "paused": True}]}
@@ -4077,7 +4085,7 @@ async def browser_specimen():
                     picnic = selected.get_by_role("checkbox", name="Breakfast by the pond")
                     await picnic.check()
                     await shared.click()
-                    request_id, args = await dish_request(18, "plan_crafting_session")
+                    request_id, args = await dish_request(19, "plan_crafting_session")
                     assert args == {**role, "language": "eng", "goal_ids": ["picnic"], "crafts_by_recipe": {"toast": 1}}
                     toast_check = await picnic_call(plan_crafting_session, args)
                     await deliver(id=request_id, result={"structuredContent": toast_check})
@@ -4087,18 +4095,18 @@ async def browser_specimen():
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     refresh = selected.get_by_role("button", name="Refresh saved goals")
                     await refresh.click()
-                    request_id, _ = await dish_request(19, "list_goals")
+                    request_id, _ = await dish_request(20, "list_goals")
                     await deliver(id=request_id, result={"structuredContent": opened})
                     await selected.get_by_text("Counted stacks cover this").wait_for(state="hidden")
                     assert await picnic.is_checked()
                     await refresh.click()
-                    request_id, _ = await dish_request(20, "list_goals")
+                    request_id, _ = await dish_request(21, "list_goals")
                     changed = {**opened, "goals": [{**entry, "crafts": {"toast": 4}}]}
                     await deliver(id=request_id, result={"structuredContent": changed})
                     await selected.get_by_text("A goal changed or closed.", exact=False).wait_for()
                     assert not await picnic.is_checked()
                     await shared.click()
-                    request_id, args = await dish_request(21, "plan_crafting_session")
+                    request_id, args = await dish_request(22, "plan_crafting_session")
                     assert args == {**role, "language": "eng", "crafts_by_recipe": {"toast": 1}}
                     await deliver(id=request_id, result={"structuredContent": await picnic_call(plan_crafting_session, args)})
                     await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
