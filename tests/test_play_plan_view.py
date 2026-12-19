@@ -29,6 +29,7 @@ def save_visits(state):
             facts["omnidex"] = {"categories": [{"type_id": 2, "collected": 3, "total": 10}]}
             if day != 3:
                 entries = [{"name": "Aster"}, {}] if day == 1 else [{"name": "Rue"}]
+                entries.append({"name": "Linden", "favor_level": day - 1})
                 facts["neighbors"] = {"entries": entries}
             book.remember({"role": {"uid": "42", "server": server}, "observed_at": stamp,
                            "source": "HoYoLAB Battle Chronicle" if day == 3 else "HoYoLAB Planet Card", "facts": facts})
@@ -3087,6 +3088,7 @@ async def browser_specimen():
                     assert result.structuredContent["planet_progress"]["status"] == "choose_role"
                     await deliver(method="ui/notifications/tool-input", params={"arguments": since})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    await frame.get_by_role("heading", level=1, name="Your saved shop readings changed").wait_for()
                     await frame.get_by_text("Wheat · 11 → 13 Dough each").wait_for()
                     await frame.get_by_text("Bid period ended").wait_for()
                     await frame.get_by_text("Possibly new · Mint").wait_for()
@@ -3098,10 +3100,13 @@ async def browser_specimen():
                         "arguments": {**since, "uid": "42", "server": "hill"}}
                     answer = await client.call_tool(**request["params"])
                     await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_role("heading", level=1, name="Planet and shop readings changed").wait_for()
+                    assert await frame.locator("#visit-highlights li").count() == 3
                     await frame.get_by_text("Profile / Level · 1 → 3").wait_for()
                     await frame.get_by_text("These sources may count differently.", exact=False).wait_for()
                     assert "Unfinished collections" not in await frame.locator("#planet").inner_text()
                     await frame.get_by_text("Newly listed · Rue").wait_for()
+                    await frame.get_by_text("Linden · Reported favor 0 → 1", exact=True).wait_for()
                     await frame.get_by_text("Unnamed entries · 1 earlier, 0 latest").wait_for()
                     dates = await frame.locator("#planet .comparison .source:first-of-type").all_text_contents()
                     assert len(dates) == 2 and dates[0] != dates[1], dates
