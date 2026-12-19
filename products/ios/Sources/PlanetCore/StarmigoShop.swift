@@ -17,7 +17,7 @@ public enum StarmigoShop {
     @MainActor public static func read(from browser: WKWebView, includingBoard: Bool = false,
                                        includingSeeds: Bool = false,
                                        timeoutMilliseconds: Int? = nil,
-                                       allowed: (@Sendable () -> Bool)? = nil) async throws -> HomeShopReading {
+                                       allowed: (@MainActor @Sendable () -> Bool)? = nil) async throws -> HomeShopReading {
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         let script = """
             if (permissionHandler && !await window.webkit.messageHandlers[permissionHandler].postMessage(null)) return "interrupted";
@@ -138,14 +138,14 @@ public enum StarmigoShop {
 
 /// Lets a reading script check its operation's current consent before each provider request.
 @MainActor public final class ReadingScript: NSObject, WKScriptMessageHandlerWithReply {
-    private let allowed: @Sendable () -> Bool
+    private let allowed: @MainActor @Sendable () -> Bool
 
-    private init(allowed: @escaping @Sendable () -> Bool) {
+    private init(allowed: @escaping @MainActor @Sendable () -> Bool) {
         self.allowed = allowed
     }
 
     public static func run(_ script: String, in browser: WKWebView, arguments: [String: Any],
-                           allowed: (@Sendable () -> Bool)?) async throws -> Any? {
+                           allowed: (@MainActor @Sendable () -> Bool)?) async throws -> Any? {
         var arguments = arguments
         guard let allowed else {
             arguments["permissionHandler"] = NSNull()

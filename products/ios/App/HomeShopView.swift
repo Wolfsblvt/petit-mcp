@@ -176,7 +176,8 @@ struct HomeShopView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
-    @State private var mayEnableLiveChecks = false
+    @State private var reviewedForLiveChecks: UUID?
+    private var mayEnableLiveChecks: Bool { reviewedForLiveChecks == foregroundMarket.reviewEligibilityRevision }
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -253,7 +254,8 @@ struct HomeShopView: View {
                         }
                         Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: { enabled in
                             // Keep the reviewed permission available to manage in this visit, including after turning it off.
-                            if automaticGrant != nil { mayEnableLiveChecks = true }
+                            if automaticGrant != nil { reviewedForLiveChecks = foregroundMarket.reviewEligibilityRevision }
+                            guard !enabled || mayEnableLiveChecks else { return }
                             automaticGrant = enabled ? UUID().uuidString : nil
                         }))
                         .disabled(automaticGrant == nil && !mayEnableLiveChecks)
@@ -350,7 +352,7 @@ struct HomeShopView: View {
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet(previous: reading) { display in
                 reading = try await journal.save(display)
-                mayEnableLiveChecks = true
+                reviewedForLiveChecks = foregroundMarket.reviewEligibilityRevision
                 sample = nil
                 quantity = ""
                 failure = nil
@@ -393,7 +395,7 @@ struct HomeShopView: View {
                     defer { opening = false }
                     do {
                         reading = try await journal.importFile(url)
-                        mayEnableLiveChecks = false
+                        reviewedForLiveChecks = nil
                         sample = nil
                         quantity = ""
                     }
@@ -414,7 +416,7 @@ struct HomeShopView: View {
                 reading = try await journal.clearHistory(of: saved, keepSelected: keepSelected)
                 if !keepSelected {
                     ShopPeriodReminderView.cancelReminder()
-                    mayEnableLiveChecks = false
+                    reviewedForLiveChecks = nil
                     quantity = ""
                 }
                 failure = nil

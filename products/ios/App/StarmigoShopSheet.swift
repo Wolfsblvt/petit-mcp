@@ -90,6 +90,7 @@ import WebKit
     @Published private(set) var checking = false
     @Published private(set) var saved: HomeShopReading?
     @Published private(set) var message: String?
+    @Published private(set) var reviewEligibilityRevision = UUID()
     @Published private var reviews: Set<UUID> = []
     var reviewing: Bool { !reviews.isEmpty }
     private let interval: TimeInterval = 15 * 60
@@ -97,9 +98,20 @@ import WebKit
     private var lastGrant: String?
     private var checkingGrant: String?
     private var waiting: [CheckedContinuation<String, Never>] = []
+    private var reviewRevision = UUID()
 
-    func beginReview(_ id: UUID) { reviews.insert(id) }
+    func beginReview(_ id: UUID) {
+        if reviews.insert(id).inserted { reviewRevision = UUID() }
+    }
     func finishReview(_ id: UUID) { reviews.remove(id) }
+
+    func retireLiveChecks(for grant: String?) {
+        let current = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
+        // A newly enabled grant belongs to a later action. A disabled grant can still leave an open screen eligible.
+        guard current == nil || current == grant else { return }
+        reviewEligibilityRevision = UUID()
+        UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+    }
 
     static func refreshAction(sample: Bool) -> (@Sendable () async -> String)? {
         guard !sample else { return nil }
@@ -200,12 +212,14 @@ import WebKit
         message = nil
         let result: String
         var requiresReview = false
+        let startedBeforeReview = reviewRevision
         do {
             let reading = try await readAutomatically(previous) {
-                allowed() && UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+                allowed() && !self.reviewing && self.reviewRevision == startedBeforeReview &&
+                    UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
             }
             try Task.checkCancellation()
-            guard allowed(), !reviewing else { throw CancellationError() }
+            guard allowed(), !reviewing, reviewRevision == startedBeforeReview else { throw CancellationError() }
             let journal = HomeShopJournal.appDisplay
             if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant, allowed: allowed) {
                 saved = updated
@@ -223,9 +237,7 @@ import WebKit
             result = "The live check was interrupted. Your saved display is still available."
         } catch StarmigoShop.Failure.signIn {
             requiresReview = true
-            if UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
-                UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
-            }
+            retireLiveChecks(for: grant)
             result = "Live check needs sign-in. Review a new Starmigo display before enabling live checks again. Your saved display is still available."
         } catch StarmigoShop.Failure.wrongPage {
             result = "The shop couldn’t open directly. Open Starmigo to check your session."
@@ -243,7 +255,8 @@ import WebKit
         return receipt
     }
 
-    private func readAutomatically(_ previous: HomeShopReading, allowed: @escaping @Sendable () -> Bool) async throws -> HomeShopReading {
+    private func readAutomatically(_ previous: HomeShopReading,
+                                   allowed: @escaping @MainActor @Sendable () -> Bool) async throws -> HomeShopReading {
         try Task.checkCancellation()
         guard allowed() else { throw CancellationError() }
         #if targetEnvironment(simulator)
@@ -355,12 +368,19 @@ struct StarmigoShopSheet: View {
     @State private var includingSeeds = false
     @State private var busy = false
     @State private var message: String?
+    #if targetEnvironment(simulator)
+    @State private var testSignInFailure = false
+    #endif
 
     init(previous: HomeShopReading? = nil, save: @escaping (HomeShopReading) async throws -> Void) {
         self.save = save
         let unavailable = previous?.unavailableBoards ?? []
         _includingBoard = State(initialValue: previous?.board != nil || unavailable.contains(.crops))
         _includingSeeds = State(initialValue: previous?.seedBoard != nil || unavailable.contains(.seeds))
+        #if targetEnvironment(simulator)
+        _testSignInFailure = State(initialValue: previous != nil &&
+            ProcessInfo.processInfo.environment["JOURNAL_TEST_REVIEW_SHOP_SIGN_IN"] != nil)
+        #endif
     }
 
     var body: some View {
@@ -466,8 +486,14 @@ struct StarmigoShopSheet: View {
     }
 
     private func review() {
+        let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            if testSignInFailure {
+                testSignInFailure = false
+                signInNeeded(grant: grant)
+                return
+            }
             if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_REVIEW_SHOP"] {
                 do { reviewed = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8)) }
                 catch { message = "Couldn’t open the test shop." }
@@ -480,19 +506,18 @@ struct StarmigoShopSheet: View {
         }
         #endif
         busy = true
-        let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
         Task { @MainActor in
             defer { busy = false }
             do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
                                                         includingSeeds: includingSeeds) }
-            catch StarmigoShop.Failure.signIn {
-                if let grant, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
-                    UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
-                }
-                message = "Sign in on the official Starmigo page, open your home shop and try again."
-            }
+            catch StarmigoShop.Failure.signIn { signInNeeded(grant: grant) }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
             catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }
         }
+    }
+
+    private func signInNeeded(grant: String?) {
+        ForegroundMarket.shared.retireLiveChecks(for: grant)
+        message = "Sign in on the official Starmigo page, open your home shop and try again."
     }
 }

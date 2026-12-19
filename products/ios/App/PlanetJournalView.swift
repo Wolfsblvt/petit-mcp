@@ -207,7 +207,7 @@ struct PlanetJournalView: View {
                         BackgroundReadings.changePermission(false, for: BackgroundReadings.openingCardKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
                         BackgroundReadings.schedule()
-                        UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+                        ForegroundMarket.shared.retireLiveChecks(for: marketGrant)
                         await cardJournal.stopAutomaticCardChecks()
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                         do { try await WebCheckInJournal.device.clear() }

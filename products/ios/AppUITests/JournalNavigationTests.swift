@@ -3028,6 +3028,53 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
     }
 
+    func testMarketSignInFailureRequiresAnotherReviewedDisplay() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP_SIGN_IN"] = "1"
+        let data: [String: Any] = [
+            "observedAt": Date.now.timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "test-reviewed-wheat", "name": "Reviewed wheat", "unitPrice": 31]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "0" { changeSwitch(live, to: "1") }
+        XCTAssertEqual(live.value as? String, "1")
+
+        func observeSignInFailure() {
+            openJournalRow("Open Starmigo shop", in: app)
+            app.buttons["Review crop bids"].tap()
+            let alert = app.alerts["Starmigo"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 8), app.debugDescription)
+            alert.buttons["OK"].tap()
+        }
+
+        observeSignInFailure()
+        app.buttons["Close"].tap()
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0")
+        XCTAssertFalse(live.isEnabled)
+        let savedBid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reviewed wheat")).firstMatch
+        for _ in 0..<4 where !savedBid.exists { app.swipeUp() }
+        XCTAssertTrue(savedBid.exists, app.debugDescription)
+
+        observeSignInFailure()
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.isEnabled)
+        XCTAssertEqual(live.value as? String, "0")
+    }
+
     func testBackgroundReadingSettingControlsTheSingleRefresh() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
