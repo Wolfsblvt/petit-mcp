@@ -18,6 +18,8 @@ from .journal import Journal
 from .private_files import write_private
 
 Voice = Literal["all", "player", "agent"]
+KEPT_PAGE_VIEW = "ui://petit-planet/kept-page-v1.html"
+KEPT_PAGE_META = {"ui": {"resourceUri": KEPT_PAGE_VIEW}}
 
 
 def scope(planet: PlanetRole | None) -> str:
@@ -160,11 +162,16 @@ def correct(book: Journal, planet: PlanetRole | None, entry_id: UUID, words: str
     return {"status": "corrected", "entry_id": str(entry_id), "scope": scope(planet), "corrected_at": now}
 
 
-def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False) -> dict:
+def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,
+           expected_saved_at: datetime | None = None) -> dict:
+    """Undo only a still-visible, uncorrected page from the exact save receipt."""
+    stamp = expected_saved_at.isoformat() if expected_saved_at else None
     with book.open() as db:
-        changed = db.execute("DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
-                             (scope(planet), str(entry_id), local_player)).rowcount
-    return {"status": "removed" if changed else "not_found", "entry_id": str(entry_id), "scope": scope(planet)}
+        changed = db.execute("""DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)
+            AND (? IS NULL OR (utc_instant(recorded_at)=utc_instant(?) AND corrected_at IS NULL))""",
+                             (scope(planet), str(entry_id), local_player, stamp, stamp)).rowcount
+    status = "removed" if changed else "not_undoable" if expected_saved_at else "not_found"
+    return {"status": status, "entry_id": str(entry_id), "scope": scope(planet)}
 
 
 class ArchivedPage(BaseModel):

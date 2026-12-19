@@ -231,6 +231,16 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 receipt = await client.call_tool("remember_journal_page", page)
                 self.assertFalse(receipt.isError, receipt.content)
                 self.assertTrue(receipt.structuredContent["image_saved"])
+                tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "remember_journal_page")
+                card, = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents
+                self.assertIn('id="kept-page"', card.text)
+                self.assertNotIn(page["player_text"], card.text)
+                undo_key = {"entry_id": str(uuid4()), "planet": planet}
+                undo_page = await client.call_tool("remember_journal_page", {**page, **undo_key})
+                undone = await client.call_tool("forget_journal_page", {
+                    **undo_key, "expected_saved_at": undo_page.structuredContent["recorded_at"]})
+                self.assertEqual(undone.structuredContent["status"], "removed")
+                self.assertTrue((await client.call_tool("open_journal_picture", undo_key)).isError)
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 retry = await client.call_tool("remember_journal_page", page)
@@ -265,6 +275,9 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 entry, = recalled.structuredContent["pages"]
                 self.assertEqual(entry["player_text"], page["player_text"])
                 self.assertEqual(entry["correction"], "It was the glare.")
+                stale = await client.call_tool("forget_journal_page", {
+                    **key, "expected_saved_at": receipt.structuredContent["recorded_at"]})
+                self.assertEqual(stale.structuredContent["status"], "not_undoable")
                 deleted = await client.call_tool("forget_journal_page", key)
                 self.assertEqual(deleted.structuredContent["status"], "removed")
                 self.assertTrue((await client.call_tool("open_journal_picture", key)).isError)
