@@ -10,6 +10,7 @@ struct PlanetJournalView: View {
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
         .flatMap { UIImage(contentsOfFile: $0.path) }
 
+    @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
     @State private var journal = DeviceJournal(.files)
     private let cardJournal = DeviceJournal.connectedCards
     @State private var savedCards: [PlanetReading.Role] = []
@@ -96,9 +97,9 @@ struct PlanetJournalView: View {
                 .disabled(loading || importing)
                 NavigationLink("Ask Sprout") {
                     if planets.isEmpty {
-                        PlanetChat(scope: .personal, cards: [], goals: .device)
+                        PlanetChat(scope: .personal, cards: [], goals: .device, entry: sproutEntry)
                     } else {
-                        SproutJournals(planets: planets, files: journal, cards: cardJournal)
+                        SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry)
                     }
                 }
                 .disabled(loading || importing)
@@ -246,6 +247,9 @@ struct PlanetJournalView: View {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
                 Menu("Connection") {
+                    Picker("Sprout chat provider", selection: $sproutEntry) {
+                        ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
+                    }
                     Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
@@ -436,15 +440,16 @@ private struct SproutJournals: View {
     let planets: [FirstMoveView.Planet]
     let files: DeviceJournal
     let cards: DeviceJournal
+    let entry: SproutEntry
 
     var body: some View {
         List {
-            NavigationLink("My journal") { PlanetChat(scope: .personal, cards: [], goals: .device) }
+            NavigationLink("My journal") { PlanetChat(scope: .personal, cards: [], goals: .device, entry: entry) }
             Section("Planet journals") {
                 ForEach(planets, id: \.self) { planet in
                     let journal = planet.origin == .planetCard ? cards : files
                     NavigationLink {
-                        SproutPlanetChat(role: planet.role, journal: journal)
+                        SproutPlanetChat(role: planet.role, journal: journal, entry: entry)
                     } label: {
                         PlanetJournalView.PlanetLabel(role: planet.role, journal: journal, updating: false)
                     }
@@ -458,6 +463,7 @@ private struct SproutJournals: View {
 private struct SproutPlanetChat: View {
     let role: PlanetReading.Role
     let journal: DeviceJournal
+    let entry: SproutEntry
     @State private var opened: (PlayGoalScope, [PlanetReading])?
     @State private var failed = false
     @State private var attempt = 0
@@ -465,7 +471,7 @@ private struct SproutPlanetChat: View {
     var body: some View {
         Group {
             if let opened {
-                PlanetChat(scope: opened.0, cards: opened.1, goals: .device)
+                PlanetChat(scope: opened.0, cards: opened.1, goals: .device, entry: entry)
             } else if failed {
                 VStack {
                     Text("Couldn’t open this planet.")
