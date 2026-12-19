@@ -5166,14 +5166,17 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {}}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": before}})
                     frame = page.frame_locator("iframe")
-                    await frame.get_by_role("heading", name="Reading status").wait_for()
-                    await frame.get_by_text("Last attempt needed sign-in", exact=True).wait_for()
+                    await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
+                    await frame.locator("#connection-overview").get_by_text("Last attempt needed sign-in", exact=True).wait_for()
+                    assert await frame.locator("#connection-overview li").count() == 3
+                    assert not await frame.locator("#connection-sources").is_visible()
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview))
+                    await frame.get_by_role("button", name="Reading details").click()
                     neighbor = frame.locator(".connection-record").filter(has_text="Neighbor list")
                     await neighbor.get_by_text("HoYoLAB Planet Card", exact=True).wait_for()
                     await frame.get_by_text("Different visit from shop", exact=False).wait_for()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
-                    if preview:
-                        await frame.locator("main").screenshot(path=str(preview))
                     await frame.get_by_role("button", name="Refresh Starmigo market").click()
                     await reply("refresh_player_data", {"source": "market"}, {"source": "market", "status": "partial", "updated": ["shop", "crop_list"]})
                     await reply("get_connection_status", {}, partial)
