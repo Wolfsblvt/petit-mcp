@@ -583,6 +583,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                     ForEach(agenda.skipped) { goal in
                         Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
                     }
+                    if agenda.skipped.count > 1 {
+                        Button("Bring back what I left out") {
+                            skipped.subtract(agenda.skipped.map(\.id))
+                        }
+                        .disabled(updating)
+                    }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
                         if goal.id != firstGoalID { tryEstimate(goal) }
