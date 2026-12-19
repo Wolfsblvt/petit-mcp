@@ -6,7 +6,7 @@ The private HTTP origin is a single-player MCP server for an operator who contro
 
 ## Check connection and freshness
 
-Ask “Are my planet and market readings current?” The **Reading status** card shows the last complete Planet Card, newer partial snapshots, the saved date of each planet section, home market shelves, visiting boards and web reward status separately. It also shows the most recent recorded refresh attempt and whether a market period has expired.
+Ask “Are my planet and market readings current?” The **Reading status** card shows the last saved date for the complete Planet Card, Starmigo home shop and HoYoLAB web check-in. Open **Reading details** for partial snapshots, per-section dates, market shelves and visiting boards, and the most recent recorded attempt for each source.
 
 When the collector offers a refresh action, choose the source you need. The card checks saved reading dates afterward and reports whether new readings were actually confirmed. **Check saved readings** checks the dates without requesting another refresh. If sign-in is required, follow the collector's reconnect instructions and check again after signing in.
 
