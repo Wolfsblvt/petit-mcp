@@ -4514,7 +4514,7 @@ async def browser_specimen():
                     assert request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
                     before = "2026-03-01T08:00:00Z"
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector.",
+                        "source": "market", "status": "regular_chrome_sign_in_required", "action": "Sign in again on the collector.",
                         "finished_at": before, "observed_at": {"shop": before}}})
                     await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 1
@@ -4548,8 +4548,8 @@ async def browser_specimen():
                     request = await page.evaluate("requests[3]")
                     assert request["params"]["name"] == "get_connection_status"
                     after = "2026-03-01T08:01:00Z"
-                    status["collector_refresh"]["market"] = {
-                        "finished_at": after, "status": "sign_in_required", "action": "Sign in again on the collector."}
+                    status["local_refresh"] = {"market": {
+                        "finished_at": after, "status": "regular_chrome_sign_in_required", "action": "Sign in again on the collector."}}
                     await deliver(id=request["id"], result={"structuredContent": status})
                     await frame.get_by_text("Sign in again on the collector.", exact=True).wait_for()
                     await check.click()

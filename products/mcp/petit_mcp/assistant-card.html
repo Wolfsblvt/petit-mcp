@@ -542,6 +542,17 @@
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
     }
 
+    function latestReadingAttempt(data, source) {
+      const local = data?.local_refresh?.[source];
+      const upstream = data?.collector_refresh?.[source];
+      if (!local || !upstream) return local ?? upstream;
+      return Date.parse(upstream.finished_at) > Date.parse(local.finished_at) ? upstream : local;
+    }
+
+    function needsReadingSignIn(status) {
+      return status === "sign_in_required" || status === "regular_chrome_sign_in_required";
+    }
+
     function ingredientLabel(slot) {
       const position = Number.isInteger(slot.slot_index) ? " (slot " + (slot.slot_index + 1) + ")" : "";
       return (slot.label || "Ingredient") + position;

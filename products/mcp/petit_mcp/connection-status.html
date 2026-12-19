@@ -30,13 +30,6 @@
       if (source === "market") return Object.fromEntries(["shop", "crop_list", "seed_list"].map(key => [key, data.market_views[key]?.observed_at]));
       return {web_check_in: data.web_check_in_observed_at};
     }
-    function latestAttempt(data, source) {
-      return [data.local_refresh?.[source], data.collector_refresh?.[source]].filter(Boolean)
-        .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
-    }
-    function needsSignIn(status) {
-      return status === "sign_in_required" || status === "regular_chrome_sign_in_required";
-    }
     function record(label, stamp, note = "") {
       const row = element("div", "", "connection-record");
       const date = Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"}) : "No saved reading";
@@ -56,8 +49,8 @@
     function sourcePanel(data, source) {
       const panel = element("section", "", "connection-panel");
       const header = element("div", "", "setup-item-header");
-      const attempt = latestAttempt(data, source);
-      const status = needsSignIn(attempt?.status) ? "Last attempt needed sign-in"
+      const attempt = latestReadingAttempt(data, source);
+      const status = needsReadingSignIn(attempt?.status) ? "Last attempt needed sign-in"
         : attempt?.status === "refreshed" ? "Last attempt succeeded"
         : attempt?.status === "planet_card_unverified" ? "Waiting for Planet Card"
         : attempt ? "Check last attempt" : "No attempt recorded";
@@ -119,7 +112,7 @@
     }
     function showConnection(data) {
       connectionReport = data;
-      const signedOut = Object.keys(sourceLabels).filter(source => needsSignIn(latestAttempt(data, source)?.status));
+      const signedOut = Object.keys(sourceLabels).filter(source => needsReadingSignIn(latestReadingAttempt(data, source)?.status));
       byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
         : signedOut.length > 1 ? "Some sources need sign-in."
         : data.status === "no_saved_observations" ? "No readings saved yet." : "Here are your last saved readings.";
@@ -127,11 +120,11 @@
         const times = observationTimes(data, source);
         const stamp = source === "market" ? times.shop : Object.values(times)
           .filter(value => Number.isFinite(Date.parse(value))).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-        const attempt = latestAttempt(data, source);
+        const attempt = latestReadingAttempt(data, source);
         const row = element("li");
         const words = element("div");
         words.append(element("strong", label));
-        if (needsSignIn(attempt?.status)) words.append(element("small", "Last attempt needed sign-in"));
+        if (needsReadingSignIn(attempt?.status)) words.append(element("small", "Last attempt needed sign-in"));
         else if (attempt?.status === "planet_card_unverified") words.append(element("small", "Waiting for Planet Card"));
         else if (source === "market" && data.market_views.shop?.crop_period_expired === true)
           words.append(element("small", "Home crop bids expired"));
@@ -176,7 +169,7 @@
             const missing = ["crop_list", "seed_list"].filter(key => !advanced.includes(key) || !data.market_views[key]?.same_visit_as_shop);
             message = missing.length ? "New home reading confirmed. Some boards are still missing or from an earlier visit." : "New home and board readings confirmed.";
           } else if (source !== "market" && advanced.length) message = "New " + sourceLabels[source] + " reading confirmed.";
-          else if (needsSignIn(receipt?.status)) message = "Sign-in required. No new complete reading confirmed.";
+          else if (needsReadingSignIn(receipt?.status)) message = "Sign-in required. No new complete reading confirmed.";
           else if (receipt?.status === "planet_card_unverified") message = "Check-in is waiting for the selected Planet Card.";
           else message = "No new complete reading confirmed. Check again before requesting another refresh.";
         }

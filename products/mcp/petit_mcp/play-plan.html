@@ -1768,7 +1768,7 @@
         callCardTool("refresh_player_data", {source}, result => {
           const waiting = result?.status === "refresh_unconfirmed" && result.previous_attempt_at !== undefined;
           const awaitingReading = result?.status === "refresh_unconfirmed" && result.finished_at != null;
-          const needsSignIn = result?.status === "sign_in_required" && result.observed_at != null;
+          const needsSignIn = needsReadingSignIn(result?.status) && result.observed_at != null;
           if (result?.source === source && (waiting || awaitingReading || needsSignIn)) {
             const recoveryMessage = needsSignIn ? result.action || "Sign in again on the collector."
               : awaitingReading ? "The collector finished. No newer reading is available here yet."
@@ -1782,7 +1782,7 @@
                   choose("this visit", {}, null, {text: describeResult(found)});
                   return;
                 }
-                const attempt = status?.collector_refresh?.[source];
+                const attempt = latestReadingAttempt(status, source);
                 const finished = Date.parse(attempt?.finished_at);
                 const previous = result.finished_at ?? result.previous_attempt_at;
                 if (attempt && Number.isFinite(finished) &&
