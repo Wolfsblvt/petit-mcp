@@ -326,14 +326,21 @@ actor DeviceJournal {
         }
     }
 
-    func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
+    func save(_ card: PlanetReading) throws -> (roles: [PlanetReading.Role], firstForPlanet: Bool) {
         let store = try open()
+        let firstForPlanet = try store.readings(for: card.role, limit: 1).isEmpty
         try store.remember(card)
         if origin == .planetCard {
             UserDefaults.standard.set(true, forKey: automaticRefreshKey)
             notifyCardChange(accountID: store.accountID, role: card.role, readings: try store.readings(for: card.role))
         }
-        return try store.roles()
+        return (try store.roles(), firstForPlanet)
+    }
+
+    /// Undo a newly kept Card only while it is still the planet's entire reading history.
+    func undoFirstCard(_ card: PlanetReading) throws -> [PlanetReading.Role] {
+        try removeReadings(for: card.role, matching: [card])
+        return try roles()
     }
 
     /// Append to a still-saved Card and return its current timeline.

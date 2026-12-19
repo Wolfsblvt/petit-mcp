@@ -34,6 +34,7 @@ struct PlanetJournalView: View {
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
@@ -43,6 +44,14 @@ struct PlanetJournalView: View {
     @State private var orbitBearing = 0.0
     @State private var orbitReadingRevision = 0
     @State private var writingFirstPage = false
+    private struct CardReceipt {
+        let reading: PlanetReading
+        let canUndo: Bool
+        let previousPlanet: FirstMoveView.Planet?
+    }
+    @State private var cardReceipt: CardReceipt?
+    @State private var undoingCard = false
+    @State private var tookBackCard = false
     private enum OrbitDestination {
         case today, journal, sprout, market, sample
         case reading(FirstMoveView.Planet)
@@ -497,15 +506,76 @@ struct PlanetJournalView: View {
 
     private func openPlanetCard() {
         websiteReset = .idle
+        tookBackCard = false
         showingCard = true
     }
 
     private func planetCard(inBook: Bool) -> some View {
         PlanetCardSheet(endBookReading: inBook ? { showingCard = false } : nil) { card in
-            savedCards = try await cardJournal.save(card)
+            let saved = try await cardJournal.save(card)
+            cardReceipt = CardReceipt(reading: card, canUndo: saved.firstForPlanet, previousPlanet: recentPlanet)
+            savedCards = saved.roles
             recentPlanet = .init(origin: .planetCard, role: card.role)
             orbitReadingRevision += 1
         }
+    }
+
+    private func undoCardSave(_ receipt: CardReceipt) {
+        guard !undoingCard else { return }
+        undoingCard = true
+        Task { @MainActor in
+            defer { undoingCard = false }
+            do {
+                savedCards = try await cardJournal.undoFirstCard(receipt.reading)
+                recentPlanet = receipt.previousPlanet
+                orbitReadingRevision += 1
+                cardReceipt = nil
+                tookBackCard = true
+                UIAccessibility.post(notification: .announcement,
+                                     argument: "Planet Card taken back. Your game sign-in is still on this device.")
+            } catch PlanetHistory.RemovalError.changedReadings {
+                cardReceipt = nil
+                errorMessage = "The saved readings have changed. Open the saved Planet Card to review the current readings."
+            } catch {
+                errorMessage = "Couldn’t take back that Planet Card. Try again."
+            }
+        }
+    }
+
+    private func keptCardReceipt(_ receipt: CardReceipt) -> some View {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Kept on this \(device)").font(.subheadline.weight(.semibold))
+                    Text("Planet Card · read \(receipt.reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.footnote)
+                }
+            } icon: {
+                Image(systemName: "checkmark").foregroundStyle(Color(red: 0.13, green: 0.39, blue: 0.25))
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("planet-card-kept")
+            if receipt.canUndo {
+                Button("Undo") { undoCardSave(receipt) }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background { Capsule().strokeBorder(OrbitPalette.honeyInk.opacity(0.35)) }
+                    .buttonStyle(.plain)
+                    .disabled(undoingCard)
+                    .accessibilityHint("Take back this Planet Card reading. Your game sign-in stays.")
+                    .accessibilityIdentifier("undo-planet-card-save")
+            }
+        }
+        .foregroundStyle(OrbitPalette.honeyInk)
+        .padding(12)
+        .background(Color(red: 1, green: 0.97, blue: 0.90), in: RoundedRectangle(cornerRadius: 18))
+        .transition(.opacity)
     }
 
     private var bookNavigation: some View {
@@ -590,6 +660,12 @@ struct PlanetJournalView: View {
                     .buttonStyle(.plain)
                     .disabled(loading || importing)
                 }
+                if !showingCard, let cardReceipt, initial == .init(origin: .planetCard, role: cardReceipt.reading.role) {
+                    keptCardReceipt(cardReceipt)
+                } else if tookBackCard {
+                    Text("Planet Card taken back. Your game sign-in is still on this device.")
+                        .font(.footnote)
+                }
                 // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
                 Button { orbitDestination = .sprout } label: {
                     HStack(spacing: 12) {
@@ -635,6 +711,7 @@ struct PlanetJournalView: View {
                     .background(.regularMaterial, in: Capsule())
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: cardReceipt?.reading.observedAt)
         }
     }
 
