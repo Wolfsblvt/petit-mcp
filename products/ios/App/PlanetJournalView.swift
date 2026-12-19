@@ -1794,8 +1794,7 @@ private struct ReadingStatusView: View {
     private func dateRow(_ title: String, _ seen: Date?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.headline)
-            Text(seen?.formatted(date: .abbreviated, time: .standard) ?? "No saved reading")
-                .font(.subheadline).foregroundStyle(.secondary)
+            ReadingTime(seen: seen)
         }
     }
 
@@ -1803,11 +1802,14 @@ private struct ReadingStatusView: View {
         VStack(alignment: .leading, spacing: 4) {
             dateRow(title, seen)
             if let seen {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    if seen > context.date { Text("Future reading. Check the clock.") }
-                    else if let end {
-                        Text((end <= context.date ? "Expired " : "Recorded until ") + end.formatted())
-                    } else { Text("Period unknown") }
+                let now = Date.now
+                let transitions = [seen, end].compactMap { $0 }.filter { $0 > now }.sorted()
+                TimelineView(.explicit([now] + transitions)) { context in
+                    if seen <= context.date {
+                        if let end {
+                            Text((end <= context.date ? "Expired " : "Recorded until ") + end.formatted())
+                        } else { Text("Period unknown") }
+                    }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
@@ -1836,6 +1838,46 @@ private struct ReadingStatusView: View {
         catch { shopError = true }
         do { checkIn = try await WebCheckInJournal.device.read(); checkInError = false }
         catch { checkInError = true }
+    }
+}
+
+/// A saved observation date and how old it is. Market validity remains a separate time.
+private struct ReadingTime: View {
+    let seen: Date?
+    @Environment(\.calendar) private var calendar
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let seen {
+                let now = Date.now
+                let recentUntil = seen.addingTimeInterval(5 * 60)
+                let dayEnd = calendar.dateInterval(of: .day, for: seen)?.end
+                let transitions = [seen, recentUntil, dayEnd].compactMap { $0 }.filter { $0 > now }.sorted()
+                TimelineView(.explicit([now] + transitions)) { context in
+                    if seen > context.date {
+                        status("Check the clock", symbol: "clock.badge.exclamationmark")
+                    } else if context.date < recentUntil {
+                        status("Just now", symbol: "circle.fill")
+                    } else if calendar.isDate(context.date, inSameDayAs: seen) {
+                        status("Earlier today", symbol: "circle.lefthalf.filled")
+                    } else {
+                        status("Older reading", symbol: "circle")
+                    }
+                }
+                Text(seen.formatted(date: .abbreviated, time: .standard))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                status("No saved reading", symbol: "circle.dashed")
+            }
+        }
+    }
+
+    private func status(_ text: String, symbol: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.caption2).accessibilityHidden(true)
+            Text(text)
+        }
+        .font(.subheadline).foregroundStyle(.secondary)
     }
 }
 

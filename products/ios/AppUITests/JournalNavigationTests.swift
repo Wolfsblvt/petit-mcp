@@ -3012,9 +3012,10 @@ final class JournalNavigationTests: XCTestCase {
     func testReadingStatusShowsSectionCoverageForSavedCard() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        let olderReading = Date.now.addingTimeInterval(-3 * 24 * 60 * 60)
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000199", region: "test_region", name: "Section Landing",
-            instant: "2026-12-01T10:00:00Z", dishes: 5)
+            instant: ISO8601DateFormatter().string(from: olderReading), dishes: 5)
         app.launch()
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
@@ -3023,6 +3024,7 @@ final class JournalNavigationTests: XCTestCase {
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                      "Section Landing", "Omnidex categories")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(card.label.contains("Older reading"))
         XCTAssertTrue(card.label.contains("Neighbor list"))
         XCTAssertTrue(card.label.contains("Not recorded"))
     }
