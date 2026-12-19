@@ -32,7 +32,28 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Try a 15-minute visit"].exists, app.debugDescription)
         goBack(in: app)
         openJournalRow("Open HoYoLAB Planet Card", in: app)
-        XCTAssertTrue(app.buttons["Review this card"].waitForExistence(timeout: 10), app.debugDescription)
+        let read = app.buttons["Review this card"]
+        XCTAssertTrue(read.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Sample Planet Card"].exists)
+        read.tap()
+        let keep = app.buttons["Save to this device"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Evening Landing"].exists)
+        let review = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        review.name = "First evening Planet Card review"
+        review.lifetime = .keepAlways
+        add(review)
+
+        app.buttons["Back to card"].tap()
+        XCTAssertTrue(read.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close"].tap()
+        XCTAssertEqual(heading.label, "Dear little planet,")
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        read.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10), app.debugDescription)
+        keep.tap()
+        expectation(for: NSPredicate(format: "label == %@", "Dear Evening Landing,"), evaluatedWith: heading)
+        waitForExpectations(timeout: 20)
     }
 
     func testHomeOpensSproutAndKeepsTheOfflineAnswerAvailable() {

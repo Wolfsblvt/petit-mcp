@@ -346,26 +346,27 @@ struct PlanetCardSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 0) {
+                stages.padding(.horizontal).padding(.bottom, 12)
                 if let reviewed {
                     List {
-                        Section(expectedRole == nil ? "Card to save" : "New reading for this planet") {
-                            ProfileNameRows(reading: reviewed)
+                        Section {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("From the game · Planet Card")
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                                Text(reviewed.planetName ?? "Planet \(reviewed.role.uid)")
+                                    .font(.system(.title, design: .serif, weight: .semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            .padding(.vertical, 6)
+                            if let galaxy = reviewed.galaxyName { LabeledContent("Galaxy", value: galaxy) }
                             LabeledContent("Planet UID", value: reviewed.role.uid)
                             LabeledContent("Region", value: reviewed.role.server)
                             LabeledContent("Observed", value: reviewed.observedAt.formatted())
+                        } footer: {
+                            Text("This reading is for the planet that was open on the game’s page.")
                         }
                         ProfileActivitySection(activity: reviewed.activity)
-                        Button("Save to this device") {
-                            busy = true
-                            Task { @MainActor in
-                                defer { busy = false }
-                                do { try await save(reviewed); dismiss() }
-                                catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
-                                catch { message = "Couldn’t save the reading. Your card is still open." }
-                            }
-                        }.disabled(busy)
-                        Button("Back to card") { self.reviewed = nil }.disabled(busy)
                         if let roster = reviewed.roster {
                             Section("Residents on this card") {
                                 ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
@@ -380,20 +381,38 @@ struct PlanetCardSheet: View {
                             }
                         }
                     }
+                    footer("Here is what I read. Nothing is kept yet.") {
+                        Button("Back to card") { self.reviewed = nil }
+                        Button(busy ? "Keeping…" : "Keep on this iPhone") {
+                            busy = true
+                            Task { @MainActor in
+                                defer { busy = false }
+                                do { try await save(reviewed); dismiss() }
+                                catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
+                                catch { message = "Couldn’t save the reading. Your card is still open." }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(OrbitPalette.honey)
+                        .foregroundStyle(OrbitPalette.honeyInk)
+                        .accessibilityIdentifier("Save to this device")
+                    }
                 } else {
-                    Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                    Label(browser.host, systemImage: "lock")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16))
+                        .padding(.horizontal)
                     if let expectedRole {
                         Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
-                            .font(.subheadline).padding(.horizontal)
+                            .font(.subheadline).padding(8).padding(.horizontal, 8)
                     }
                     ProviderPage(browser: browser)
-                    if let notice = browser.notice {
-                        Text(notice).font(.footnote).padding(.horizontal)
-                    }
-                    HStack {
+                        .padding(.horizontal)
+                    footer(browser.notice ?? "This is the game’s own page. Sign in there if asked, then open the planet you want to read.") {
                         Button("Reopen card") { browser.openCard() }
-                        Spacer()
-                        Button(busy ? "Reading…" : "Review this card") {
+                        Button(busy ? "Reading…" : "Read this card") {
                             busy = true
                             Task { @MainActor in
                                 defer { busy = false }
@@ -403,8 +422,10 @@ struct PlanetCardSheet: View {
                                 catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
                                 catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
                             }
-                        }.buttonStyle(.borderedProminent)
-                    }.padding(.horizontal).disabled(busy)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("Review this card")
+                    }
                 }
             }
             .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
@@ -413,5 +434,39 @@ struct PlanetCardSheet: View {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
+    }
+
+    private var stages: some View {
+        HStack(alignment: .top, spacing: 8) {
+            stage("Open your planet", current: reviewed == nil, complete: reviewed != nil)
+            stage("Check the reading", current: reviewed != nil, complete: false)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(reviewed == nil ? "Step 1 of 2. Open your planet" : "Step 2 of 2. Check the reading")
+    }
+
+    private func stage(_ title: String, current: Bool, complete: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Capsule().fill(current ? OrbitPalette.honey : complete ? Color.green : Color.secondary.opacity(0.3))
+                .frame(height: 3)
+            Text(title).font(.footnote.weight(current ? .bold : .medium))
+                .foregroundStyle(current ? .primary : .secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func footer<Actions: View>(_ guidance: String, @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(guidance).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack { actions() }
+                VStack(alignment: .leading) { actions() }
+            }
+            .controlSize(.large).disabled(busy)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal).padding(.vertical, 12)
+        .background(.regularMaterial)
     }
 }
