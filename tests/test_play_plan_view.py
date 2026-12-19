@@ -5166,7 +5166,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {}}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": before}})
                     frame = page.frame_locator("iframe")
-                    await frame.get_by_role("heading", name="Reading status").wait_for()
+                    await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
                     await frame.locator("#connection-overview").get_by_text("Last attempt needed sign-in", exact=True).wait_for()
                     assert await frame.locator("#connection-overview li").count() == 3
                     assert not await frame.locator("#connection-sources").is_visible()
