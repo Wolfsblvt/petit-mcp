@@ -877,42 +877,41 @@ struct PlanetJournalView: View {
 
     private var todayDock: some View {
         let closeDistance: CGFloat = 72
-        return ZStack {
+        return HStack(spacing: 0) {
+            Button {
+                orbitDestination = nil
+            } label: {
+                Image("OrbitWorld")
+                    .resizable().scaledToFit()
+                    .frame(width: 40, height: 40)
+                    .frame(width: 48, height: 48)
+                    .background(OrbitPalette.sky, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Return to Orbit")
             Capsule()
                 .fill(.secondary.opacity(todayClosePull >= closeDistance ? 0.9 : 0.45))
                 .frame(width: 32, height: 4)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 14)
+                    .updating($todayClosePull) { value, state, _ in
+                        let drop = value.translation.height
+                        state = drop > abs(value.translation.width) ? drop : 0
+                    }
+                    .onEnded { value in
+                        let drop = value.translation.height
+                        if drop >= closeDistance && drop > abs(value.translation.width) {
+                            orbitDestination = nil
+                        }
+                    })
                 .accessibilityHidden(true)
-            HStack {
-                Button {
-                    orbitDestination = nil
-                } label: {
-                    Image("OrbitWorld")
-                        .resizable().scaledToFit()
-                        .frame(width: 40, height: 40)
-                        .frame(minWidth: 48, minHeight: 48)
-                        .background(OrbitPalette.sky, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Return to Orbit")
-                Spacer()
-            }
+            Color.clear.frame(width: 48, height: 48).allowsHitTesting(false).accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
         .background(.regularMaterial)
         .offset(y: reduceMotion ? 0 : min(todayClosePull * 0.25, 18))
-        .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 14)
-            .updating($todayClosePull) { value, state, _ in
-                let drop = value.translation.height
-                state = drop > abs(value.translation.width) ? drop : 0
-            }
-            .onEnded { value in
-                let drop = value.translation.height
-                if drop >= closeDistance && drop > abs(value.translation.width) {
-                    orbitDestination = nil
-                }
-            })
     }
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,

@@ -266,6 +266,7 @@ final class JournalNavigationTests: XCTestCase {
 
         let orbit = app.buttons["Return to Orbit"]
         XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertLessThan(orbit.frame.maxX, app.frame.midX, app.debugDescription)
         orbit.tap()
         XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
         today.tap()
