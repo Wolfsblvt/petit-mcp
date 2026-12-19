@@ -886,7 +886,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 .font(.footnote)
                         }
                         if board.toRecheck > 0 {
-                            Text("\(board.toRecheck) from another day to recheck")
+                            Text("\(board.toRecheck) to recheck in game")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
