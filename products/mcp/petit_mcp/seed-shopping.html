@@ -27,6 +27,7 @@
     <script>
     const toolName = "plan_seed_shopping";
     const viewName = "seed estimate";
+    document.addEventListener("visibilitychange", checkPrices);
 
     function seedLine(row) {
       const block = element("div", "", "comparison");
@@ -85,12 +86,13 @@
         const all = element("details");
         all.append(element("summary", "All listed visits (" + data.listed_stops.length + ")"));
         for (const stop of data.listed_stops) all.append(visitCode(stop.visit_code, "", " · " + stop.requests.join(", ")));
-        stops.append(all);
+        stops.append(untilSeedRefresh(all, data.seeds[0].board));
       }
       stops.hidden = !stops.childElementCount;
       planetStatus("");
       byId("status").hidden = true;
       byId("card").hidden = false;
+      checkPrices();
       const edit = byId("progress");
       edit.hidden = !hostCapabilities.serverTools || !toolArguments || !matchesOrder(data, toolArguments);
       showAlternatives(byId("smaller"), data, edit.hidden ? null : toolArguments,

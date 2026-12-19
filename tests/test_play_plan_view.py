@@ -2776,6 +2776,23 @@ async def browser_specimen():
                     await frame.get_by_text("All listed visits (1)").click()
                     await check_code_copy(frame, "Garden", denied=True)
                     assert "Garden · Wheat" in await card.inner_text() and "Old Hill" not in await card.inner_text()
+                    browser_now = await page.evaluate("Math.floor(Date.now() / 1000)")
+                    board["facts"]["board_refresh_end_unix"] = browser_now + 60
+                    shelf["facts"]["seed_refresh_end_unix"] = browser_now + 120
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
+                    await frame.get_by_text("All listed visits (1)").click()
+                    await frame.get_by_role("button", name="Copy code for Garden").wait_for()
+                    await page.clock.fast_forward(61_000)
+                    await frame.get_by_text("Seed board expired. Refresh the market to check again.").wait_for(timeout=3000)
+                    assert not await frame.get_by_role("button", name="Copy code for Garden").count()
+                    assert await frame.get_by_text("At home · Wheat", exact=True).is_visible()
+                    await page.clock.fast_forward(60_000)
+                    await frame.get_by_text("Home seed shelf expired. Refresh the market to check again.").wait_for(timeout=3000)
+                    assert not await frame.get_by_text("At home · Wheat", exact=True).count()
+                    assert await frame.get_by_text("At least 10 Dough · some prices unknown").is_visible()
+                    assert await page.evaluate("requests.length") == 0
+                    board["facts"].pop("board_refresh_end_unix")
+                    shelf["facts"].pop("seed_refresh_end_unix")
                     await frame.get_by_text("Adjust quantities or budget").click()
                     await frame.get_by_label("Wheat", exact=True).fill("2")
                     await frame.get_by_label("Trip budget in Dough").fill("0")
