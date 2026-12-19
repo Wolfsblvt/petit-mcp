@@ -22,6 +22,11 @@ COLLECTOR_RECONNECT = (
 
 
 def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    if status == "regular_chrome_sign_in_required":
+        return ("Open the official HoYoLAB Planet Card in the collector’s regular Chrome and sign in there. "
+                "Choose the selected planet and use the extension’s Read the Planet Card action.")
+    if source == "planet_card" and status == "different_planet":
+        return "Open the planet selected for this collector in regular Chrome, then read the Planet Card again."
     if status == "sign_in_required":
         if imported and source in COLLECTOR_PAGES:
             return f"The collector reported sign-in required for {COLLECTOR_PAGES[source]}. " + COLLECTOR_RECONNECT
@@ -111,13 +116,17 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
         for source, attempt in attempts.items():
             if action := _recovery_action(source, attempt["status"], imported=imported):
                 attempt["action"] = action
-        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"]
+        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") in
+                      {"sign_in_required", "regular_chrome_sign_in_required"}]
         if len(signed_out) > 1:
-            action = ("Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT if imported else
-                      "Several local sources reported sign-in required. Open their official pages in the local collector’s "
-                      "configured browser. For the dedicated Linux Chrome connector, run "
-                      "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome with the installed Chrome path. "
-                      "Finish sign-in and verify the new reading dates after collection.")
+            regular_chrome = any(attempts[source]["status"] == "regular_chrome_sign_in_required" for source in signed_out)
+            if imported or regular_chrome:
+                action = "Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT
+            else:
+                action = ("Several local sources reported sign-in required. Open their official pages in the local collector’s "
+                          "configured browser. For the dedicated Linux Chrome connector, run "
+                          "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome with the installed Chrome path. "
+                          "Finish sign-in and verify the new reading dates after collection.")
             reconnect.append({"attempts": name, "sources": signed_out, "action": action})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream,

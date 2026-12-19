@@ -1,0 +1,77 @@
+"""Verify the Chrome collector boundary and its saved readings without an account."""
+
+from io import BytesIO
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+from petit_mcp import chrome_collector
+from petit_mcp.connection_status import connection_status
+from petit_mcp.journal import Journal
+
+
+class ChromeCollector(unittest.TestCase):
+    def setUp(self):
+        self.state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.journal = Journal(self.state / "companion.sqlite3")
+        self.role = {"uid": "42", "server": "fixture"}
+
+    def report(self, reading):
+        return chrome_collector.record(
+            {"operation": "record", "result": {"status": "ok", "reading": reading}}, self.role, self.journal
+        )
+
+    def test_only_selected_planet_and_visible_fields_reach_the_journal(self):
+        reading = {"role": self.role, "source": "HoYoLAB Planet Card", "facts": {
+            "profile": {"planet": "Fern", "nickname": "omit", "activity": {"online_at_observation": False}},
+            "omnidex": {"collected": 0, "categories": []},
+            "neighbors": {"entries": [{"name": "Vale", "favor_level": 0, "icon": "omit"}]},
+        }}
+        self.assertEqual(self.report({**reading, "role": {**self.role, "uid": "43"}})["status"], "different_planet")
+        self.assertEqual(self.journal.saved_roles(), [])
+        self.assertEqual(self.report(reading)["status"], "refreshed")
+        saved = self.journal.latest("42", "fixture", complete_planet_card=True)
+        self.assertEqual(saved["facts"]["neighbors"]["entries"], [{"name": "Vale", "favor_level": 0}])
+        self.assertEqual(saved["facts"]["profile"]["activity"], {"online_at_observation": False})
+        self.assertNotIn("omit", json.dumps(saved))
+        chrome_collector.record({"operation": "record", "result": {"status": "sign_in_required"}}, self.role, self.journal)
+        status = connection_status(self.state)
+        self.assertIn("regular Chrome", status["local_refresh"]["planet_card"]["action"])
+        self.assertEqual(self.journal.latest("42", "fixture"), saved)
+
+    def test_native_framing_rejects_truncation_and_oversized_data(self):
+        expected = {"operation": "role"}
+        stream = BytesIO()
+        chrome_collector.write_message(stream, expected)
+        self.assertEqual(chrome_collector.read_message(BytesIO(stream.getvalue())), expected)
+        with self.assertRaises(ValueError):
+            chrome_collector.read_message(BytesIO(stream.getvalue()[:-1]))
+        with self.assertRaises(ValueError):
+            chrome_collector.read_message(BytesIO(struct.pack("=I", chrome_collector.MAX_MESSAGE + 1)))
+
+    def test_staged_extension_reuses_the_existing_reader_without_its_webkit_call(self):
+        output = self.state / "browser-extension"
+        chrome_collector.stage_extension(Path(__file__).resolve().parents[1], output)
+        reader = (output / "read-planet-card.js").read_text(encoding="utf-8")
+        self.assertIn("function readDisplayedCard(", reader)
+        self.assertNotIn("return JSON.stringify(await readDisplayedCard", reader)
+        manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["host_permissions"], ["https://act.hoyolab.com/*"])
+        self.assertNotIn("externally_connectable", manifest)
+
+    def test_registration_allows_only_the_selected_extension_and_refuses_replacement(self):
+        config = self.state / "chrome"
+        config.mkdir()
+        origin = "chrome-extension://" + "a" * 32 + "/"
+        chrome_collector.register_host(config, self.state, origin, self.role)
+
+        manifest_path = config / "NativeMessagingHosts" / (chrome_collector.HOST + ".json")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["allowed_origins"], [origin])
+        launcher = Path(manifest["path"])
+        self.assertEqual(launcher.parent, self.state)
+        self.assertIn(' "$@"\n', launcher.read_text(encoding="utf-8"))
+        with self.assertRaises(ValueError):
+            chrome_collector.register_host(config, self.state, origin, self.role)

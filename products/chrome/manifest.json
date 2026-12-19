@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Dear Little Planet Collector",
+  "version": "0.1.0",
+  "description": "Saves the selected HoYoLAB Planet Card to the local companion.",
+  "permissions": ["alarms", "nativeMessaging", "scripting"],
+  "host_permissions": ["https://act.hoyolab.com/*"],
+  "background": {"service_worker": "collector.js"},
+  "action": {"default_title": "Read the Planet Card"}
+}
