@@ -112,6 +112,7 @@ private struct DroppedScreenshot: Transferable {
 
 /// Process the selected originals one at a time. Opening Photos never grants access to the rest of the library.
 struct ScreenshotInbox: View {
+    @Environment(\.colorScheme) private var colorScheme
     let scope: PlayGoalScope
     let name: String
     let place: String?
@@ -246,6 +247,9 @@ struct ScreenshotInbox: View {
                 await process()
             }
         }
+        // The journal can set a local appearance. Apply it to the native sheet as well
+        // so its background and toolbar agree with the screenshot controls.
+        .preferredColorScheme(colorScheme)
     }
 
     private func accept(_ selection: [ScreenshotSource]) {
