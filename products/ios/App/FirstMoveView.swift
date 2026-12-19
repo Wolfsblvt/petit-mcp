@@ -72,18 +72,20 @@ struct FirstMoveView: View {
     private let cardJournal: DeviceJournal?
     private let cardsChanged: (([PlanetReading]) -> Void)?
     private let inBook: Bool
+    private let planChanged: (() -> Void)?
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
-         inBook: Bool = false) {
+         inBook: Bool = false, planChanged: (() -> Void)? = nil) {
         goals = .device
         sample = false
         initialGoalID = nil
         cardJournal = cards
         cardsChanged = nil
         self.inBook = inBook
+        self.planChanged = planChanged
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -105,6 +107,7 @@ struct FirstMoveView: View {
         self.cardJournal = cardJournal
         self.cardsChanged = cardsChanged
         inBook = false
+        planChanged = nil
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
             return (scope, try await cardJournal.readings(for: role))
@@ -116,7 +119,7 @@ struct FirstMoveView: View {
         let connected = planets.isEmpty || planet?.origin == .planetCard ? cardJournal : nil
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
-                         inBook: inBook, visitMinutes: $visitMinutes) {
+                         inBook: inBook, planChanged: planChanged, visitMinutes: $visitMinutes) {
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -157,6 +160,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     let cardJournal: DeviceJournal?
     let cardsChanged: (([PlanetReading]) -> Void)?
     let inBook: Bool
+    let planChanged: (() -> Void)?
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
     private struct Visit {
@@ -690,6 +694,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                 }
             }
+        }
+        .onChange(of: saved?.plan) { plan in
+            if plan != nil { planChanged?() }
         }
         .onChange(of: saved?.plan.goals.filter(\.isPutAway).map(\.id)) { paused in
             guard let paused else { return }

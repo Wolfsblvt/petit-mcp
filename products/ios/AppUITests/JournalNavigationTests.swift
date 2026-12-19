@@ -190,6 +190,9 @@ final class JournalNavigationTests: XCTestCase {
         let heading = app.staticTexts["orbit-planet-name"]
         expectation(for: NSPredicate(format: "label == %@", "Dear Reading Garden,"), evaluatedWith: heading)
         waitForExpectations(timeout: 20)
+        let cue = app.buttons["Open Today"]
+        XCTAssertTrue(cue.waitForExistence(timeout: 10), app.debugDescription)
+        cue.tap()
         let minutes = app.textFields["Minutes for this visit"]
         let reading = app.buttons["Refresh Planet Card"].firstMatch
         XCTAssertTrue(minutes.waitForExistence(timeout: 10), app.debugDescription)

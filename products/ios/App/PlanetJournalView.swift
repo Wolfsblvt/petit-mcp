@@ -909,7 +909,8 @@ struct PlanetJournalView: View {
                           marketScreenshots: ScreenshotButton) -> some View {
         switch bookRoom {
         case .today:
-            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, inBook: true)
+            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
+                          inBook: true, planChanged: { orbitReadingRevision += 1 })
         case .journal:
             MemoryBookView(files: journal, cards: cardJournal, planets: planets)
         case .market:
@@ -1039,6 +1040,15 @@ struct PlanetJournalView: View {
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions,
+                       showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
+                       openToday: {
+                           if bookNavigation { bookRoom = .today }
+                           else { setPhoneRoom(.today) }
+                       },
+                       openMarket: {
+                           if bookNavigation { bookRoom = .market }
+                           else { setPhoneRoom(.market) }
+                       },
                        pullToAsk: !bookNavigation && canAskSprout ? { orbitDestination = .sprout(focusDraft: true) } : nil,
                        openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)

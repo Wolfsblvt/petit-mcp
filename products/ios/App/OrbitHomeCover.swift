@@ -36,6 +36,73 @@ enum OrbitPalette {
     }
 }
 
+/// One next step drawn from the open planet's plan or a currently confirmed price target.
+private struct OrbitVisitCue: View {
+    let scope: PlayGoalScope
+    let readingRevision: Int
+    let openToday: () -> Void
+    let openMarket: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
+    @State private var plan: PlayGoals?
+    @State private var watches: [PriceWatch] = []
+    @State private var market: HomeShopReading?
+
+    private struct Refresh: Hashable {
+        let phase: ScenePhase
+        let reading: Int
+        let market: Date?
+    }
+
+    var body: some View {
+        let now = Date.now
+        let agenda = plan?.agenda(on: now)
+        let deadlines = market?.priceChanges(minutes: plan?.minutes, agenda: agenda) ?? []
+        let nextDay = Calendar.current.dateInterval(of: .day, for: now)?.end
+        let updates = (deadlines + [nextDay].compactMap { $0 }).filter { $0 > now }.sorted()
+        TimelineView(.explicit([now] + updates)) { clock in
+            let current = plan?.agenda(on: clock.date)
+            if let market, let current,
+               let watch = watches.first(where: { $0.evaluate(market, at: clock.date).reached }),
+               let reason = market.watchLead(at: clock.date, minutes: plan?.minutes, agenda: current, watches: [watch]) {
+                cue(title: "Price target met · " + watch.name, detail: reason,
+                    action: "Check bids", symbol: "tag", open: openMarket)
+            } else if let goal = current?.selected.first {
+                cue(title: goal.title, detail: goal.minutes.map { "\($0) min in your plan" },
+                    action: "Open Today", symbol: "sun.max", open: openToday)
+            } else if plan != nil {
+                cue(title: "Plan your visit", detail: nil,
+                    action: "Open Today", symbol: "sun.max", open: openToday)
+            }
+        }
+        .task(id: Refresh(phase: phase, reading: readingRevision, market: foregroundMarket.saved?.observedAt)) {
+            guard phase == .active else { return }
+            let saved = try? await PlayGoalJournal.device.read(scope)
+            let personal = scope == .personal ? saved : try? await PlayGoalJournal.device.read(.personal)
+            let display = try? await HomeShopJournal.appDisplay.read()
+            guard !Task.isCancelled else { return }
+            plan = saved
+            watches = personal?.watches ?? []
+            market = display
+        }
+    }
+
+    private func cue(title: String, detail: String?, action: String, symbol: String,
+                     open: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(.title3, design: .serif, weight: .semibold))
+            if let detail { Text(detail).font(.subheadline) }
+            Button(action: open) {
+                OrbitHomeAction(title: action, symbol: symbol, prominent: true)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
 /// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
 struct OrbitHomeCover<Actions: View>: View {
     let initial: FirstMoveView.Planet?
@@ -47,6 +114,9 @@ struct OrbitHomeCover<Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
+    var showVisitCue = false
+    let openToday: () -> Void
+    let openMarket: () -> Void
     var pullToAsk: (() -> Void)?
     let openPlace: (PlayGoalScope, String, String) -> Void
     @ViewBuilder let actions: () -> Actions
@@ -72,6 +142,7 @@ struct OrbitHomeCover<Actions: View>: View {
                     landscape.frame(maxWidth: .infinity)
                     VStack(spacing: 16) {
                         greeting
+                        visitCue
                         actions()
                     }
                     .frame(maxWidth: .infinity)
@@ -80,6 +151,7 @@ struct OrbitHomeCover<Actions: View>: View {
                 VStack(spacing: 12) {
                     greeting
                     landscape
+                    visitCue
                     actions()
                 }
             }
@@ -120,6 +192,13 @@ struct OrbitHomeCover<Actions: View>: View {
             scope = chosenScope
             reading = chosenReading
             landmarks = selectedPlaces
+        }
+    }
+
+    @ViewBuilder private var visitCue: some View {
+        if showVisitCue, let initial, reading?.role == initial.role {
+            OrbitVisitCue(scope: scope, readingRevision: readingRevision, openToday: openToday, openMarket: openMarket)
+                .id(scope)
         }
     }
 
