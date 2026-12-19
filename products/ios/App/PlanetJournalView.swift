@@ -525,32 +525,35 @@ struct PlanetJournalView: View {
                 }
                 NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
             }
-            Section("Almanac") {
-                Button("Your planet", action: openPlanetOverview)
-                NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
-                NavigationLink("Omnidex rewards") {
-                    RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
-                }
-                NavigationLink("Recipe guide") { RecipeGuideView() }
-                NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-                NavigationLink("Game guides") { GameGuidesView() }
-                NavigationLink("Crop care") {
-                    CropCareView(journal: .device, scope: .personal, sample: false)
-                }
-                NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
-                NavigationLink("Season of Snowfall") {
-                    SnowfallView(journal: .device, scope: .personal, sample: false)
-                }
-                NavigationLink("Memos and unlocks") {
-                    MemoGuideView(journal: .device, scope: .personal, sample: false)
-                }
-                NavigationLink("Daily tasks") {
-                    DailyGuideView(journal: .device, scope: .personal, sample: false)
-                }
-                NavigationLink("Web check-in rewards") { WebCheckInView() }
-            }
-            .id("home-almanac")
+            almanacSection
             NavigationLink("About Dear Little Planet") { JournalAboutView() }
+        }
+    }
+
+    private var almanacSection: some View {
+        Section("Almanac") {
+            Button("Your planet", action: openPlanetOverview)
+            NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
+            NavigationLink("Omnidex rewards") {
+                RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
+            }
+            NavigationLink("Recipe guide") { RecipeGuideView() }
+            NavigationLink("Neighbor gift guide") { NeighborGuideView() }
+            NavigationLink("Game guides") { GameGuidesView() }
+            NavigationLink("Crop care") {
+                CropCareView(journal: .device, scope: .personal, sample: false)
+            }
+            NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+            NavigationLink("Season of Snowfall") {
+                SnowfallView(journal: .device, scope: .personal, sample: false)
+            }
+            NavigationLink("Memos and unlocks") {
+                MemoGuideView(journal: .device, scope: .personal, sample: false)
+            }
+            NavigationLink("Daily tasks") {
+                DailyGuideView(journal: .device, scope: .personal, sample: false)
+            }
+            NavigationLink("Web check-in rewards") { WebCheckInView() }
         }
     }
 
@@ -932,8 +935,12 @@ struct PlanetJournalView: View {
                     .tag(BookRoom.journal)
                 HomeShopView(screenshots: marketScreenshots)
                     .tag(BookRoom.market)
-                homeList(planets: planets, initial: initial)
-                    .tag(BookRoom.almanac)
+                List {
+                    almanacSection
+                    NavigationLink("About Dear Little Planet") { JournalAboutView() }
+                }
+                .accessibilityIdentifier("phone-almanac")
+                .tag(BookRoom.almanac)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .scrollContentBackground(.hidden)

@@ -311,7 +311,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Almanac"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
-        openJournalRow("Recipe guide", in: app)
+        let recipe = app.collectionViews["phone-almanac"].buttons["Recipe guide"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(recipe.isHittable, app.debugDescription)
+        recipe.tap()
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
