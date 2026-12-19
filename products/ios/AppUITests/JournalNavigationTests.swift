@@ -2595,6 +2595,8 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Compare my harvest"].tap()
         let wheat = app.textFields["Units of Wheat"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        let estimate = app.buttons["harvest-result-jump"]
+        XCTAssertFalse(estimate.exists)
         let opening = XCTAttachment(screenshot: app.screenshot())
         opening.name = "Harvest before entering quantities"
         opening.lifetime = .keepAlways
@@ -2606,6 +2608,11 @@ final class JournalNavigationTests: XCTestCase {
         turnip.tap()
         turnip.typeText("8")
         app.buttons["Done"].tap()
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(estimate.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertEqual(estimate.value as? String, "Total: 130 Dough")
+            estimate.tap()
+        }
         let result = app.staticTexts["Total: 130 Dough"]
         if !result.exists { app.swipeUp() }
         XCTAssertTrue(result.waitForExistence(timeout: 5))

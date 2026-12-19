@@ -748,6 +748,7 @@ private struct HarvestView: View {
     let goals: PlayGoalJournal
     let updated: (HomeShopReading) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
     @State private var travel = SaleTravel()
@@ -772,24 +773,32 @@ private struct HarvestView: View {
         }
     }
 
+    private var entries: [HarvestStack] {
+        choices.compactMap { bid -> HarvestStack? in
+            let key = bid.itemID ?? bid.label
+            guard let text = amounts[key], !text.isEmpty else { return nil }
+            return HarvestStack(crop: key, quantity: Int(text) ?? 0)
+        } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
+            HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
+        }
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width >= 720 && !typeSize.isAccessibilitySize
-            Group {
+            let harvest = entries
+            TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
+                let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                let advice = validTarget && !harvest.isEmpty
+                    ? reading.harvestAdvice(harvest, at: at, targetDough: Int(target), travel: travel) : nil
                 if wide {
                     HStack(alignment: .top, spacing: 28) {
                         ScrollView { quantities.padding(.vertical, 18) }
                             .frame(maxWidth: 435)
-                        ScrollView { comparison.padding(.vertical, 18) }
+                        ScrollView { comparison(advice, entries: harvest).padding(.vertical, 18) }
                     }
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 28) {
-                            quantities
-                            comparison
-                        }
-                        .padding(.vertical, 18)
-                    }
+                    compact(advice, entries: harvest)
                 }
             }
             .padding(.horizontal, wide ? 28 : 18)
@@ -814,6 +823,46 @@ private struct HarvestView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = nil } }
+        }
+    }
+
+    private func compact(_ advice: MarketAdvice?, entries: [HarvestStack]) -> some View {
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    quantities
+                    comparison(advice, entries: entries)
+                        .id("harvest-comparison")
+                }
+                .padding(.vertical, 18)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 8) {
+                if editing == nil, let total = advice?.harvest?.total {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                            page.scrollTo("harvest-comparison", anchor: .top)
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("See sale estimate").font(.caption.weight(.semibold))
+                                Text(total).font(.headline).monospacedDigit()
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.down").accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 44)
+                        .background(HarvestSlipPalette.honey, in: RoundedRectangle(cornerRadius: 16))
+                        .foregroundStyle(HarvestSlipPalette.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("harvest-result-jump")
+                    .accessibilityLabel("See sale estimate")
+                    .accessibilityValue(total)
+                }
+            }
         }
     }
 
@@ -882,7 +931,7 @@ private struct HarvestView: View {
         .foregroundStyle(.white)
     }
 
-    private var comparison: some View {
+    private func comparison(_ advice: MarketAdvice?, entries: [HarvestStack]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Where to sell").font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 14) {
@@ -893,22 +942,11 @@ private struct HarvestView: View {
                     }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                 }
-                let entries = choices.compactMap { bid -> HarvestStack? in
-                    let key = bid.itemID ?? bid.label
-                    guard let text = amounts[key], !text.isEmpty else { return nil }
-                    return HarvestStack(crop: key, quantity: Int(text) ?? 0)
-                } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
-                    HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
-                }
                 if !validTarget { Text("Enter a positive whole Dough target.") }
                 else if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
-                else {
-                    let dates = [Date.now] + reading.priceChanges()
-                    TimelineView(.explicit(dates.sorted())) { context in
-                        let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
-                        MarketAdviceView(advice: reading.harvestAdvice(entries, at: at, targetDough: Int(target), travel: travel),
-                                         travel: $travel, receipt: true)
-                    }
+                else if let advice {
+                    if advice.harvest != nil { Text("Worked out, not kept").font(.caption.weight(.semibold)) }
+                    MarketAdviceView(advice: advice, travel: $travel, receipt: true)
                     if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
                     if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                         NavigationLink("Ask about this harvest") {
