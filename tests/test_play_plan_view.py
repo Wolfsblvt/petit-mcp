@@ -4792,6 +4792,10 @@ async def setup_browser_specimen(preview: Path | None = None):
                     await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')", request)
                     await deliver(result)
                     await frame.get_by_role("heading", name="Pocket Park").wait_for()
+                    assert await frame.locator("h1").inner_text() == "Recount Reeds before gathering"
+                    first_requirements = await frame.locator("#setup-first-items h2").all_text_contents()
+                    assert first_requirements == ["Reeds", "Garden Bench", "Flower Plant"], first_requirements
+                    assert not await frame.get_by_role("button", name="Choose Lantern furniture.4").is_visible()
                     assert await frame.get_by_text("1 covered by recorded counts · 1 short · 3 to check", exact=True).count() == 1
                     assert await frame.get_by_text("1 short", exact=True).count() == 1
                     assert await frame.get_by_text("Recount this item", exact=False).count() == 1
@@ -4810,6 +4814,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("#setup-stops").evaluate("el=>el.getBoundingClientRect().left >= document.querySelector('#setup-items').getBoundingClientRect().right")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
+                    await frame.get_by_text("2 more requirements", exact=True).click()
                     async def choose_and_reply(label, response, expected):
                         await frame.get_by_role("button", name=label, exact=True).click()
                         await page.wait_for_function("calls.length===1")
@@ -4861,6 +4866,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                     await deliver({"requirements": result["requirements"], "setup_name": "Pocket Park", "status": "catalogue_unavailable",
                                    "coverage": result["coverage"]})
                     await frame.get_by_text("5 to check", exact=True).wait_for()
+                    assert await frame.locator("h1").inner_text() == "Check the requirements in game"
                     assert await frame.locator("meter").count() == 0
                     await page.set_viewport_size({"width": 390, "height": 844})
                     await page.evaluate("window.ready=false")
