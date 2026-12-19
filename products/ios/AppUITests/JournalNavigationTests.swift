@@ -3777,11 +3777,13 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_SHARE_INBOX"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_QUEUE_SCREENSHOT"] = "1"
         app.launch()
+        openJournalRow("Open my journal", in: app)
+        let inbox = app.buttons["open-shared-journal-screenshots"]
+        guard inbox.waitForExistence(timeout: 12), inbox.isHittable else { return XCTFail(app.debugDescription) }
+        inbox.tap()
+        XCTAssertTrue(app.navigationBars["Shared screenshots"].waitForExistence(timeout: 10), app.debugDescription)
         let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review 1 picture")).firstMatch
-        let list = app.collectionViews.firstMatch
-        guard list.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<4 where !review.isHittable { list.swipeUp() }
-        guard review.isHittable else { return XCTFail(app.debugDescription) }
+        guard review.waitForExistence(timeout: 10), review.isHittable else { return XCTFail(app.debugDescription) }
         review.tap()
         XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
     }

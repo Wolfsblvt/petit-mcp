@@ -426,32 +426,7 @@ struct PlanetJournalView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
-                Section {
-                    if sharedPicturesUnavailable {
-                        Text("Couldn’t open shared screenshots.")
-                        Button("Try shared screenshots again", action: reloadPictures)
-                    }
-                    ForEach(batches.reversed()) { batch in
-                        ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
-                                         shared: batch, changed: reloadPictures)
-                            .disabled(sharedPicturesUnavailable)
-                            .swipeActions {
-                                if !sharedPicturesUnavailable {
-                                    Button("Remove", role: .destructive) { removing = batch }
-                                }
-                            }
-                    }
-                } header: {
-                    Text("Shared screenshots")
-                } footer: {
-                    if sharedPicturesUnavailable {
-                        Text("You can still use Add screenshots to choose pictures from Photos or Files.")
-                    } else {
-                        Text("Choose where to file these pictures. Write along can save scenes, and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
-                    }
-                }
-            }
+            sharedScreenshotRows(planets: planets)
             NavigationLink("Take me somewhere") {
                 JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
             }
@@ -533,6 +508,87 @@ struct PlanetJournalView: View {
             }
             almanacSection
             NavigationLink("About Dear Little Planet") { JournalAboutView() }
+        }
+    }
+
+    @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet]) -> some View {
+        if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
+            Section {
+                if sharedPicturesUnavailable {
+                    Text("Couldn’t open shared screenshots.")
+                    Button("Try shared screenshots again", action: reloadPictures)
+                }
+                ForEach(batches.reversed()) { batch in
+                    ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
+                                     shared: batch, changed: reloadPictures)
+                        .disabled(sharedPicturesUnavailable)
+                        .swipeActions {
+                            if !sharedPicturesUnavailable {
+                                Button("Remove", role: .destructive) { removing = batch }
+                            }
+                        }
+                }
+            } header: {
+                Text("Shared screenshots")
+            } footer: {
+                if sharedPicturesUnavailable {
+                    Text("You can still use Add screenshots to choose pictures from Photos or Files.")
+                } else {
+                    Text("Choose where to file these pictures. Write along can save scenes, and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
+                }
+            }
+        }
+    }
+
+    private func journalRoom(planets: [FirstMoveView.Planet]) -> some View {
+        let count = batches.reduce(0) { $0 + $1.pictures.count }
+        return JournalRoom(files: journal, cards: cardJournal, planets: planets,
+                           pendingScreenshots: loading || sharedPicturesUnavailable ? 0 : count,
+                           screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
+            List {
+                sharedScreenshotRows(planets: planets)
+                if batches.isEmpty && !sharedPicturesUnavailable {
+                    Text("No shared pictures to review.").foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Shared screenshots")
+        }
+    }
+
+    private struct JournalRoom<Review: View>: View {
+        let files: DeviceJournal
+        let cards: DeviceJournal
+        let planets: [FirstMoveView.Planet]
+        let pendingScreenshots: Int
+        let screenshotsUnavailable: Bool
+        @ViewBuilder let review: () -> Review
+        @State private var showingReview = false
+
+        var body: some View {
+            VStack(spacing: 0) {
+                if pendingScreenshots > 0 || screenshotsUnavailable {
+                    Button { showingReview = true } label: {
+                        HStack {
+                            Text(screenshotsUnavailable ? "Check shared screenshots" : "Review shared screenshots")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            if pendingScreenshots > 0 {
+                                Text(pendingScreenshots.formatted()).monospacedDigit()
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(.primary)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .accessibilityIdentifier("open-shared-journal-screenshots")
+                }
+                MemoryBookView(files: files, cards: cards, planets: planets)
+            }
+            .navigationTitle("My journal")
+            .navigationDestination(isPresented: $showingReview, destination: review)
         }
     }
 
@@ -830,7 +886,7 @@ struct PlanetJournalView: View {
         case .devicePlan:
             PlayPlanView(journal: .device, scope: .personal)
         case .journal:
-            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+            journalRoom(planets: planets)
         case .shop:
             HomeShopView(screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal))
         case .copies:
@@ -912,7 +968,7 @@ struct PlanetJournalView: View {
             FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                           inBook: true, planChanged: { orbitReadingRevision += 1 })
         case .journal:
-            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+            journalRoom(planets: planets)
         case .market:
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:
@@ -938,7 +994,7 @@ struct PlanetJournalView: View {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
                     .tag(BookRoom.today)
-                MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+                journalRoom(planets: planets)
                     .tag(BookRoom.journal)
                 HomeShopView(screenshots: marketScreenshots, receivesReminders: false)
                     .tag(BookRoom.market)
