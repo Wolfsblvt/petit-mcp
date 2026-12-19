@@ -2872,6 +2872,31 @@ async def browser_specimen():
                     await more.get_by_text("1 more seed", exact=True).click()
                     assert await more.get_by_role("heading").first.is_visible()
                     assert "price unknown" in await more.inner_text()
+                    refresh = frame.get_by_role("button", name="Refresh market", exact=True)
+                    assert not await refresh.count()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **await estimate(mixed), "market_refresh_available": True}})
+                    await refresh.wait_for()
+                    editor = frame.get_by_text("Adjust quantities or budget")
+                    if not await frame.locator("#progress").evaluate("node => node.open"):
+                        await editor.click()
+                    draft = frame.get_by_label("Wheat", exact=True)
+                    await draft.fill("8")
+                    await refresh.click()
+                    await page.wait_for_function("requests.length === 12")
+                    market_request = await page.evaluate("requests.at(-1)")
+                    assert market_request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
+                    await deliver(id=market_request["id"], result={"structuredContent": {
+                        "source": "market", "status": "partial", "missing_boards": ["seed_list"]}})
+                    await page.wait_for_function("requests.length === 13")
+                    seed_request = await page.evaluate("requests.at(-1)")
+                    assert seed_request["params"] == {"name": "plan_seed_shopping", "arguments": mixed}
+                    await deliver(id=seed_request["id"], result={"structuredContent": {
+                        **await estimate(mixed), "market_refresh_available": True}})
+                    await frame.get_by_text("Shop refreshed. No new seed board was confirmed.", exact=True).wait_for()
+                    assert await draft.input_value() == "8"
+                    assert await frame.get_by_text("2 × Wheat · 4 Dough", exact=True).is_visible()
+                    assert await page.evaluate("requests.length") == 13
 
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

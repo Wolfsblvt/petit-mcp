@@ -7,6 +7,7 @@
         <p class="source">Estimated from the almanac’s seed prices.</p>
       </header>
       <div id="market-notices"></div>
+      <div id="seed-market-refresh"></div>
       <div id="smaller"></div>
       <div class="visit-opening seed-stops" id="stops" hidden></div>
       <section aria-labelledby="seed-order-title">
@@ -45,6 +46,10 @@
     }
 
     function render(result) {
+      renderSeedShopping(result);
+    }
+
+    function renderSeedShopping(result, keepEditor = false) {
       const data = result?.structuredContent;
       if (data?.status === "duplicate_crop") {
         status("Combine the quantities for " + data.request + " into one entry.");
@@ -97,9 +102,28 @@
       edit.hidden = !hostCapabilities.serverTools || !toolArguments || !matchesOrder(data, toolArguments);
       showAlternatives(byId("smaller"), data, edit.hidden ? null : toolArguments,
                        crops => choose("this trip", {crops}));
+      const refresh = byId("seed-market-refresh");
+      if (edit.hidden || data.market_refresh_available !== true) refresh.replaceChildren();
+      else if (!keepEditor) refresh.replaceChildren(readingRefreshButton("market", "Refresh market", "Reading Starmigo…",
+        marketRefreshDescription, recheckSeedShopping));
+      if (keepEditor) return;
       if (edit.hidden) return;
       const blank = toolArguments.planet ? "use the selected planet’s recorded Dough if available" : "estimate without a budget";
       byId("seed-editor").replaceChildren(seedEditor(data, toolArguments, "Recalculate", blank,
         changes => choose("this trip", changes)));
+    }
+
+    function recheckSeedShopping(receipt, notice) {
+      const order = toolArguments;
+      notice.textContent = receipt + " Checking this seed list…";
+      callCardTool(toolName, order, result => {
+        if (order !== toolArguments || !notice.isConnected) return;
+        if (!matchesOrder(result, order)) {
+          notice.textContent = receipt + " Couldn’t verify this seed list. Recalculate to try again.";
+          return;
+        }
+        renderSeedShopping({structuredContent: result}, true);
+        notice.textContent = receipt;
+      });
     }
     </script>
