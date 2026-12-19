@@ -137,55 +137,10 @@ struct PlanetJournalView: View {
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                 Group {
                     if geometry.size.width >= 600 {
-                        let wide = geometry.size.width >= 860 && geometry.size.width >= geometry.size.height * 1.05
-                        let stackHeight = min(geometry.size.height * 0.44, 380)
-                        let portraitCover = !wide && geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
-                        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
-                        layout {
-                            ScrollView {
-                                orbitCover(planets: planets, initial: initial, bookNavigation: true,
-                                           landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
-                                           landscapeBesideActions: portraitCover,
-                                           findingPlanetInBook: cardInBook && showingCard)
-                                .frame(maxWidth: .infinity)
-                            }
-                            .frame(width: wide ? min(geometry.size.width * 0.43, 520) : nil,
-                                   height: wide ? nil : stackHeight)
-                            VStack(spacing: 6) {
-                                bookNavigation
-                                if cardInBook && showingCard {
-                                    planetCard(inBook: true)
-                                } else if cardInBook && showingPlanetOverview {
-                                    planetOverview(planets: planets, initial: initial, inBook: true)
-                                } else {
-                                    NavigationStack {
-                                        bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
-                                            .scrollContentBackground(.hidden)
-                                            .navigationBarTitleDisplayMode(.inline)
-                                    }
-                                    .id(bookRoom)
-                                }
-                            }
-                            .padding(8)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
-                            .clipShape(RoundedRectangle(cornerRadius: 28))
-                            .environment(\.colorScheme, .dark)
-                        }
-                        .padding(12)
-                        .background { OrbitPalette.sky.ignoresSafeArea() }
-                        .toolbarColorScheme(.dark, for: .navigationBar)
+                        tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
+                                   initial: initial, marketScreenshots: marketScreenshots)
                     } else {
-                        ZStack {
-                            homeList(planets: planets, initial: initial, cover: true)
-                                .allowsHitTesting(phoneRoom == nil)
-                                .accessibilityHidden(phoneRoom != nil)
-                            if let phoneRoom {
-                                phoneBook(room: phoneRoom, planets: planets, initial: initial,
-                                          marketScreenshots: marketScreenshots)
-                                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                            }
-                        }
-                        .clipped()
+                        compactOpening(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
                     }
                 }
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
@@ -384,6 +339,66 @@ struct PlanetJournalView: View {
         } message: { _ in
             Text("Unfiled pictures will leave this inbox. Saved pages, counts and originals in Photos stay.")
         }
+    }
+
+    private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
+                            initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
+        let wide = size.width >= 860 && size.width >= size.height * 1.05
+        let stackHeight = min(size.height * 0.44, 380)
+        let portraitCover = !wide && cardInBook
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+        return layout {
+            ScrollView {
+                orbitCover(planets: planets, initial: initial, bookNavigation: true,
+                           landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
+                           landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
+                    .frame(maxWidth: .infinity)
+            }
+            .frame(width: wide ? min(size.width * 0.43, 520) : nil, height: wide ? nil : stackHeight)
+            tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
+                            marketScreenshots: marketScreenshots)
+        }
+        .padding(12)
+        .background { OrbitPalette.sky.ignoresSafeArea() }
+        .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    private func tabletBookPages(cardInBook: Bool, planets: [FirstMoveView.Planet],
+                                 initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
+        VStack(spacing: 6) {
+            bookNavigation
+            if cardInBook && showingCard {
+                planetCard(inBook: true)
+            } else if cardInBook && showingPlanetOverview {
+                planetOverview(planets: planets, initial: initial, inBook: true)
+            } else {
+                NavigationStack {
+                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                        .scrollContentBackground(.hidden)
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+                .id(bookRoom)
+            }
+        }
+        .padding(8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                                marketScreenshots: ScreenshotButton) -> some View {
+        let openingTransition: AnyTransition = reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+        return ZStack {
+            homeList(planets: planets, initial: initial, cover: true)
+                .allowsHitTesting(phoneRoom == nil)
+                .accessibilityHidden(phoneRoom != nil)
+            if let phoneRoom {
+                phoneBook(room: phoneRoom, planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                    .transition(openingTransition)
+            }
+        }
+        .clipped()
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
