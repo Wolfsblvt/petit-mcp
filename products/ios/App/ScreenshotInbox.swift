@@ -31,6 +31,7 @@ struct ScreenshotButton: View {
     var cards: DeviceJournal?
     var shared: SharedScreenshots.Batch?
     var place: String?
+    var title: String?
     var changed: () -> Void = {}
     @State private var presenting = false
     @State private var target: FirstMoveView.Planet?
@@ -69,8 +70,12 @@ struct ScreenshotButton: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            Label("Add screenshots", systemImage: "photo.badge.plus")
-                .labelStyle(.iconOnly)
+            if let title {
+                Label(title, systemImage: "photo.badge.plus")
+            } else {
+                Label("Add screenshots", systemImage: "photo.badge.plus")
+                    .labelStyle(.iconOnly)
+            }
         }
     }
 }
