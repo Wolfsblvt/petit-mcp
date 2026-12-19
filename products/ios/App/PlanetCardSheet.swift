@@ -16,24 +16,45 @@ struct ProfileNameRows: View {
 /// The review and the saved reading show the same dated facts.
 struct ProfileActivitySection: View {
     let activity: PlanetReading.Activity
+    var valueColor: Color = .secondary
 
     var body: some View {
         if !activity.isEmpty {
             Section {
                 if let date = activity.registeredAt {
-                    LabeledContent("Registered", value: date.formatted())
+                    PlanetCardFact("Registered", value: date.formatted(), color: valueColor)
                 }
                 if let date = activity.lastLoginAt {
-                    LabeledContent("Last login", value: date.formatted())
+                    PlanetCardFact("Last login", value: date.formatted(), color: valueColor)
                 }
                 if let online = activity.onlineAtObservation {
-                    LabeledContent("When checked", value: online ? "Online" : "Offline")
+                    PlanetCardFact("When checked", value: online ? "Online" : "Offline", color: valueColor)
                 }
             } header: {
                 Text("Profile activity")
             } footer: {
                 Text("As reported on this reading. Times use your device time zone. This does not show current presence.")
             }
+        }
+    }
+}
+
+private struct PlanetCardFact: View {
+    let title: String
+    let value: String
+    let color: Color
+
+    init(_ title: String, value: String, color: Color) {
+        self.title = title
+        self.value = value
+        self.color = color
+    }
+
+    var body: some View {
+        LabeledContent {
+            Text(value).foregroundStyle(color)
+        } label: {
+            Text(title)
         }
     }
 }
@@ -391,7 +412,9 @@ struct PlanetCardSheet: View {
     }
 
     private func reviewPane(_ reading: PlanetReading) -> some View {
-        VStack(spacing: 0) {
+        // The wide book can sit inside a light UIKit environment. Use the review surface's own value color.
+        let valueColor = Color.white.opacity(0.88)
+        return VStack(spacing: 0) {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 5) {
@@ -402,15 +425,15 @@ struct PlanetCardSheet: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                     .padding(.vertical, 6)
-                    if let galaxy = reading.galaxyName { LabeledContent("Galaxy", value: galaxy) }
-                    LabeledContent("Planet UID", value: reading.role.uid)
-                    LabeledContent("Region", value: reading.role.server)
-                    LabeledContent("Observed", value: reading.observedAt.formatted())
+                    if let galaxy = reading.galaxyName { PlanetCardFact("Galaxy", value: galaxy, color: valueColor) }
+                    PlanetCardFact("Planet UID", value: reading.role.uid, color: valueColor)
+                    PlanetCardFact("Region", value: reading.role.server, color: valueColor)
+                    PlanetCardFact("Observed", value: reading.observedAt.formatted(), color: valueColor)
                 } footer: {
                     Text("This reading is for the planet that was open on the game’s page.")
                 }
                 .listRowBackground(Color.white.opacity(0.06))
-                ProfileActivitySection(activity: reading.activity)
+                ProfileActivitySection(activity: reading.activity, valueColor: valueColor)
                     .listRowBackground(Color.white.opacity(0.06))
                 if let roster = reading.roster {
                     Section("Residents on this card") {
@@ -422,7 +445,8 @@ struct PlanetCardSheet: View {
                     Section("Progress on this card") {
                         if reading.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
                         ForEach(reading.counters.keys.sorted(), id: \.self) { key in
-                            LabeledContent(PlanetReading.counterLabel(key), value: String(reading.counters[key, default: 0]))
+                            PlanetCardFact(PlanetReading.counterLabel(key),
+                                           value: String(reading.counters[key, default: 0]), color: valueColor)
                         }
                     }
                     .listRowBackground(Color.white.opacity(0.06))
