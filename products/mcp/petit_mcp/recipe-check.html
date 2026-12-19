@@ -21,6 +21,7 @@
     function countEvidence(item) {
       if (!item) return "";
       const source = item.source === "screenshot" ? "Backpack screenshot"
+        : item.source === "this_check" ? "Your count for this check"
         : item.source === "player_report" ? "Player count" : "Recorded count";
       return source + (item.observed_at ? " · " + seenAt(item.observed_at) : "");
     }

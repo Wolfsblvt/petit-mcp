@@ -3880,6 +3880,26 @@ async def browser_specimen():
                     await frame.get_by_text("1 × Fruit — Plum (Grow from seed)", exact=True).wait_for()
                     assert "undefined" not in await frame.locator("#card").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    count_preview = frame.get_by_role("group", name="Give a count for this check")
+                    await count_preview.get_by_label("Ingredient").select_option("forage.8")
+                    await count_preview.get_by_label("Quantity").fill("1")
+                    await count_preview.get_by_role("button", name="Check this count").click()
+                    request_id, args = await dish_request(7, "plan_recipe_from_journal")
+                    assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng",
+                                    "counts_for_this_check": {"forage.8": 1}}
+                    preview = {**updated, "status": "covered_by_recorded_counts",
+                               "records_used": [*updated["records_used"], {"item_id": "forage.8", "name": "Apple",
+                                                "source": "this_check", "quantity": 1}],
+                               "slots": [{**updated["slots"][0], "use": {"forage.7": 3, "forage.8": 1}, "unfilled": 0}]}
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": preview}})
+                    await frame.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
+                    await count_preview.get_by_label("Quantity").fill("")
+                    await count_preview.get_by_role("button", name="Check this count").click()
+                    request_id, args = await dish_request(8, "plan_recipe_from_journal")
+                    assert "counts_for_this_check" not in args
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": updated}})
+                    await frame.get_by_text("1 unaccounted for · Check your bag", exact=True).wait_for()
+                    await page.evaluate("requests.splice(6)")
                     await frame.get_by_role("button", name="Compare with my bag").click()
                     request_id, args = await dish_request(7, "find_dishes_from_my_bag")
                     assert args["limit"] == 6 and args["ingredient_id"] == pear["id"]

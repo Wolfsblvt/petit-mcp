@@ -134,7 +134,11 @@
       const output = element("div", "");
       output.setAttribute("role", "status");
       form.append(field, output);
-      count.oninput = () => output.replaceChildren();
+      let countsForCheck = {};
+      count.oninput = () => {
+        countsForCheck = {};
+        output.replaceChildren();
+      };
       form.onsubmit = event => {
         event.preventDefault();
         compareBatch(false);
@@ -142,9 +146,11 @@
       function compareBatch(findStops) {
         const crafts = count.valueAsNumber;
         const args = {...role, slug: dish.slug, language: menu.language, crafts};
+        if (Object.keys(countsForCheck).length) args.counts_for_this_check = countsForCheck;
         if (findStops) args.find_stops = true;
         output.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
         callCardTool("plan_recipe_from_journal", args, result => {
+          if (crafts !== count.valueAsNumber) return;
           const stock = result?.stock_comparison;
           if (!stock || !samePlanet(stock.role, role) || result.recipe_id !== dish.recipe_id || result.crafts !== crafts) {
             output.textContent = "Couldn’t confirm the recipe and counts. Check this dish in game.";
@@ -159,8 +165,59 @@
           appendSlots(output, stock, requirements);
           const capacity = stock.batch_capacity;
           if (capacity) output.append(element("p", "Crafts from counted stacks · " + capacity.crafts_from_counted_stacks));
+          offerCountPreview(output, requirements);
           finishComparison(output, result.gathering, [{slug: dish.slug, requirements}], compareBatch);
         });
+      }
+
+      function offerCountPreview(output, requirements) {
+        const choices = new Map();
+        for (const {alternatives, stock} of requirements) {
+          for (const {id, name} of alternatives) {
+            if (stock.unfilled > 0 || Object.hasOwn(countsForCheck, id)) choices.set(id, name || id);
+          }
+        }
+        if (!choices.size) return;
+        const controls = element("fieldset", "", "recipe-count-preview");
+        controls.append(element("legend", "Give a count for this check"));
+        const ingredientLabel = element("label", "Ingredient ");
+        const ingredient = element("select", "");
+        for (const [id, name] of choices) {
+          const option = element("option", name);
+          option.value = id;
+          ingredient.append(option);
+        }
+        ingredientLabel.append(ingredient);
+        const quantityLabel = element("label", "Quantity ");
+        const quantity = element("input", "");
+        quantity.type = "number";
+        quantity.min = "0";
+        quantity.max = String(Number.MAX_SAFE_INTEGER);
+        quantity.step = "1";
+        const setQuantity = () => { quantity.value = countsForCheck[ingredient.value] ?? ""; };
+        ingredient.onchange = setQuantity;
+        setQuantity();
+        quantityLabel.append(quantity);
+        const retry = element("button", "Check this count", "goal-choice");
+        retry.type = "button";
+        retry.onclick = () => {
+          if (!quantity.reportValidity()) return;
+          const next = {...countsForCheck};
+          if (quantity.value === "") delete next[ingredient.value];
+          else next[ingredient.value] = quantity.valueAsNumber;
+          countsForCheck = next;
+          compareBatch(false);
+        };
+        quantity.onkeydown = event => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          retry.click();
+        };
+        const fields = element("div", "", "options");
+        fields.append(ingredientLabel, quantityLabel, retry);
+        controls.append(fields,
+          element("p", "Leave the quantity blank to use saved counts again.", "source"));
+        output.append(controls);
       }
       return form;
     }

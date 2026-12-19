@@ -191,6 +191,10 @@
     .recipe-evidence-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; }
     .recipe-count-state { border-radius: 1rem; padding: .15rem .5rem; border: 1px solid var(--rule); font-size: .82rem; font-weight: 650; }
     .recipe-count-state[data-state="Covered"] { color: var(--leaf); background: light-dark(#e1ebd8, #30483e); }
+    .recipe-count-preview label { display: grid; gap: .25rem; min-width: 0; }
+    .recipe-count-preview input, .recipe-count-preview select { min-height: 44px; max-width: 100%; }
+    .recipe-count-preview input { width: 7rem; }
+    .recipe-count-preview .options { align-items: end; }
     .recipe-count-state[data-state="Short"] { color: light-dark(#743f2c, #ffcab6); background: light-dark(#f4e0d7, #583d36); }
     #gift-search input[type="search"] { flex: 1 1 10rem; min-width: 0; max-width: 24rem; min-height: 44px; padding: .45rem; border-radius: .5rem; border: 1px solid var(--rule); color: var(--ink); background: var(--paper); font: inherit; }
     #gift-search button, .gift-item button { color: var(--leaf); font: inherit; font-weight: 600; background: transparent; border: 1px solid var(--rule); border-radius: .5rem; padding: .4rem .65rem; min-height: 44px; cursor: pointer; }
