@@ -44,6 +44,8 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. If you open **Add screenshots** inside a journal, that journal is already selected. Check the name at the top of the importer before you continue.
 
+Tap **View full screenshot** to read small text or inspect a slot in a wide capture. Pinch or use **Zoom in**, then tap **Done** to return to the same picture and continue your review.
+
 Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
 - From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. Open Dear Planet, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
