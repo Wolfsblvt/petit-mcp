@@ -34,6 +34,13 @@ enum OrbitPalette {
                                 Color(red: 0.16, green: 0.22, blue: 0.44),
                                 Color(red: 0.08, green: 0.34, blue: 0.39)], startPoint: .top, endPoint: .bottom)
     }
+
+    static var lateSky: LinearGradient {
+        LinearGradient(colors: [Color(red: 8.0 / 255, green: 11.0 / 255, blue: 36.0 / 255),
+                                Color(red: 16.0 / 255, green: 26.0 / 255, blue: 68.0 / 255),
+                                Color(red: 16.0 / 255, green: 41.0 / 255, blue: 63.0 / 255)],
+                       startPoint: .top, endPoint: .bottom)
+    }
 }
 
 /// One next step drawn from the open planet's plan or a currently confirmed price target.
@@ -160,22 +167,28 @@ struct OrbitHomeCover<Actions: View>: View {
         .padding(20)
         .foregroundStyle(.white)
         .background {
-            OrbitPalette.sky
-                .overlay(alignment: .topLeading) {
-                    RadialGradient(colors: [Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6), .clear],
-                                   center: .topLeading, startRadius: 0, endRadius: 240)
-                }
-                .overlay {
-                    Canvas { context, size in
-                        for index in 0..<23 {
-                            let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
-                            let y = size.height * (0.03 + Double((index * 23) % 53) / 100)
-                            let radius = index.isMultiple(of: 7) ? 1.7 : 0.8
-                            context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
-                                         with: .color(.white.opacity(index.isMultiple(of: 7) ? 0.65 : 0.26)))
-                        }
-                    }.allowsHitTesting(false).accessibilityHidden(true)
-                }
+            TimelineView(.everyMinute) { clock in
+                let hour = Calendar.current.component(.hour, from: clock.date)
+                let late = firstEvening || hour >= 21 || hour < 5
+                let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
+                    : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
+                (late ? OrbitPalette.lateSky : OrbitPalette.sky)
+                    .overlay {
+                        RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
+                                       startRadius: 0, endRadius: 240)
+                    }
+            }
+            .overlay {
+                Canvas { context, size in
+                    for index in 0..<23 {
+                        let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
+                        let y = size.height * (0.03 + Double((index * 23) % 53) / 100)
+                        let radius = index.isMultiple(of: 7) ? 1.7 : 0.8
+                        context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
+                                     with: .color(.white.opacity(index.isMultiple(of: 7) ? 0.65 : 0.26)))
+                    }
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .environment(\.colorScheme, .dark)
