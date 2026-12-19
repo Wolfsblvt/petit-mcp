@@ -199,6 +199,7 @@ private struct ShopShelvesView: View {
 struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton
+    private let receivesReminders: Bool
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
@@ -217,13 +218,15 @@ struct HomeShopView: View {
     @State private var reminderEnd: Date?
     @State private var loadingDisplay = true
 
-    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton()) {
+    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton(), receivesReminders: Bool = true) {
         _reminderEnd = State(initialValue: reminderEnd)
         self.screenshots = screenshots
+        self.receivesReminders = receivesReminders
     }
 
     private func receiveReminder() {
-        guard case .shop(let end?) = requests.pending else { return }
+        // The phone book keeps this page mounted while another room is visible. Its root routes reminders.
+        guard receivesReminders, case .shop(let end?) = requests.pending else { return }
         requests.pending = nil
         reminderEnd = end
     }

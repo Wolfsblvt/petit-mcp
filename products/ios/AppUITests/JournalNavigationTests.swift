@@ -342,7 +342,7 @@ final class JournalNavigationTests: XCTestCase {
 
     private func openAlmanacRecipeGuide(in app: XCUIApplication) {
         let phoneAlmanac = app.collectionViews["phone-almanac"]
-        // Orbit stays mounted behind the phone book and has its own legacy guide rows.
+        // The wider book keeps its guide links in the main list.
         if UIDevice.current.userInterfaceIdiom == .phone,
            phoneAlmanac.waitForExistence(timeout: 5) {
             let recipe = phoneAlmanac.buttons["Recipe guide"]
@@ -1002,8 +1002,18 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("My little planet", in: app)
         openJournalRow("widget-landmark-choice", in: app)
         app.buttons["Pond"].firstMatch.tap()
+        let landmark = try XCTUnwrap(URL(string: "planetjournal-widget://landmark"))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            goBack(in: app)
+            XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+            app.open(landmark)
+            XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
+            goBack(in: app)
+            XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+        }
         app.terminate()
-        app.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        app.open(landmark)
         XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
     }

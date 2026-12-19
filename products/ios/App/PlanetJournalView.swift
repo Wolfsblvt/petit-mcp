@@ -122,8 +122,8 @@ struct PlanetJournalView: View {
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
-              !showingPlanetOverview, !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil,
-              phoneRoom == nil else { return nil }
+              !showingPlanetOverview, !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil
+        else { return nil }
         return requests.pending
     }
 
@@ -403,14 +403,17 @@ struct PlanetJournalView: View {
                                 marketScreenshots: ScreenshotButton) -> some View {
         let openingTransition: AnyTransition = reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
         return ZStack {
-            homeList(planets: planets, initial: initial, cover: true)
-                .allowsHitTesting(phoneRoom == nil)
-                .accessibilityHidden(phoneRoom != nil)
             if let phoneRoom {
                 phoneBook(room: phoneRoom, planets: planets, initial: initial, marketScreenshots: marketScreenshots)
                     .transition(openingTransition)
+                    .zIndex(1)
+            } else {
+                // A mounted Orbit list exposes its controls to accessibility inside the book.
+                homeList(planets: planets, initial: initial, cover: true)
+                    .transition(.identity)
             }
         }
+        .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
         .clipped()
     }
 
@@ -936,7 +939,7 @@ struct PlanetJournalView: View {
                     .tag(BookRoom.today)
                 MemoryBookView(files: journal, cards: cardJournal, planets: planets)
                     .tag(BookRoom.journal)
-                HomeShopView(screenshots: marketScreenshots)
+                HomeShopView(screenshots: marketScreenshots, receivesReminders: false)
                     .tag(BookRoom.market)
                 List {
                     almanacSection
