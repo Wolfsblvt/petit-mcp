@@ -2,6 +2,7 @@
 import { getImage } from "astro:assets";
 import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
 import sample from "../../../docs/images/iphone-sample-planet.png";
+import BrandHomeLink from "../components/BrandHomeLink.astro";
 import "../styles/home.css";
 
 const source = "https://github.com/Wolfsblvt/petit-mcp";
@@ -30,10 +31,7 @@ const favicon = await getImage({ src: sprout, width: 48, format: "png" });
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="masthead frame">
-      <a class="name" href="#home">
-        <img src={sprout.src} alt="" width="42" height="42" />
-        <span>Dear Little Planet</span>
-      </a>
+      <BrandHomeLink href="#home" />
       <nav aria-label="Main">
         <a href="#today">Today</a>
         <a href="#journal">Journal</a>

@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "brand": {
     "id": "planet-journal",
-    "displayName": "Planet Journal"
+    "displayName": "Dear Little Planet"
   },
   "source": {
     "repository": "Wolfsblvt/petit-mcp",
-    "commit": "e6a75ff43c4a5087332783aac31e137b693263b8",
+    "commit": "f3c1f616cc599fdd3389830c4a705d42c61d2bc2",
     "exporter": "brand/source/planet-journal/export.py"
   },
   "assets": [
@@ -54,7 +54,229 @@
           ]
         }
       ]
+    },
+    {
+      "role": "wordmark",
+      "label": "Dear Little Planet",
+      "variants": [
+        {
+          "appearance": "on-light",
+          "colorMode": "full-color",
+          "minimumWidthPx": 180,
+          "qualifiedBackgrounds": [
+            "light"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/wordmark/qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/wordmark/on-light.svg",
+                "byteCount": 25940,
+                "sha256": "c87d894d24753ca7e206aaf25352a39cf6b28e9a69b475ee427cc225b2006084"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/wordmark/on-light-2400x267.png",
+                "byteCount": 66387,
+                "sha256": "b2ee36580de8d5b1a12ae2345ef045249943b9dbcb8c38ec0e4849a53397db09"
+              },
+              "width": 2400,
+              "height": 267,
+              "pixelDensity": 1
+            }
+          ]
+        },
+        {
+          "appearance": "on-dark",
+          "colorMode": "full-color",
+          "minimumWidthPx": 180,
+          "qualifiedBackgrounds": [
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/wordmark/qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/wordmark/on-dark.svg",
+                "byteCount": 25940,
+                "sha256": "7ed03522acc912177c01b29a7aa20b9bae5ef54212586e650d4c6b7c59bf4072"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/wordmark/on-dark-2400x267.png",
+                "byteCount": 60013,
+                "sha256": "85164cbf7c291d5c03e27c16a22e4cea8aa01915c7af2c4df4fe5d431af1b652"
+              },
+              "width": 2400,
+              "height": 267,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "lockup.default",
+      "label": "Dear Little Planet",
+      "variants": [
+        {
+          "appearance": "on-light",
+          "colorMode": "full-color",
+          "minimumWidthPx": 180,
+          "qualifiedBackgrounds": [
+            "light"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/lockup-qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-default/on-light.svg",
+                "byteCount": 27736,
+                "sha256": "cc8020622910ab963e4332f615ea23a075a9d496830062fcf9fe4dbaa2ca1fa8"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-default/on-light-2400x325.png",
+                "byteCount": 144576,
+                "sha256": "5239f68b33915e2a9961ad968035901e923e3b23995c2df748f4815fea6b50d3"
+              },
+              "width": 2400,
+              "height": 325,
+              "pixelDensity": 1
+            }
+          ]
+        },
+        {
+          "appearance": "on-dark",
+          "colorMode": "full-color",
+          "minimumWidthPx": 180,
+          "qualifiedBackgrounds": [
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/lockup-qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-default/on-dark.svg",
+                "byteCount": 27247,
+                "sha256": "8b7b129dc18aabfa69c7778c249929ea4e6e5d33a8ee96d35d6b773828e4552c"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-default/on-dark-2400x325.png",
+                "byteCount": 138266,
+                "sha256": "f9462fa0ab763c372898562195e723567f40c6bfc816c99be54f319a508be32d"
+              },
+              "width": 2400,
+              "height": 325,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "lockup.compact",
+      "label": "Dear Little Planet",
+      "variants": [
+        {
+          "appearance": "on-light",
+          "colorMode": "full-color",
+          "minimumWidthPx": 190,
+          "qualifiedBackgrounds": [
+            "light"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/lockup-qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-compact/on-light.svg",
+                "byteCount": 27734,
+                "sha256": "f9d2fbfed94d284a479fd05c4925f25998eba0277da22ad5a62c91916607804c"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-compact/on-light-2400x1222.png",
+                "byteCount": 475888,
+                "sha256": "127bbd87d91890ffc493aa682f7b015f338c7296382423f9c83271fad13ecfeb"
+              },
+              "width": 2400,
+              "height": 1222,
+              "pixelDensity": 1
+            }
+          ]
+        },
+        {
+          "appearance": "on-dark",
+          "colorMode": "full-color",
+          "minimumWidthPx": 190,
+          "qualifiedBackgrounds": [
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/lockup-qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-compact/on-dark.svg",
+                "byteCount": 27245,
+                "sha256": "71bcf5b696a27a3bde62fd4df5feefcbbf52aab7d79c044ce8aa7281eb6a928b"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/lockup-compact/on-dark-2400x1222.png",
+                "byteCount": 468316,
+                "sha256": "bd0ad02aaec907d7133d58f99df1b8cd0185035396c70099003cf299b051cbc5"
+              },
+              "width": 2400,
+              "height": 1222,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
     }
   ],
-  "bundleSha256": "76329631b23be261024fd2b515cabb8b61af7cd106a1b20422c2151c31b1a5b6"
+  "bundleSha256": "ae4cb7ee626e7580f3decb2f8613d76dd7992a850899fe859b6ddb2fbceb2d04"
 }
