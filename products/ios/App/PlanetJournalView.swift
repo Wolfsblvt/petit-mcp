@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AppIntents
 import UIKit
@@ -11,12 +12,14 @@ struct PlanetJournalView: View {
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
         .flatMap { UIImage(contentsOfFile: $0.path) }
 
+    @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
     @State private var journal = DeviceJournal(.files)
     private let cardJournal = DeviceJournal.connectedCards
     @State private var savedCards: [PlanetReading.Role] = []
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
     @State private var managingData = false
+    @State private var showingReadingSettings = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
     @State private var websiteReset = WebsiteReset.idle
@@ -30,13 +33,42 @@ struct PlanetJournalView: View {
     @State private var atHome = false
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
+    @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var batches: [SharedScreenshots.Batch] = []
     @State private var sharedPicturesUnavailable = false
     @State private var removing: SharedScreenshots.Batch?
+    @State private var orbitBearing = 0.0
+    @State private var orbitReadingRevision = 0
+    private enum OrbitDestination {
+        case today, journal, sprout, market
+        case reading(FirstMoveView.Planet)
+        case place(PlayGoalScope, String, String)
+    }
+    @State private var orbitDestination: OrbitDestination?
+
+    private var activeMarketGrant: String? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil { return nil }
+        #endif
+        guard phase == .active, !clearingSignIn, !foregroundMarket.reviewing else { return nil }
+        return marketGrant
+    }
+
+    private var activeCardRole: PlanetReading.Role? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil { return nil }
+        #endif
+        guard phase == .active, !loading, !showingCard, !managingData, !clearingSignIn else { return nil }
+        if let recentPlanet, recentPlanet.origin == .planetCard, savedCards.contains(recentPlanet.role) {
+            return recentPlanet.role
+        }
+        return savedCards.count == 1 ? savedCards.first : nil
+    }
 
     private var readyRequest: JournalRequest.Destination? {
-        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
-              !clearingSignIn, errorMessage == nil, destination == nil else { return nil }
+        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
+              !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil else { return nil }
         return requests.pending
     }
 
@@ -46,158 +78,34 @@ struct PlanetJournalView: View {
         let initial = planets.count == 1 ? planets.first : planets.first { $0 == recentPlanet }
         let marketScreenshots = ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
         NavigationStack {
-            List {
-                if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
-                    Section {
-                        if sharedPicturesUnavailable {
-                            Text("Couldn’t open shared screenshots.")
-                            Button("Try shared screenshots again", action: reloadPictures)
-                        }
-                        ForEach(batches.reversed()) { batch in
-                            ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
-                                             shared: batch, changed: reloadPictures)
-                                .disabled(sharedPicturesUnavailable)
-                                .swipeActions {
-                                    if !sharedPicturesUnavailable {
-                                        Button("Remove", role: .destructive) { removing = batch }
-                                    }
+            GeometryReader { geometry in
+                ScrollViewReader { scroll in
+                    let wide = geometry.size.width >= 720
+                    if wide {
+                        HStack(spacing: 0) {
+                            ScrollView {
+                                orbitCover(planets: planets, initial: initial) {
+                                    scroll.scrollTo("home-almanac", anchor: .top)
                                 }
-                        }
-                    } header: {
-                        Text("Shared screenshots")
-                    } footer: {
-                        if sharedPicturesUnavailable {
-                            Text("You can still use Add screenshots to choose pictures from Photos or Files.")
-                        } else {
-                            Text("Choose where to file these pictures. Write along can save scenes, and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
-                        }
-                    }
-                }
-                NavigationLink {
-                    FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("What should I do first?")
-                        if let planet = initial {
-                            Text("Saved · \(planet.title)").font(.subheadline).foregroundStyle(.secondary)
-                        } else if !planets.isEmpty {
-                            Text("My device plan · Choose from \(planets.count) saved planets in Plan.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .disabled(loading || importing)
-                NavigationLink("Take me somewhere") {
-                    JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
-                }
-                .disabled(loading || importing)
-                NavigationLink("Open my journal") {
-                    MemoryBookView(files: journal, cards: cardJournal, planets: planets)
-                }
-                .disabled(loading || importing)
-                if !loading && planets.isEmpty {
-                    NavigationLink {
-                        SamplePlanetView()
-                    } label: {
-                        HStack(spacing: 12) {
-                            if let sprout = Self.sprout {
-                                Image(uiImage: sprout)
-                                    .renderingMode(.original)
-                                    .resizable()
-                                    .frame(width: 52, height: 52)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .accessibilityHidden(true)
+                                .padding(24)
+                                .frame(maxWidth: .infinity)
                             }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Explore a sample planet").font(.headline)
-                                Text("Try it offline without signing in.")
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                            }
+                            .frame(width: min(geometry.size.width * 0.43, 480))
+                            .background(OrbitPalette.sky.ignoresSafeArea())
+                            homeList(planets: planets, initial: initial)
                         }
-                        .padding(.vertical, 4)
-                    }
-                    .accessibilityLabel("Explore a sample planet")
-                    .accessibilityHint("Try it offline without signing in.")
-                }
-                NavigationLink("Home crop bids") { HomeShopView(screenshots: marketScreenshots) }
-                    .disabled(clearingSignIn)
-                NavigationLink("Reading status") {
-                    ReadingStatusView(cards: cardJournal, screenshots: marketScreenshots, cardOpen: showingCard) {
-                        websiteReset = .idle
-                        showingCard = true
-                    }
-                }
-                .disabled(clearingSignIn)
-                NavigationLink("Find goals and clues") {
-                    SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
-                }
-                .disabled(loading || importing)
-                Section {
-                    Button("Open HoYoLAB Planet Card") {
-                        websiteReset = .idle
-                        showingCard = true
-                    }
-                    .disabled(loading || importing || clearingSignIn)
-                    ForEach(savedCards, id: \.self) { role in
-                        NavigationLink {
-                            SavedPlanetView(role: role, journal: cardJournal)
-                        } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
-                        .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
-                    }
-                } header: { Text("Planet Cards") } footer: {
-                    Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
-                }
-                Section("Imported planets") {
-                    if loading {
-                        ProgressView()
-                    } else if roles.isEmpty {
-                        Text(savedCards.isEmpty ? "No readings saved on this device." : "No readings imported from Files.").foregroundStyle(.secondary)
-                    }
-                    ForEach(roles, id: \.self) { role in
-                        NavigationLink(value: role) {
-                            PlanetLabel(role: role, journal: journal, updating: importing)
+                    } else {
+                        homeList(planets: planets, initial: initial, cover: true) {
+                            scroll.scrollTo("home-almanac", anchor: .top)
                         }
                     }
                 }
-                Section {
-                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
-                                        select: importReadings, choosing: $choosingFile)
-                        .disabled(loading || importing)
-                } footer: {
-                    Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
-                }
-                Section {
-                    if !planets.isEmpty {
-                        NavigationLink("Explore a sample planet") { SamplePlanetView() }
-                    }
-                    NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
-                    NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
-                    NavigationLink("Omnidex rewards") {
-                        RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
-                    }
-                    NavigationLink("Recipe guide") { RecipeGuideView() }
-                    NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-                    NavigationLink("Game guides") { GameGuidesView() }
-                    NavigationLink("Crop care") {
-                        CropCareView(journal: .device, scope: .personal, sample: false)
-                    }
-                    NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
-                    NavigationLink("Season of Snowfall") {
-                        SnowfallView(journal: .device, scope: .personal, sample: false)
-                    }
-                    NavigationLink("Memos and unlocks") {
-                        MemoGuideView(journal: .device, scope: .personal, sample: false)
-                    }
-                    NavigationLink("Daily tasks") {
-                        DailyGuideView(journal: .device, scope: .personal, sample: false)
-                    }
-                    NavigationLink("Web check-in rewards") { WebCheckInView() }
-                }
-                NavigationLink("About Planet Journal") { JournalAboutView() }
             }
-            .navigationTitle("Planet journal")
+            .navigationTitle("Your planet")
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 atHome = true
+                orbitReadingRevision += 1
                 reloadPictures()
             }
             .navigationDestination(isPresented: Binding(get: { destination != nil }, set: {
@@ -215,6 +123,11 @@ struct PlanetJournalView: View {
                 case nil:
                     EmptyView()
                 }
+            }
+            .navigationDestination(isPresented: Binding(get: { orbitDestination != nil }, set: {
+                if !$0 { orbitDestination = nil }
+            })) {
+                orbitPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
             }
             .safeAreaInset(edge: .bottom) {
                 if clearingSignIn {
@@ -245,8 +158,13 @@ struct PlanetJournalView: View {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
                 Menu("Connection") {
+                    Picker("Sprout chat provider", selection: $sproutEntry) {
+                        ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
+                    }
                     Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
+                    Button("Reading refresh settings") { showingReadingSettings = true }
+                        .disabled(loading || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                         .disabled(clearingSignIn)
                 }
@@ -255,6 +173,10 @@ struct PlanetJournalView: View {
                 Button("Clear sign-in", role: .destructive) {
                     websiteReset = .clearing
                     Task { @MainActor in
+                        UserDefaults.standard.set(false, forKey: BackgroundReadings.enabledKey)
+                        UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
+                        BackgroundReadings.schedule()
+                        UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
                         await cardJournal.stopAutomaticCardChecks()
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                         do { try await WebCheckInJournal.device.clear() }
@@ -270,14 +192,19 @@ struct PlanetJournalView: View {
             .sheet(isPresented: $managingData) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
             }
+            .sheet(isPresented: $showingReadingSettings) {
+                ReadingRefreshSettings(roles: savedCards)
+            }
             .sheet(isPresented: $showingCard) {
                 PlanetCardSheet { card in
                     savedCards = try await cardJournal.save(card)
                     recentPlanet = .init(origin: .planetCard, role: card.role)
+                    orbitReadingRevision += 1
                 }
             }
             .navigationDestination(for: PlanetReading.Role.self) { role in
                 SavedPlanetView(role: role, journal: journal)
+                    .onAppear { recentPlanet = .init(origin: .files, role: role) }
             }
             .task {
                 do {
@@ -309,6 +236,11 @@ struct PlanetJournalView: View {
                 }
                 catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil {
+                    await BackgroundReadings.refresh()
+                }
+                #endif
             }
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
@@ -319,7 +251,24 @@ struct PlanetJournalView: View {
             requests.pending = nil
             destination = request
         }
-        .task(id: phase) { if phase == .active { reloadPictures() } }
+        .task(id: phase) {
+            if phase == .active {
+                orbitReadingRevision += 1
+                reloadPictures()
+            }
+        }
+        .onChange(of: phase) { phase in
+            if phase == .background { BackgroundReadings.schedule() }
+        }
+        .task(id: activeMarketGrant) {
+            if let grant = activeMarketGrant { await foregroundMarket.keepCurrent(grant: grant) }
+        }
+        .task(id: activeCardRole) {
+            guard let role = activeCardRole, let id = try? await cardJournal.journalID() else { return }
+            await PlanetCardBrowser.keepCurrent(in: .init(journalID: id, role: role), journal: cardJournal) { event in
+                if case .readings = event { orbitReadingRevision += 1 }
+            }
+        }
         .confirmationDialog("Remove these shared copies?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
         ), presenting: removing) { batch in
@@ -335,6 +284,230 @@ struct PlanetJournalView: View {
         }
     }
 
+    private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                          cover: Bool = false,
+                          openAlmanac: @escaping () -> Void = {}) -> some View {
+        List {
+            if cover {
+                orbitCover(planets: planets, initial: initial, openAlmanac: openAlmanac)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
+                Section {
+                    if sharedPicturesUnavailable {
+                        Text("Couldn’t open shared screenshots.")
+                        Button("Try shared screenshots again", action: reloadPictures)
+                    }
+                    ForEach(batches.reversed()) { batch in
+                        ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
+                                         shared: batch, changed: reloadPictures)
+                            .disabled(sharedPicturesUnavailable)
+                            .swipeActions {
+                                if !sharedPicturesUnavailable {
+                                    Button("Remove", role: .destructive) { removing = batch }
+                                }
+                            }
+                    }
+                } header: {
+                    Text("Shared screenshots")
+                } footer: {
+                    if sharedPicturesUnavailable {
+                        Text("You can still use Add screenshots to choose pictures from Photos or Files.")
+                    } else {
+                        Text("Choose where to file these pictures. Write along can save scenes, and clear counts can update a planet’s bag. Swipe to remove the shared copies when finished.")
+                    }
+                }
+            }
+            NavigationLink("Take me somewhere") {
+                JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
+            }
+            .disabled(loading || importing)
+            if !loading && planets.isEmpty {
+                NavigationLink {
+                    SamplePlanetView()
+                } label: {
+                    HStack(spacing: 12) {
+                        if let sprout = Self.sprout {
+                            Image(uiImage: sprout)
+                                .renderingMode(.original)
+                                .resizable()
+                                .frame(width: 52, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Explore a sample planet").font(.headline)
+                            Text("Try it offline without signing in.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .accessibilityLabel("Explore a sample planet")
+                .accessibilityHint("Try it offline without signing in.")
+            }
+            NavigationLink("Find goals and clues") {
+                SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
+            }
+            .disabled(loading || importing)
+            Section {
+                NavigationLink("Reading status") {
+                    ReadingStatusView(cards: cardJournal,
+                        screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal),
+                        cardOpen: showingCard, cardRevision: orbitReadingRevision,
+                        openCard: openPlanetCard, openSettings: { showingReadingSettings = true })
+                }
+                .disabled(clearingSignIn)
+                if !planets.isEmpty {
+                    Button("Open HoYoLAB Planet Card", action: openPlanetCard)
+                        .disabled(loading || importing || clearingSignIn)
+                }
+                ForEach(savedCards, id: \.self) { role in
+                    NavigationLink {
+                        SavedPlanetView(role: role, journal: cardJournal)
+                            .onAppear { recentPlanet = .init(origin: .planetCard, role: role) }
+                    } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
+                    .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
+                }
+            } header: { Text("Planet Cards") } footer: {
+                Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
+            }
+            Section("Imported planets") {
+                if loading {
+                    ProgressView()
+                } else if roles.isEmpty {
+                    Text(savedCards.isEmpty ? "No readings saved on this device." : "No readings imported from Files.").foregroundStyle(.secondary)
+                }
+                ForEach(roles, id: \.self) { role in
+                    NavigationLink(value: role) {
+                        PlanetLabel(role: role, journal: journal, updating: importing)
+                    }
+                }
+            }
+            Section {
+                JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
+                                    select: importReadings, choosing: $choosingFile)
+                    .disabled(loading || importing)
+            } footer: {
+                Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
+            }
+            Section {
+                if !planets.isEmpty {
+                    NavigationLink("Explore a sample planet") { SamplePlanetView() }
+                }
+                NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+            }
+            Section("Almanac") {
+                NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
+                NavigationLink("Omnidex rewards") {
+                    RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
+                }
+                NavigationLink("Recipe guide") { RecipeGuideView() }
+                NavigationLink("Neighbor gift guide") { NeighborGuideView() }
+                NavigationLink("Game guides") { GameGuidesView() }
+                NavigationLink("Crop care") {
+                    CropCareView(journal: .device, scope: .personal, sample: false)
+                }
+                NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+                NavigationLink("Season of Snowfall") {
+                    SnowfallView(journal: .device, scope: .personal, sample: false)
+                }
+                NavigationLink("Memos and unlocks") {
+                    MemoGuideView(journal: .device, scope: .personal, sample: false)
+                }
+                NavigationLink("Daily tasks") {
+                    DailyGuideView(journal: .device, scope: .personal, sample: false)
+                }
+                NavigationLink("Web check-in rewards") { WebCheckInView() }
+            }
+            .id("home-almanac")
+            NavigationLink("About Dear Little Planet") { JournalAboutView() }
+        }
+    }
+
+    @ViewBuilder
+    private func orbitPage(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                           marketScreenshots: ScreenshotButton) -> some View {
+        switch orbitDestination {
+        case .today:
+            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+        case .journal:
+            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+        case .sprout:
+            if planets.isEmpty { PlanetChat(scope: .personal, cards: [], goals: .device, entry: sproutEntry) }
+            else { SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry) }
+        case .market:
+            HomeShopView(screenshots: marketScreenshots)
+        case .reading(let planet):
+            SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal)
+                .onAppear { recentPlanet = planet }
+        case .place(let scope, let name, let place):
+            DatedPages(scope: scope, name: name, startingAt: place)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func openPlanetCard() {
+        websiteReset = .idle
+        showingCard = true
+    }
+
+    private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                            openAlmanac: @escaping () -> Void) -> some View {
+        OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
+                       loading: loading, readingRevision: orbitReadingRevision, openPlace: { scope, name, place in
+                           orbitDestination = .place(scope, name, place)
+                       }) {
+            VStack(spacing: 10) {
+                if planets.isEmpty && !loading {
+                    Button(action: openPlanetCard) {
+                        OrbitHomeAction(title: "Open HoYoLAB Planet Card", symbol: "link")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(importing || clearingSignIn)
+                } else if let initial {
+                    Button { orbitDestination = .reading(initial) } label: {
+                        OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
+                                        symbol: "doc.text")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(loading || importing)
+                }
+                // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
+                Button { orbitDestination = .sprout } label: {
+                    HStack(spacing: 12) {
+                        if let sprout = Self.sprout {
+                            Image(uiImage: sprout).resizable().scaledToFit().frame(width: 42, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+                        }
+                        Text("Ask Sprout").font(.headline)
+                        Spacer()
+                        Image(systemName: "arrow.right").accessibilityHidden(true)
+                    }
+                    .padding(10).padding(.horizontal, 8)
+                    .foregroundStyle(Color(red: 0.19, green: 0.13, blue: 0.23))
+                    .background(Color(red: 1, green: 0.81, blue: 0.36), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(loading || importing)
+                .accessibilityLabel("Ask Sprout")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
+                    Button { orbitDestination = .today } label: { OrbitHomeAction(title: "Today", symbol: "sun.max") }
+                    .buttonStyle(.plain).disabled(loading || importing)
+                    Button { orbitDestination = .journal } label: { OrbitHomeAction(title: "Open my journal", symbol: "book.closed") }
+                    .buttonStyle(.plain).disabled(loading || importing)
+                    Button { orbitDestination = .market } label: { OrbitHomeAction(title: "Market", symbol: "basket") }
+                    .buttonStyle(.plain).disabled(clearingSignIn)
+                    Button(action: openAlmanac) { OrbitHomeAction(title: "Almanac", symbol: "text.book.closed") }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private func reloadPictures() {
         do {
             guard let inbox = SharedScreenshots.device else { throw CocoaError(.fileNoSuchFile) }
@@ -345,11 +518,12 @@ struct PlanetJournalView: View {
         }
     }
 
-    private struct PlanetLabel: View {
+    fileprivate struct PlanetLabel: View {
         let role: PlanetReading.Role
         let journal: DeviceJournal
         let updating: Bool
         @State private var latest: PlanetReading?
+        @State private var journalID: UUID?
 
         var body: some View {
             VStack(alignment: .leading) {
@@ -361,12 +535,27 @@ struct PlanetJournalView: View {
                     Text(role.server).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let galaxy = latest?.galaxyName { Text("Galaxy · \(galaxy)").font(.subheadline) }
+                if journal.origin == .planetCard, let observed = latest?.observedAt {
+                    Text("Observed \(observed.formatted())").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .task(id: updating) {
                 guard !updating else { return }
                 // The UID remains usable even if the latest card cannot be decoded.
+                let id = try? await journal.journalID()
+                guard !Task.isCancelled else { return }
+                journalID = id
                 let reading = try? await journal.latest(for: role)
-                if !Task.isCancelled { latest = reading }
+                if !Task.isCancelled {
+                    if latest == nil || (reading?.observedAt ?? .distantPast) >= (latest?.observedAt ?? .distantPast) {
+                        latest = reading
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+                guard journal.origin == .planetCard, let update = change.object as? DeviceJournal.CardUpdate,
+                      update.scope.role == role, update.scope.journalID == journalID else { return }
+                latest = update.readings.first
             }
         }
     }
@@ -381,6 +570,7 @@ struct PlanetJournalView: View {
                 roles = receipt.all
                 recentPlanet = receipt.imported.count == 1
                     ? receipt.imported.first.map { .init(origin: .files, role: $0) } : nil
+                orbitReadingRevision += 1
             }
             catch {
                 if (error as NSError).code != NSUserCancelledError {
@@ -422,7 +612,7 @@ struct JournalImportButton: View {
             NavigationStack {
                 List {
                     Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
-                    Section("Planet Journal folder") {
+                    Section("This app’s folder") {
                         ForEach(folder.files, id: \.self) { url in
                             Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
                         }
@@ -435,6 +625,65 @@ struct JournalImportButton: View {
         // The app folder was already offered above. Let Files reopen the player's other location.
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
         .onChange(of: listing != nil || browsing || browseAfterDismiss) { choosing?.wrappedValue = $0 }
+    }
+}
+
+private struct SproutJournals: View {
+    let planets: [FirstMoveView.Planet]
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    let entry: SproutEntry
+
+    var body: some View {
+        List {
+            NavigationLink("My journal") { PlanetChat(scope: .personal, cards: [], goals: .device, entry: entry) }
+            Section("Planet journals") {
+                ForEach(planets, id: \.self) { planet in
+                    let journal = planet.origin == .planetCard ? cards : files
+                    NavigationLink {
+                        SproutPlanetChat(role: planet.role, journal: journal, entry: entry)
+                    } label: {
+                        PlanetJournalView.PlanetLabel(role: planet.role, journal: journal, updating: false)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Ask Sprout")
+    }
+}
+
+private struct SproutPlanetChat: View {
+    let role: PlanetReading.Role
+    let journal: DeviceJournal
+    let entry: SproutEntry
+    @State private var opened: (PlayGoalScope, [PlanetReading])?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let opened {
+                PlanetChat(scope: opened.0, cards: opened.1, goals: .device, entry: entry)
+            } else if failed {
+                VStack {
+                    Text("Couldn’t open this planet.")
+                    Button("Try again") { attempt += 1 }
+                }
+            } else {
+                ProgressView("Opening this planet…")
+            }
+        }
+        .task(id: attempt) {
+            failed = false
+            do {
+                let id = try await journal.journalID()
+                let readings = try await journal.readings(for: role)
+                guard !Task.isCancelled else { return }
+                opened = (.init(journalID: id, role: role), readings)
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
     }
 }
 
@@ -630,7 +879,9 @@ private struct ReadingStatusView: View {
     let cards: DeviceJournal
     let screenshots: ScreenshotButton
     let cardOpen: Bool
+    let cardRevision: Int
     let openCard: () -> Void
+    let openSettings: () -> Void
     @State private var readings: [CardStatus] = []
     @State private var shop: HomeShopReading?
     @State private var checkIn: WebCheckInReading?
@@ -639,6 +890,9 @@ private struct ReadingStatusView: View {
     @State private var checkInError = false
     @State private var loading = true
     @State private var check = 0
+    @ObservedObject private var marketRefresh = ForegroundMarket.shared
+    @State private var refreshingMarket = false
+    @State private var refreshMessage: String?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -678,6 +932,21 @@ private struct ReadingStatusView: View {
                         marketRow(shelf.id + " shelf", seen: shelf.observedAt, end: shelf.endsAt)
                     }
                 } else { Text("No saved market display") }
+                if marketRefresh.checking || refreshingMarket {
+                    ProgressView("Checking Starmigo…")
+                } else if let message = refreshMessage ?? marketRefresh.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Refresh market now") {
+                    refreshingMarket = true
+                    refreshMessage = nil
+                    Task { @MainActor in
+                        refreshMessage = await marketRefresh.refreshNow()
+                        refreshingMarket = false
+                        check += 1
+                    }
+                }
+                .disabled(loading || refreshingMarket || marketRefresh.checking)
                 NavigationLink("Open Starmigo market") { HomeShopView(screenshots: screenshots) }
             } header: { Text("Starmigo market") } footer: {
                 Text("The shop display has no planet identifier. Check the recorded price period before traveling.")
@@ -690,6 +959,7 @@ private struct ReadingStatusView: View {
             } header: { Text("HoYoLAB web check-in") }
             Section {
                 Button("Check saved readings") { check += 1 }.disabled(loading)
+                Button("Reading refresh settings", action: openSettings)
             } footer: {
                 Text("These dates describe saved observations. Open the source to check sign-in and obtain a new reading.")
             }
@@ -698,6 +968,11 @@ private struct ReadingStatusView: View {
         .task(id: check) { await reload() }
         .onChange(of: phase) { value in if value == .active { check += 1 } }
         .onChange(of: cardOpen) { value in if !value { check += 1 } }
+        .onChange(of: cardRevision) { _ in check += 1 }
+        .onChange(of: marketRefresh.saved) { _ in check += 1 }
+        .onChange(of: marketRefresh.checking) { value in
+            if value && !refreshingMarket { refreshMessage = nil }
+        }
     }
 
     private func dateRow(_ title: String, _ seen: Date?) -> some View {
@@ -795,9 +1070,19 @@ private struct SavedPlanetView: View {
         .task(id: role) {
             do {
                 let id = try await journal.journalID()
-                saved = (id, try await journal.readings(for: role))
+                let cards = try await journal.readings(for: role)
+                guard !Task.isCancelled else { return }
+                if saved?.id != id || (cards.first?.observedAt ?? .distantPast) >= (saved?.cards.first?.observedAt ?? .distantPast) {
+                    saved = (id, cards)
+                }
             }
             catch { failed = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+            guard journal.origin == .planetCard, let update = change.object as? DeviceJournal.CardUpdate,
+                  update.scope.role == role, let id = update.scope.journalID,
+                  saved == nil || saved?.id == id else { return }
+            saved = (id, update.readings)
         }
     }
 }
@@ -1877,7 +2162,7 @@ struct JournalAnswerLinks: View {
                 SnowfallView(journal: goals, scope: scope, sample: sample)
             }
         }
-        if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in"]) {
+        if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in", "check_web_check_in_now"]) {
             NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",

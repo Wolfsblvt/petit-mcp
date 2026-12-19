@@ -541,7 +541,7 @@ private struct MemoryTransferView: View {
         .disabled(busy)
         .task { await load() }
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
-                      defaultFilename: "Planet Journal backup") { result in
+                      defaultFilename: "Dear Little Planet backup") { result in
             document = nil
             switch result {
             case .success(let url): message = "Saved " + url.lastPathComponent
@@ -916,7 +916,7 @@ private struct JournalKeepsakeView: View {
                 let included = draft.order.filter { !draft.omitted.contains($0) }.compactMap { byID[$0] }
                 let excluded = draft.order.filter { draft.omitted.contains($0) }.compactMap { byID[$0] }
                 Section("Cover") {
-                    TextField("Title", text: $draft.title, prompt: Text("Planet Journal"))
+                    TextField("Title", text: $draft.title, prompt: Text("Dear Little Planet"))
                         .accessibilityIdentifier("keepsake-title")
                     Picker("Voices", selection: $draft.voice) {
                         Text("Both").tag(MemoryPage.Voice.all)
@@ -1101,7 +1101,7 @@ private struct JournalKeepsakeView: View {
         Task {
             defer { busy = false }
             do {
-                let heading = name.isEmpty ? "Planet Journal" : name
+                let heading = name.isEmpty ? "Dear Little Planet" : name
                 let file = try StagedKeepsake()
                 try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
                     matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
@@ -1135,7 +1135,7 @@ private final class StagedKeepsake {
 
     init() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        url = directory.appendingPathComponent("Planet Journal keepsake.html")
+        url = directory.appendingPathComponent("Dear Little Planet keepsake.html")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
@@ -1433,7 +1433,7 @@ struct WriteMemoryPage: View {
                         }
                     } footer: { Text("The journal keeps its own copy of each selected picture on this device.") }
                     Section {
-                        Toggle("Keep just for me", isOn: $privatePage)
+                        Toggle("Just for you", isOn: $privatePage)
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
                     if draftFailure {
@@ -1818,7 +1818,7 @@ struct ReviewMemoryPage: View {
             }
             Section {
                 TextField("My correction", text: $correction, axis: .vertical)
-                Toggle("Keep just for me", isOn: $privatePage)
+                Toggle("Just for you", isOn: $privatePage)
                 if wouldBeEmpty { Text("Add your words to keep a text page, or delete the entire page below.") }
             } header: { Text("Correct the record") } footer: {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
@@ -1860,7 +1860,7 @@ struct ReviewMemoryPage: View {
         .disabled(busy)
         .interactiveDismissDisabled(busy)
         .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .json,
-                      defaultFilename: "Planet Journal page") { result in
+                      defaultFilename: "Dear Little Planet page") { result in
             exportDocument = nil
             switch result {
             case .success(let url): exportMessage = "Saved " + url.lastPathComponent

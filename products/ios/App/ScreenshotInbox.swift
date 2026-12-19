@@ -585,7 +585,7 @@ private final class ScreenshotItem: ObservableObject {
         self.place = place
     }
     @Published var text: ScreenshotText?
-    @Published var subject = ScreenshotText.Subject.memory
+    @Published private(set) var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
     @Published var inventoryTime: Date?
     private(set) var automaticCapture: Date?
@@ -627,6 +627,12 @@ private final class ScreenshotItem: ObservableObject {
         let current = edits
         return draft.title == current.title && draft.playerText == current.words &&
             draft.happenedAt == current.time && draft.allowsRecall == !current.privatePage
+    }
+
+    func selectSubject(_ selection: ScreenshotText.Subject) {
+        guard selection != subject else { return }
+        if selection == .settings { privatePage = true }
+        subject = selection
     }
 
     /// Only writing a note starts recovery. A bag review alone leaves no new picture in the book.
@@ -680,8 +686,7 @@ private final class ScreenshotItem: ObservableObject {
             let reading = try await ScreenshotText.read(bytes)
             text = reading
             slots = await BackpackGrid.slots(in: bytes)
-            subject = reading.suggestedSubject ?? (slots.isEmpty ? .memory : .inventory)
-            privatePage = subject == .settings
+            selectSubject(reading.suggestedSubject ?? (slots.isEmpty ? .memory : .inventory))
             if let recovered = try await MemoryBook.device.screenshotDraft(for: bytes, in: scope, place: place) {
                 draft = recovered
                 words = recovered.playerText
@@ -900,7 +905,7 @@ private struct ScreenshotCard: View {
     }
 
     @ViewBuilder private func editor(_ data: Data) -> some View {
-        Picker("Keep as", selection: $item.subject) {
+        Picker("Keep as", selection: Binding(get: { item.subject }, set: item.selectSubject)) {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }.pickerStyle(.menu)
         if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
@@ -943,7 +948,7 @@ private struct ScreenshotCard: View {
                 }.buttonStyle(.bordered)
             }
         }
-        Toggle("Keep just for me", isOn: $item.privatePage)
+        Toggle("Just for you", isOn: $item.privatePage)
         Text(item.privatePage ? "Sprout won’t see this page. Bag counts are separate." :
              "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
             .font(.footnote)

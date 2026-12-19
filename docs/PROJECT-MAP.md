@@ -9,7 +9,7 @@ This map points to the durable product and engineering decisions behind the play
 - [Decisions](DECISIONS.md) records choices that affect contributors or users.
 - [README](../README.md) introduces the companion. [Guides](README.md) lists starting points by device and task.
 - [Architecture](ARCHITECTURE.md) maps the implemented Python modules and distinguishes the selected native architecture.
-- [Dear Little Planet guide (development builds: Planet Journal)](planet-journal/README.md) walks through a visit, account controls and the guides on iPhone and iPad.
+- [Dear Little Planet guide](planet-journal/README.md) walks through a visit, account controls and the guides on iPhone and iPad.
 - [Native companion](ios-companion.md) describes the standalone iOS app, local MCP, data access, model providers and product acceptance.
 - [Development](DEVELOPMENT.md) covers local setup, tests, and source connections.
 - [Website source](../website/) builds the public-facing homepage. The build remains a preview until a public host is selected and qualified.
