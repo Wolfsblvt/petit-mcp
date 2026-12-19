@@ -434,15 +434,16 @@ struct PlanetJournalView: View {
                     .zIndex(2)
             } else {
                 // A mounted Orbit list exposes its controls to accessibility inside the book.
-                GeometryReader { opening in
-                    homeList(planets: planets, initial: initial, openingHeight: opening.size.height)
-                        .listStyle(.plain)
+                VStack(spacing: 0) {
+                    // Bound the list above the dock so a tappable row cannot sit behind a room button.
+                    GeometryReader { opening in
+                        homeList(planets: planets, initial: initial, openingHeight: opening.size.height)
+                            .listStyle(.plain)
+                    }
+                    .clipped()
+                    phoneRoomControls()
                 }
                 .environment(\.colorScheme, .dark)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    phoneRoomControls()
-                        .environment(\.colorScheme, .dark)
-                }
                 .transition(.identity)
             }
         }

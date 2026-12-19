@@ -2979,11 +2979,12 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReadingStatusOpensTheSourcesWithoutSigningIn() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
         app.launch()
         openJournalRow("Reading status", in: app)
-        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Open HoYoLAB Planet Card"].waitForExistence(timeout: 8))
         let refresh = app.buttons["Refresh market now"]
         XCTAssertTrue(refresh.waitForExistence(timeout: 8))
