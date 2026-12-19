@@ -254,8 +254,8 @@
       const notice = element("span", "", "source");
       notice.setAttribute("role", "status");
       copy.onclick = async () => {
-        const quote = row.closest("[data-bid-end]");
-        if (quote && Number(quote.dataset.bidEnd) * 1000 <= Date.now()) {
+        const quote = row.closest("[data-bid-end], [data-seed-end]");
+        if (quote && Number(quote.dataset.bidEnd ?? quote.dataset.seedEnd) * 1000 <= Date.now()) {
           checkPrices();
           return;
         }
@@ -368,14 +368,20 @@
       clearTimeout(priceTimer);
       const now = Date.now();
       let next = visitClock ? visitClock(now) : Infinity;
-      for (const bid of document.querySelectorAll("[data-bid-end]")) {
-        const end = Number(bid.dataset.bidEnd) * 1000;
+      for (const node of document.querySelectorAll("[data-bid-end], [data-seed-end]")) {
+        const end = Number(node.dataset.bidEnd ?? node.dataset.seedEnd) * 1000;
         if (end > now) {
           next = Math.min(next, end);
           continue;
         }
-        delete bid.dataset.bidEnd;
-        expireBid(bid);
+        if (node.dataset.seedEnd !== undefined) {
+          delete node.dataset.seedEnd;
+          if (node.dataset.seedExpiredText) node.textContent = node.dataset.seedExpiredText;
+          else node.remove();
+        } else {
+          delete node.dataset.bidEnd;
+          expireBid(node);
+        }
       }
       if (Number.isFinite(next)) priceTimer = setTimeout(checkPrices, Math.min(next - now, 2147483647));
     }
@@ -579,25 +585,35 @@
       for (const place of guide.places) group(place.name || place.id, place.slots);
       group("Other sources and items to check", guide.without_location.filter(slot => !slot.in_shopping_estimate));
     }
+    function untilSeedRefresh(node, reading, expiredText = "") {
+      if (Number.isFinite(reading?.period_ends_unix)) {
+        node.dataset.seedEnd = reading.period_ends_unix;
+        node.dataset.seedExpiredText = expiredText;
+      }
+      return node;
+    }
+
     function appendSeedRoute(area, plan) {
       const route = plan.suggested_route;
       if (!route) return;
       // Each list uses one home reading and one board reading, which can be from different days.
       const first = plan.seeds[0];
       for (const [label, reading] of [["Home seed shelf", first.home], ["Seed board", first.board]]) {
-        if (reading?.period_expired) area.append(element("p", label + " expired. Refresh the market to check again."));
-        else if (reading?.period_ends_unix) area.append(element("p", label + " refreshes · " +
-          seenAt(new Date(reading.period_ends_unix * 1000)), "source"));
+        const expiredText = label + " expired. Refresh the market to check again.";
+        if (reading?.period_expired) area.append(element("p", expiredText, "source"));
+        else if (reading?.period_ends_unix) area.append(untilSeedRefresh(element("p", label + " refreshes · " +
+          seenAt(new Date(reading.period_ends_unix * 1000)), "source"), reading, expiredText));
       }
       const unchecked = plan.seeds.filter(row => row.board?.status === "unchecked_board_filter");
       if (unchecked.length) area.append(element("p",
         "Check the seed board with its filter cleared for " + unchecked.map(row => row.request).join(", ") + "."));
       if (route.check_home.length) {
-        area.append(element("p", "At home · " + route.check_home.join(", ")),
+        area.append(untilSeedRefresh(element("p", "At home · " + route.check_home.join(", ")), first.home),
           element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));
       }
       route.visits.forEach((stop, index) => {
-        area.append(visitCode(stop.visit_code, "Visit " + (index + 1) + " · ", " · " + stop.requests.join(", ")));
+        const visit = visitCode(stop.visit_code, "Visit " + (index + 1) + " · ", " · " + stop.requests.join(", "));
+        area.append(untilSeedRefresh(visit, first.board));
       });
       if (route.visits.length) area.append(element("p", "Seed board · " + seenAt(first.board?.observed_at), "source"));
       if (route.unlocated.length) area.append(element("p", "Still to locate · " + route.unlocated.join(", ")));
