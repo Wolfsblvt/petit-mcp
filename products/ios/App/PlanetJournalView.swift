@@ -432,6 +432,8 @@ struct PlanetJournalView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+            } else {
+                almanacSections
             }
             sharedScreenshotRows(planets: planets)
             NavigationLink("Take me somewhere") {
@@ -507,13 +509,12 @@ struct PlanetJournalView: View {
             } footer: {
                 Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
             }
-            Section {
-                if !planets.isEmpty {
+            if !planets.isEmpty {
+                Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
                 }
-                NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
             }
-            almanacSection
+            if cover { almanacSections }
             NavigationLink("About Dear Little Planet") { JournalAboutView() }
         }
     }
@@ -599,30 +600,44 @@ struct PlanetJournalView: View {
         }
     }
 
-    private var almanacSection: some View {
-        Section("Almanac") {
+    @ViewBuilder private var almanacSections: some View {
+        Section {
             Button("Your planet", action: openPlanetOverview)
-            NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
-            NavigationLink("Omnidex rewards") {
-                RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
-            }
+        }
+        Section("Cook and give") {
             NavigationLink("Recipe guide") { RecipeGuideView() }
             NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-            NavigationLink("Game guides") { GameGuidesView() }
+        }
+        Section("Plans") {
+            NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+        }
+        Section("Grow") {
             NavigationLink("Crop care") {
                 CropCareView(journal: .device, scope: .personal, sample: false)
             }
             NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+        }
+        Section("This season") {
+            NavigationLink("Game calendar") { GameEventCalendarView() }
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: .device, scope: .personal, sample: false)
-            }
-            NavigationLink("Memos and unlocks") {
-                MemoGuideView(journal: .device, scope: .personal, sample: false)
             }
             NavigationLink("Daily tasks") {
                 DailyGuideView(journal: .device, scope: .personal, sample: false)
             }
             NavigationLink("Web check-in rewards") { WebCheckInView() }
+        }
+        Section("Collect") {
+            NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
+            NavigationLink("Omnidex rewards") {
+                RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
+            }
+        }
+        Section("Look it up") {
+            NavigationLink("Game guides") { GameGuidesView() }
+            NavigationLink("Memos and unlocks") {
+                MemoGuideView(journal: .device, scope: .personal, sample: false)
+            }
         }
     }
 
@@ -980,6 +995,7 @@ struct PlanetJournalView: View {
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:
             homeList(planets: planets, initial: initial)
+                .navigationTitle("Almanac")
         }
     }
 
@@ -1006,10 +1022,7 @@ struct PlanetJournalView: View {
                 HomeShopView(screenshots: marketScreenshots, receivesReminders: false)
                     .tag(BookRoom.market)
                 List {
-                    almanacSection
-                    Section("Plans") {
-                        NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
-                    }
+                    almanacSections
                     NavigationLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)
