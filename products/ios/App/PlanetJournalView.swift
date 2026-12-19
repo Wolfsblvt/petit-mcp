@@ -17,6 +17,7 @@ struct PlanetJournalView: View {
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
     @State private var managingData = false
+    @State private var managingCompanion = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
     @State private var websiteReset = WebsiteReset.idle
@@ -35,7 +36,8 @@ struct PlanetJournalView: View {
     @State private var removing: SharedScreenshots.Batch?
 
     private var readyRequest: JournalRequest.Destination? {
-        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
+        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !managingCompanion,
+              !confirmingSignOut,
               !clearingSignIn, errorMessage == nil, destination == nil else { return nil }
         return requests.pending
     }
@@ -245,6 +247,7 @@ struct PlanetJournalView: View {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
                 Menu("Connection") {
+                    Button("Companion MCP") { managingCompanion = true }
                     Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
@@ -270,6 +273,7 @@ struct PlanetJournalView: View {
             .sheet(isPresented: $managingData) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
             }
+            .sheet(isPresented: $managingCompanion) { CompanionConnectionView() }
             .sheet(isPresented: $showingCard) {
                 PlanetCardSheet { card in
                     savedCards = try await cardJournal.save(card)
