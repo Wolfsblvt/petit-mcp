@@ -47,13 +47,12 @@ enum OrbitPalette {
 private struct OrbitVisitCue: View {
     let scope: PlayGoalScope
     let readingRevision: Int
+    let market: HomeShopReading?
     let openToday: () -> Void
     let openMarket: () -> Void
     @Environment(\.scenePhase) private var phase
-    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var plan: PlayGoals?
     @State private var watches: [PriceWatch] = []
-    @State private var market: HomeShopReading?
 
     private struct Refresh: Equatable {
         let phase: ScenePhase
@@ -82,15 +81,13 @@ private struct OrbitVisitCue: View {
                     action: "Open Today", symbol: "sun.max", open: openToday)
             }
         }
-        .task(id: Refresh(phase: phase, reading: readingRevision, market: foregroundMarket.saved?.observedAt)) {
+        .task(id: Refresh(phase: phase, reading: readingRevision, market: market?.observedAt)) {
             guard phase == .active else { return }
             let saved = try? await PlayGoalJournal.device.read(scope)
             let personal = try? await PlayGoalJournal.device.read(.personal)
-            let display = try? await HomeShopJournal.appDisplay.read()
             guard !Task.isCancelled else { return }
             plan = saved
             watches = personal?.watches ?? []
-            market = display
         }
     }
 
@@ -131,11 +128,17 @@ struct OrbitHomeCover<Actions: View>: View {
         let planet: FirstMoveView.Planet?
         let revision: Int
     }
+    private struct MarketSelection: Equatable {
+        let revision: Int
+        let observedAt: Date?
+    }
 
     @State private var scope = PlayGoalScope.personal
     @State private var displayedPlanet: FirstMoveView.Planet?
     @State private var reading: PlanetReading?
     @State private var loadedLandmarks: [JournalLandmark] = []
+    @State private var market: HomeShopReading?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @GestureState private var drag = 0.0
     @GestureState private var sproutPull: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -210,11 +213,17 @@ struct OrbitHomeCover<Actions: View>: View {
             reading = chosenReading
             loadedLandmarks = selectedPlaces
         }
+        .task(id: MarketSelection(revision: readingRevision, observedAt: foregroundMarket.saved?.observedAt)) {
+            let display = try? await HomeShopJournal.appDisplay.read()
+            guard !Task.isCancelled else { return }
+            market = display
+        }
     }
 
     @ViewBuilder private var visitCue: some View {
         if showVisitCue, let initial, currentReading?.role == initial.role {
-            OrbitVisitCue(scope: scope, readingRevision: readingRevision, openToday: openToday, openMarket: openMarket)
+            OrbitVisitCue(scope: scope, readingRevision: readingRevision, market: market,
+                          openToday: openToday, openMarket: openMarket)
                 .id(scope)
         }
     }
@@ -318,6 +327,13 @@ struct OrbitHomeCover<Actions: View>: View {
                         pullToAsk?()
                     }
                 })
+            .overlay {
+                if showVisitCue, !firstEvening, let market, !market.bids.isEmpty, let end = market.endsAt {
+                    OrbitMarketRing(observedAt: market.observedAt, deadline: end, diameter: diameter,
+                                    center: center, tilt: ringTilt, openMarket: openMarket)
+                        .id(end)
+                }
+            }
         }
         .frame(height: landscapeHeight)
     }
@@ -330,9 +346,13 @@ struct OrbitHomeCover<Actions: View>: View {
             .mask(alignment: front ? .bottom : .top) {
                 Rectangle().frame(height: diameter * 0.21 + 1)
             }
-            .rotationEffect(.degrees(-19 + (reduceMotion ? 0 : sin(bearing + drag) * 8)))
+            .rotationEffect(.radians(ringTilt))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    private var ringTilt: Double {
+        (-19 + (reduceMotion ? 0 : sin(bearing + drag) * 8)) * .pi / 180
     }
 
     private struct PlacePin {
@@ -361,6 +381,94 @@ struct OrbitHomeCover<Actions: View>: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
             bearing += direction * 2 * .pi / Double(max(landmarks.count, 1))
         }
+    }
+}
+
+/// A saved market deadline moves around the front arc as the player looks ahead.
+private struct OrbitMarketRing: View {
+    let observedAt: Date
+    let deadline: Date
+    let diameter: CGFloat
+    let center: CGPoint
+    let tilt: Double
+    let openMarket: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.42)))
+    private var dragMinutes: Double = 0
+    @State private var accessibleMinutes: Double = 0
+    private let horizon = 180.0
+
+    var body: some View {
+        TimelineView(.everyMinute) { clock in
+            let now = max(clock.date, Date.now)
+            let minutesUntilDeadline = deadline.timeIntervalSince(now) / 60
+            if observedAt <= now, minutesUntilDeadline > 0, minutesUntilDeadline <= horizon {
+                let offset = max(dragMinutes, accessibleMinutes)
+                let preview = now.addingTimeInterval(offset * 60)
+                let time = deadline.formatted(date: .omitted, time: .shortened)
+                let detail = offset == 0 ? "Home bids end at \(time)"
+                    : preview >= deadline ? "Saved home bids would have ended"
+                    : "Home bids are due to end at \(time)"
+                ZStack(alignment: .bottom) {
+                    VStack(spacing: 2) {
+                        if offset > 0 {
+                            Text("Looking ahead · \(preview.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption.weight(.semibold))
+                        }
+                        Text(offset == 0 ? "Starmigo · " + detail : detail).font(.caption2)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                    marker(detail: detail, offset: offset)
+                        .position(point(for: minutesUntilDeadline - offset))
+                }
+            }
+        }
+        .transaction { if reduceMotion { $0.animation = nil } }
+    }
+
+    private func marker(detail: String, offset: Double) -> some View {
+        Button(action: openMarket) {
+            Image(systemName: "clock")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(OrbitPalette.honeyInk)
+                .frame(width: 26, height: 26)
+                .background(OrbitPalette.honey, in: Circle())
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Starmigo home bid deadline")
+        .accessibilityIdentifier("orbit-market-deadline")
+        .accessibilityValue(offset == 0 ? detail : "Looking ahead \(Int(offset)) minutes. \(detail)")
+        .accessibilityHint("Open Market to check the saved bids.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: accessibleMinutes = min(horizon, accessibleMinutes + 15)
+            case .decrement: accessibleMinutes = max(0, accessibleMinutes - 15)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: Text("Return to now")) { accessibleMinutes = 0 }
+        .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($dragMinutes) { drag, minutes, transaction in
+                transaction.animation = nil
+                if abs(drag.translation.width) > abs(drag.translation.height) {
+                    minutes = min(horizon, max(0, -Double(drag.translation.width) / 0.7))
+                }
+            })
+    }
+
+    private func point(for remainingMinutes: Double) -> CGPoint {
+        let angle = max(-1, min(1, remainingMinutes / horizon)) * 1.25
+        let x = diameter * 0.64 * CGFloat(sin(angle))
+        let y = diameter * 0.21 * CGFloat(cos(angle))
+        return CGPoint(x: center.x + x * CGFloat(cos(tilt)) - y * CGFloat(sin(tilt)),
+                       y: center.y + x * CGFloat(sin(tilt)) + y * CGFloat(cos(tilt)))
     }
 }
 

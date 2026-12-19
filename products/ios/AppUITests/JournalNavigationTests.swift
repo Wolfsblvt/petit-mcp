@@ -3029,6 +3029,58 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testOrbitReadsTheSavedHomeBidDeadline() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date()
+        let end = now.addingTimeInterval(3600)
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000098", region: "test_region", name: "Evening Landing",
+            instant: now.ISO8601Format(), dishes: 1)
+        let display: [String: Any] = [
+            "observedAt": now.addingTimeInterval(-60).timeIntervalSinceReferenceDate,
+            "endsAt": end.timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "ring-wheat", "name": "Ring Wheat", "unitPrice": 17]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        let read = app.buttons["Review this card"]
+        XCTAssertTrue(read.waitForExistence(timeout: 10), app.debugDescription)
+        read.tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let orbit = app.staticTexts["orbit-planet-name"]
+        expectation(for: NSPredicate(format: "label == %@", "Dear Evening Landing,"), evaluatedWith: orbit)
+        waitForExpectations(timeout: 20)
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        app.terminate()
+        app.launch()
+
+        let deadline = app.descendants(matching: .any)["orbit-market-deadline"].firstMatch
+        XCTAssertTrue(deadline.waitForExistence(timeout: 10), app.debugDescription)
+        let expected = "Home bids end at " + end.formatted(date: .omitted, time: .shortened)
+        XCTAssertEqual(deadline.value as? String, expected)
+        let ring = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        ring.name = "Orbit and the saved Starmigo deadline"
+        ring.lifetime = .keepAlways
+        add(ring)
+        let marker = deadline.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        marker.press(forDuration: 0.05, thenDragTo: marker.withOffset(CGVector(dx: -100, dy: 0)))
+        XCTAssertEqual(deadline.value as? String, expected)
+        XCTAssertTrue(orbit.exists)
+        deadline.tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
         let app = XCUIApplication()
         let now = Date()

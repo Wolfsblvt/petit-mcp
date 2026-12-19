@@ -14,6 +14,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 On iPhone in preview build 70, pull up on the room controls to open **Today**. To return to the opening, tap the small planet or pull down on the handle above the plan. Pull down on the large planet to open **Ask Sprout**. You can also tap **Today** or **Ask Sprout**.
 
+In the newer native source preview, Orbit shows a clock on the ring when your saved Starmigo home bids end within three hours. Slide the clock left to see whether the saved period will still be open later. Lift your finger to return to now, or tap the clock to open **Market**.
+
 With a keyboard on iPad in the current preview, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
