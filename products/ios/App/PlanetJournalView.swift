@@ -11,7 +11,6 @@ struct PlanetJournalView: View {
     // This is the standalone copy of the app icon, not a named image set.
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
         .flatMap { UIImage(contentsOfFile: $0.path) }
-    private static let sproutMarkOnLight = UIImage(named: "on-light-2048x1581")
     private static let sproutMarkOnDark = UIImage(named: "on-dark-2048x1581")
 
     @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
@@ -160,9 +159,9 @@ struct PlanetJournalView: View {
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(phoneRoom == nil ? AnyShapeStyle(Material.bar) : AnyShapeStyle(OrbitPalette.night), for: .navigationBar)
-            .toolbarBackground(phoneRoom == nil ? .automatic : .visible, for: .navigationBar)
-            .toolbarColorScheme(phoneRoom == nil ? nil : .dark, for: .navigationBar)
+            .toolbarBackground(OrbitPalette.night, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .onAppear {
                 atHome = true
                 orbitReadingRevision += 1
@@ -436,6 +435,12 @@ struct PlanetJournalView: View {
             } else {
                 // A mounted Orbit list exposes its controls to accessibility inside the book.
                 homeList(planets: planets, initial: initial, cover: true)
+                    .listStyle(.plain)
+                    .environment(\.colorScheme, .dark)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        phoneRoomControls()
+                            .environment(\.colorScheme, .dark)
+                    }
                     .transition(.identity)
             }
         }
@@ -447,7 +452,7 @@ struct PlanetJournalView: View {
                           cover: Bool = false) -> some View {
         List {
             if cover {
-                orbitCover(planets: planets, initial: initial)
+                orbitCover(planets: planets, initial: initial, fillsOpening: true)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -536,6 +541,7 @@ struct PlanetJournalView: View {
             if cover { almanacSections }
             NavigationLink("About Dear Little Planet") { JournalAboutView() }
         }
+        .scrollContentBackground(cover ? .hidden : .automatic)
     }
 
     @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet]) -> some View {
@@ -1050,14 +1056,18 @@ struct PlanetJournalView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("orbit-room-pages")
-            HStack(spacing: 7) {
-                compactOrbitRooms(selected: room)
-                phoneBookAsk
-            }
-            .padding(8)
+            phoneRoomControls(selected: room)
         }
         .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
         .environment(\.colorScheme, .dark)
+    }
+
+    private func phoneRoomControls(selected: BookRoom? = nil) -> some View {
+        HStack(spacing: 7) {
+            compactOrbitRooms(selected: selected)
+            phoneBookAsk
+        }
+        .padding(8)
     }
 
     private var phoneBookAsk: some View {
@@ -1065,7 +1075,7 @@ struct PlanetJournalView: View {
             orbitDestination = .sprout(focusDraft: false)
         } label: {
             let label = HStack(spacing: 4) {
-                if let mark = Self.sproutMarkOnLight {
+                if let mark = Self.sproutMarkOnDark {
                     Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
                         .frame(width: 26, height: 26).accessibilityHidden(true)
                 }
@@ -1073,12 +1083,12 @@ struct PlanetJournalView: View {
             }
             .padding(.horizontal, 10)
             .frame(minHeight: 48)
-            .foregroundStyle(OrbitPalette.honeyInk)
+            .foregroundStyle(.white)
 
             if #available(iOS 26, *) {
-                label.glassEffect(.regular.tint(OrbitPalette.honey).interactive())
+                label.glassEffect(.regular.interactive())
             } else {
-                label.background(OrbitPalette.honey, in: Capsule())
+                label.background(.white.opacity(0.14), in: Capsule())
             }
         }
         .buttonStyle(.plain)
@@ -1129,12 +1139,12 @@ struct PlanetJournalView: View {
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
-                            findingPlanetInBook: Bool = false) -> some View {
+                            findingPlanetInBook: Bool = false, fillsOpening: Bool = false) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
-                       landscapeBesideActions: landscapeBesideActions,
+                       landscapeBesideActions: landscapeBesideActions, fillsOpening: fillsOpening,
                        planetGeometry: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        openToday: {
@@ -1191,9 +1201,8 @@ struct PlanetJournalView: View {
                     Text("Planet Card taken back. Your game sign-in is still on this device.")
                         .font(.footnote)
                 }
-                orbitSproutButton(enabled: canAskSprout)
-                if !bookNavigation {
-                    compactOrbitRooms()
+                if bookNavigation {
+                    orbitSproutButton(enabled: canAskSprout)
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: cardReceipt?.reading.observedAt)

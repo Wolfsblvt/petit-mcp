@@ -118,6 +118,7 @@ struct OrbitHomeCover<Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
+    var fillsOpening = false
     var planetGeometry: Namespace.ID?
     var showVisitCue = false
     let openToday: () -> Void
@@ -196,7 +197,7 @@ struct OrbitHomeCover<Actions: View>: View {
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: fillsOpening ? 0 : 32, style: .continuous))
         .environment(\.colorScheme, .dark)
         .task(id: ReadingSelection(planet: initial, revision: readingRevision)) {
             let chosenScope: PlayGoalScope

@@ -263,6 +263,8 @@ final class JournalNavigationTests: XCTestCase {
         let today = app.buttons["Today"].firstMatch
         let opening = app.staticTexts["orbit-planet-name"]
         XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(today.isHittable, "Today should be reachable before scrolling Orbit")
+        XCTAssertTrue(app.buttons["Ask Sprout"].isHittable, "Sprout should be reachable alongside the rooms")
         let cover = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         cover.name = "Orbit before opening Today"
         cover.lifetime = .keepAlways
