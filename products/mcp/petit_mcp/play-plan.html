@@ -1718,13 +1718,9 @@
       if (!hostCapabilities.serverTools || toolArguments === null || plan.planet_card_refresh_available !== true) return;
       const roles = plan.matching_planets ?? [];
       const selected = roles.length === 1 ? roles[0] : null;
-      byId("first").append(readingRefreshButton("planet_card", "Refresh Planet Card", "Reading the Planet Card…", result => {
-        if (result.status !== "refreshed") return null;
-        if (selected && !result.updated?.includes(selected.server + "/" + selected.uid)) {
-          return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
-        }
-        return "Planet Card refreshed.";
-      }, text => choose("this visit", {}, null, {text}), selected));
+      byId("first").append(readingRefreshButton("planet_card", "Refresh Planet Card", "Reading the Planet Card…",
+        result => planetCardRefreshDescription(result, selected),
+        text => choose("this visit", {}, null, {text}), selected));
     }
 
     function saleTargetEditor(target) {
