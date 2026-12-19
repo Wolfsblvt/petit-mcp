@@ -166,6 +166,8 @@ struct FirstMoveView: View {
             HStack(spacing: 5) {
                 TextField("Minutes for this visit", text: $visitMinutes,
                           prompt: Text(savedMinutes.map(String.init) ?? "—"))
+                    .accessibilityLabel("Minutes for this visit")
+                    .accessibilityIdentifier("Minutes for this visit")
                     .monospacedDigit()
                     .multilineTextAlignment(.trailing)
                     .frame(width: minutesFieldWidth)

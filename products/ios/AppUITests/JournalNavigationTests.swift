@@ -3371,7 +3371,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Watch this price"].tap()
         XCTAssertTrue(app.buttons["Update target"].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
-        goBack(in: app)
+        if !app.buttons["Return to Orbit"].isHittable { goBack(in: app) }
         openJournalRow("Today", in: app)
         if app.buttons["Plan"].exists {
             app.buttons["Plan"].tap()
