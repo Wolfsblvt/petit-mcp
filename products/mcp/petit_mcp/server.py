@@ -123,16 +123,18 @@ def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
-                          planet: PlanetRole | None = None) -> dict[str, Any]:
+                          planet: PlanetRole | None = None, pictures_base64: list[str] | None = None) -> dict[str, Any]:
     """Only on explicit request, save a dated memory or screenshot reference to this companion's single-player journal.
     Say where the memory was saved. Generate a UUID and reuse it for retries.
     Put exact player words in player_text and your interpretation in agent_note. Omit unknown event time.
     For a quest or blueprint, label the visible title and objectives or quantities as a screenshot transcription in agent_note.
     Keep any visible time remaining as written at capture. Use happened_at only when the capture time is known.
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
-    Omit planet for the personal book. For a requested picture supply actual base64 PNG or JPEG bytes.
+    Omit planet for the personal book. Supply one original with image_base64 or originals in order
+    with pictures_base64 (20 MiB combined). Supply actual base64 PNG or JPEG bytes.
     If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes."""
-    return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64)
+    return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64,
+                      pictures_base64=pictures_base64)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -150,10 +152,12 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
 
 
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)
-def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None) -> Image:
+def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
+                         picture_number: Annotated[int, Field(ge=1)] = 1) -> Image:
     """Return one original journal image to the client for a visual question. Use the same planet as the page.
+    Use a picture_number listed in search_journal_pages. The first is 1 and is the default.
     The picture may show private details. Never infer its contents from the title or caption alone."""
-    return pages.open_picture(journal(), planet, entry_id)
+    return pages.open_picture(journal(), planet, entry_id, picture_number=picture_number)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))

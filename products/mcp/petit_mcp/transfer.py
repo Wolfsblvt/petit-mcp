@@ -25,7 +25,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 20))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 21))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -149,6 +149,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v18", journal_pages=memories, saved_task_boards=task_boards)
         if has_setups:
             backup.update(format="petit-player-v19", journal_pages=memories, saved_task_boards=task_boards)
+        if any(page.get("extra_pictures") for page in memories):
+            backup.update(format="petit-player-v20", journal_pages=memories, saved_task_boards=task_boards)
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -307,6 +309,8 @@ def restore_player(source: Path, directory: Path) -> dict:
     task_boards = backup["saved_task_boards"] if version >= 18 else []
     if not isinstance(memories, list):
         raise ValueError("Invalid journal pages.")
+    if version < 20 and any(isinstance(page, dict) and page.get("extra_pictures") for page in memories):
+        raise ValueError("Ordered journal pictures require a v20 backup.")
     preferences = PlayPreferences.model_validate(backup["play_preferences"]).model_dump(exclude_none=True) if version >= 6 else {}
     if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients, collection, visits)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")
