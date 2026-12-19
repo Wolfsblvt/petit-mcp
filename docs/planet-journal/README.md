@@ -8,8 +8,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Start here
 
-- **Try it without signing in.** Tap **Explore a sample planet → Try a 15-minute visit**, then **Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
-- **Use your own planet.** Tap **Open HoYoLAB Planet Card**, sign in on the game page and open your planet. Tap **Review this card → Save to this device**. Back home, tap **Today** and check the planet, region and **Observed** date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
+- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **Try a 15-minute visit → Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
+- **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
@@ -200,7 +200,7 @@ Choose **Preview printable book** to look through the book in the app, then tap 
 </p>
 <p align="center"><em>First launch and a sample planet in the iPhone simulator.</em></p>
 
-1. Tap **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
+1. Tap **Sample planet** on the opening screen or **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
 2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the pear trees**. It appears on both Footprints and Mingle.
 3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
 4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.

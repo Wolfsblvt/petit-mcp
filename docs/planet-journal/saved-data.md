@@ -6,7 +6,9 @@ A saved Planet Card and an import from Files can describe the same planet. The j
 
 ## Connect a planet or import readings
 
-To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
+On the opening screen, choose **Find my planet**. If the game page asks you to sign in, do that there, then open the planet you want to keep. Tap **Read this card**, check the name, region and reading date, then choose **Keep on this iPhone** or **Keep on this device**. Older development builds call these buttons **Open HoYoLAB Planet Card**, **Review this card**, and **Save to this device**.
+
+The saved Card is available offline. It records the planet you opened. Account ownership and other roles are still unverified. If the game page fails to load the Card, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
 
 To update a previously saved HoYoLAB card, open its planet and tap **Saved readings → Refresh Planet Card**. Open the saved planet on the HoYoLAB page, review the new reading, and save it to return to the same timeline. The app checks both UID and region before reading and saving. To add a different planet, use **Open HoYoLAB Planet Card** on the home screen.
 
