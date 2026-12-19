@@ -76,6 +76,8 @@ struct FirstMoveView: View {
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
+    @Environment(\.dynamicTypeSize) private var timeTextSize
+    @ScaledMetric(relativeTo: .body) private var minutesFieldWidth: CGFloat = 48
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
          inBook: Bool = false, planChanged: (() -> Void)? = nil) {
@@ -119,7 +121,7 @@ struct FirstMoveView: View {
         let connected = planets.isEmpty || planet?.origin == .planetCard ? cardJournal : nil
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
-                         inBook: inBook, planChanged: planChanged, visitMinutes: $visitMinutes) {
+                         inBook: inBook, planChanged: planChanged, visitMinutes: $visitMinutes) { savedMinutes in
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -129,10 +131,14 @@ struct FirstMoveView: View {
                         }
                     }
                 }
-                LabeledContent("Minutes for this visit") {
-                    TextField("Minutes for this visit", text: $visitMinutes, prompt: Text("Optional"))
-                        .multilineTextAlignment(.trailing)
-                        .keyboardType(.numberPad).focused($editingMinutes)
+                if inBook {
+                    bookTime(savedMinutes: savedMinutes)
+                } else {
+                    LabeledContent("Minutes for this visit") {
+                        TextField("Minutes for this visit", text: $visitMinutes, prompt: Text("Optional"))
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.numberPad).focused($editingMinutes)
+                    }
                 }
             } footer: {
                 Text(sample ? "Practice on the sample planet. Leaving the planet discards these changes."
@@ -150,6 +156,47 @@ struct FirstMoveView: View {
             }
         }
     }
+
+    private func bookTime(savedMinutes: Int?) -> some View {
+        let layout = timeTextSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Text("I have").font(.system(.title3, design: .serif))
+            HStack(spacing: 5) {
+                TextField("Minutes for this visit", text: $visitMinutes,
+                          prompt: Text(savedMinutes.map(String.init) ?? "—"))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: minutesFieldWidth)
+                    .keyboardType(.numberPad)
+                    .focused($editingMinutes)
+                Text("min").accessibilityHidden(true)
+                Menu {
+                    ForEach([5, 15, 30], id: \.self) { minutes in
+                        Button("\(minutes) minutes") {
+                            editingMinutes = false
+                            visitMinutes = String(minutes)
+                        }
+                    }
+                    Button("Use the saved time") {
+                        editingMinutes = false
+                        visitMinutes = ""
+                    }
+                    .disabled(visitMinutes.isEmpty)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Quick visit times")
+            }
+            .padding(.leading, 7)
+            .background(.white.opacity(0.13), in: Capsule())
+        }
+    }
 }
 
 private struct FirstMoveDetails<Controls: View>: View {
@@ -162,7 +209,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     let inBook: Bool
     let planChanged: (() -> Void)?
     @Binding var visitMinutes: String
-    @ViewBuilder let controls: () -> Controls
+    @ViewBuilder let controls: (Int?) -> Controls
     private struct Visit {
         let scope: PlayGoalScope
         let readings: [PlanetReading]
@@ -662,7 +709,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
                         HStack(alignment: .top, spacing: 6) {
                             List {
-                                controls()
+                                controls(saved?.plan.minutes)
                                 suggestions(at: context.date, visit: visit, agenda: agenda)
                                   personalSteps(at: context.date, agenda: agenda, inline: true)
                             }
@@ -822,7 +869,7 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     private func visitList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
         List {
-            controls()
+            controls(saved?.plan.minutes)
             if inBook {
                 compactVisitSources(at: now)
             } else {
