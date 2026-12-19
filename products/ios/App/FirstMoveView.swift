@@ -896,8 +896,11 @@ private struct FirstMoveDetails<Controls: View>: View {
     private func personalEditor(_ step: PersonalVisitStep, close: @escaping () -> Void) -> some View {
         let existing = saved?.plan.personalSteps.contains { $0.id == step.id } == true
         return PersonalStepEditor(step: step, existing: existing, cancel: close) { edited in
+            // A draft left open overnight still means the day the player presses Add.
+            let entry = existing ? edited : PersonalVisitStep(title: edited.title, minutes: edited.minutes,
+                                                              repeats: edited.repeats)
             updatePersonalSteps({ journal, scope in
-                try await journal.savePersonalStep(edited, in: scope, editing: existing)
+                try await journal.savePersonalStep(entry, in: scope, editing: existing)
             }, after: close)
         }
         .disabled(updating)
