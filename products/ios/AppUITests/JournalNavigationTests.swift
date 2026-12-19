@@ -3942,6 +3942,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 8 min")
         XCTAssertFalse(change.exists)
+
+        let list = app.collectionViews.firstMatch
+        let skip = list.buttons["Skip goal for now"].firstMatch
+        let restore = list.buttons["Bring back what I left out"]
+        openJournalRow("Skip goal for now", in: app)
+        XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
+        XCTAssertFalse(restore.exists)
+        if !skip.isHittable { list.swipeDown() }
+        openJournalRow("Skip goal for now", in: app)
+        XCTAssertTrue(app.staticTexts["12 min left after planned goals."].waitForExistence(timeout: 5))
+        openJournalRow("Bring back what I left out", in: app)
+        XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
+        XCTAssertTrue(restore.waitForNonExistence(timeout: 5))
+
         goBack(in: app)
         openJournalRow("My play plan", in: app)
         for (name, _) in goals {

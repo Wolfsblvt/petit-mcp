@@ -486,6 +486,15 @@ private struct FirstMoveDetails<Controls: View>: View {
                         tryEstimate(agenda.selected[index])
                         skipOptions(for: agenda.selected[index], onPlanet: saved.scope.role != nil)
                     }
+                    ForEach(agenda.skipped) { goal in
+                        Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
+                    }
+                    if agenda.skipped.count > 1 {
+                        Button("Bring back what I left out") {
+                            skipped.subtract(agenda.skipped.map(\.id))
+                        }
+                        .disabled(updating)
+                    }
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
                             self.saved?.plan = $0
@@ -579,15 +588,6 @@ private struct FirstMoveDetails<Controls: View>: View {
                                         sample: sample, estimates: estimates, availableMinutes: Int(visitMinutes),
                                         skipped: skipped, firstGoalID: firstGoalID, reserveGoalIDs: $reserveGoalIDs)
                         }
-                    }
-                    ForEach(agenda.skipped) { goal in
-                        Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
-                    }
-                    if agenda.skipped.count > 1 {
-                        Button("Bring back what I left out") {
-                            skipped.subtract(agenda.skipped.map(\.id))
-                        }
-                        .disabled(updating)
                     }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
