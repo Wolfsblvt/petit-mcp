@@ -33,6 +33,7 @@ struct PlanetJournalView: View {
     @State private var atHome = false
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
@@ -98,11 +99,13 @@ struct PlanetJournalView: View {
                     if geometry.size.width >= 600 {
                         let wide = geometry.size.width >= 860 && geometry.size.width >= geometry.size.height * 1.05
                         let stackHeight = min(geometry.size.height * 0.44, 380)
+                        let portraitCover = !wide && geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
                         layout {
                             ScrollView {
                                 orbitCover(planets: planets, initial: initial, bookNavigation: true,
-                                           landscapeHeight: wide ? 246 : max(88, stackHeight - 208)) {}
+                                           landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
+                                           landscapeBesideActions: portraitCover) {}
                                 .frame(maxWidth: .infinity)
                             }
                             .frame(width: wide ? min(geometry.size.width * 0.43, 520) : nil,
@@ -520,10 +523,11 @@ struct PlanetJournalView: View {
     }
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
-                            landscapeHeight: CGFloat = 246,
+                            landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
                             openAlmanac: @escaping () -> Void) -> some View {
         OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, landscapeHeight: landscapeHeight,
+                       landscapeBesideActions: landscapeBesideActions,
                        openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)
                        }) {

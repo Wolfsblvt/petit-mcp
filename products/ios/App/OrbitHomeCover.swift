@@ -36,6 +36,7 @@ struct OrbitHomeCover<Actions: View>: View {
     let loading: Bool
     let readingRevision: Int
     var landscapeHeight: CGFloat = 246
+    var landscapeBesideActions = false
     let openPlace: (PlayGoalScope, String, String) -> Void
     @ViewBuilder let actions: () -> Actions
     private struct ReadingSelection: Hashable {
@@ -52,32 +53,23 @@ struct OrbitHomeCover<Actions: View>: View {
     private var name: String { reading?.planetName ?? (initial.map { "Planet \($0.role.uid)" } ?? "Dear Little Planet") }
 
     var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 4) {
-                Text(reading?.planetName.map { "Dear \($0)," } ?? name)
-                    .font(.system(.largeTitle, design: .serif, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("orbit-planet-name")
-                if let reading {
-                    Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.85))
-                } else if !loading {
-                    Text(initial == nil ? "Personal journal" : "No saved reading available").font(.subheadline).foregroundStyle(.white.opacity(0.85))
+        Group {
+            if landscapeBesideActions {
+                HStack(spacing: 20) {
+                    landscape.frame(maxWidth: .infinity)
+                    VStack(spacing: 16) {
+                        greeting
+                        actions()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                VStack(spacing: 12) {
+                    greeting
+                    landscape
+                    actions()
                 }
             }
-            planet
-            if !landmarks.isEmpty {
-                HStack(spacing: 16) {
-                    Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .accessibilityLabel("Turn journal places left")
-                    Text("Places from your journal").font(.caption)
-                    Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Turn journal places right")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.9))
-            }
-            actions()
         }
         .padding(20)
         .foregroundStyle(.white)
@@ -115,6 +107,39 @@ struct OrbitHomeCover<Actions: View>: View {
             scope = chosenScope
             reading = chosenReading
             landmarks = selectedPlaces
+        }
+    }
+
+    private var greeting: some View {
+        VStack(spacing: 4) {
+            Text(reading?.planetName.map { "Dear \($0)," } ?? name)
+                .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("orbit-planet-name")
+            if let reading {
+                Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.85))
+            } else if !loading {
+                Text(initial == nil ? "Personal journal" : "No saved reading available")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+            }
+        }
+    }
+
+    private var landscape: some View {
+        VStack(spacing: 12) {
+            planet
+            if !landmarks.isEmpty {
+                HStack(spacing: 16) {
+                    Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .accessibilityLabel("Turn journal places left")
+                    Text("Places from your journal").font(.caption)
+                    Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Turn journal places right")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.9))
+            }
         }
     }
 

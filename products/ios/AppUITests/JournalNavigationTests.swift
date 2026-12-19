@@ -52,6 +52,11 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(planet.isHittable, app.debugDescription)
         }
         app.buttons["Today"].firstMatch.tap()
+        let ask = app.buttons["Ask Sprout"].firstMatch
+        XCTAssertTrue(ask.isHittable, app.debugDescription)
+        if app.frame.height > app.frame.width {
+            XCTAssertLessThan(ask.frame.maxY, app.buttons["Today"].firstMatch.frame.minY, app.debugDescription)
+        }
         let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         spread.name = "Orbit and Today side by side"
         spread.lifetime = .keepAlways
