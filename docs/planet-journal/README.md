@@ -12,17 +12,19 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 - **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
-On iPhone in preview build 70, pull up on the room controls to open **Today**. To return to the opening, tap the small planet or pull down on the handle above the plan. Pull down on the large planet to open **Ask Sprout**. You can also tap **Today** or **Ask Sprout**.
+On iPhone in the book preview, pull up on the room controls to open **Today**. Tap **Today**, **Journal**, **Market**, or **Almanac** to open that room, or swipe sideways once the book is open. Tap the small planet or pull down on the handle above the book to return to Orbit. Tap **Ask Sprout** or pull down on the large planet to start a conversation.
 
 In the newer native source preview, Orbit shows a clock on the ring when your saved Starmigo home bids end within three hours. Slide the clock left to see whether the saved period will still be open later. Lift your finger to return to now, or tap the clock to open **Market**.
 
-With a keyboard on iPad in the current preview, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
+On iPad, the book stays alongside Orbit in landscape and below it in portrait. Switch rooms using the book tabs. With a keyboard, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
 Use **Connection → Sprout chat provider** to choose what opens from **Ask Sprout**. It starts **On device** unless you change it. Apple cloud, OpenAI and Claude open their setup screens, where you can choose whether to include the journal before starting a conversation.
 
 Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+
+In the newer source preview, Reading status shows age alongside the exact timestamp. A reading can be recent and its recorded bid period can already have ended. Check the bid period before deciding where to sell.
 
 Choose **Refresh market now** to use the existing live-price connection after enabling it in Market. The status screen follows new saved market and Card readings as they arrive. **Reading refresh settings** opens the existing controls for background opportunities.
 
