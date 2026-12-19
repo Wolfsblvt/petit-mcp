@@ -7,7 +7,7 @@ import struct
 import tempfile
 import unittest
 
-from petit_mcp import chrome_collector
+from petit_mcp import checkin, chrome_collector
 from petit_mcp.connection_status import connection_status
 from petit_mcp.journal import Journal
 
@@ -50,6 +50,20 @@ class ChromeCollector(unittest.TestCase):
             chrome_collector.read_message(BytesIO(stream.getvalue()[:-1]))
         with self.assertRaises(ValueError):
             chrome_collector.read_message(BytesIO(struct.pack("=I", chrome_collector.MAX_MESSAGE + 1)))
+
+    def test_check_in_retains_a_confirmed_zero_after_sign_in_expires(self):
+        operation = {"operation": "record_check_in"}
+        result = {"status": "ok", "checked_in": False, "days_claimed": 0}
+        saved = chrome_collector.record({**operation, "result": result}, self.role, self.journal)
+        self.assertEqual(saved["status"], "refreshed")
+        with self.assertRaises(ValueError):
+            chrome_collector.record({**operation, "result": {**result, "days_claimed": False}}, self.role, self.journal)
+        expired = chrome_collector.record({**operation, "result": {"status": "sign_in_required"}}, self.role, self.journal)
+        self.assertEqual(expired["status"], "regular_chrome_sign_in_required")
+        with self.journal.open() as db:
+            reading = checkin.saved(db)
+        self.assertIs(reading["checked_in"], False)
+        self.assertEqual(reading["days_claimed"], 0)
 
     def test_staged_extension_reuses_the_existing_reader_without_its_webkit_call(self):
         output = self.state / "browser-extension"

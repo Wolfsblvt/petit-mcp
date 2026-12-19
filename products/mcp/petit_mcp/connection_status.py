@@ -36,8 +36,9 @@ def refresh_recovery_action(source: str, status: str, *, imported: bool = False)
         return (f"Open the HoYoLAB web check-in {where} and confirm the rewards page shows your personal reward status. "
                 "Use the saved reading date until a new reading arrives.")
     if status == "regular_chrome_sign_in_required":
-        return ("Open the official HoYoLAB Planet Card in the collector’s regular Chrome and sign in there. "
-                "Choose the selected planet and use the extension’s Read the Planet Card action.")
+        page = COLLECTOR_PAGES.get(source, "the official HoYoLAB page")
+        return (f"Open {page} in the collector’s regular Chrome and sign in there. "
+                "Check the selected planet and use the extension’s Read HoYoLAB action.")
     if source == "planet_card" and status == "different_planet":
         return "Open the planet selected for this collector in regular Chrome, then read the Planet Card again."
     if status == "sign_in_required":

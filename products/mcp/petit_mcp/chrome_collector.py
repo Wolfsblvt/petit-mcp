@@ -1,4 +1,4 @@
-"""Use Chrome Native Messaging to save a single selected Planet Card locally."""
+"""Use Chrome Native Messaging to save selected HoYoLAB readings locally."""
 
 import argparse
 from datetime import datetime
@@ -12,6 +12,7 @@ import sqlite3
 import struct
 import sys
 
+from . import checkin
 from .account import now
 from .journal import Journal
 
@@ -108,14 +109,18 @@ def projected_facts(facts: dict) -> dict:
 
 def record(message: dict, role: dict, journal: Journal) -> dict:
     """Publish only a dated observation for the explicitly selected role."""
-    if message.get("operation") == "role":
-        return {"status": "ready", "role": role}
+    operation = message.get("operation")
+    if operation == "role":
+        return {"status": "ready", "role": role,
+                "check_in": {"page": checkin.PAGE, "info": checkin.INFO, "event": checkin.EVENT_ID}}
     result = message.get("result")
-    if message.get("operation") != "record" or not isinstance(result, dict):
+    if operation not in {"record", "record_check_in"} or not isinstance(result, dict):
         raise ValueError("Unknown native operation.")
     outcome = result.get("status")
     if not isinstance(outcome, str):
         raise ValueError("Invalid observation outcome.")
+    if operation == "record_check_in":
+        return record_check_in(result, outcome, journal)
     if outcome in READ_FAILURES:
         return journal.finish_refresh("planet_card", READ_FAILURES[outcome])
     reading = result.get("reading")
@@ -139,6 +144,19 @@ def record(message: dict, role: dict, journal: Journal) -> dict:
         "coverage": "Player-selected Planet Card in regular Chrome. Omnidex totals do not identify individual missing entries.",
     })
     return journal.finish_refresh("planet_card", "refreshed" if complete else "no_complete_observation")
+
+
+def record_check_in(result: dict, outcome: str, journal: Journal) -> dict:
+    """Keep the check-in observation account-level and separate from the Planet Card."""
+    if outcome in READ_FAILURES:
+        return journal.finish_refresh("web_check_in", READ_FAILURES[outcome])
+    if outcome != "ok":
+        raise ValueError("Invalid web check-in result.")
+    with journal.open() as db:
+        db.execute("BEGIN IMMEDIATE")
+        checkin.remember(db, {"observed_at": now(), "checked_in": result.get("checked_in"),
+                              "days_claimed": result.get("days_claimed")})
+    return journal.finish_refresh("web_check_in", "refreshed")
 
 
 def stage_extension(root: Path, destination: Path) -> None:
