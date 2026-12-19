@@ -1,0 +1,13 @@
+---
+import icon16 from "../../../brand/bundle/planet-journal/assets/icon-favicon/universal-16x16.png";
+import icon32 from "../../../brand/bundle/planet-journal/assets/icon-favicon/universal-32x32.png";
+import icon48 from "../../../brand/bundle/planet-journal/assets/icon-favicon/universal-48x48.png";
+import vectorIcon from "../../../brand/bundle/planet-journal/assets/icon-favicon/universal.svg?url&no-inline";
+import touchIcon from "../../../brand/bundle/planet-journal/assets/icon-touch/universal-180x180.png";
+---
+
+{[icon16, icon32, icon48].map(icon => (
+  <link rel="icon" type="image/png" sizes={`${icon.width}x${icon.height}`} href={icon.src} />
+))}
+<link rel="icon" type="image/svg+xml" sizes="any" href={vectorIcon} />
+<link rel="apple-touch-icon" sizes="180x180" href={touchIcon.src} />

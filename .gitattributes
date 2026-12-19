@@ -1,5 +1,7 @@
 brand/source/planet-journal/*.svg text eol=lf
 brand/source/planet-journal/mark-primary/*.svg text eol=lf
+brand/source/planet-journal/wordmark/*.svg text eol=lf
+brand/source/planet-journal/lockup-*/*.svg text eol=lf
 brand/bundle/** -text -filter -ident -working-tree-encoding
 vendor/brand/** -text -filter -ident -working-tree-encoding
 products/ios/App/OpenSourceNotices/*.txt text eol=lf

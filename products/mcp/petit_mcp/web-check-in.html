@@ -4,6 +4,8 @@
       <p id="account-status"></p>
       <p id="check-in-warning" hidden></p>
       <p id="last-reading" class="source" hidden></p>
+      <button id="open-check-in" type="button" class="goal-choice" hidden>Open HoYoLAB check-in</button>
+      <p id="check-in-link-feedback" class="source" role="status" hidden></p>
       <fieldset id="counts" hidden>
         <label>Claims this month
           <input id="claims" type="number" min="0" step="1" inputmode="numeric" placeholder="0–31">
@@ -28,12 +30,27 @@
     const countField = document.getElementById("claims");
     const rewardField = document.getElementById("wanted-reward");
     const rewardLabel = item => item.amount + " × " + item.name;
+    const checkInPage = "__CHECK_IN_PAGE__";
+
+    function openCheckIn() {
+      const feedback = byId("check-in-link-feedback");
+      feedback.hidden = true;
+      const id = nextId++;
+      setPending({id, onMessage(accepted) {
+        feedback.hidden = Boolean(accepted);
+        feedback.textContent = accepted ? "" : "Couldn’t open HoYoLAB here. Ask your assistant for the check-in link.";
+      }});
+      send({id, method: "ui/open-link", params: {url: checkInPage}});
+    }
 
     function render(result) {
       const report = result?.structuredContent;
       if (result?.isError || !report?.next_reward) return status("Couldn’t open the web check-in. Ask again later.");
       const {calendar, next_reward: step, today, history, last_browser_reading: saved} = report;
       const available = Boolean(calendar?.length);
+      byId("open-check-in").hidden = !hostCapabilities.openLinks;
+      byId("open-check-in").onclick = openCheckIn;
+      byId("check-in-link-feedback").hidden = true;
       byId("observed").textContent = "Read " + seenAt(report.observed_at) + " · No reward was claimed here.";
       byId("account-status").textContent = today
         ? (today.checked_in ? "Checked in" : "Not checked in") + " today · " + today.days_claimed + " claimed this month"

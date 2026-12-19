@@ -9,30 +9,55 @@
       recipe_unavailable: "Recipe unavailable"
     };
 
-    function showComparison(output, stock) {
+    function showComparison(output, stock, heading = "h2") {
       const label = stock.recount_before_cooking && stock.status === "covered_by_recorded_counts"
         ? "check_recent_gifts" : stock.status;
-      output.replaceChildren(element("h2", stockLabels[label] ?? "Check ingredients"));
-      for (const check of stock.recount_before_cooking ?? []) output.append(element("p", check.action));
+      const summary = element("div", "", "recipe-evidence");
+      summary.append(element(heading, stockLabels[label] ?? "Check ingredients", "recipe-verdict"));
+      for (const check of stock.recount_before_cooking ?? []) summary.append(element("p", check.action));
+      output.replaceChildren(summary);
+    }
+
+    function countEvidence(item) {
+      if (!item) return "";
+      const source = item.source === "screenshot" ? "Backpack screenshot"
+        : item.source === "this_check" ? "Your count for this check"
+        : item.source === "player_report" ? "Player count" : "Recorded count";
+      return source + (item.observed_at ? " · " + seenAt(item.observed_at) : "");
     }
 
     function appendSlots(output, stock, requirements) {
       const records = new Map(stock.records_used.map(item => [item.item_id, item]));
-      const list = element("ul", "");
+      const list = element("ul", "", "recipe-evidence-list");
+      list.setAttribute("role", "list");
       for (const requirement of requirements) {
         const slot = requirement.stock;
         const label = ingredientLabel(requirement);
-        const line = element("li", (slot.needed ?? "?") + " × " + label + (requirement?.grade ? " · " + requirement.grade : ""));
+        const line = element("li", "");
+        const head = element("div", "", "recipe-evidence-row");
+        head.append(element("strong", (slot.needed ?? "?") + " × " + label + (requirement.grade ? " · " + requirement.grade : "")));
+        const knownShort = slot.unfilled > 0 && slot.minimum_short_from_recorded_counts === slot.unfilled;
+        const state = slot.unfilled === 0 ? "Covered" : knownShort ? "Short" : "Check";
+        const badge = element("span", state, "recipe-count-state");
+        badge.dataset.state = state;
+        head.append(badge);
+        line.append(head);
         for (const [id, quantity] of Object.entries(slot.use)) {
           const item = records.get(id);
-          line.append(element("p", "Use " + quantity + " × " + (item?.name || id) + " · " + seenAt(item?.observed_at), "source"));
+          const provenance = countEvidence(item);
+          line.append(element("p", "Use " + quantity + " × " + (item?.name || id) + (provenance ? " · " + provenance : ""), "source"));
         }
         if (slot.unfilled == null) line.append(element("p", "Check quantity in game."));
         else if (slot.unfilled) {
           let note = " unaccounted for · Check your bag";
-          if (slot.minimum_short_from_recorded_counts === slot.unfilled) note = " more needed";
+          if (knownShort) note = " more needed";
           else if (slot.minimum_short_from_recorded_counts != null) note = " still needed in this split";
           line.append(element("p", slot.unfilled + note));
+          for (const alternative of requirement.alternatives ?? []) {
+            const item = records.get(alternative.id);
+            if (item?.quantity === 0) line.append(element("p",
+              "0 × " + (item.name || alternative.name || alternative.id) + " · " + countEvidence(item), "source"));
+          }
           if (slot.swap_to_check) line.append(element("p", slot.swap_to_check.instruction));
         }
         list.append(line);
@@ -41,10 +66,10 @@
       else output.append(element("p", "Check the ingredient list in game."));
     }
 
-    function finishComparison(output, guide, dishes, compare) {
+    function finishComparison(output, guide, dishes, compare = null) {
       output.append(element("p", "Check grades and unlocks in game. Your saved counts haven’t changed.", "source"));
       if (guide) appendGatheringStops(output, guide, dishes.length > 1 ? dishes : []);
-      if (!guide && dishes.some(dish => dish.requirements.some(row => row.stock.unfilled > 0 && row.alternatives.length))) {
+      if (compare && !guide && dishes.some(dish => dish.requirements.some(row => row.stock.unfilled > 0 && row.alternatives.length))) {
         const controls = element("div", "", "options");
         const find = element("button", "Find gathering stops", "goal-choice");
         find.type = "button";

@@ -33,7 +33,7 @@ section[id] { scroll-margin-block: 1rem; }
 .masthead nav a { text-decoration: none; }
 .masthead nav a:hover { text-decoration: underline; }
 .name { display: inline-flex; align-items: center; gap: .75rem; font: 700 1.3rem/1.2 var(--display); text-decoration: none; }
-.name img { border-radius: .65rem; }
+.name-lockup img { width: clamp(12rem, 25vw, 18rem); height: auto; }
 
 .hero { display: grid; grid-template-columns: 1fr minmax(17rem, .78fr); align-items: center; gap: clamp(2rem, 6vw, 6rem); padding-block: clamp(2.5rem, 8vw, 7rem); }
 .opening { min-width: 0; }

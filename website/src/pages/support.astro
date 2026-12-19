@@ -1,11 +1,10 @@
 ---
-import { getImage } from "astro:assets";
-import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
+import BrandHomeLink from "../components/BrandHomeLink.astro";
+import SiteIcons from "../components/SiteIcons.astro";
 import "../styles/home.css";
 
 const source = "https://github.com/Wolfsblvt/petit-mcp";
 const guide = source + "/blob/main/docs/planet-journal/";
-const icon = await getImage({ src: sprout, width: 96, format: "png" });
 ---
 <!doctype html>
 <html lang="en">
@@ -15,16 +14,13 @@ const icon = await getImage({ src: sprout, width: 96, format: "png" });
     <meta name="description" content="Get help with Dear Little Planet on iPhone and iPad." />
     <meta name="theme-color" content="#f6f1e4" />
     <meta name="robots" content="noindex" />
-    <link rel="icon" type="image/png" sizes="96x96" href={icon.src} />
+    <SiteIcons />
     <title>Support · Dear Little Planet</title>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="masthead frame">
-      <a class="name" href="/">
-        <img src={icon.src} alt="" width="42" height="42" />
-        <span>Dear Little Planet</span>
-      </a>
+      <BrandHomeLink />
       <nav aria-label="Main">
         <a href={guide + "README.md"}>Player guide</a>
         <a href="#contact">Contact</a>
@@ -37,7 +33,7 @@ const icon = await getImage({ src: sprout, width: 96, format: "png" });
         <dl class="help">
           <div>
             <dt>I don’t see a sign-in prompt</dt>
-            <dd>On the app’s home screen, choose <strong>Open HoYoLAB Planet Card</strong>. Sign in on the game page if prompted, open your planet and choose <strong>Review this card → Save to this device</strong>.</dd>
+            <dd>Start with <strong>Find my planet</strong> on the app’s opening screen. HoYoLAB asks you to sign in if it needs to. Once your planet is visible, tap <strong>Read this card</strong>, check the reading, and choose <strong>Keep on this iPhone</strong> or <strong>Keep on this device</strong>.</dd>
             <dd><a href={guide + "saved-data.md#if-sign-in-stops"}>Get help with sign-in</a></dd>
           </div>
           <div>
