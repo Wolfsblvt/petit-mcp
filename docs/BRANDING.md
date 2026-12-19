@@ -24,6 +24,8 @@ Use the full name in the wordmark, website, About, public help and store identit
 
 The existing Sprout/orbit [application icon](../brand/bundle/planet-journal/assets/icon-application/universal.svg) and [brand masters](../brand/source/planet-journal/) remain the creative foundation until a corresponding identity asset is selected and exported. Carry independent original art and a recognizable icon/wordmark through the app and public web surfaces; do not imply that this is a HoYoverse product or reproduce game artwork without permission. The brand bundle paths are currently implementation coordinates, not spelling of the public name.
 
+Sprout's standalone mark represents the companion inside the app. Use the approved appearance for the surface behind it. The application icon retains its full journal and sky artwork. [Light surfaces](../brand/bundle/planet-journal/assets/mark-primary/on-light.svg) · [Dark surfaces](../brand/bundle/planet-journal/assets/mark-primary/on-dark.svg) · [Design Studio comparison](../brand/source/planet-journal/mark-primary/qualification.png)
+
 ## The promise
 
 **A companion that helps you enjoy your planet today, and remember it tomorrow.**

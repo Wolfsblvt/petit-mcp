@@ -21,6 +21,28 @@ def deliver(original: str, path: str) -> dict:
     return {"path": path, "byteCount": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def sprout_mark(source: str) -> dict:
+    """Deliver the approved character mark for light and dark surfaces."""
+    variants = []
+    for background in ("light", "dark"):
+        appearance = f"on-{background}"
+        stem = f"mark-primary/{appearance}"
+        svg = deliver(f"{stem}.svg", f"assets/{stem}.svg")
+        png = deliver(f"{stem}-2048x1581.png", f"assets/{stem}-2048x1581.png")
+        variants.append({
+            "appearance": appearance,
+            "colorMode": "full-color",
+            "minimumWidthPx": 29,
+            "qualifiedBackgrounds": [background],
+            "qualificationEvidence": {"sourcePath": f"{source}/mark-primary/qualification.png"},
+            "representations": [
+                {"format": "svg", "motion": "static", "file": svg},
+                {"format": "png", "motion": "static", "file": png, "width": 2048, "height": 1581, "pixelDensity": 1},
+            ],
+        })
+    return {"role": "mark.primary", "label": "Sprout", "variants": variants}
+
+
 def export() -> None:
     """Export from the most recent committed change to the master files."""
     source = SOURCE.relative_to(ROOT).as_posix()
@@ -54,7 +76,10 @@ def export() -> None:
             "commit": commit,
             "exporter": f"{source}/export.py",
         },
-        "assets": [{"role": "icon.application", "label": "Sprout", "variants": [variant]}],
+        "assets": [
+            {"role": "icon.application", "label": "Sprout", "variants": [variant]},
+            sprout_mark(source),
+        ],
     }
     # This manifest uses ASCII strings and integers only.
     canonical = json.dumps(manifest, separators=(",", ":"), sort_keys=True)

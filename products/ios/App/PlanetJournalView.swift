@@ -11,6 +11,8 @@ struct PlanetJournalView: View {
     // This is the standalone copy of the app icon, not a named image set.
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
         .flatMap { UIImage(contentsOfFile: $0.path) }
+    private static let sproutMarkOnLight = UIImage(named: "on-light-2048x1581")
+    private static let sproutMarkOnDark = UIImage(named: "on-dark-2048x1581")
 
     @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
     @State private var journal = DeviceJournal(.files)
@@ -908,9 +910,9 @@ struct PlanetJournalView: View {
                 // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
                 Button { orbitDestination = .sprout } label: {
                     HStack(spacing: 12) {
-                        if let sprout = Self.sprout {
-                            Image(uiImage: sprout).resizable().scaledToFit().frame(width: 42, height: 42)
-                                .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+                        if let mark = firstEvening ? Self.sproutMarkOnDark : Self.sproutMarkOnLight {
+                            Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
+                                .frame(width: 42, height: 42).accessibilityHidden(true)
                         }
                         Text("Ask Sprout").font(.headline)
                         Spacer()
