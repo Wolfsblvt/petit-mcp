@@ -76,6 +76,8 @@ To choose another location for the readings, use **Export this planet’s readin
 
 Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 
+Development builds that support personal steps include those steps and their checkmarks in the play-plan file. Look for **Your steps in this file** before restoring. An older file without the steps replaces the current plan with an empty list of personal steps.
+
 When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in the app’s folder. Open the same private folder for both files so you can find them together.
 
 If you copy an export into the app’s folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.

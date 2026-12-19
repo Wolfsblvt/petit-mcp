@@ -247,6 +247,8 @@ In **Shortcuts**, look for **Dear Planet → Plan My First Move**. Try setting *
 
 Choose **Add goal** in the First Move toolbar to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
 
+In development builds with **A step of your own** in Today, tap **Add your own** for something like “Rearrange the porch.” Choose a duration or leave it untimed, then choose just today, daily, or weekly. The plan reserves the time for your open steps before fitting suggested goals. Tap a circle to check off that occurrence. Use **Change the plan** to edit or remove your steps.
+
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
 
 ### Pick up where you left off
