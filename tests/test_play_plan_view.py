@@ -408,7 +408,7 @@ async def browser_specimen():
                     await frame.get_by_role("heading", name="Water seedlings").wait_for()
                     assert "4 of 5 min" in await frame.locator("#time").inner_text()
                     await frame.get_by_text(
-                        "Added to this visit: Water seedlings. Left out of this visit: Plant fruit.", exact=True).wait_for()
+                        "Added “Water seedlings” to this visit. Left “Plant fruit” out of this visit.", exact=True).wait_for()
                     await page.wait_for_function("requests.length === 9")
                     assert await page.evaluate("requests[8].params.structuredContent") == {
                         "selected_planet": {"uid": "42", "server": "garden"}, "visit_minutes": 5}
@@ -422,7 +422,7 @@ async def browser_specimen():
                     await deliver(id=longer["id"], result={"structuredContent": alternative.structuredContent})
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
                     await frame.get_by_text(
-                        "Added to this visit: Plant fruit. Left out of this visit: Water seedlings.", exact=True).wait_for()
+                        "Added “Plant fruit” to this visit. Left “Water seedlings” out of this visit.", exact=True).wait_for()
                     await page.wait_for_function("requests.length === 11")
                     assert await page.evaluate("requests[10].params.structuredContent.visit_minutes") == 12
                     await frame.get_by_text("With 4 more minutes, keep all scheduled goals and add “Water seedlings”.").wait_for()
@@ -436,7 +436,7 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 13")
                     assert await page.evaluate("requests[12].params.structuredContent.visit_minutes") == 16
                     assert "16 of 16 min" in await frame.locator("#time").inner_text()
-                    await frame.get_by_text("Added to this visit: Water seedlings.", exact=True).wait_for()
+                    await frame.get_by_text("Added “Water seedlings” to this visit.", exact=True).wait_for()
                     assert not await frame.locator("#longer-visit button").count()
                     await page.evaluate("requests.splice(9)")
 

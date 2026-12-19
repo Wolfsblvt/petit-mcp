@@ -2298,10 +2298,10 @@
       const leftOut = prior.order.filter(id => !order.includes(id));
       const list = new Intl.ListFormat("en");
       const changes = [];
-      if (added.length) changes.push("Added to this visit: " + list.format(added.map(id => titles.get(id))) + ".");
-      if (leftOut.length) changes.push("Left out of this visit: " + list.format(leftOut.map(id => prior.titles.get(id))) + ".");
+      if (added.length) changes.push("Added " + list.format(added.map(id => `“${titles.get(id)}”`)) + " to this visit.");
+      if (leftOut.length) changes.push("Left " + list.format(leftOut.map(id => `“${prior.titles.get(id)}”`)) + " out of this visit.");
       if (!changes.length && order.some((id, index) => id !== prior.order[index])) {
-        changes.push(order[0] !== prior.order[0] ? "First saved goal: " + titles.get(order[0]) + "." : "The later goals changed order.");
+        changes.push(order[0] !== prior.order[0] ? `“${titles.get(order[0])}” is now the first saved goal.` : "The later goals changed order.");
       }
       notice.textContent = changes.join(" ");
     }
