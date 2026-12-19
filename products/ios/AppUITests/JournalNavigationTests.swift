@@ -999,7 +999,7 @@ final class JournalNavigationTests: XCTestCase {
         guard #available(iOS 17, *) else { throw XCTSkip("The widget link test uses URL-based launch.") }
         continueAfterFailure = false
         let app = screenshotJournalApp()
-        app.launchArguments += ["-JournalPlanet"]
+        app.launchArguments += ["-JournalPlanet", "-JournalWidgetLinkInRoom"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("My little planet", in: app)
@@ -1009,7 +1009,8 @@ final class JournalNavigationTests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .phone {
             goBack(in: app)
             XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
-            app.open(landmark)
+            // XCUIApplication.open launches the app; the simulator hook sends the URL to this running room.
+            app.buttons["Open widget link"].tap()
             XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 20), app.debugDescription)
             XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
             goBack(in: app)

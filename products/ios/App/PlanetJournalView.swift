@@ -218,6 +218,13 @@ struct PlanetJournalView: View {
                 }
             }
             .toolbar {
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-JournalWidgetLinkInRoom") {
+                    Button { requests.openWidgetLink(JournalWidgetRoute.landmark) } label: {
+                        Label("Open widget link", systemImage: "link").labelStyle(.iconOnly)
+                    }
+                }
+                #endif
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
                 Menu("Connection") {

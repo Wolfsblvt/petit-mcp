@@ -15,9 +15,7 @@ struct PlanetCompanionApp: App {
         WindowGroup {
             PlanetJournalView()
                 .onOpenURL { url in
-                    if url == JournalWidgetRoute.landmark {
-                        JournalRequest.shared.pending = .widgetLandmark
-                    }
+                    JournalRequest.shared.openWidgetLink(url)
                 }
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
@@ -181,6 +179,11 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
               request.identifier == ShopPeriodReminderView.identifier,
               let seconds = request.content.userInfo["periodEnd"] as? Double else { return }
         await openShopReminder(periodEnd: seconds)
+    }
+
+    func openWidgetLink(_ url: URL) {
+        guard url == JournalWidgetRoute.landmark else { return }
+        pending = .widgetLandmark
     }
 
     func openShopReminder(periodEnd: Double) {
