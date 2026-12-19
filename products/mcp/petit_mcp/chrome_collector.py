@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime
+import errno
 import json
 import os
 from pathlib import Path
@@ -235,16 +236,52 @@ def private_file(mode: int):
     return lambda path, flags: os.open(path, flags, mode)
 
 
+def bind_refresh_socket(receiver: socket.socket, path: Path) -> None:
+    """Recover a socket orphaned by a killed host while holding the directory lock."""
+    try:
+        receiver.bind(str(path))
+        return
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+
+    stale = path.lstat()
+    if not stat.S_ISSOCK(stale.st_mode) or stale.st_uid != os.getuid():
+        raise ValueError("Unexpected object at the refresh socket path.")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(str(path))
+        except ConnectionRefusedError:
+            pass
+        else:
+            raise ValueError("A collector is already accepting refresh requests.")
+    if not os.path.samestat(stale, path.lstat()):
+        raise ValueError("The refresh socket changed while reconnecting.")
+    path.unlink()
+    receiver.bind(str(path))
+
+
 def forward_refreshes(directory: Path, incoming, outgoing) -> None:
     """Forward only fixed source names while Chrome keeps the native messaging pipe open."""
-    directory_stat = directory.stat()
-    if directory_stat.st_uid != os.getuid() or stat.S_IMODE(directory_stat.st_mode) & 0o077:
-        raise ValueError("Use a private state directory owned by the Chrome user.")
-    path = directory / REFRESH_SOCKET
+    import fcntl  # Chrome native messaging is registered on Linux only.
+
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        directory_stat = os.fstat(descriptor)
+        if directory_stat.st_uid != os.getuid() or stat.S_IMODE(directory_stat.st_mode) & 0o077:
+            raise ValueError("Use a private state directory owned by the Chrome user.")
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        serve_refreshes(directory / REFRESH_SOCKET, incoming, outgoing)
+    finally:
+        os.close(descriptor)
+
+
+def serve_refreshes(path: Path, incoming, outgoing) -> None:
+    """Serve the private refresh socket until Chrome closes the pipe."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
         mask = os.umask(0o177)
         try:
-            receiver.bind(str(path))
+            bind_refresh_socket(receiver, path)
         finally:
             os.umask(mask)
         owned = path.stat()
@@ -258,9 +295,11 @@ def forward_refreshes(directory: Path, incoming, outgoing) -> None:
                 if source is not None:
                     write_message(outgoing, {"source": source})
         finally:
-            current = path.stat() if path.exists() else None
-            if current is not None and (current.st_dev, current.st_ino) == (owned.st_dev, owned.st_ino):
-                path.unlink()
+            try:
+                if os.path.samestat(owned, path.lstat()):
+                    path.unlink()
+            except FileNotFoundError:
+                pass
 
 
 def publish_readings(journal: Journal, destination: Path) -> None:
