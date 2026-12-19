@@ -1196,9 +1196,9 @@ final class JournalNavigationTests: XCTestCase {
             screenshot.lifetime = .keepAlways
             add(screenshot)
         }
-        app.buttons["Done"].firstMatch.tap()
+        closeScreenshotImport(in: app)
         let resume = app.buttons["Resume"].firstMatch
-        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(resume.waitForExistence(timeout: 10), app.debugDescription)
         resume.tap()
         let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
         XCTAssertTrue(recovered.waitForExistence(timeout: 10))
@@ -3357,7 +3357,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testRefreshMarketFromFirstMoveWithoutLosingVisitTime() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = isolatedPlayPlanApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         let now = Date()
         let grade = "test-visit-wheat-" + UUID().uuidString

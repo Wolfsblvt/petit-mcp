@@ -146,6 +146,8 @@ public actor MemoryBook {
     public static let device = MemoryBook(directory: .applicationSupportDirectory)
     /// Posted with the affected scope when existing material changes or loses recall permission.
     public static let recallDidChange = Notification.Name("PlanetJournal.memoryRecallDidChange")
+    /// An open journal can reread its unfinished pages when an importer changes a draft.
+    public static let draftsDidChange = Notification.Name("PlanetJournal.memoryDraftsDidChange")
     public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse }
     private let directory: URL
     private var storage: Storage?
@@ -371,6 +373,7 @@ public actor MemoryBook {
         drafts.insert(draft, at: 0)
         let removed = pictures == nil ? Set<String>() : Set(prior?.pictures ?? [])
         try open().write(nil, in: scope, adding: originals, removing: removed, drafts: drafts)
+        NotificationCenter.default.post(name: Self.draftsDidChange, object: scope)
         return draft
     }
 
@@ -384,6 +387,7 @@ public actor MemoryBook {
         guard let index = current.firstIndex(of: draft) else { throw Problem.changed }
         current.remove(at: index)
         try open().write(nil, in: scope, removing: Set(draft.pictures), drafts: current)
+        NotificationCenter.default.post(name: Self.draftsDidChange, object: scope)
     }
 
     /// Publish the page and retire the exact draft in one transaction, even if the app closes.
@@ -403,6 +407,7 @@ public actor MemoryBook {
         current.sort { $0.date > $1.date }
         unfinished.removeAll { $0.id == draft.id }
         try open().write(current, in: scope, drafts: unfinished)
+        NotificationCenter.default.post(name: Self.draftsDidChange, object: scope)
         return page
     }
 

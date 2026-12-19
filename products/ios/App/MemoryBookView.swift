@@ -1,3 +1,4 @@
+import Combine
 import PhotosUI
 #if canImport(FoundationModels) && compiler(>=6.4)
 import FoundationModels
@@ -310,6 +311,10 @@ struct DatedPages: View {
             }
         }
         .task { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.draftsDidChange).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task { await reload() }
+        }
         .sheet(item: $resuming, onDismiss: { Task { await reload() } }) { draft in
             WriteMemoryPage(scope: scope, name: name, agentNote: draft.agentNote,
                             agentName: draft.agentName ?? "Sprout", resume: draft,
