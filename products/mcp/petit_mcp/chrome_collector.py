@@ -208,7 +208,7 @@ def stage_extension(root: Path, destination: Path) -> None:
 def register_host(config: Path, state: Path, origin: str, role: dict, refresh_state: Path | None = None) -> None:
     """Write Linux Chrome's extension-scoped manifest and a private executable launcher."""
     if not config.is_dir() or not state.is_dir() or (refresh_state is not None and not refresh_state.is_dir()):
-        raise ValueError("Choose the existing Chrome configuration and private collector directory.")
+        raise ValueError("Choose the existing Chrome user-data directory and private collector directory.")
     manifest = config / "NativeMessagingHosts" / (HOST + ".json")
     launcher = state / "petit-chrome-host"
     if manifest.exists() or launcher.exists():
@@ -279,7 +279,7 @@ def main() -> None:
     stage.add_argument("checkout", type=Path)
     stage.add_argument("destination", type=Path)
     register = commands.add_parser("register")
-    register.add_argument("chrome_config", type=Path)
+    register.add_argument("chrome_config", metavar="CHROME_USER_DATA", type=Path)
     register.add_argument("state", type=Path)
     register.add_argument("uid")
     register.add_argument("server")
