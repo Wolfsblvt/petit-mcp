@@ -163,23 +163,24 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// Check the selected saved Card while the app or its connected view is active, using the journal's shared interval.
-    static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal, update: (Update) -> Void) async {
+    static func keepCurrent(in scope: PlayGoalScope, journal: DeviceJournal,
+                            allowed: @escaping @Sendable () -> Bool = { true }, update: (Update) -> Void) async {
         guard let role = scope.role else { return }
         let interval: TimeInterval = 15 * 60
-        while !Task.isCancelled {
+        while !Task.isCancelled, allowed() {
             var delay = interval
             do {
                 guard let cards = try await journal.connectedReadings(in: scope), let latest = cards.first else { return }
                 try Task.checkCancellation()
                 update(.readings(cards))
-                guard canCheckAutomatically else { return }
+                guard allowed(), canCheckAutomatically else { return }
                 let untilDue = latest.observedAt.addingTimeInterval(interval).timeIntervalSinceNow
                 if untilDue > 0 {
                     delay = min(interval, max(1, untilDue))
                 } else if let generation = try await journal.beginAutomaticCardCheck(for: role, interval: interval) {
                     update(.checking)
                     defer { update(.finished) }
-                    if let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
+                    if let updated = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed),
                        !Task.isCancelled {
                         update(.readings(updated))
                     }
@@ -193,11 +194,14 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
 
-    private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID) async throws -> [PlanetReading]? {
+    private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
+                                     allowed: @Sendable () -> Bool = { true }) async throws -> [PlanetReading]? {
         do {
             try Task.checkCancellation()
-            let card = try await checkAutomatically(for: role)
-            let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation)
+            guard allowed() else { throw CancellationError() }
+            let card = try await checkAutomatically(for: role, allowed: allowed)
+            let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation, allowed: allowed)
+            if updated == nil && !allowed() { throw CancellationError() }
             await journal.finishAutomaticCardCheck(for: role, generation: generation)
             return updated
         } catch {
@@ -208,11 +212,11 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// The system may grant a short background opportunity. Check one due Card with the same role and permission boundary.
-    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal) async {
-        guard canCheckAutomatically, !Task.isCancelled else { return }
+    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal, allowed: @Sendable () -> Bool) async {
+        guard allowed(), canCheckAutomatically, !Task.isCancelled else { return }
         do {
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60) else { return }
-            _ = try await checkAndSave(for: role, journal: journal, generation: generation)
+            _ = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed)
         } catch {
             // The existing dated reading remains usable. Reopen the Card in the app to see connection errors.
             if !Task.isCancelled { NSLog("Background Planet Card check could not complete.") }
@@ -251,12 +255,14 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// Wait for HoYoLAB to display its usual card. Account or planet selection stays visible and manual.
-    static func checkAutomatically(for role: PlanetReading.Role) async throws -> PlanetReading {
+    static func checkAutomatically(for role: PlanetReading.Role, allowed: @Sendable () -> Bool = { true }) async throws -> PlanetReading {
+        guard allowed() else { throw CancellationError() }
         let browser = PlanetCardBrowser(interactive: false)
         defer { browser.view.stopLoading() }
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while true {
             try Task.checkCancellation()
+            guard allowed() else { throw CancellationError() }
             if browser.notice != nil { throw CardError.noCard }
             do { return try await browser.read(expecting: role) }
             catch CardError.noCard where ContinuousClock.now < deadline {

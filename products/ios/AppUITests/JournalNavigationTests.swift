@@ -4909,6 +4909,17 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         let home = app.buttons[savedCard]
         XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let unchanged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), object: home)
+        unchanged.isInverted = true
+        wait(for: [unchanged], timeout: 4)
+        XCTAssertTrue(home.label.contains("Quiet Landing"), app.debugDescription)
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Reading refresh settings"].tap()
+        let opening = app.switches["allow-opening-card"]
+        XCTAssertTrue(opening.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(opening.value as? String, "0")
+        changeSwitch(opening, to: "1")
+        app.buttons["Done"].tap()
         let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
         wait(for: [renamed], timeout: 20)
         openJournalRow(savedCard, in: app)

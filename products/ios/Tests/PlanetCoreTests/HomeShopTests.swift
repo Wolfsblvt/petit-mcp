@@ -84,6 +84,12 @@ final class HomeShopTests: XCTestCase {
         let afterReview = try await journal.read()
         XCTAssertEqual(afterReview, current)
 
+        let backgroundRevoked = try await journal.saveAutomatic(late, replacing: current, grant: grant, allowed: { false })
+        XCTAssertNil(backgroundRevoked)
+        let afterBackgroundRevocation = try await journal.read()
+        XCTAssertEqual(afterBackgroundRevocation, current)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: key), grant)
+
         UserDefaults.standard.removeObject(forKey: key)
         let revoked = try await journal.saveAutomatic(late, replacing: current, grant: grant)
         XCTAssertNil(revoked)

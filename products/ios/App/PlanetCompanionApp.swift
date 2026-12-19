@@ -32,6 +32,21 @@ struct PlanetCompanionApp: App {
     nonisolated static let enabledKey = "allowBackgroundReadingChecks"
     nonisolated static let cardKey = "backgroundReadingCard"
     nonisolated static let lastOpportunityKey = "lastBackgroundReadingOpportunity"
+    nonisolated static let openingCardKey = "allowOpeningPlanetCardChecks"
+
+    nonisolated static func currentPermission(_ key: String) -> @Sendable () -> Bool {
+        let revisionKey = key + "Revision"
+        let revision = UserDefaults.standard.string(forKey: revisionKey)
+        return {
+            UserDefaults.standard.bool(forKey: key) &&
+                UserDefaults.standard.string(forKey: revisionKey) == revision
+        }
+    }
+
+    static func changePermission(_ allowed: Bool, for key: String) {
+        UserDefaults.standard.set(UUID().uuidString, forKey: key + "Revision")
+        UserDefaults.standard.set(allowed, forKey: key)
+    }
 
     static func roleData(_ role: PlanetReading.Role) -> Data {
         let encoder = JSONEncoder()
@@ -57,23 +72,24 @@ struct PlanetCompanionApp: App {
     }
 
     static func refresh() async {
-        guard UserDefaults.standard.bool(forKey: enabledKey), !Task.isCancelled else { return }
+        let allowed = currentPermission(enabledKey)
+        guard allowed(), !Task.isCancelled else { return }
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastOpportunityKey)
         schedule()
-        async let market: Void = ForegroundMarket.shared.checkOnceIfDue()
-        async let card: Void = refreshCard()
+        async let market: Void = ForegroundMarket.shared.checkOnceIfDue(allowed: allowed)
+        async let card: Void = refreshCard(allowed: allowed)
         _ = await (market, card)
     }
 
-    private static func refreshCard() async {
+    private static func refreshCard(allowed: @escaping @Sendable () -> Bool) async {
         let journal = DeviceJournal.connectedCards
         guard let roles = try? await journal.roles(), !Task.isCancelled,
-              UserDefaults.standard.bool(forKey: enabledKey) else { return }
+              allowed() else { return }
         let data = UserDefaults.standard.data(forKey: cardKey) ?? Data()
         let selected = try? JSONDecoder().decode(PlanetReading.Role.self, from: data)
         let role = data.isEmpty && roles.count == 1 ? roles.first : selected.flatMap { roles.contains($0) ? $0 : nil }
         guard let role else { return }
-        await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal)
+        await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal, allowed: allowed)
     }
 }
 
@@ -81,6 +97,7 @@ struct ReadingRefreshSettings: View {
     let roles: [PlanetReading.Role]
     @Environment(\.dismiss) private var dismiss
     @AppStorage(BackgroundReadings.enabledKey) private var enabled = false
+    @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
     @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
     @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
     @State private var schedulingUnavailable = false
@@ -89,7 +106,9 @@ struct ReadingRefreshSettings: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Allow background reading checks", isOn: $enabled)
+                    Toggle("Allow background reading checks", isOn: Binding(get: { enabled }, set: {
+                        BackgroundReadings.changePermission($0, for: BackgroundReadings.enabledKey)
+                    }))
                         .accessibilityIdentifier("allow-background-readings")
                     if enabled, roles.count > 1 {
                         Picker("Planet Card", selection: $selectedCard) {
@@ -116,7 +135,11 @@ struct ReadingRefreshSettings: View {
                     Text("When iOS gives Dear Planet time, it can check a saved Planet Card and your opted-in Market. It uses the existing game sign-ins. The system chooses when to run these checks. Confirm the reading time before using a price.")
                 }
                 Section("During play") {
-                    Text("Your connected Card and opted-in Market continue to refresh while you use Dear Planet. Sprout can also request a live reading from chat.")
+                    Toggle("Check the Planet Card from the opening", isOn: Binding(get: { allowOpeningCard }, set: {
+                        BackgroundReadings.changePermission($0, for: BackgroundReadings.openingCardKey)
+                    }))
+                    .accessibilityIdentifier("allow-opening-card")
+                    Text("This uses your existing sign-in to update the selected connected Card while the app is open. Card checks in visits and chat, manual refresh and your saved readings are still available when this is off.")
                 }
             }
             .navigationTitle("Reading refresh")
@@ -351,9 +374,10 @@ actor DeviceJournal {
         }
     }
 
-    func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID) throws -> [PlanetReading]? {
+    func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID,
+                           allowed: @Sendable () -> Bool = { true }) throws -> [PlanetReading]? {
         try Task.checkCancellation()
-        guard generation == automaticRefreshGeneration, automaticCardChecksEnabled else { return nil }
+        guard allowed(), generation == automaticRefreshGeneration, automaticCardChecksEnabled else { return nil }
         guard card.role == role else { throw RefreshError.differentPlanet }
         guard let latest = try latest(for: role) else { throw RefreshError.missingPlanet }
         if card.observedAt <= latest.observedAt { return try readings(for: role) }

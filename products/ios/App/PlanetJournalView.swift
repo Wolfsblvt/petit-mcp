@@ -33,6 +33,7 @@ struct PlanetJournalView: View {
     @State private var atHome = false
     @State private var destination: JournalRequest.Destination?
     @Environment(\.scenePhase) private var phase
+    @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var batches: [SharedScreenshots.Batch] = []
@@ -73,7 +74,7 @@ struct PlanetJournalView: View {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil { return nil }
         #endif
-        guard phase == .active, !loading, !showingCard, !managingData, !clearingSignIn else { return nil }
+        guard allowOpeningCard, phase == .active, !loading, !showingCard, !managingData, !clearingSignIn else { return nil }
         if let recentPlanet, recentPlanet.origin == .planetCard, savedCards.contains(recentPlanet.role) {
             return recentPlanet.role
         }
@@ -202,7 +203,8 @@ struct PlanetJournalView: View {
                 Button("Clear sign-in", role: .destructive) {
                     websiteReset = .clearing
                     Task { @MainActor in
-                        UserDefaults.standard.set(false, forKey: BackgroundReadings.enabledKey)
+                        BackgroundReadings.changePermission(false, for: BackgroundReadings.enabledKey)
+                        BackgroundReadings.changePermission(false, for: BackgroundReadings.openingCardKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
                         BackgroundReadings.schedule()
                         UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
@@ -294,7 +296,8 @@ struct PlanetJournalView: View {
         }
         .task(id: activeCardRole) {
             guard let role = activeCardRole, let id = try? await cardJournal.journalID() else { return }
-            await PlanetCardBrowser.keepCurrent(in: .init(journalID: id, role: role), journal: cardJournal) { event in
+            let allowed = BackgroundReadings.currentPermission(BackgroundReadings.openingCardKey)
+            await PlanetCardBrowser.keepCurrent(in: .init(journalID: id, role: role), journal: cardJournal, allowed: allowed) { event in
                 if case .readings = event { orbitReadingRevision += 1 }
             }
         }

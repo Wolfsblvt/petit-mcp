@@ -155,17 +155,18 @@ import WebKit
     }
 
     /// One opportunistic background check, using the same consent and due-time calculations as active play.
-    func checkOnceIfDue() async {
+    func checkOnceIfDue(allowed: @Sendable () -> Bool) async {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
            ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return }
         #endif
-        guard !Task.isCancelled, let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return }
-        _ = await checkIfDue(grant: grant)
+        guard allowed(), !Task.isCancelled,
+              let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return }
+        _ = await checkIfDue(grant: grant, allowed: allowed)
     }
 
-    private func checkIfDue(grant: String) async -> TimeInterval {
-        guard !checking, !reviewing else { return interval }
+    private func checkIfDue(grant: String, allowed: @Sendable () -> Bool = { true }) async -> TimeInterval {
+        guard allowed(), !checking, !reviewing else { return interval }
         if lastGrant != grant {
             nextRequest = .distantPast
             lastGrant = grant
@@ -182,7 +183,7 @@ import WebKit
             let delay = due.timeIntervalSinceNow
             guard delay <= 0 else { return max(1, delay) }
             guard !checking, !reviewing, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return interval }
-            _ = await performCheck(previous, grant: grant)
+            _ = await performCheck(previous, grant: grant, allowed: allowed)
             if nextRequest == .distantPast { return 1 }
         } catch {
             if !Task.isCancelled { message = "Couldn’t open the saved display." }
@@ -190,19 +191,21 @@ import WebKit
         return interval
     }
 
-    private func performCheck(_ previous: HomeShopReading, grant: String) async -> String {
+    private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @Sendable () -> Bool = { true }) async -> String {
+        guard allowed(), !Task.isCancelled else { return "The live check was interrupted. Your saved display is still available." }
         checking = true
         checkingGrant = grant
         lastGrant = grant
         nextRequest = .now.addingTimeInterval(interval)
         message = nil
         let result: String
+        var requiresReview = false
         do {
-            let reading = try await readAutomatically(previous)
+            let reading = try await readAutomatically(previous, allowed: allowed)
             try Task.checkCancellation()
-            guard !reviewing else { throw CancellationError() }
+            guard allowed(), !reviewing else { throw CancellationError() }
             let journal = HomeShopJournal.appDisplay
-            if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant) {
+            if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant, allowed: allowed) {
                 saved = updated
                 nextRequest = .distantPast
                 let unavailable = (updated.unavailableBoards ?? []).map(\.title)
@@ -217,7 +220,11 @@ import WebKit
             nextRequest = .distantPast
             result = "The live check was interrupted. Your saved display is still available."
         } catch StarmigoShop.Failure.signIn {
-            result = "Live check needs sign-in. Open Starmigo to reconnect. Your saved display is still available."
+            requiresReview = true
+            if UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
+                UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+            }
+            result = "Live check needs sign-in. Review a new Starmigo display before enabling live checks again. Your saved display is still available."
         } catch StarmigoShop.Failure.wrongPage {
             result = "The shop couldn’t open directly. Open Starmigo to check your session."
         } catch {
@@ -228,14 +235,15 @@ import WebKit
         checkingGrant = nil
         let recipients = waiting
         waiting.removeAll()
-        let receipt = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+        let receipt = requiresReview || UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
             ? result : "Live price-check permission changed. Open Market to check it."
         for recipient in recipients { recipient.resume(returning: receipt) }
         return receipt
     }
 
-    private func readAutomatically(_ previous: HomeShopReading) async throws -> HomeShopReading {
+    private func readAutomatically(_ previous: HomeShopReading, allowed: @Sendable () -> Bool) async throws -> HomeShopReading {
         try Task.checkCancellation()
+        guard allowed() else { throw CancellationError() }
         #if targetEnvironment(simulator)
         if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] {
             return try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
@@ -246,12 +254,14 @@ import WebKit
         let timeout = ContinuousClock.now.advanced(by: .seconds(15))
         while true {
             try Task.checkCancellation()
+            guard allowed() else { throw CancellationError() }
             if let failure = browser.navigationFailure { throw failure }
             if StarmigoShop.isShopPage(browser.view.url), !browser.view.isLoading { break }
             guard ContinuousClock.now < timeout else { throw StarmigoShop.Failure.unavailable }
             try await Task.sleep(for: .milliseconds(250))
         }
         try Task.checkCancellation()
+        guard allowed() else { throw CancellationError() }
         let unavailable = previous.unavailableBoards ?? []
         return try await StarmigoShop.read(from: browser.view,
                                           includingBoard: previous.board != nil || unavailable.contains(.crops),

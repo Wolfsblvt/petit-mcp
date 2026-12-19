@@ -116,10 +116,10 @@ public actor HomeShopJournal {
 
     /// Only advance the display that authorized the check. A concurrent review or removal wins.
     public func saveAutomatic(_ newer: HomeShopReading, replacing previous: HomeShopReading,
-                              grant: String) throws -> HomeShopReading? {
+                              grant: String, allowed: @Sendable () -> Bool = { true }) throws -> HomeShopReading? {
         try Task.checkCancellation()
         guard let automaticRefreshGrantKey, UserDefaults.standard.string(forKey: automaticRefreshGrantKey) == grant,
-              newer.observedAt > previous.observedAt, try read() == previous else { return nil }
+              newer.observedAt > previous.observedAt, try read() == previous, allowed() else { return nil }
         return try save(newer)
     }
 
