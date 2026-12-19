@@ -3432,7 +3432,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Seed board was unavailable during this read."].exists)
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
-        for _ in 0..<4 where !result.isHittable { app.swipeUp() }
+        // The compact book puts the action above readings and returns near the row that opened Starmigo.
+        for _ in 0..<4 where !result.isHittable { app.swipeDown() }
         XCTAssertTrue(result.isHittable, app.debugDescription)
         // The market result and the budget can be on different virtualized parts of Today.
         for _ in 0..<4 where !budget.isHittable { app.swipeDown() }
