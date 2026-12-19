@@ -22,6 +22,8 @@ COLLECTOR_RECONNECT = (
 
 
 def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    if source == "web_check_in" and status == "planet_card_unverified":
+        return "Read the selected Planet Card on the collector first, then retry web check-in. The last confirmed reward status is still shown if available."
     if status == "regular_chrome_sign_in_required":
         page = COLLECTOR_PAGES.get(source, "the official HoYoLAB page")
         return (f"Open {page} in the collector’s regular Chrome and sign in there. "

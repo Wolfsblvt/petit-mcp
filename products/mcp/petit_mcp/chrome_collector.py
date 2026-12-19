@@ -161,6 +161,8 @@ def record(message: dict, role: dict, journal: Journal) -> dict:
 
 def record_check_in(result: dict, outcome: str, journal: Journal) -> dict:
     """Keep the check-in observation account-level and separate from the Planet Card."""
+    if outcome == "planet_card_unverified":
+        return journal.finish_refresh("web_check_in", outcome)
     if outcome in READ_FAILURES:
         return journal.finish_refresh("web_check_in", READ_FAILURES[outcome])
     if outcome != "ok":

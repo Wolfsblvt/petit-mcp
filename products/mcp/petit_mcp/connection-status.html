@@ -34,6 +34,9 @@
       return [data.local_refresh?.[source], data.collector_refresh?.[source]].filter(Boolean)
         .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
     }
+    function needsSignIn(status) {
+      return status === "sign_in_required" || status === "regular_chrome_sign_in_required";
+    }
     function record(label, stamp, note = "") {
       const row = element("div", "", "connection-record");
       const date = Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"}) : "No saved reading";
@@ -54,7 +57,9 @@
       const panel = element("section", "", "connection-panel");
       const header = element("div", "", "setup-item-header");
       const attempt = latestAttempt(data, source);
-      const status = attempt?.status === "sign_in_required" ? "Last attempt needed sign-in" : attempt?.status === "refreshed" ? "Last attempt succeeded"
+      const status = needsSignIn(attempt?.status) ? "Last attempt needed sign-in"
+        : attempt?.status === "refreshed" ? "Last attempt succeeded"
+        : attempt?.status === "planet_card_unverified" ? "Waiting for Planet Card"
         : attempt ? "Check last attempt" : "No attempt recorded";
       const badge = element("span", status, "gift-reaction connection-attempt");
       badge.dataset.status = attempt?.status ?? "unknown";
@@ -94,7 +99,10 @@
           panel.append(record(label, view?.observed_at, marketNote(view, kind)));
         }
       } else panel.append(record("Reward status", data.web_check_in_observed_at));
-      if (attempt) panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + " · " + attempt.status.replaceAll("_", " "), "source"));
+      if (attempt) {
+        const detail = status === "Check last attempt" ? " · " + attempt.status.replaceAll("_", " ") : "";
+        panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + detail, "source"));
+      }
       const grouped = data.reconnect_actions?.some(action => action.sources?.includes(source));
       if (attempt?.action && !grouped) panel.append(element("p", attempt.action, "source"));
       const refresh = data.refresh_options?.[source]?.some(option => option.tool === "refresh_player_data");
@@ -111,7 +119,7 @@
     }
     function showConnection(data) {
       connectionReport = data;
-      const signedOut = Object.keys(sourceLabels).filter(source => latestAttempt(data, source)?.status === "sign_in_required");
+      const signedOut = Object.keys(sourceLabels).filter(source => needsSignIn(latestAttempt(data, source)?.status));
       byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
         : signedOut.length > 1 ? "Some sources need sign-in."
         : data.status === "no_saved_observations" ? "No readings saved yet." : "Here are your last saved readings.";
@@ -123,7 +131,8 @@
         const row = element("li");
         const words = element("div");
         words.append(element("strong", label));
-        if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
+        if (needsSignIn(attempt?.status)) words.append(element("small", "Last attempt needed sign-in"));
+        else if (attempt?.status === "planet_card_unverified") words.append(element("small", "Waiting for Planet Card"));
         else if (source === "market" && data.market_views.shop?.crop_period_expired === true)
           words.append(element("small", "Home crop bids expired"));
         const date = Date.parse(stamp);
@@ -167,7 +176,9 @@
             const missing = ["crop_list", "seed_list"].filter(key => !advanced.includes(key) || !data.market_views[key]?.same_visit_as_shop);
             message = missing.length ? "New home reading confirmed. Some boards are still missing or from an earlier visit." : "New home and board readings confirmed.";
           } else if (source !== "market" && advanced.length) message = "New " + sourceLabels[source] + " reading confirmed.";
-          else message = receipt?.status === "sign_in_required" ? "Sign-in required. No new complete reading confirmed." : "No new complete reading confirmed. Check again before requesting another refresh.";
+          else if (needsSignIn(receipt?.status)) message = "Sign-in required. No new complete reading confirmed.";
+          else if (receipt?.status === "planet_card_unverified") message = "Check-in is waiting for the selected Planet Card.";
+          else message = "No new complete reading confirmed. Check again before requesting another refresh.";
         }
         setConnectionBusy(false, message);
         if (hostCapabilities.updateModelContext?.structuredContent) send({id: nextId++, method: "ui/update-model-context",
