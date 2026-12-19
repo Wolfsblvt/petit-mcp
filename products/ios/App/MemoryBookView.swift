@@ -311,7 +311,7 @@ struct DatedPages: View {
             }
         }
         .task { await reload() }
-        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.draftsDidChange).receive(on: RunLoop.main)) { change in
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.journalDidChange).receive(on: RunLoop.main)) { change in
             guard change.object as? PlayGoalScope == scope else { return }
             Task { await reload() }
         }

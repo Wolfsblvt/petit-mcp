@@ -644,7 +644,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testAddScreenshotAndUndoPageWithoutLeavingJournal() {
-        let app = XCUIApplication()
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -663,8 +664,17 @@ final class JournalNavigationTests: XCTestCase {
         if !undo.isHittable { app.swipeDown() }
         undo.tap()
         XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["Close"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Write a page"].waitForExistence(timeout: 8))
+        let note = "Kept from the screenshot importer"
+        let words = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        for _ in 0..<4 where !words.isHittable { app.swipeUp() }
+        XCTAssertTrue(words.isHittable, app.debugDescription)
+        words.tap()
+        words.typeText(note)
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        closeScreenshotImport(in: app)
+        XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testSavingAnInventoryReferenceKeepsCropReviewAvailable() {
