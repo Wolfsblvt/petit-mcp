@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <div class="visit-opening">
         <p class="label" id="visit-first-label" hidden>First move</p>
+        <div class="visit-reading-dates" id="visit-reading-dates" role="group" aria-label="Readings used in this plan" hidden></div>
         <div id="first"></div>
         <p id="time" hidden></p>
       </div>
@@ -2370,7 +2371,10 @@
         }
       }
       showMoves(plan, rows, plan.recorded_harvest?.home_estimate ?? sale, skipped);
-      byId("first").append(...refreshMessages(plan));
+      const dates = byId("visit-reading-dates");
+      dates.replaceChildren(...readingDateMessages(plan));
+      dates.hidden = dates.childElementCount === 0;
+      byId("first").append(...refreshMessages(plan, false));
       showMarketRefreshBesideReadings(plan, sale);
       showPlanetCardRefresh(plan);
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));

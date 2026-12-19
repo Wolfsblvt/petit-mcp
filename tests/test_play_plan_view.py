@@ -176,8 +176,9 @@ async def browser_specimen():
                     refresh_notice = await frame.get_by_text("Market refresh failed at ", exact=False).inner_text()
                     assert " · Saved " in refresh_notice and "Sign in again." in refresh_notice
                     assert "Home crop bids have expired." in await frame.locator("#first").inner_text()
-                    assert "Shop, Seed board observed " in await frame.locator("#first").inner_text()
-                    assert "Neighbors observed " in await frame.locator("#first").inner_text()
+                    dates = frame.get_by_role("group", name="Readings used in this plan")
+                    assert "Shop, Seed board observed " in await dates.inner_text()
+                    assert "Neighbors observed " in await dates.inner_text()
                     assert not await frame.locator("#planet-picker").is_visible()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [{"action": "Choose a shop for this bag."}],
@@ -186,6 +187,7 @@ async def browser_specimen():
                     assert "Share a roster" not in await frame.locator("#first").inner_text()
                     assert "Market refresh failed" not in await frame.locator("#first").inner_text()
                     assert "Home crop bids have expired." not in await frame.locator("#first").inner_text()
+                    assert not await dates.is_visible()
                     await page.wait_for_function("requests.length === 6")
                     assert await page.evaluate("requests[5].params.arguments") == {
                         **original, "uid": "42", "server": "garden", "shop_label": "orchard"}
