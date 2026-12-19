@@ -1473,6 +1473,10 @@ final class JournalNavigationTests: XCTestCase {
         let pictures = app.buttons["Pictures"].firstMatch
         guard pictures.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         pictures.tap()
+        let gallery = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        gallery.name = "Journal picture cards"
+        gallery.lifetime = .keepAlways
+        add(gallery)
         let search = app.searchFields.firstMatch
         if !search.isHittable { app.swipeDown() }
         if !search.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }

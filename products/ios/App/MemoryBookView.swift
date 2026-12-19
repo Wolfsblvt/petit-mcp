@@ -472,13 +472,20 @@ private struct PictureGallery: View {
                                 .frame(maxWidth: .infinity).frame(height: 110)
                         }
                         .accessibilityHint("Look again or compare pictures")
+                        if !page.title.isEmpty {
+                            Text(page.title).font(.system(.headline, design: .serif))
+                        }
                         Text(page.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
-                        if !page.title.isEmpty { Text(page.title).font(.subheadline.bold()).lineLimit(2) }
-                        if !page.allowsRecall { Text("Just for me").font(.caption) }
+                        if let place = page.place { Text(place).font(.caption) }
+                        if !page.allowsRecall { Text("Just for me").font(.caption.weight(.semibold)) }
                         Button("Open page") { editing = page }
-                            .font(.subheadline).frame(minHeight: 44)
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                             .accessibilityLabel("Open page \(page.title) from \(page.date.formatted())")
                     }
+                    .foregroundStyle(OrbitPalette.honeyInk)
+                    .padding(9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(OrbitPalette.paper, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
         }

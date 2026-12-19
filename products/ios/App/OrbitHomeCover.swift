@@ -24,6 +24,7 @@ struct OrbitHomeAction: View {
 
 enum OrbitPalette {
     static let honey = Color(red: 1, green: 0.81, blue: 0.36)
+    static let paper = Color(red: 1, green: 245.0 / 255, blue: 214.0 / 255)
     static let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
 
     static let night = Color(red: 0.10, green: 0.12, blue: 0.29)
