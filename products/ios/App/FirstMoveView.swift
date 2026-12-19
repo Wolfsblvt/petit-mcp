@@ -217,7 +217,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @ViewBuilder private func marketReading(at now: Date) -> some View {
-        if !sample, saved?.usesShop == true {
+        if let saved, showsMarket(for: saved) {
             Section("Market for this visit") {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
@@ -232,10 +232,18 @@ private struct FirstMoveDetails<Controls: View>: View {
                 } else {
                     Text(shopFailed ? "Couldn’t open the saved shop display." : "No home bids saved on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    if inBook {
+                        Text("Open Starmigo to read home prices and the current buyer board.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Button("Read current Starmigo prices") { readingShop = true }
             }
         }
+    }
+
+    private func showsMarket(for visit: Visit) -> Bool {
+        !sample && (visit.usesShop || (inBook && visit.scope.role != nil))
     }
 
     @ViewBuilder private var planetReading: some View {
@@ -729,7 +737,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             Button("Reload plan") { attempt += 1 }
         } message: { Text("Your visit time is unchanged. Check the saved plan and try again.") }
         .onChange(of: foregroundMarket.saved) { display in
-            guard !sample, saved?.usesShop == true, !readingShop, let display,
+            guard let saved, showsMarket(for: saved), !readingShop, let display,
                   display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
             shop = display
             shopFailed = false
@@ -750,7 +758,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: cards) }
                 let plan = try await goals.read(scope)
                 let loadedVisit = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
-                if loadedVisit.usesShop {
+                if showsMarket(for: loadedVisit) {
                     do {
                         let display = try await HomeShopReading.forJournal(sample: sample)
                         if shop == nil || (display?.observedAt ?? .distantPast) >= (shop?.observedAt ?? .distantPast) { shop = display }
@@ -783,6 +791,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             controls()
             planetReading
             marketReading(at: now)
+            if inBook, let saved { bagGap(for: saved) }
             suggestions(at: now, visit: visit, agenda: agenda)
         }
     }
@@ -801,6 +810,21 @@ private struct FirstMoveDetails<Controls: View>: View {
                 planetReading
             }
             marketReading(at: now)
+            bagGap(for: saved)
+        }
+    }
+
+    @ViewBuilder private func bagGap(for visit: Visit) -> some View {
+        let doughID = visit.plan.dough?.itemID
+        if visit.scope.role != nil, visit.plan.cropBag.isEmpty,
+           !visit.plan.ingredientBag.contains(where: { $0.itemID != doughID }) {
+            Section("Backpack") {
+                Text("No backpack counts saved for this planet.")
+                Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
+                                 title: "Add a backpack screenshot") { attempt += 1 }
+            }
         }
     }
 

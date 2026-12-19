@@ -128,10 +128,19 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(minutes.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(reading.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertLessThan(minutes.frame.midX, reading.frame.midX)
+        let market = app.buttons["Read current Starmigo prices"].firstMatch
+        let backpack = app.buttons["Add a backpack screenshot"].firstMatch
+        XCTAssertTrue(market.exists, app.debugDescription)
+        XCTAssertTrue(backpack.exists, app.debugDescription)
+        XCTAssertLessThan(minutes.frame.midX, backpack.frame.midX)
         let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         spread.name = "Today visit and reading on iPad"
         spread.lifetime = .keepAlways
         add(spread)
+        backpack.tap()
+        XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars["Add screenshots"].buttons["Close"].tap()
+        XCTAssertTrue(backpack.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testHomeOpensSproutAndKeepsTheOfflineAnswerAvailable() {
