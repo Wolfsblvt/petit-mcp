@@ -825,9 +825,9 @@
       const complete = Number.isFinite(option.total_proceeds);
       const total = complete ? option.total_proceeds : option.known_proceeds;
       if (!Number.isFinite(total)) return null;
-      const estimate = element("div", "", "harvest-slip");
+      const estimate = element("div", "", "worked-price-slip");
       estimate.append(element("p", complete ? "Harvest estimate" : "Priced stacks only", "label"),
-        element("p", total.toLocaleString() + " Dough", "harvest-total"));
+        element("p", total.toLocaleString() + " Dough", "price-slip-total"));
       let where = "At home";
       if (row.visit_code) {
         where = option.lines.some(line => line.sell_at === "home" && Number.isFinite(line.proceeds))
