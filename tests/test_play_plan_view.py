@@ -4537,12 +4537,16 @@ async def browser_specimen():
                     request_id, args = await dish_request(2, "edit_goal")
                     assert args == {"id": key, "changes": {"done": True}}
                     done = await client.call_tool("edit_goal", args)
+                    height = await frame.locator("main").evaluate("(surface) => surface.getBoundingClientRect().height")
                     await deliver(id=request_id, result={"structuredContent": done.structuredContent})
                     request_id, args = await dish_request(3, "what_should_i_do_next")
                     assert args == {**options, "first_goal_id": None, "visit_estimates": {}, "minutes": 9}
+                    assert await frame.locator("#card").is_hidden()
+                    assert await frame.locator("main").evaluate("(surface) => surface.getBoundingClientRect().height") >= height
                     await deliver(id=request_id, result={"isError": True})
                     await frame.get_by_text("Couldn’t refresh the plan.", exact=False).wait_for()
                     assert await frame.locator("#card").is_hidden()
+                    assert await frame.locator("main").evaluate("(surface) => surface.getBoundingClientRect().height") < height
                     await frame.get_by_role("button", name="Recheck plan").click()
                     request_id, retry = await dish_request(4, "what_should_i_do_next")
                     assert retry == args
