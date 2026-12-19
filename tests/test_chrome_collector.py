@@ -65,6 +65,10 @@ class ChromeCollector(unittest.TestCase):
             chrome_collector.record({**operation, "result": {**result, "days_claimed": False}}, self.role, self.journal)
         expired = chrome_collector.record({**operation, "result": {"status": "sign_in_required"}}, self.role, self.journal)
         self.assertEqual(expired["status"], "regular_chrome_sign_in_required")
+        blocked = chrome_collector.record({**operation, "result": {"status": "planet_card_unverified"}}, self.role, self.journal)
+        self.assertEqual(blocked["status"], "planet_card_unverified")
+        self.assertEqual(blocked["last_success_at"], saved["last_success_at"])
+        self.assertIn("Read the selected Planet Card", connection_status(self.state)["local_refresh"]["web_check_in"]["action"])
         with self.journal.open() as db:
             reading = checkin.saved(db)
         self.assertIs(reading["checked_in"], False)

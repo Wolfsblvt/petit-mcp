@@ -108,11 +108,10 @@ async function collect(source) {
             if (cardStatus === "refreshed") {
                 const {page, info, event} = settings.check_in;
                 statuses.push(await observe("record_check_in", page, readCheckIn, [page, info, event]));
-            } else if (source === "web_check_in") {
-                const status = cardStatus === "regular_chrome_sign_in_required" ? "sign_in_required" : cardStatus;
-                const result = {status: ["sign_in_required", "browser_in_use", "different_planet"].includes(status)
-                    ? status : "no_complete_observation"};
-                await chrome.runtime.sendNativeMessage(nativeHost, {operation: "record_check_in", result});
+            } else {
+                await chrome.runtime.sendNativeMessage(nativeHost, {
+                    operation: "record_check_in", result: {status: "planet_card_unverified"}
+                });
             }
         }
     }

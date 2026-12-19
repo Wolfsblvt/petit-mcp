@@ -155,6 +155,10 @@ test("the verified Card gates a check-in status read and only the reward fields 
     ]);
     const differentPlanet = await fixture({includeCheckIn: true, cardStatus: "different_planet"});
     assert.equal(differentPlanet.some(call => call[1] === checkIn.page), false);
+    assert.deepEqual(differentPlanet.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
+    const signedOut = await fixture({includeCheckIn: true, cardStatus: "regular_chrome_sign_in_required",
+                                     requested: ["web_check_in"]});
+    assert.deepEqual(signedOut.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
 });
 
 test("an unavailable host opens no tab and a player taking over keeps their tab", async () => {
