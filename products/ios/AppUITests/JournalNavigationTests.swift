@@ -5510,6 +5510,10 @@ final class JournalNavigationTests: XCTestCase {
         wrong.isInverted = true
         wait(for: [wrong], timeout: 5)
         XCTAssertTrue(home.label.contains("Quiet Landing"), app.debugDescription)
+        settings()
+        XCTAssertTrue(app.staticTexts["HoYoLAB showed a different planet or region. Open the Planet Card to select yours."]
+            .waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Done"].tap()
         app.terminate()
 
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
@@ -5519,6 +5523,8 @@ final class JournalNavigationTests: XCTestCase {
         let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
         wait(for: [renamed], timeout: 20)
         settings()
+        XCTAssertTrue(app.staticTexts["Planet Card checked. See the saved reading date for its age."]
+            .waitForExistence(timeout: 10), app.debugDescription)
         changeSwitch(background, to: "0")
         app.buttons["Done"].tap()
         XCTAssertTrue(home.label.contains("Lantern Landing"), app.debugDescription)

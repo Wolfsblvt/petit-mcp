@@ -233,15 +233,33 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
 
-    /// The system may grant a short background opportunity. Check one due Card with the same role and permission boundary.
-    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal, allowed: @escaping @Sendable () -> Bool) async {
-        guard allowed(), canCheckAutomatically, !Task.isCancelled else { return }
+    enum BackgroundCheck: String, Codable {
+        case checked, differentPlanet, incomplete
+
+        var message: String {
+            switch self {
+            case .checked: "Planet Card checked. See the saved reading date for its age."
+            case .differentPlanet: "HoYoLAB showed a different planet or region. Open the Planet Card to select yours."
+            case .incomplete: "No complete Planet Card came back. Open the Planet Card to check the connection."
+            }
+        }
+    }
+
+    /// Return a receipt only for an attempted check, using the same role and permission boundary as active play.
+    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal,
+                               allowed: @escaping @Sendable () -> Bool) async -> BackgroundCheck? {
+        guard allowed(), canCheckAutomatically, !Task.isCancelled else { return nil }
         do {
-            guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60) else { return }
-            _ = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed)
+            guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60) else { return nil }
+            let updated = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed)
+            guard updated != nil else { return nil }
+            return .checked
+        } catch CardError.differentPlanet {
+            return allowed() && !Task.isCancelled ? .differentPlanet : nil
+        } catch is CancellationError {
+            return nil
         } catch {
-            // The existing dated reading remains usable. Reopen the Card in the app to see connection errors.
-            if !Task.isCancelled { NSLog("Background Planet Card check could not complete.") }
+            return allowed() && !Task.isCancelled ? .incomplete : nil
         }
     }
 

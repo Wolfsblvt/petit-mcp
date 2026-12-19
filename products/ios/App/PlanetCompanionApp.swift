@@ -30,7 +30,13 @@ struct PlanetCompanionApp: App {
     nonisolated static let enabledKey = "allowBackgroundReadingChecks"
     nonisolated static let cardKey = "backgroundReadingCard"
     nonisolated static let lastOpportunityKey = "lastBackgroundReadingOpportunity"
+    nonisolated static let lastCardAttemptKey = "lastBackgroundCardAttempt"
     nonisolated static let openingCardKey = "allowOpeningPlanetCardChecks"
+
+    struct CardAttempt: Codable {
+        let finishedAt: Date
+        let outcome: PlanetCardBrowser.BackgroundCheck
+    }
 
     nonisolated static func currentPermission(_ key: String) -> @Sendable () -> Bool {
         let revisionKey = key + "Revision"
@@ -87,7 +93,10 @@ struct PlanetCompanionApp: App {
         let selected = try? JSONDecoder().decode(PlanetReading.Role.self, from: data)
         let role = data.isEmpty && roles.count == 1 ? roles.first : selected.flatMap { roles.contains($0) ? $0 : nil }
         guard let role else { return }
-        await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal, allowed: allowed)
+        guard let outcome = await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal, allowed: allowed),
+              allowed(), !Task.isCancelled,
+              let receipt = try? JSONEncoder().encode(CardAttempt(finishedAt: .now, outcome: outcome)) else { return }
+        UserDefaults.standard.set(receipt, forKey: lastCardAttemptKey)
     }
 }
 
@@ -98,6 +107,7 @@ struct ReadingRefreshSettings: View {
     @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
     @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
     @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
+    @AppStorage(BackgroundReadings.lastCardAttemptKey) private var lastCardAttempt = Data()
     @State private var schedulingUnavailable = false
 
     var body: some View {
@@ -126,6 +136,10 @@ struct ReadingRefreshSettings: View {
                     } else if enabled {
                         Text("Waiting for iOS to grant a background opportunity.")
                             .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let attempt = try? JSONDecoder().decode(BackgroundReadings.CardAttempt.self, from: lastCardAttempt) {
+                        LabeledContent("Last background Planet Card check", value: attempt.finishedAt.formatted())
+                        Text(attempt.outcome.message).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("While you’re away")

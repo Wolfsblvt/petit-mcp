@@ -212,6 +212,7 @@ struct PlanetJournalView: View {
                         BackgroundReadings.changePermission(false, for: BackgroundReadings.enabledKey)
                         BackgroundReadings.changePermission(false, for: BackgroundReadings.openingCardKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
+                        UserDefaults.standard.removeObject(forKey: BackgroundReadings.lastCardAttemptKey)
                         BackgroundReadings.schedule()
                         ForegroundMarket.shared.retireLiveChecks(for: marketGrant)
                         await cardJournal.stopAutomaticCardChecks()
