@@ -1283,14 +1283,17 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                        crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
-                                       find_stops: bool = False) -> dict[str, Any]:
-        """Compare a recipe with dated counts and show the largest counted batch. Set find_stops for missing ingredient locations."""
+                                       find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:
+        """Compare a recipe with dated counts. If the player gives a count in follow-up, pass it by catalogue item ID
+        in counts_for_this_check to use it for this answer without saving it. Zero is a reported count.
+        Set find_stops for missing ingredient locations."""
         player = player_subject()
         recipe = await recipes.plan(slug, crafts, language)
         if recipe["status"] != "ok":
             return recipe
         plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts,
-                                 reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
+                                 reports=visits.GiftReports(await journal.gift_times(player, uid, server)),
+                                 counts_for_this_check=counts_for_this_check)
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan
