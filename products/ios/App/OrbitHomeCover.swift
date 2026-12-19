@@ -44,6 +44,7 @@ struct OrbitHomeCover<Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
+    var pullToAsk: (() -> Void)?
     let openPlace: (PlayGoalScope, String, String) -> Void
     @ViewBuilder let actions: () -> Actions
     private struct ReadingSelection: Hashable {
@@ -55,7 +56,9 @@ struct OrbitHomeCover<Actions: View>: View {
     @State private var reading: PlanetReading?
     @State private var landmarks: [JournalLandmark] = []
     @GestureState private var drag = 0.0
+    @GestureState private var sproutPull: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let sproutPullThreshold: CGFloat = 98
 
     private var name: String { reading?.planetName ?? (initial.map { "Planet \($0.role.uid)" } ?? "Dear Little Planet") }
 
@@ -182,18 +185,38 @@ struct OrbitHomeCover<Actions: View>: View {
                     .accessibilityLabel("Open \(pin.landmark.name)")
                 }
             }
+            .offset(y: reduceMotion ? 0 : min(sproutPull * 0.45, 70))
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .overlay(alignment: .top) {
+                if sproutPull >= sproutPullThreshold {
+                    Text("Release to ask Sprout")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 14)
                 .updating($drag) { value, state, _ in
                     if abs(value.translation.width) > abs(value.translation.height) {
                         state = Double(value.translation.width / max(100, diameter)) * .pi
+                    } else {
+                        state = 0
                     }
+                }
+                .updating($sproutPull) { value, state, _ in
+                    state = pullToAsk != nil && value.translation.height > abs(value.translation.width)
+                        ? value.translation.height : 0
                 }
                 .onEnded { value in
                     if abs(value.translation.width) > abs(value.translation.height) {
                         withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
                             bearing += Double(value.translation.width / max(100, diameter)) * .pi
                         }
+                    } else if value.translation.height >= sproutPullThreshold {
+                        pullToAsk?()
                     }
                 })
         }

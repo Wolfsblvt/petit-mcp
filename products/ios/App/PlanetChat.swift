@@ -33,6 +33,7 @@ struct PlanetChat: View {
     var targetDough: Int?
     var travel = SaleTravel()
     var entry = SproutEntry.device
+    var focusDraftOnOpen = false
     @State private var showingQuestions = false
     @State private var showingAnswer = false
     @State private var providerSetup: SproutEntry?
@@ -97,7 +98,8 @@ struct PlanetChat: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: currentCards, goals: goals, sample: sample, provider: .device,
-                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue, draft: openingQuestion)
+                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
+                                focusDraftOnOpen: focusDraftOnOpen && entry == .device, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
@@ -926,6 +928,9 @@ private struct ApplePlanetChat: View {
     var offlineAnswer: Button<Text>? = nil
     var savedGoal: PlayGoal?
     var clue: CollectionSearch?
+    var focusDraftOnOpen = false
+    @FocusState private var draftFocused: Bool
+    @State private var openedDraft = false
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var connectionCards: [PlanetReading] = []
@@ -996,6 +1001,7 @@ private struct ApplePlanetChat: View {
                               text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                         .disabled(captureBusy)
+                        .focused($draftFocused)
                         .accessibilityIdentifier("planet-chat-draft")
                     if let response { Button("Stop response") { response.cancel() } }
                     else if canKeepJournalPage {
@@ -1033,6 +1039,11 @@ private struct ApplePlanetChat: View {
         }
         #endif
         .task(id: attempt) { await connect() }
+        .onChange(of: catalogue != nil) { _, available in
+            guard available, focusDraftOnOpen, !openedDraft else { return }
+            openedDraft = true
+            draftFocused = true
+        }
         .onDisappear {
             response?.cancel()
             if let connection { Task { await connection.close() } }

@@ -57,7 +57,8 @@ struct PlanetJournalView: View {
     @State private var undoingCard = false
     @State private var tookBackCard = false
     private enum OrbitDestination {
-        case today, journal, sprout, market, sample
+        case today, journal, market, sample
+        case sprout(focusDraft: Bool)
         case reading(FirstMoveView.Planet)
         case place(PlayGoalScope, String, String)
     }
@@ -511,9 +512,12 @@ struct PlanetJournalView: View {
             FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
         case .journal:
             MemoryBookView(files: journal, cards: cardJournal, planets: planets)
-        case .sprout:
-            if planets.isEmpty { PlanetChat(scope: .personal, cards: [], goals: .device, entry: sproutEntry) }
-            else { SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry) }
+        case .sprout(let focusDraft):
+            if planets.isEmpty {
+                PlanetChat(scope: .personal, cards: [], goals: .device, entry: sproutEntry, focusDraftOnOpen: focusDraft)
+            } else {
+                SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry, focusDraftOnOpen: focusDraft)
+            }
         case .market:
             HomeShopView(screenshots: marketScreenshots)
         case .sample:
@@ -868,9 +872,11 @@ struct PlanetJournalView: View {
                             findingPlanetInBook: Bool = false,
                             openAlmanac: @escaping () -> Void) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
+        let canAskSprout = !loading && !importing
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions,
+                       pullToAsk: !bookNavigation && canAskSprout ? { orbitDestination = .sprout(focusDraft: true) } : nil,
                        openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)
                        }) {
@@ -917,7 +923,7 @@ struct PlanetJournalView: View {
                         .font(.footnote)
                 }
                 // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
-                Button { orbitDestination = .sprout } label: {
+                Button { orbitDestination = .sprout(focusDraft: false) } label: {
                     HStack(spacing: 12) {
                         if let mark = firstEvening ? Self.sproutMarkOnDark : Self.sproutMarkOnLight {
                             Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
@@ -933,7 +939,7 @@ struct PlanetJournalView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("k", modifiers: .command)
-                .disabled(loading || importing)
+                .disabled(!canAskSprout)
                 .accessibilityLabel("Ask Sprout")
                 if !bookNavigation {
                     HStack(spacing: 4) {
@@ -1130,15 +1136,18 @@ private struct SproutJournals: View {
     let files: DeviceJournal
     let cards: DeviceJournal
     let entry: SproutEntry
+    var focusDraftOnOpen = false
 
     var body: some View {
         List {
-            NavigationLink("My journal") { PlanetChat(scope: .personal, cards: [], goals: .device, entry: entry) }
+            NavigationLink("My journal") {
+                PlanetChat(scope: .personal, cards: [], goals: .device, entry: entry, focusDraftOnOpen: focusDraftOnOpen)
+            }
             Section("Planet journals") {
                 ForEach(planets, id: \.self) { planet in
                     let journal = planet.origin == .planetCard ? cards : files
                     NavigationLink {
-                        SproutPlanetChat(role: planet.role, journal: journal, entry: entry)
+                        SproutPlanetChat(role: planet.role, journal: journal, entry: entry, focusDraftOnOpen: focusDraftOnOpen)
                     } label: {
                         PlanetJournalView.PlanetLabel(role: planet.role, journal: journal, updating: false)
                     }
@@ -1153,6 +1162,7 @@ private struct SproutPlanetChat: View {
     let role: PlanetReading.Role
     let journal: DeviceJournal
     let entry: SproutEntry
+    var focusDraftOnOpen = false
     @State private var opened: (PlayGoalScope, [PlanetReading])?
     @State private var failed = false
     @State private var attempt = 0
@@ -1160,7 +1170,7 @@ private struct SproutPlanetChat: View {
     var body: some View {
         Group {
             if let opened {
-                PlanetChat(scope: opened.0, cards: opened.1, goals: .device, entry: entry)
+                PlanetChat(scope: opened.0, cards: opened.1, goals: .device, entry: entry, focusDraftOnOpen: focusDraftOnOpen)
             } else if failed {
                 VStack {
                     Text("Couldn’t open this planet.")

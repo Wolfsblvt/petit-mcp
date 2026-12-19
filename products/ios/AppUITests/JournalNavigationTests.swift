@@ -231,6 +231,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testPullPlanetDownOpensSproutAndReturnsToOrbit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+
+        let greeting = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(greeting.waitForExistence(timeout: 10), app.debugDescription)
+        let planet = greeting.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: 85))
+        planet.press(forDuration: 0.05, thenDragTo: planet.withOffset(CGVector(dx: 0, dy: 125)))
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
+
+        goBack(in: app)
+        XCTAssertTrue(greeting.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Ask Sprout"].exists)
+    }
+
     func testOrbitOpensEachPrimaryRoomIndependently() {
         continueAfterFailure = false
         let app = XCUIApplication()
