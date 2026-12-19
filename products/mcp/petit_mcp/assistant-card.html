@@ -497,6 +497,9 @@
         : id === "source" ? "Tell your assistant which reading source to use." : "Tell your assistant which shop label to use.", "source"));
     }
     function setPending(request) {
+      if (!request && pending?.receipt) {
+        byId("status").parentElement.style.removeProperty("min-height");
+      }
       pending = request;
       const controls = ".goal-choice, .comparison fieldset, .comparison button, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
@@ -837,8 +840,15 @@
             !toolArguments.crafts_by_goal) args.keep_in_bag = {};
       }
       // Hide advice based on the old journal until the refreshed plan arrives.
-      if (receipt) status((receipt.text ?? receipt) + " Rechecking your plan…");
-      else planetStatus("Opening the " + viewName + " for " + label + "…");
+      if (receipt) {
+        const surface = byId("status").parentElement;
+        if (!byId("card").hidden) {
+          surface.style.minHeight = Math.ceil(surface.getBoundingClientRect().height) + "px";
+        }
+        status((receipt.text ?? receipt) + " Rechecking your plan…");
+      } else {
+        planetStatus("Opening the " + viewName + " for " + label + "…");
+      }
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes, reveal, receipt});
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }
