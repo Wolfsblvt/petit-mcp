@@ -188,25 +188,7 @@ struct PlanetJournalView: View {
                 orbitPage(planets: planets)
             }
             .safeAreaInset(edge: .bottom) {
-                if clearingSignIn {
-                    ProgressView("Clearing website data…").padding()
-                } else if websiteReset == .cleared {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Website data cleared").font(.headline)
-                        Text("Saved readings, plans and prices are still here. Switching accounts? Check your shop history first. Bids have no planet ID.")
-                            .font(.subheadline)
-                        HStack {
-                            Button("Review home crop bids") {
-                                websiteReset = .idle
-                                destination = .shop(reminderEnd: nil)
-                            }
-                            Spacer()
-                            Button("Done") { websiteReset = .idle }
-                        }
-                    }
-                    .padding()
-                    .background(.regularMaterial)
-                }
+                websiteResetNotice
             }
             .onDisappear {
                 atHome = false
@@ -218,28 +200,7 @@ struct PlanetJournalView: View {
                 }
             }
             .toolbar {
-                #if targetEnvironment(simulator)
-                if ProcessInfo.processInfo.arguments.contains("-JournalWidgetLinkInRoom") {
-                    Button { requests.openWidgetLink(JournalWidgetRoute.landmark) } label: {
-                        Label("Open widget link", systemImage: "link").labelStyle(.iconOnly)
-                    }
-                }
-                #endif
-                ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
-                    .disabled(loading || importing)
-                Menu("Connection") {
-                    Button("Your planet", action: openPlanetOverview)
-                        .accessibilityIdentifier("open-planet-overview")
-                    Picker("Sprout chat provider", selection: $sproutEntry) {
-                        ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
-                    }
-                    Button("Manage saved data") { managingData = true }
-                    .disabled(loading || importing || clearingSignIn)
-                    Button("Reading refresh settings") { showingReadingSettings = true }
-                        .disabled(loading || clearingSignIn)
-                    Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
-                        .disabled(clearingSignIn)
-                }
+                journalToolbar(planets: planets)
             }
             .confirmationDialog("Clear Planet Card and Starmigo sign-ins on this device?", isPresented: $confirmingSignOut) {
                 Button("Clear sign-in", role: .destructive) {
@@ -360,6 +321,56 @@ struct PlanetJournalView: View {
         }
     }
     #endif
+
+    @ViewBuilder private var websiteResetNotice: some View {
+        if clearingSignIn {
+            ProgressView("Clearing website data…").padding()
+        } else if websiteReset == .cleared {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Website data cleared").font(.headline)
+                Text("Saved readings, plans and prices are still here. Switching accounts? Check your shop history first. Bids have no planet ID.")
+                    .font(.subheadline)
+                HStack {
+                    Button("Review home crop bids") {
+                        websiteReset = .idle
+                        destination = .shop(reminderEnd: nil)
+                    }
+                    Spacer()
+                    Button("Done") { websiteReset = .idle }
+                }
+            }
+            .padding()
+            .background(.regularMaterial)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private func journalToolbar(planets: [FirstMoveView.Planet]) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .automatic) {
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-JournalWidgetLinkInRoom") {
+                Button { requests.openWidgetLink(JournalWidgetRoute.landmark) } label: {
+                    Label("Open widget link", systemImage: "link").labelStyle(.iconOnly)
+                }
+            }
+            #endif
+            ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
+                .disabled(loading || importing)
+            Menu("Connection") {
+                Button("Your planet", action: openPlanetOverview)
+                    .accessibilityIdentifier("open-planet-overview")
+                Picker("Sprout chat provider", selection: $sproutEntry) {
+                    ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
+                }
+                Button("Manage saved data") { managingData = true }
+                    .disabled(loading || importing || clearingSignIn)
+                Button("Reading refresh settings") { showingReadingSettings = true }
+                    .disabled(loading || clearingSignIn)
+                Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
+                    .disabled(clearingSignIn)
+            }
+        }
+    }
 
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
                             initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
