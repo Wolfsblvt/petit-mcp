@@ -364,11 +364,11 @@ Verify two scheduled runs with `get_connection_status` in the connected assistan
 
 This Linux preview uses the existing sign-ins in regular Chrome. It opens inactive tabs for the official Planet Card, web check-in and Starmigo. It reads the configured planet and region from the Card and then reads check-in status for that HoYoLAB account. Starmigo has its own sign-in. Taking over a collecting tab stops collection and leaves the tab with you. Chrome keeps the sign-ins. The extension sends selected fields through [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) to the local player journal.
 
-From a persistent source checkout, use an existing private collector directory and a fresh extension directory. Run the first command, then load that directory with **Load unpacked** in `chrome://extensions`. Use that extension’s exact ID in the second command along with the intended planet and Chrome configuration directory.
+From a persistent source checkout, use an existing private collector directory and a fresh extension directory. Run the first command, then load that directory with **Load unpacked** in `chrome://extensions`. Use that extension’s exact ID in the second command along with the intended planet and Chrome user-data directory. In `chrome://version`, take the parent of **Profile Path**. For example, if it ends in `google-chrome/Profile 1`, pass `google-chrome`. For Chrome started with a custom user-data directory, use that directory.
 
 ```bash
 uv run --locked python -m petit_mcp.chrome_collector stage . /private/petit-browser
-uv run --locked python -m petit_mcp.chrome_collector register /path/to/regular/chrome/config /private/player PLANET_UID SERVER EXTENSION_ID
+uv run --locked python -m petit_mcp.chrome_collector register /path/to/chrome/user-data /private/player PLANET_UID SERVER EXTENSION_ID
 ```
 
 In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Open Starmigo and check that it shows your intended game's shop. Then choose **Read game data** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. Use `petit-connect --status --state-dir /private/player` to confirm which dates advanced. If a board read fails, the new home quote remains usable. A board saved from an earlier visit is excluded from that price comparison.
@@ -377,7 +377,7 @@ While Chrome is running, the extension’s native host can also receive **Refres
 
 The preview still needs independent review and a read through a signed-in regular Chrome installation.
 
-To remove the connection, remove the extension in Chrome, then remove its exact `com.wolfsblvt.petit_planet.json` manifest from the selected Chrome configuration’s `NativeMessagingHosts` directory and the `petit-chrome-host` launcher from the private player directory. Keep the saved readings.
+To remove the connection, remove the extension in Chrome, then remove its exact `com.wolfsblvt.petit_planet.json` manifest from the Chrome user-data directory’s `NativeMessagingHosts` directory and the `petit-chrome-host` launcher from the private player directory. Keep the saved readings.
 
 ### Refresh on demand
 
