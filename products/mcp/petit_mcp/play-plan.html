@@ -1710,18 +1710,8 @@
     }
 
     function marketRefreshButton() {
-      return readingRefreshButton("market", "Refresh market", "Reading Starmigo…", result => {
-        if (result.status === "partial") {
-          const missing = Array.isArray(result.missing_boards) ? result.missing_boards : [];
-          const crops = missing.includes("crop_list");
-          const seeds = missing.includes("seed_list");
-          if (crops && seeds) return "Shop refreshed. Neither board was confirmed for this visit.";
-          if (crops) return "Shop refreshed. No new crop buyer board was confirmed.";
-          if (seeds) return "Shop refreshed. No new seed board was confirmed.";
-          return "Shop refreshed. Some boards are still unconfirmed.";
-        }
-        return result.status === "refreshed" ? "Market refreshed." : null;
-      });
+      return readingRefreshButton("market", "Refresh market", "Reading Starmigo…", marketRefreshDescription,
+        text => choose("this visit", {}, null, {text}));
     }
 
     function showPlanetCardRefresh(plan) {
@@ -1734,84 +1724,7 @@
           return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
         }
         return "Planet Card refreshed.";
-      }, selected));
-    }
-
-    function savedRefreshResult(source, before, status, selected) {
-      const advanced = (key, at) => Number.isFinite(Date.parse(at)) &&
-        (!before[key] || Date.parse(at) > Date.parse(before[key]));
-      if (source === "market") {
-        const views = status?.market_views;
-        if (!advanced("shop", views?.shop?.observed_at)) return null;
-        const missing = ["crop_list", "seed_list"].filter(kind =>
-          !views[kind]?.same_visit_as_shop || !advanced(kind, views[kind].observed_at));
-        return {status: missing.length ? "partial" : "refreshed", missing_boards: missing};
-      }
-      const cards = (status?.planet_cards ?? []).filter(card => !selected || samePlanet(card, selected));
-      const updated = cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at])
-        .filter(([key, at]) => advanced(key, at)).map(([key]) => key);
-      return updated.length ? {status: "refreshed", updated} : null;
-    }
-
-    function readingRefreshButton(source, label, loading, describeResult, selected = null) {
-      const controls = element("div", "", "options");
-      const button = element("button", label, "goal-choice");
-      const notice = element("p", "", "source");
-      notice.setAttribute("role", "status");
-      const check = element("button", "Check for new readings", "goal-choice");
-      check.type = "button";
-      check.hidden = true;
-      button.type = "button";
-      button.onclick = () => {
-        check.hidden = true;
-        notice.textContent = loading;
-        callCardTool("refresh_player_data", {source}, result => {
-          const waiting = result?.status === "refresh_unconfirmed" && result.previous_attempt_at !== undefined;
-          const awaitingReading = result?.status === "refresh_unconfirmed" && result.finished_at != null;
-          const needsSignIn = result?.status === "sign_in_required" && result.observed_at != null;
-          if (result?.source === source && (waiting || awaitingReading || needsSignIn)) {
-            const recoveryMessage = needsSignIn ? result.action || "Sign in again on the collector."
-              : awaitingReading ? "The collector finished. No newer reading is available here yet."
-              : "The collector may still be working. Check for new readings before refreshing again.";
-            notice.textContent = recoveryMessage;
-            check.onclick = () => {
-              notice.textContent = "Checking your saved readings…";
-              callCardTool("get_connection_status", {}, status => {
-                const found = savedRefreshResult(source, result.observed_at ?? {}, status, selected);
-                if (found) {
-                  choose("this visit", {}, null, {text: describeResult(found)});
-                  return;
-                }
-                const attempt = status?.collector_refresh?.[source];
-                const finished = Date.parse(attempt?.finished_at);
-                const previous = result.finished_at ?? result.previous_attempt_at;
-                if (attempt && Number.isFinite(finished) &&
-                    (previous === null || finished > Date.parse(previous))) {
-                  notice.textContent = attempt.status === "refreshed"
-                    ? "The collector finished. No newer reading is available here yet."
-                    : attempt.action || "The collector could not complete this read. Saved readings are still available.";
-                  return;
-                }
-                notice.textContent = !status ? "Couldn’t check your saved readings. Try checking again."
-                  : needsSignIn ? "No newer reading yet. " + recoveryMessage
-                  : awaitingReading ? recoveryMessage
-                  : "No newer reading yet. You can check again while the collector finishes.";
-              });
-            };
-            check.hidden = false;
-            return;
-          }
-          const text = result?.source === source ? describeResult(result) : null;
-          if (text) {
-            choose("this visit", {}, null, {text});
-            return;
-          }
-          notice.textContent = result?.source === source && typeof result.action === "string"
-            ? result.action : "Couldn’t confirm the refresh. Check with your assistant before trying again.";
-        });
-      };
-      controls.append(button, notice, check);
-      return controls;
+      }, text => choose("this visit", {}, null, {text}), selected));
     }
 
     function saleTargetEditor(target) {

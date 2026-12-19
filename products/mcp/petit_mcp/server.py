@@ -1012,11 +1012,20 @@ async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Langua
 
     Give a trip budget or select a planet for its recorded Dough.
     """
-    records = journal().ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
+    book = journal()
+    records = book.ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
     shop = get_market_observation("shop")
     board = get_market_observation("seed_list")
     result = await seed_shopping.plan(crops, shop, board, language, available_dough=available_dough, records=records)
+    if result["status"] == "planned" and collector_refresh_available(book.path.parent):
+        result["market_refresh_available"] = True
     return with_market_warning(result, shop, board)
+
+
+def collector_refresh_available(directory: Path) -> bool:
+    """Whether this private companion can ask its collector to read again."""
+    return not sample_active.get() and (
+        (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
 
 
 def with_market_warning(result: dict, *views: dict) -> dict:
@@ -1506,9 +1515,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         observed["planet_card"] = (min(card_times, key=datetime.fromisoformat) if card_times
                                    else book.last_planet_card_at(**roles[0]))
     home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
-    directory = book.path.parent
-    refresh_available = not sample_active.get() and (
-        (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
+    refresh_available = collector_refresh_available(book.path.parent)
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             "market_refresh_available": refresh_available,
             "planet_card_refresh_available": refresh_available,
