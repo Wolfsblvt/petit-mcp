@@ -1,0 +1,224 @@
+"""Use Chrome Native Messaging to save a single selected Planet Card locally."""
+
+import argparse
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import sqlite3
+import struct
+import sys
+
+from .account import now
+from .journal import Journal
+
+HOST = "com.wolfsblvt.petit_planet"
+SOURCE = "HoYoLAB Planet Card"
+READER_END = "\nreturn JSON.stringify(await readDisplayedCard(expectedRole));"
+MAX_MESSAGE = 1024 * 1024
+READ_FAILURES = {
+    "browser_in_use": "browser_in_use",
+    "browser_unavailable": "browser_unavailable",
+    "sign_in_required": "regular_chrome_sign_in_required",
+    "different_planet": "different_planet",
+    "card_changed": "different_planet",
+    "unavailable": "no_complete_observation",
+    "no_complete_observation": "no_complete_observation",
+}
+
+
+def read_message(stream):
+    """Read Chrome's one-request framing without copying malformed data to diagnostics."""
+    header = stream.read(4)
+    if len(header) != 4:
+        raise ValueError("Invalid native message.")
+    size, = struct.unpack("=I", header)
+    if not 0 < size <= MAX_MESSAGE:
+        raise ValueError("Invalid native message size.")
+    payload = stream.read(size)
+    if len(payload) != size:
+        raise ValueError("Incomplete native message.")
+    data = json.loads(payload)
+    if not isinstance(data, dict):
+        raise ValueError("Invalid native message.")
+    return data
+
+
+def write_message(stream, response):
+    payload = json.dumps(response, ensure_ascii=False).encode("utf-8")
+    stream.write(struct.pack("=I", len(payload)))
+    stream.write(payload)
+    stream.flush()
+
+
+def read_role(uid: str, server: str) -> dict:
+    if not re.fullmatch(r"[0-9]{1,20}", uid) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", server):
+        raise ValueError("Use the numeric Planet UID and its exact server identifier.")
+    return {"uid": uid, "server": server}
+
+
+def numbers(row: dict, keys: tuple[str, ...]) -> dict:
+    return {key: row[key] for key in keys if type(row.get(key)) is int and 0 <= row[key] < 2**53}
+
+
+def display_name(value) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= 200 and value.isprintable()
+
+
+def projected_facts(facts: dict) -> dict:
+    """Keep only the visible Card fields understood by the companion."""
+    kept = {}
+    if "profile" in facts:
+        profile = facts["profile"]
+        details = numbers(profile, ("level", "tree_level", "active_days"))
+        details.update({key: profile[key].strip() for key in ("planet", "galaxy") if display_name(profile.get(key))})
+        activity = {}
+        if isinstance(raw := profile.get("activity"), dict):
+            if type(raw.get("online_at_observation")) is bool:
+                activity["online_at_observation"] = raw["online_at_observation"]
+            for key in ("registered_at", "last_login_at"):
+                if isinstance(stamp := raw.get(key), str):
+                    try:
+                        if datetime.fromisoformat(stamp).utcoffset() is not None:
+                            activity[key] = stamp
+                    except ValueError:
+                        continue
+        if activity:
+            details["activity"] = activity
+        if details:
+            kept["profile"] = details
+    if "omnidex" in facts:
+        omnidex = facts["omnidex"]
+        details = numbers(omnidex, ("collected", "total", "score", "recent_score", "recent_achievement_score"))
+        if isinstance(categories := omnidex.get("categories"), list):
+            details["categories"] = [numbers(row, ("type_id", "collected", "total"))
+                                      for row in categories if isinstance(row, dict)]
+        if details:
+            kept["omnidex"] = details
+    if "neighbors" in facts and isinstance(rows := facts["neighbors"].get("entries"), list):
+        residents = [{"name": row["name"].strip(), **numbers(row, ("favor_level",))}
+                     for row in rows if isinstance(row, dict) and display_name(row.get("name"))]
+        if residents:
+            kept["neighbors"] = {"entries": residents, "returned_count": len(residents)}
+    return kept
+
+
+def record(message: dict, role: dict, journal: Journal) -> dict:
+    """Publish only a dated observation for the explicitly selected role."""
+    if message.get("operation") == "role":
+        return {"status": "ready", "role": role}
+    result = message.get("result")
+    if message.get("operation") != "record" or not isinstance(result, dict):
+        raise ValueError("Unknown native operation.")
+    outcome = result.get("status")
+    if not isinstance(outcome, str):
+        raise ValueError("Invalid observation outcome.")
+    if outcome in READ_FAILURES:
+        return journal.finish_refresh("planet_card", READ_FAILURES[outcome])
+    reading = result.get("reading")
+    if outcome != "ok" or not isinstance(reading, dict) or reading.get("source") != SOURCE:
+        raise ValueError("Invalid Planet Card reading.")
+    if reading.get("role") != role:
+        return journal.finish_refresh("planet_card", "different_planet")
+    facts = reading.get("facts")
+    allowed = {"profile", "omnidex", "neighbors"}
+    if not isinstance(facts, dict) or not facts or not facts.keys() <= allowed or not all(
+        isinstance(section, dict) and section for section in facts.values()
+    ):
+        raise ValueError("Invalid Planet Card sections.")
+    facts = projected_facts(facts)
+    if not facts:
+        return journal.finish_refresh("planet_card", "no_complete_observation")
+    complete = {"profile", "omnidex"} <= facts.keys()
+    journal.remember({
+        "role": role, "source": SOURCE, "facts": facts, "observed_at": now(),
+        "status": "ok" if complete else "partial",
+        "coverage": "Player-selected Planet Card in regular Chrome. Omnidex totals do not identify individual missing entries.",
+    })
+    return journal.finish_refresh("planet_card", "refreshed" if complete else "no_complete_observation")
+
+
+def stage_extension(root: Path, destination: Path) -> None:
+    """Stage an unpacked extension from the existing first-party Card reader."""
+    source = (root / "products/ios/App/read-planet-card.js").read_text(encoding="utf-8").rstrip()
+    if not source.endswith(READER_END):
+        raise ValueError("The Planet Card reader entry point has changed.")
+    destination.mkdir(parents=True, mode=0o700)
+    for name in ("manifest.json", "collector.js"):
+        shutil.copyfile(root / "products/chrome" / name, destination / name)
+    (destination / "read-planet-card.js").write_text(source.removesuffix(READER_END) + "\n", encoding="utf-8")
+
+
+def register_host(config: Path, state: Path, origin: str, role: dict) -> None:
+    """Write Linux Chrome's extension-scoped manifest and a private executable launcher."""
+    if not config.is_dir() or not state.is_dir():
+        raise ValueError("Choose the existing Chrome configuration and private collector directory.")
+    manifest = config / "NativeMessagingHosts" / (HOST + ".json")
+    launcher = state / "petit-chrome-host"
+    if manifest.exists() or launcher.exists():
+        raise ValueError("The collector is already registered. Inspect its current configuration before replacing it.")
+    manifest.parent.mkdir(mode=0o700, exist_ok=True)
+    command = [sys.executable, "-m", "petit_mcp.chrome_collector", "native",
+               str(state), role["uid"], role["server"], origin]
+    with open(launcher, "x", encoding="utf-8", newline="\n", opener=private_file(0o700)) as handle:
+        handle.write("#!/bin/sh\nexec " + shlex.join(command) + ' "$@"\n')
+    try:
+        with open(manifest, "x", encoding="utf-8", opener=private_file(0o600)) as handle:
+            json.dump({"name": HOST, "description": "Dear Little Planet Collector", "path": str(launcher),
+                       "type": "stdio", "allowed_origins": [origin]}, handle)
+    except OSError:
+        launcher.unlink()
+        raise
+
+
+def private_file(mode: int):
+    return lambda path, flags: os.open(path, flags, mode)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    stage = commands.add_parser("stage")
+    stage.add_argument("checkout", type=Path)
+    stage.add_argument("destination", type=Path)
+    register = commands.add_parser("register")
+    register.add_argument("chrome_config", type=Path)
+    register.add_argument("state", type=Path)
+    register.add_argument("uid")
+    register.add_argument("server")
+    register.add_argument("extension_id")
+    native = commands.add_parser("native")
+    native.add_argument("state", type=Path)
+    native.add_argument("uid")
+    native.add_argument("server")
+    native.add_argument("expected_origin")
+    native.add_argument("caller")
+    args = parser.parse_args()
+    if args.command == "native":
+        try:
+            if args.caller != args.expected_origin:
+                raise ValueError("Unexpected caller.")
+            role = read_role(args.uid, args.server)
+            response = record(read_message(sys.stdin.buffer), role, Journal(args.state / "companion.sqlite3"))
+        except (ValueError, OSError, sqlite3.Error):
+            response = {"status": "browser_unavailable"}
+        write_message(sys.stdout.buffer, response)
+        return
+    try:
+        if args.command == "stage":
+            stage_extension(args.checkout.resolve(), args.destination.resolve())
+        else:
+            if not sys.platform.startswith("linux") or not re.fullmatch(r"[a-p]{32}", args.extension_id):
+                raise ValueError("Register with the loaded Chrome extension ID on Linux.")
+            role = read_role(args.uid, args.server)
+            origin = "chrome-extension://" + args.extension_id + "/"
+            register_host(args.chrome_config.resolve(), args.state.resolve(), origin, role)
+    except (ValueError, OSError) as exc:
+        parser.exit(1, str(exc) + "\n")
+
+
+if __name__ == "__main__":
+    main()

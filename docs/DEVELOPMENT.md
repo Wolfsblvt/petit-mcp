@@ -213,6 +213,8 @@ Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the
 
 #### Sign in or reconnect the collector
 
+The experimental [regular Chrome collector](#regular-chrome-planet-card-preview) reads a selected Planet Card from an existing sign-in. The dedicated collector below still handles the market and web check-in.
+
 On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
 
 ```bash
@@ -357,6 +359,23 @@ exit "$result"
 For example, use a systemd user timer to start this Bash script at login and 15 minutes after each run finishes. Use absolute paths in the service. When both accounts are on one machine, use the authorized local receiver command in place of SSH. Keep the installation private to one player. The separate web check-in request reads the reward status without claiming anything. Each successful source travels even if another fails.
 
 Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. If the collector’s date has advanced and the MCP still shows the old date, check the export and import step. For an expired login, pause the timer, let the current run finish, [reconnect](#sign-in-or-reconnect-the-collector) and resume the timer after closing the sign-in window.
+
+#### Regular Chrome Planet Card preview
+
+This Linux preview uses the existing HoYoLAB sign-in in regular Chrome. It opens an inactive tab for the official Planet Card and reads only the configured planet and region. Taking over that tab stops the collection and leaves the tab with you. Chrome keeps the sign-in. The extension sends the displayed Card fields through [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) to the local player journal.
+
+From a persistent source checkout, use an existing private collector directory and a fresh extension directory. Run the first command, then load that directory with **Load unpacked** in `chrome://extensions`. Use that extension’s exact ID in the second command along with the intended planet and Chrome configuration directory.
+
+```bash
+uv run --locked python -m petit_mcp.chrome_collector stage . /private/petit-browser
+uv run --locked python -m petit_mcp.chrome_collector register /path/to/regular/chrome/config /private/player PLANET_UID SERVER EXTENSION_ID
+```
+
+In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Then choose **Read the Planet Card** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. A valid reading goes to the existing journal and its normal readings transfer. Use `petit-connect --status --state-dir /private/player` to confirm that the complete Card date advanced.
+
+This route covers Planet Card only. Market and web check-in still use their existing readers. The MCP’s on-demand refresh does not invoke this extension yet. The preview has synthetic protocol and reader tests. It still needs an independent review and a read through a signed-in regular Chrome installation.
+
+To remove the connection, remove the extension in Chrome, then remove its exact `com.wolfsblvt.petit_planet.json` manifest from the selected Chrome configuration’s `NativeMessagingHosts` directory and the `petit-chrome-host` launcher from the private player directory. Keep the saved readings.
 
 ### Refresh on demand
 
