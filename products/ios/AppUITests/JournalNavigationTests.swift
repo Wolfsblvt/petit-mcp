@@ -2,6 +2,39 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testFirstOrbitOffersConnectionSampleAndAnOfflinePage() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000098", region: "test_region", name: "Evening Landing",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+
+        let heading = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 10), app.debugDescription)
+        let find = app.buttons["Open HoYoLAB Planet Card"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(heading.label, "Dear little planet,")
+        XCTAssertEqual(find.label, "Find my planet")
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "First evening on Orbit"
+        opening.lifetime = .keepAlways
+        add(opening)
+
+        openJournalRow("Write a page", in: app)
+        XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Personal journal"].exists)
+        app.buttons["Close"].tap()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Try a 15-minute visit"].exists, app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        XCTAssertTrue(app.buttons["Review this card"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testHomeOpensSproutAndKeepsTheOfflineAnswerAvailable() {
         let app = XCUIApplication()
         app.launch()

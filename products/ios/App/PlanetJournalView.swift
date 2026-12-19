@@ -42,8 +42,9 @@ struct PlanetJournalView: View {
     @State private var removing: SharedScreenshots.Batch?
     @State private var orbitBearing = 0.0
     @State private var orbitReadingRevision = 0
+    @State private var writingFirstPage = false
     private enum OrbitDestination {
-        case today, journal, sprout, market
+        case today, journal, sprout, market, sample
         case reading(FirstMoveView.Planet)
         case place(PlayGoalScope, String, String)
     }
@@ -186,6 +187,11 @@ struct PlanetJournalView: View {
             .onDisappear {
                 atHome = false
                 if websiteReset == .cleared { websiteReset = .idle }
+            }
+            .sheet(isPresented: $writingFirstPage) {
+                WriteMemoryPage(scope: .personal, name: "Personal journal") { _ in
+                    orbitReadingRevision += 1
+                }
             }
             .toolbar {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
@@ -359,7 +365,7 @@ struct PlanetJournalView: View {
                 JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
             }
             .disabled(loading || importing)
-            if !loading && planets.isEmpty {
+            if !cover && !loading && planets.isEmpty {
                 NavigationLink {
                     SamplePlanetView()
                 } label: {
@@ -475,6 +481,8 @@ struct PlanetJournalView: View {
             else { SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry) }
         case .market:
             HomeShopView(screenshots: marketScreenshots)
+        case .sample:
+            SamplePlanetView()
         case .reading(let planet):
             SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal)
                 .onAppear { recentPlanet = planet }
@@ -525,19 +533,32 @@ struct PlanetJournalView: View {
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
                             openAlmanac: @escaping () -> Void) -> some View {
-        OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
-                       loading: loading, readingRevision: orbitReadingRevision, landscapeHeight: landscapeHeight,
+        let firstEvening = planets.isEmpty && !loading && errorMessage == nil
+        return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
+                       loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions,
                        openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)
                        }) {
             VStack(spacing: 10) {
-                if planets.isEmpty && !loading {
-                    Button(action: openPlanetCard) {
-                        OrbitHomeAction(title: "Open HoYoLAB Planet Card", symbol: "link")
+                if firstEvening {
+                    VStack(spacing: 4) {
+                        Text("No planet readings yet.").font(.subheadline)
+                        Button(action: openPlanetCard) {
+                            OrbitHomeAction(title: "Find my planet", symbol: "link", prominent: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("Open HoYoLAB Planet Card")
+                        .disabled(importing || clearingSignIn)
+                        HStack(spacing: 18) {
+                            Button("Sample planet") { orbitDestination = .sample }
+                                .accessibilityIdentifier("Explore a sample planet")
+                                .accessibilityHint("Try it offline without signing in.")
+                            Button("Write a page") { writingFirstPage = true }
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.subheadline.weight(.semibold))
                     }
-                    .buttonStyle(.plain)
-                    .disabled(importing || clearingSignIn)
                 } else if let initial {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
@@ -558,8 +579,8 @@ struct PlanetJournalView: View {
                         Image(systemName: "arrow.right").accessibilityHidden(true)
                     }
                     .padding(10).padding(.horizontal, 8)
-                    .foregroundStyle(Color(red: 0.19, green: 0.13, blue: 0.23))
-                    .background(Color(red: 1, green: 0.81, blue: 0.36), in: Capsule())
+                    .foregroundStyle(firstEvening ? .white : OrbitPalette.honeyInk)
+                    .background(firstEvening ? .white.opacity(0.14) : OrbitPalette.honey, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(loading || importing)

@@ -4,14 +4,17 @@ import PlanetCore
 struct OrbitHomeAction: View {
     let title: String
     let symbol: String
+    var prominent = false
 
     var body: some View {
         let label = Label(title, systemImage: symbol)
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, 8)
-            .foregroundStyle(.white)
-        if #available(iOS 26, *) {
+            .foregroundStyle(prominent ? OrbitPalette.honeyInk : .white)
+        if prominent {
+            label.background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 18))
+        } else if #available(iOS 26, *) {
             label.glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
         } else {
             label.background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
@@ -20,6 +23,9 @@ struct OrbitHomeAction: View {
 }
 
 enum OrbitPalette {
+    static let honey = Color(red: 1, green: 0.81, blue: 0.36)
+    static let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
+
     static var sky: LinearGradient {
         LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.29),
                                 Color(red: 0.16, green: 0.22, blue: 0.44),
@@ -35,6 +41,7 @@ struct OrbitHomeCover<Actions: View>: View {
     @Binding var bearing: Double
     let loading: Bool
     let readingRevision: Int
+    var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
     let openPlace: (PlayGoalScope, String, String) -> Void
@@ -112,11 +119,15 @@ struct OrbitHomeCover<Actions: View>: View {
 
     private var greeting: some View {
         VStack(spacing: 4) {
-            Text(reading?.planetName.map { "Dear \($0)," } ?? name)
+            Text(firstEvening ? "Dear little planet," : reading?.planetName.map { "Dear \($0)," } ?? name)
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("orbit-planet-name")
-            if let reading {
+            if firstEvening {
+                Text("Every little world has a story.")
+                    .font(.system(.subheadline, design: .serif).italic())
+                    .foregroundStyle(.white.opacity(0.85))
+            } else if let reading {
                 Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.footnote).foregroundStyle(.white.opacity(0.85))
             } else if !loading {
@@ -152,6 +163,8 @@ struct OrbitHomeCover<Actions: View>: View {
                     .position(center)
                 OrbitLandscape(rotation: bearing + drag)
                     .frame(width: diameter * 1.22, height: diameter * 1.22)
+                    .saturation(firstEvening ? 0.74 : 1)
+                    .opacity(firstEvening ? 0.87 : 1)
                     .position(center)
                     .accessibilityHidden(true)
                 orbitRing(diameter: diameter, front: true)
@@ -188,7 +201,8 @@ struct OrbitHomeCover<Actions: View>: View {
     }
 
     private func orbitRing(diameter: CGFloat, front: Bool) -> some View {
-        let ring = Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(front ? 0.92 : 0.55), lineWidth: 1.5)
+        let ring = Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(front ? 0.92 : 0.55),
+                                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: firstEvening ? [2, 6] : []))
             .frame(width: diameter * 1.28, height: diameter * 0.42)
         return ring
             .mask(alignment: front ? .bottom : .top) {
