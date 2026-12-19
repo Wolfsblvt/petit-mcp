@@ -2269,6 +2269,10 @@ async def browser_specimen():
                         assert reset["params"]["arguments"] == {**direct, "target_dough": None}
                         await deliver(id=reset["id"], result={"structuredContent": full_sale})
                         await frame.get_by_text("Visit code: Hill", exact=True).wait_for()
+                        away_quote = full_sale["harvest_comparison"]["complete_trips"][0]
+                        slip = frame.locator(".harvest-slip").first
+                        await slip.get_by_text(f'{away_quote["total_proceeds"]} Dough', exact=True).wait_for()
+                        assert await slip.get_by_text("buyer Hill", exact=False).count() == 1
                         await page.wait_for_function("requests.length === 4")
                         choices = frame.locator("#sale-travel")
                         await choices.get_by_role("button", name="Skip Hill").click()
@@ -2288,6 +2292,11 @@ async def browser_specimen():
                         await deliver(id=at_home["id"], result={"structuredContent": home_result})
                         await choices.get_by_text("Home bids only this visit").wait_for()
                         assert not home_result["harvest_comparison"]["complete_trips"]
+                        priced_home = home_result["harvest_comparison"]["home"]
+                        if not await slip.is_visible():
+                            await frame.locator("#rest > summary").click()
+                        await slip.get_by_text(f'{priced_home["total_proceeds"]} Dough', exact=True).wait_for()
+                        assert await slip.get_by_text("At home", exact=True).count() == 1
                         await page.wait_for_function("requests.length === 8")
                         await choices.get_by_role("button", name="Compare all buyers").click()
                         await page.wait_for_function("requests.length === 9")
