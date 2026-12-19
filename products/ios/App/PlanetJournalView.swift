@@ -14,6 +14,7 @@ struct PlanetJournalView: View {
     private static let sproutMarkOnDark = UIImage(named: "on-dark-2048x1581")
 
     @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
+    @AppStorage("preferOfflineTabletVisit") private var preferOfflineTabletVisit = false
     @State private var journal = DeviceJournal(.files)
     private let cardJournal = DeviceJournal.connectedCards
     @State private var savedCards: [PlanetReading.Role] = []
@@ -410,7 +411,7 @@ struct PlanetJournalView: View {
                 planetOverview(planets: planets, initial: initial, inBook: true)
             } else {
                 NavigationStack {
-                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
                         .scrollContentBackground(.hidden)
                         .navigationBarTitleDisplayMode(.inline)
                 }
@@ -1026,11 +1027,15 @@ struct PlanetJournalView: View {
 
     @ViewBuilder
     private func bookPage(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                          marketScreenshots: ScreenshotButton) -> some View {
+                          marketScreenshots: ScreenshotButton, cardInBook: Bool) -> some View {
         switch bookRoom {
         case .today:
-            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
-                          inBook: true, planChanged: { orbitReadingRevision += 1 })
+            if planets.isEmpty && !loading && errorMessage == nil && !preferOfflineTabletVisit {
+                FirstEveningBook(cardInBook: cardInBook) { preferOfflineTabletVisit = true }
+            } else {
+                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
+                              inBook: true, planChanged: { orbitReadingRevision += 1 })
+            }
         case .journal:
             journalRoom(planets: planets)
         case .market:
@@ -1698,6 +1703,67 @@ private struct SavedGoalSearch: View {
                 .font(.footnote).foregroundStyle(.secondary)
             if match.count > 1 { Text("See all \(match.count) matches").font(.subheadline) }
         }
+    }
+}
+
+/// A wide-screen first visit explains the game page before the player opens it.
+private struct FirstEveningBook: View {
+    let cardInBook: Bool
+    let openDevicePlan: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        GeometryReader { book in
+            let wide = book.size.width >= 580 && !textSize.isAccessibilitySize
+            let columns = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+            ScrollView {
+                columns {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Find your planet").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        step(1, "Open the game’s page", cardInBook
+                            ? "Find my planet opens HoYoLAB beside your planet. Its address stays visible."
+                            : "Find my planet opens the game’s page on HoYoLAB. Its address stays visible.")
+                        step(2, "Sign in and open your Planet Card", "You enter your sign-in on HoYoLAB.")
+                        step(3, "Review the reading", "Check the planet and its details before keeping the reading on this device.")
+                        Button("Plan on this device", action: openDevicePlan)
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("What stays here").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        fact("Your readings, pages and pictures stay on this device.")
+                        fact("Dear Little Planet has no account of its own.")
+                        fact("Sprout can answer on this device when the local model is available. If you choose a cloud provider, the app explains what it shares.")
+                        fact("Open Reading status for source controls, or Your planet to manage saved data.")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(22)
+            }
+        }
+    }
+
+    private func step(_ number: Int, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(number.formatted())
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .frame(width: 32, height: 32)
+                .background(.white.opacity(0.13), in: Circle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(detail).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func fact(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Image(systemName: "checkmark").accessibilityHidden(true)
+            Text(text)
+        }
+        .font(.subheadline)
     }
 }
 

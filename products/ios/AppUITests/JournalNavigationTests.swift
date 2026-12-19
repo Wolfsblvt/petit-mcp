@@ -96,6 +96,15 @@ final class JournalNavigationTests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
 
+        let guide = app.staticTexts["What stays here"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 10), app.debugDescription)
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "First evening beside Orbit on iPad"
+        opening.lifetime = .keepAlways
+        add(opening)
+        app.buttons["Plan on this device"].tap()
+        XCTAssertTrue(app.textFields["Minutes for this visit"].waitForExistence(timeout: 10), app.debugDescription)
+
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         let finding = app.staticTexts["Finding your planet"]
         let source = app.staticTexts["Sample Planet Card"]
