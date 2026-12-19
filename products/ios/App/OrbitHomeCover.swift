@@ -456,7 +456,8 @@ private struct OrbitMarketRing: View {
             }
         }
         .accessibilityAction(named: Text("Return to now")) { accessibleMinutes = 0 }
-        .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        // A scrub must consume its gesture before the button can open Market.
+        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($dragMinutes) { drag, minutes, transaction in
                 transaction.animation = nil
                 if abs(drag.translation.width) > abs(drag.translation.height) {

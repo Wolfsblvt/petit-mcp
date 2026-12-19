@@ -3092,6 +3092,8 @@ final class JournalNavigationTests: XCTestCase {
         add(ring)
         let marker = deadline.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         marker.press(forDuration: 0.05, thenDragTo: marker.withOffset(CGVector(dx: -100, dy: 0)))
+        XCTAssertFalse(app.navigationBars["Home crop bids"].exists, app.debugDescription)
+        XCTAssertTrue(deadline.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(deadline.value as? String, expected)
         XCTAssertTrue(orbit.exists)
         deadline.tap()
