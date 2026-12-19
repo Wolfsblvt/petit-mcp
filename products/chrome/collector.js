@@ -3,7 +3,9 @@ importScripts("read-planet-card.js", "read-market.js");
 const cardPage = "https://act.hoyolab.com/app/hyg-game-record/index.html";
 const nativeHost = "com.wolfsblvt.petit_planet";
 const alarmName = "read-planet-card";
-let collecting;
+const pending = new Map();
+let queued = Promise.resolve();
+let refreshPort;
 
 function isPage(value, expected) {
     try {
@@ -84,55 +86,72 @@ async function readCheckIn(page, info, event) {
     return {status: "ok", checked_in: data.is_sign, days_claimed: data.total_sign_day};
 }
 
-async function collect() {
-    const settings = await chrome.runtime.sendNativeMessage(nativeHost, {operation: "role"});
-    if (settings?.status !== "ready") return settings?.status ?? "browser_unavailable";
+async function observe(operation, page, reader, args, retry = [], findLogin = false) {
     let result;
     try {
-        result = await readTab(cardPage, readDisplayedCard, [settings.role], ["no_card", "no_region"], true);
+        result = await readTab(page, reader, args, retry, findLogin);
     } catch {
         result = {status: "browser_unavailable"};
     }
-    const receipt = await chrome.runtime.sendNativeMessage(nativeHost, {operation: "record", result});
-    const statuses = [receipt?.status];
-    if (receipt?.status === "refreshed" && settings.check_in) {
-        const {page, info, event} = settings.check_in;
-        let checkIn;
-        try {
-            checkIn = await readTab(page, readCheckIn, [page, info, event], [], false);
-        } catch {
-            checkIn = {status: "browser_unavailable"};
-        }
-        const checkInReceipt = await chrome.runtime.sendNativeMessage(nativeHost,
-            {operation: "record_check_in", result: checkIn});
-        statuses.push(checkInReceipt?.status);
-    }
-    if (settings.market && !statuses.includes("browser_in_use")) {
-        const {page, api} = settings.market;
-        let market;
-        try {
-            market = await readTab(page, readStarmigo, [page, api], [], false);
-        } catch {
-            market = {status: "browser_unavailable"};
-        }
-        const marketReceipt = await chrome.runtime.sendNativeMessage(nativeHost,
-            {operation: "record_market", result: market});
-        statuses.push(marketReceipt?.status);
-    }
-    return statuses.map(status => status ?? "browser_unavailable").find(status => status !== "refreshed") ?? "refreshed";
+    return (await chrome.runtime.sendNativeMessage(nativeHost, {operation, result}))?.status ?? "browser_unavailable";
 }
 
-function refresh() {
-    if (collecting) return collecting;
-    collecting = collect().catch(() => "browser_unavailable").then(async status => {
+async function collect(source) {
+    const settings = await chrome.runtime.sendNativeMessage(nativeHost, {operation: "role"});
+    if (settings?.status !== "ready") return settings?.status ?? "browser_unavailable";
+    const statuses = [];
+    if (source !== "market") {
+        const cardStatus = await observe("record", cardPage, readDisplayedCard,
+            [settings.role], ["no_card", "no_region"], true);
+        statuses.push(cardStatus);
+        if (source !== "planet_card" && settings.check_in) {
+            if (cardStatus === "refreshed") {
+                const {page, info, event} = settings.check_in;
+                statuses.push(await observe("record_check_in", page, readCheckIn, [page, info, event]));
+            } else if (source === "web_check_in") {
+                const status = cardStatus === "regular_chrome_sign_in_required" ? "sign_in_required" : cardStatus;
+                const result = {status: ["sign_in_required", "browser_in_use", "different_planet"].includes(status)
+                    ? status : "no_complete_observation"};
+                await chrome.runtime.sendNativeMessage(nativeHost, {operation: "record_check_in", result});
+            }
+        }
+    }
+    if ((source === "all" || source === "market") && settings.market && !statuses.includes("browser_in_use")) {
+        const {page, api} = settings.market;
+        statuses.push(await observe("record_market", page, readStarmigo, [page, api]));
+    }
+    return statuses.find(status => status !== "refreshed") ?? "refreshed";
+}
+
+function refresh(source = "all") {
+    if (pending.has(source)) return pending.get(source);
+    const task = queued.then(() => collect(source)).catch(() => "browser_unavailable").then(async status => {
         const badge = status === "refreshed" ? "" : status === "regular_chrome_sign_in_required" ? "Sign" : "!";
         await chrome.action.setBadgeText({text: badge});
         await chrome.action.setTitle({title: badge ? "Dear Little Planet · " + status.replaceAll("_", " ") : "Read game data"});
-    }).finally(() => { collecting = null; });
-    return collecting;
+    }).finally(() => { pending.delete(source); });
+    queued = task.catch(() => {});
+    pending.set(source, task);
+    return task;
+}
+
+function connectRefresh() {
+    if (refreshPort) return;
+    const port = chrome.runtime.connectNative(nativeHost);
+    refreshPort = port;
+    port.onMessage.addListener(({source}) => {
+        if (["planet_card", "web_check_in", "market"].includes(source)) return refresh(source);
+    });
+    port.onDisconnect.addListener(() => {
+        // Read lastError to retire Chrome's diagnostic. Retry at the next ordinary wake.
+        void chrome.runtime.lastError;
+        if (refreshPort === port) refreshPort = null;
+    });
+    port.postMessage({operation: "listen"});
 }
 
 async function schedule() {
+    connectRefresh();
     if (!await chrome.alarms.get(alarmName)) {
         await chrome.alarms.create(alarmName, {periodInMinutes: 15});
     }
@@ -140,6 +159,13 @@ async function schedule() {
 
 chrome.runtime.onInstalled.addListener(schedule);
 chrome.runtime.onStartup.addListener(schedule);
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === alarmName) return refresh(); });
-chrome.action.onClicked.addListener(refresh);
+chrome.alarms.onAlarm.addListener(alarm => {
+    if (alarm.name !== alarmName) return;
+    connectRefresh();
+    return refresh();
+});
+chrome.action.onClicked.addListener(() => {
+    connectRefresh();
+    return refresh();
+});
 schedule();

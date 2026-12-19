@@ -373,7 +373,9 @@ uv run --locked python -m petit_mcp.chrome_collector register /path/to/regular/c
 
 In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Open Starmigo and check that it shows your intended game's shop. Then choose **Read game data** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. Use `petit-connect --status --state-dir /private/player` to confirm which dates advanced. If a board read fails, the new home quote remains usable. A board saved from an earlier visit is excluded from that price comparison.
 
-The MCP’s on-demand refresh does not invoke this extension yet. The preview has synthetic protocol and reader tests. It still needs an independent review and a read through a signed-in regular Chrome installation.
+While Chrome is running, the extension’s native host can also receive **Refresh now** requests on the private `refresh.sock`. With a shared player directory, the host listens there and writes directly to the journal. If the collector and MCP use separate private directories on the same host, pass `--refresh-state /private/mcp-player` to `register`. The Chrome user needs access to both and must own the socket directory with mode 0700. The host transfers readings through the existing same-player import, including refresh results. Use one listener per directory. If there is a separate listener already running, it retains the socket until you stop it using its own service controls.
+
+The preview still needs independent review and a read through a signed-in regular Chrome installation.
 
 To remove the connection, remove the extension in Chrome, then remove its exact `com.wolfsblvt.petit_planet.json` manifest from the selected Chrome configuration’s `NativeMessagingHosts` directory and the `petit-chrome-host` launcher from the private player directory. Keep the saved readings.
 

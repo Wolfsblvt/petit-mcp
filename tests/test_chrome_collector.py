@@ -3,12 +3,16 @@
 from io import BytesIO
 import json
 from pathlib import Path
+import selectors
+import socket
+import subprocess
 import struct
+import sys
 import tempfile
 import unittest
 
 from petit_mcp import checkin, chrome_collector
-from petit_mcp.connection_status import connection_status
+from petit_mcp.connection_status import REFRESH_SOCKET, connection_status
 from petit_mcp.journal import Journal
 from petit_mcp.market import crop_quotes, saved_market
 
@@ -110,3 +114,47 @@ class ChromeCollector(unittest.TestCase):
         self.assertIn(' "$@"\n', launcher.read_text(encoding="utf-8"))
         with self.assertRaises(ValueError):
             chrome_collector.register_host(config, self.state, origin, self.role)
+
+    def test_separate_destination_imports_the_reading_and_its_receipt(self):
+        destination = self.state / "server"
+        destination.mkdir()
+        reading = {"role": self.role, "source": "HoYoLAB Planet Card", "facts": {
+            "profile": {"level": 1}, "omnidex": {"collected": 0},
+        }}
+        self.assertEqual(self.report(reading)["status"], "refreshed")
+        chrome_collector.publish_readings(self.journal, destination)
+
+        status = connection_status(destination)
+        self.assertEqual(status["planet_cards"][0]["uid"], "42")
+        self.assertEqual(status["collector_refresh"]["planet_card"]["status"], "refreshed")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux Chrome native messaging")
+    def test_registered_host_forwards_allowed_socket_requests_until_chrome_disconnects(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(dir="/tmp")))
+        config = directory / "chrome"
+        config.mkdir()
+        origin = "chrome-extension://" + "a" * 32 + "/"
+        chrome_collector.register_host(config, self.state, origin, self.role, directory)
+        process = self.enterContext(subprocess.Popen(
+            [str(self.state / "petit-chrome-host"), origin], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        ))
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            try:
+                chrome_collector.write_message(process.stdin, {"operation": "listen"})
+                self.assertTrue(selector.select(timeout=4), "Native host did not listen")
+                self.assertEqual(chrome_collector.read_message(process.stdout), {"status": "listening"})
+                path = directory / REFRESH_SOCKET
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+                    sender.sendto(b"not-a-source\n", str(path))
+                    sender.sendto(b"market\n", str(path))
+                self.assertTrue(selector.select(timeout=4), "Native host did not forward market")
+                self.assertEqual(chrome_collector.read_message(process.stdout), {"source": "market"})
+                process.stdin.close()
+                self.assertEqual(process.wait(timeout=4), 0)
+                self.assertFalse(path.exists())
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=4)

@@ -18,7 +18,7 @@ const market = {
 };
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
-                        cardStatus = "refreshed"} = {}) {
+                        cardStatus = "refreshed", requested = []} = {}) {
     const calls = [];
     const actions = {};
     let active = false;
@@ -66,6 +66,11 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
         runtime: {
             onInstalled: event("installed"),
             onStartup: event("startup"),
+            connectNative(host) {
+                assert.equal(host, "com.wolfsblvt.petit_planet");
+                return {onMessage: event("nativeMessage"), onDisconnect: event("nativeDisconnect"),
+                    postMessage(message) { assert.equal(message.operation, "listen"); }};
+            },
             async sendNativeMessage(host, message) {
                 assert.equal(host, "com.wolfsblvt.petit_planet");
                 if (message.operation === "record_check_in" || message.operation === "record_market") {
@@ -104,7 +109,11 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     };
     runInNewContext(marketReader, sandbox);
     runInNewContext(source, sandbox);
-    await actions.clicked();
+    if (requested.length) {
+        await Promise.all(requested.map(source => actions.nativeMessage({source})));
+    } else {
+        await actions.clicked();
+    }
     return calls;
 }
 
@@ -114,6 +123,12 @@ test("the configured Card is read in an inactive tab and sent to the local host"
         ["role", undefined], ["schedule", "read-planet-card", 15], ["open", cardPage, false],
         ["read", 7, "42"], ["close", 7], ["record", "ok"]
     ]);
+});
+
+test("the socket request refreshes only the requested source and shares simultaneous requests", async () => {
+    const calls = await fixture({includeCheckIn: true, includeMarket: true, requested: ["other", "market", "market"]});
+    assert.deepEqual(calls.filter(call => call[0] === "open"), [["open", market.page, false]]);
+    assert.equal(calls.filter(call => call[0] === "record_market").length, 1);
 });
 
 test("Starmigo keeps the home quote and the available board when the other board fails", async () => {
