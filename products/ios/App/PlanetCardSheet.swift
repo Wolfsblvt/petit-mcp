@@ -261,18 +261,18 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                 return .init(receipt: "This Card is no longer connected to the selected journal.")
             }
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60, force: true) else {
-                return .init(receipt: "A Card check is already running or live checks are unavailable. Open HoYoLAB Planet Card to check the connection.")
+                return .init(receipt: "A Card check may already be running, or live checks may be off. Try again shortly or tap Refresh Planet Card to check it yourself.")
             }
             guard let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
                   let latest = updated.first else {
-                return .init(receipt: "The Card connection changed during refresh. Use the last saved reading or reconnect.")
+                return .init(receipt: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection.")
             }
             return .init(receipt: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.",
                          readings: includeNames ? updated : updated.map(\.withoutProfileNames))
         } catch CardError.differentPlanet {
-            return .init(receipt: "The provider shows another planet or region. Open the matching Planet Card to reconnect.")
+            return .init(receipt: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page.")
         } catch {
-            return .init(receipt: "Couldn’t read this Card right now. Open HoYoLAB Planet Card to check sign-in. The saved readings remain available.")
+            return .init(receipt: "Couldn’t read this Card right now. Tap Refresh Planet Card to check your sign-in. You can still use the saved readings.")
         }
     }
 
