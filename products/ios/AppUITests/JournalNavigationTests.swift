@@ -70,7 +70,9 @@ final class JournalNavigationTests: XCTestCase {
             goBack(in: app)
         }
         let status = app.descendants(matching: .any)["planet-overview-reading-status"].firstMatch
-        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        let overviewMenu = app.collectionViews.containing(.any, identifier: "planet-overview-sprout").firstMatch
+        for _ in 0..<4 where !status.isHittable { overviewMenu.swipeUp() }
+        XCTAssertTrue(status.isHittable, app.debugDescription)
         status.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 10), app.debugDescription)
     }
