@@ -22,7 +22,16 @@
     const sourceLabels = {planet_card: "Planet Card", market: "Starmigo market", web_check_in: "HoYoLAB web check-in"};
     const sectionLabels = {profile: "Profile", activity: "Account activity", record_card: "Record card",
       omnidex: "Omnidex summary", categories: "Omnidex categories", neighbors: "Neighbor list"};
-    const needsCardCheck = attempt => attempt?.status === "no_complete_observation";
+    const incompleteReadings = {
+      planet_card: {status: "no_complete_observation", label: "No complete Card returned", headline: "No complete Planet Card returned.",
+        action: "Open the Planet Card on its collector and check the selected planet and region."},
+      web_check_in: {status: "no_personal_reading", label: "No personal reward status returned", headline: "No personal web check-in returned.",
+        action: "Open the web check-in on its collector and check that the rewards page shows your personal reward status."},
+    };
+    function incompleteReading(source, attempt) {
+      const reading = incompleteReadings[source];
+      return reading && reading.status === attempt?.status ? reading : undefined;
+    }
     function validStatus(data) {
       return ["has_observations", "no_saved_observations"].includes(data?.status) && Array.isArray(data.planet_cards) && data.market_views;
     }
@@ -73,9 +82,9 @@
       const panel = element("section", "", "connection-panel");
       const header = element("div", "", "setup-item-header");
       const status = attempt?.status === "sign_in_required" ? "Last attempt needed sign-in"
-        : source === "planet_card" && needsCardCheck(attempt) ? "No complete Card returned"
-        : attempt?.status === "refreshed" ? "Last attempt succeeded"
-        : attempt ? "Check last attempt" : "No attempt recorded";
+        : incompleteReading(source, attempt)?.label
+          ?? (attempt?.status === "refreshed" ? "Last attempt succeeded"
+            : attempt ? "Check last attempt" : "No attempt recorded");
       const badge = element("span", status, "gift-reaction connection-attempt");
       badge.dataset.status = attempt?.status ?? "unknown";
       header.append(element("h2", sourceLabels[source]), badge);
@@ -114,7 +123,7 @@
         }
       } else panel.append(record("Reward status", data.web_check_in_observed_at));
       if (attempt) panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + " · " + attempt.status.replaceAll("_", " "), "source"));
-      if (attempt?.action && attempt.status !== "sign_in_required" && !(source === "planet_card" && needsCardCheck(attempt)))
+      if (attempt?.action && attempt.status !== "sign_in_required" && !incompleteReading(source, attempt))
         panel.append(element("p", attempt.action, "source"));
       const refresh = data.refresh_options?.[source]?.some(option => option.tool === "refresh_player_data");
       if (refresh && hostCapabilities.serverTools) {
@@ -131,10 +140,13 @@
     function showReconnect(data, attempts, signedOut) {
       const reconnect = byId("connection-reconnect");
       reconnect.replaceChildren();
-      const cardCheck = needsCardCheck(attempts.planet_card);
-      reconnect.hidden = signedOut.length === 0 && !cardCheck;
+      const checks = Object.entries(attempts).flatMap(([source, attempt]) => {
+        const reading = incompleteReading(source, attempt);
+        return reading ? [attempt.action || reading.action] : [];
+      });
+      reconnect.hidden = signedOut.length === 0 && checks.length === 0;
       if (reconnect.hidden) return;
-      reconnect.append(element("h2", cardCheck ? "Check the collector" : "Reconnect on the collector"));
+      reconnect.append(element("h2", checks.length ? "Check the collector" : "Reconnect on the collector"));
       const remaining = new Set(signedOut);
       for (const action of data.reconnect_actions ?? []) {
         if (!action.sources?.length || !action.action || !action.sources.every(source =>
@@ -146,16 +158,17 @@
         reconnect.append(element("p", attempts[source]?.action ||
           "Sign in again for " + sourceLabels[source] + " on its configured collector."));
       }
-      if (cardCheck) reconnect.append(element("p", attempts.planet_card.action ||
-        "Open the Planet Card on its collector and check the selected planet and region."));
+      for (const action of checks) reconnect.append(element("p", action));
     }
     function showConnection(data) {
       connectionReport = data;
       const attempts = Object.fromEntries(Object.keys(sourceLabels).map(source => [source, latestAttempt(data, source)]));
       const signedOut = Object.keys(sourceLabels).filter(source => attempts[source]?.status === "sign_in_required");
+      const incomplete = Object.entries(attempts).map(([source, attempt]) => incompleteReading(source, attempt)).filter(Boolean);
       byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
         : signedOut.length > 1 ? "Some sources need sign-in."
-        : needsCardCheck(attempts.planet_card) ? "No complete Planet Card returned."
+        : incomplete.length > 1 ? "Some sources returned no complete reading."
+        : incomplete.length === 1 ? incomplete[0].headline
         : data.status === "no_saved_observations" ? "No readings saved yet." : "Here are your last saved readings.";
       byId("connection-overview").replaceChildren(...Object.entries(sourceLabels).map(([source, label]) => {
         const times = observationTimes(data, source);
@@ -166,7 +179,8 @@
         const words = element("div");
         words.append(element("strong", label));
         if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
-        if (source === "planet_card" && needsCardCheck(attempt)) words.append(element("small", "No complete Card returned"));
+        const incompleteStatus = incompleteReading(source, attempt);
+        if (incompleteStatus) words.append(element("small", incompleteStatus.label));
         if (source === "market") {
           const shop = data.market_views.shop;
           const expiry = element("small", "");
