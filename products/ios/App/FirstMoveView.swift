@@ -71,16 +71,19 @@ struct FirstMoveView: View {
     private let initialGoalID: UUID?
     private let cardJournal: DeviceJournal?
     private let cardsChanged: (([PlanetReading]) -> Void)?
+    private let inBook: Bool
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
-    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "") {
+    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
+         inBook: Bool = false) {
         goals = .device
         sample = false
         initialGoalID = nil
         cardJournal = cards
         cardsChanged = nil
+        self.inBook = inBook
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -101,6 +104,7 @@ struct FirstMoveView: View {
         planets = []
         self.cardJournal = cardJournal
         self.cardsChanged = cardsChanged
+        inBook = false
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
             return (scope, try await cardJournal.readings(for: role))
@@ -112,7 +116,7 @@ struct FirstMoveView: View {
         let connected = planets.isEmpty || planet?.origin == .planetCard ? cardJournal : nil
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
-                         visitMinutes: $visitMinutes) {
+                         inBook: inBook, visitMinutes: $visitMinutes) {
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -152,6 +156,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     let initialGoalID: UUID?
     let cardJournal: DeviceJournal?
     let cardsChanged: (([PlanetReading]) -> Void)?
+    let inBook: Bool
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
     private struct Visit {
@@ -185,6 +190,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var failed = false
     @State private var attempt = 0
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkingCard = false
     @State private var cardCheckMessage: String?
 
@@ -625,11 +631,27 @@ private struct FirstMoveDetails<Controls: View>: View {
         let updates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
         let now = Date.now
         TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
-            List {
-                controls()
-                planetReading
-                marketReading(at: context.date)
-                suggestions(at: context.date, visit: visit, agenda: agenda)
+            if inBook {
+                GeometryReader { book in
+                    if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: 6) {
+                            List {
+                                controls()
+                                suggestions(at: context.date, visit: visit, agenda: agenda)
+                            }
+                            .scrollContentBackground(.hidden)
+                            .frame(width: book.size.width * 0.55)
+                            List {
+                                bookReadings(at: context.date)
+                            }
+                            .scrollContentBackground(.hidden)
+                        }
+                    } else {
+                        visitList(at: context.date, visit: visit, agenda: agenda)
+                    }
+                }
+            } else {
+                visitList(at: context.date, visit: visit, agenda: agenda)
             }
         }
         .toolbar {
@@ -753,6 +775,32 @@ private struct FirstMoveDetails<Controls: View>: View {
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
             }
+        }
+    }
+
+    private func visitList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
+        List {
+            controls()
+            planetReading
+            marketReading(at: now)
+            suggestions(at: now, visit: visit, agenda: agenda)
+        }
+    }
+
+    @ViewBuilder private func bookReadings(at now: Date) -> some View {
+        if let saved {
+            if cardJournal == nil || saved.readings.isEmpty {
+                Section("Planet readings") {
+                    if let date = saved.readings.first?.observedAt {
+                        LabeledContent("Imported", value: date.formatted())
+                    } else {
+                        Text("No Planet Card for this visit.").foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                planetReading
+            }
+            marketReading(at: now)
         }
     }
 

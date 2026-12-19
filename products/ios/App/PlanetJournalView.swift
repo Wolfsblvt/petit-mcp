@@ -533,7 +533,7 @@ struct PlanetJournalView: View {
                           marketScreenshots: ScreenshotButton) -> some View {
         switch bookRoom {
         case .today:
-            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, inBook: true)
         case .journal:
             MemoryBookView(files: journal, cards: cardJournal, planets: planets)
         case .market:
