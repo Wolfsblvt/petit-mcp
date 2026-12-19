@@ -551,6 +551,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             await answer(writer, "correct_journal_page", {**key, "player_correction": "Sunset"})
             match, = (await answer(reader, "search_journal_pages", {**key, "query": "sunset"}))["pages"]
             self.assertEqual(match["correction"], "Sunset")
+            undo = {**key, "expected_saved_at": saved["recorded_at"]}
+            self.assertEqual((await answer(writer, "forget_journal_page", undo))["status"], "not_undoable")
             review = {"expected_workspace": prior["workspace_id"], "reviewed_revision": prior["revision"]}
             self.assertEqual((await answer(writer, "clear_workspace_data", review))["status"], "workspace_changed")
             review["reviewed_revision"] = (await answer(reader, "export_workspace_data"))["revision"]

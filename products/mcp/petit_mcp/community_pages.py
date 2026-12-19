@@ -81,7 +81,8 @@ def register(app: FastMCP, journal, player_subject) -> None:
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
     edit = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 
-    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    @app.tool(meta=pages.KEPT_PAGE_META,
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                                     planet: PlanetRole | None = None) -> dict[str, Any]:
@@ -91,7 +92,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file."""
         return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet)
 
-    @app.tool(meta={"openai/fileParams": ["picture"]},
+    @app.tool(meta={**pages.KEPT_PAGE_META, "openai/fileParams": ["picture"]},
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
     async def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "",
                                           player_text: str = "", agent_note: str = "",
@@ -150,10 +151,15 @@ def register(app: FastMCP, journal, player_subject) -> None:
                 "corrected_at": row["corrected_at"].isoformat()}
 
     @app.tool(annotations=edit)
-    async def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
-        """On explicit request remove one page and picture from this workspace. Other copies remain separate."""
+    async def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None,
+                                  expected_saved_at: AwareDatetime | None = None) -> dict[str, Any]:
+        """On explicit request remove one page and picture from this workspace. Other copies remain separate.
+        For Undo pass the receipt's recorded_at as expected_saved_at to preserve corrected and replaced pages."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
             result = await conn.execute("""DELETE FROM petit_journal_pages
-                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
-        return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s
+                  AND (%s::timestamptz IS NULL OR (recorded_at=%s AND corrected_at IS NULL))""",
+                (*key, expected_saved_at, expected_saved_at))
+        status = "removed" if result.rowcount else "not_undoable" if expected_saved_at else "not_found"
+        return {"status": status, "entry_id": str(entry_id), "scope": pages.scope(planet)}

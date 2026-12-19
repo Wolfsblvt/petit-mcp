@@ -130,7 +130,8 @@ def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict
     return saved_tasks.check(journal(), planet, revision, index, done, confirmed_at)
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+@mcp.tool(meta=pages.KEPT_PAGE_META,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                           planet: PlanetRole | None = None) -> dict[str, Any]:
@@ -173,10 +174,12 @@ def correct_journal_page(entry_id: UUID, player_correction: str, planet: PlanetR
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
-def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
+def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None,
+                        expected_saved_at: AwareDatetime | None = None) -> dict[str, Any]:
     """Only when asked to forget this specific page, remove it and its picture from this journal.
+    For Undo use the receipt's recorded_at as expected_saved_at. Undo preserves corrected and replaced pages.
     Earlier conversations, other pages and exported copies remain separate."""
-    return pages.forget(journal(), planet, entry_id)
+    return pages.forget(journal(), planet, entry_id, expected_saved_at=expected_saved_at)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1833,6 +1836,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(pages.KEPT_PAGE_VIEW, title="Kept journal page", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def kept_page_view() -> str:
+        """Show the confirmed save and the original journal destination."""
+        return _assistant_card("kept-page.html")
+
     @app.resource(CALENDAR_VIEW, title="Game calendar", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def calendar_view() -> str:
         """Show published event deadlines or season and Greenmarket crop rotation dates."""
