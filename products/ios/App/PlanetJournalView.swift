@@ -350,8 +350,9 @@ struct PlanetJournalView: View {
     private func journalToolbar(planets: [FirstMoveView.Planet]) -> some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
             #if targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("-JournalWidgetLinkInRoom") {
-                Button { requests.openWidgetLink(JournalWidgetRoute.landmark) } label: {
+            if ProcessInfo.processInfo.arguments.contains("-JournalWidgetLinkInRoom"),
+               let link = JournalWidgetRoute.landmark {
+                Button { requests.openWidgetLink(link) } label: {
                     Label("Open widget link", systemImage: "link").labelStyle(.iconOnly)
                 }
             }
