@@ -1438,6 +1438,13 @@ public struct LocalPlanetSession: Sendable {
         let task = plan.checklist?.advice()
         let wanted = plan.nextWanted(for: visit)
         if !interactiveRows {
+            let own = agenda.personalSteps.map { step in
+                "You added: \(step.title)" + (step.minutes > 0 ? " · \(step.minutes) min." : ".")
+            }
+            lines.insert(contentsOf: own, at: 0)
+            if agenda.personalOverage > 0 {
+                lines.append("Your own steps stay in today’s plan and need \(agenda.personalOverage) more minutes than the budget.")
+            }
             if let task { lines.append(task) }
             if let wanted { lines.append(wanted.wantedAdvice) }
         }

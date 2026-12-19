@@ -3576,6 +3576,43 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testTodayKeepsMyOwnStepAndPlansAroundIt() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
+        app.launch()
+
+        func reveal(_ element: XCUIElement) {
+            for _ in 0..<7 where !element.isHittable { app.collectionViews.firstMatch.swipeUp() }
+            XCTAssertTrue(element.isHittable, app.debugDescription)
+        }
+
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 12), app.debugDescription)
+        let add = app.buttons["Add your own"]
+        reveal(add)
+        add.tap()
+        let title = app.textFields["personal-step-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        title.tap()
+        title.typeText("Rearrange the porch\n")
+        app.buttons["Add to today"].tap()
+        let finish = app.buttons["Complete Rearrange the porch"]
+        reveal(finish)
+        XCTAssertTrue(app.staticTexts["5 min set aside for your own steps."].exists)
+        finish.tap()
+        XCTAssertTrue(app.buttons["Undo completion of Rearrange the porch"].waitForExistence(timeout: 5))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(budget.waitForExistence(timeout: 12))
+        let undo = app.buttons["Undo completion of Rearrange the porch"]
+        reveal(undo)
+        undo.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+    }
+
     func testScreenshotShortcutQueuesAnOriginalForReview() {
         let app = XCUIApplication()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
