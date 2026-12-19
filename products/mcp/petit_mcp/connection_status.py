@@ -22,6 +22,10 @@ COLLECTOR_RECONNECT = (
 
 
 def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    if source == "planet_card" and status == "no_complete_observation":
+        where = "on its configured collector" if imported else "in the local connector"
+        return (f"Open the HoYoLAB Planet Card {where} and check the selected planet and region. "
+                "Check saved readings again once a complete Card has been collected.")
     if status == "sign_in_required":
         if imported and source in COLLECTOR_PAGES:
             return f"The collector reported sign-in required for {COLLECTOR_PAGES[source]}. " + COLLECTOR_RECONNECT

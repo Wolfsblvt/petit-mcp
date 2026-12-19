@@ -437,6 +437,17 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("petit-connect", grouped["action"])
             self.assertIn("--sign-in-browser", receipt["local_refresh"]["planet_card"]["action"])
 
+            packet["collector_refresh"]["planet_card"] = {
+                "status": "no_complete_observation", "finished_at": "2026-03-02T10:02:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                result = get_connection_status()
+            card = result["collector_refresh"]["planet_card"]
+            self.assertEqual(card["status"], "no_complete_observation")
+            self.assertIn("configured collector", card["action"])
+            self.assertIn("selected planet and region", card["action"])
+            self.assertEqual(result["reconnect_actions"][0]["sources"], ["market", "web_check_in"])
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
