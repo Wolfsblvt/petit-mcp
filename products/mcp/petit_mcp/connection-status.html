@@ -32,7 +32,8 @@
     };
     function incompleteReading(source, attempt) {
       if (source === "web_check_in" && attempt?.status === "planet_card_unverified" && !attempt.reading_after_attempt)
-        return {label: "Waiting for Planet Card", headline: "Check-in is waiting for the selected Planet Card.", action: attempt.action};
+        return {label: "Waiting for Planet Card", headline: "Check-in is waiting for the selected Planet Card.",
+          action: "Read the selected Planet Card on the collector first, then retry web check-in."};
       const reading = incompleteReadings[source];
       return reading && reading.status === attempt?.status && !attempt.reading_after_attempt ? reading : undefined;
     }
@@ -43,12 +44,6 @@
       if (source === "planet_card") return Object.fromEntries(data.planet_cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at]));
       if (source === "market") return Object.fromEntries(["shop", "crop_list", "seed_list"].map(key => [key, data.market_views[key]?.observed_at]));
       return {web_check_in: data.web_check_in_observed_at};
-    }
-    function latestAttempt(data, source) {
-      return ["local_refresh", "collector_refresh"].flatMap(channel => {
-        const attempt = data[channel]?.[source];
-        return attempt ? [{...attempt, channel}] : [];
-      }).sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
     }
     function connectionClock(now) {
       let next = Infinity;
@@ -71,9 +66,6 @@
         next = Math.min(next, stamp + (count + 1) * unit);
       }
       return next;
-    }
-    function needsSignIn(status) {
-      return status === "sign_in_required" || status === "regular_chrome_sign_in_required";
     }
     function record(label, stamp, note = "") {
       const row = element("div", "", "connection-record");
@@ -111,7 +103,7 @@
       const panel = element("section", "", "connection-panel");
       const header = element("div", "", "setup-item-header");
       const status = attempt?.reading_after_attempt ? "Newer reading saved"
-        : needsSignIn(attempt?.status) ? "Last attempt needed sign-in"
+        : needsReadingSignIn(attempt?.status) ? "Last attempt needed sign-in"
         : incompleteReading(source, attempt)?.label
           ?? (attempt?.status === "refreshed" ? "Last attempt succeeded"
             : attempt ? "Check last attempt" : "No attempt recorded");
@@ -156,7 +148,7 @@
         const detail = status === "Check last attempt" ? " · " + attempt.status.replaceAll("_", " ") : "";
         panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + detail, "source"));
       }
-      if (attempt?.action && !attempt.reading_after_attempt && !needsSignIn(attempt.status) && !incompleteReading(source, attempt))
+      if (attempt?.action && !attempt.reading_after_attempt && !needsReadingSignIn(attempt.status) && !incompleteReading(source, attempt))
         panel.append(element("p", attempt.action, "source"));
       const refresh = data.refresh_options?.[source]?.some(option => option.tool === "refresh_player_data");
       if (refresh && hostCapabilities.serverTools) {
@@ -195,8 +187,8 @@
     }
     function showConnection(data) {
       connectionReport = data;
-      const attempts = Object.fromEntries(Object.keys(sourceLabels).map(source => [source, latestAttempt(data, source)]));
-      const signedOut = Object.keys(sourceLabels).filter(source => needsSignIn(attempts[source]?.status)
+      const attempts = Object.fromEntries(Object.keys(sourceLabels).map(source => [source, latestReadingAttempt(data, source)]));
+      const signedOut = Object.keys(sourceLabels).filter(source => needsReadingSignIn(attempts[source]?.status)
         && !attempts[source].reading_after_attempt);
       const incomplete = Object.entries(attempts).map(([source, attempt]) => incompleteReading(source, attempt)).filter(Boolean);
       byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
@@ -213,7 +205,7 @@
         const words = element("div");
         words.append(element("strong", label));
         if (attempt?.reading_after_attempt) words.append(element("small", "Newer reading saved"));
-        else if (needsSignIn(attempt?.status)) words.append(element("small", "Last attempt needed sign-in"));
+        else if (needsReadingSignIn(attempt?.status)) words.append(element("small", "Last attempt needed sign-in"));
         const incompleteStatus = incompleteReading(source, attempt);
         if (incompleteStatus) words.append(element("small", incompleteStatus.label));
         if (source === "market") {
@@ -268,7 +260,7 @@
             const missing = ["crop_list", "seed_list"].filter(key => !advanced.includes(key) || !data.market_views[key]?.same_visit_as_shop);
             message = missing.length ? "New home reading confirmed. Some boards are still missing or from an earlier visit." : "New home and board readings confirmed.";
           } else if (source !== "market" && advanced.length) message = "New " + sourceLabels[source] + " reading confirmed.";
-          else if (needsSignIn(receipt?.status)) message = "Sign-in required. No new complete reading confirmed.";
+          else if (needsReadingSignIn(receipt?.status)) message = "Sign-in required. No new complete reading confirmed.";
           else if (receipt?.status === "planet_card_unverified") message = "Check-in is waiting for the selected Planet Card.";
           else message = "No new complete reading confirmed. Check again before requesting another refresh.";
         }

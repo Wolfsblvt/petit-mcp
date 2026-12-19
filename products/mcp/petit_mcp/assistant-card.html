@@ -561,6 +561,18 @@
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
     }
 
+    function latestReadingAttempt(data, source) {
+      const local = data?.local_refresh?.[source];
+      const upstream = data?.collector_refresh?.[source];
+      if (upstream && (!local || Date.parse(upstream.finished_at) > Date.parse(local.finished_at)))
+        return {...upstream, channel: "collector_refresh"};
+      return local ? {...local, channel: "local_refresh"} : undefined;
+    }
+
+    function needsReadingSignIn(status) {
+      return status === "sign_in_required" || status === "regular_chrome_sign_in_required";
+    }
+
     function ingredientLabel(slot) {
       const position = Number.isInteger(slot.slot_index) ? " (slot " + (slot.slot_index + 1) + ")" : "";
       return (slot.label || "Ingredient") + position;
@@ -770,7 +782,7 @@
         callCardTool("refresh_player_data", {source}, result => {
           const waiting = result?.status === "refresh_unconfirmed" && result.previous_attempt_at !== undefined;
           const awaitingReading = result?.status === "refresh_unconfirmed" && result.finished_at != null;
-          const needsSignIn = result?.status === "sign_in_required" && result.observed_at != null;
+          const needsSignIn = needsReadingSignIn(result?.status) && result.observed_at != null;
           if (result?.source === source && (waiting || awaitingReading || needsSignIn)) {
             const recoveryMessage = needsSignIn ? result.action || "Sign in again on the collector."
               : awaitingReading ? "The collector finished. No newer reading is available here yet."
@@ -785,7 +797,7 @@
                   onRefreshed(describeResult(found), notice);
                   return;
                 }
-                const attempt = status?.collector_refresh?.[source];
+                const attempt = latestReadingAttempt(status, source);
                 const finished = Date.parse(attempt?.finished_at);
                 const previous = result.finished_at ?? result.previous_attempt_at;
                 if (attempt && Number.isFinite(finished) &&
