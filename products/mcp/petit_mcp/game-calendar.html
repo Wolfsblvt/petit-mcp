@@ -1,7 +1,7 @@
     <section id="card" hidden>
       <header class="gift-intro">
-        <p class="label">Game calendar</p>
-        <h1 id="calendar-headline">Plan ahead</h1>
+        <p class="label" id="calendar-kind">Game calendar</p>
+        <h1 id="calendar-headline"></h1>
         <p id="calendar-date-label"></p>
         <p id="calendar-observed" class="source"></p>
       </header>
@@ -31,6 +31,31 @@
     let mode = "rotation";
 
     function dateLabel(value) { return value.replace("T", " "); }
+    function answer(report) {
+      if (mode === "rotation") {
+        const windows = report.market.filter(row => row.start.slice(0, 10) <= report.starting &&
+                                                   row.end.slice(0, 10) >= report.starting);
+        if (windows.length > 1) return "The featured crop window changes on this game date.";
+        const crops = windows[0]?.featured_crops ?? [];
+        if (crops.length === 0) return "Featured crops are unknown for this game date.";
+        if (crops.length > 3) return crops.length + " crops are featured on this game date.";
+        const names = new Intl.ListFormat("en").format(crops);
+        return names + (crops.length === 1 ? " is featured" : " are featured") + " on this game date.";
+      }
+
+      // Compare published calendar days. Neither an offset nor the viewer's time zone moves the listed day.
+      const start = Date.parse(report.starting + "T00:00:00Z");
+      const nextWeek = start + 7 * 86400000;
+      const deadlines = report.events.filter(event => {
+        const day = Date.parse((event.ends ?? "").slice(0, 10) + "T00:00:00Z");
+        return day >= start && day < nextWeek;
+      }).length;
+      const partial = report.total_matching > report.events.length;
+      if (deadlines === 0) return partial ? "See the published dates in this list." : "No published deadlines in the next 7 game days.";
+      const count = deadlines === 1 ? "1 published deadline" : deadlines + " published deadlines";
+      return (partial ? "At least " : "") + count + " in the next 7 game days.";
+    }
+
     function drawWindows(id, rows, day, name) {
       const list = byId(id);
       list.replaceChildren();
@@ -89,7 +114,8 @@
       dateField.value = report.starting;
       byId("calendar-rotations").hidden = mode === "events";
       byId("calendar-event-section").hidden = mode !== "events";
-      byId("calendar-headline").textContent = mode === "events" ? "Event deadlines" : "Plan ahead";
+      byId("calendar-kind").textContent = mode === "events" ? "Event deadlines" : "Game calendar";
+      byId("calendar-headline").textContent = answer(report);
       if (mode === "events") drawEvents(report);
       else {
         drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
