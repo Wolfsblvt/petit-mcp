@@ -272,6 +272,9 @@ final class JournalNavigationTests: XCTestCase {
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
 
+        let sources = app.descendants(matching: .any)["compact-visit-sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertGreaterThan(sources.frame.midY, budget.frame.midY)
         let orbit = app.buttons["Return to Orbit"]
         XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertLessThan(orbit.frame.maxX, app.frame.midX, app.debugDescription)

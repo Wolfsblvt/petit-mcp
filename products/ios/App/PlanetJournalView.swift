@@ -1033,7 +1033,7 @@ struct PlanetJournalView: View {
                            marketScreenshots: ScreenshotButton) -> some View {
         VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
-                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, inBook: true)
                     .tag(BookRoom.today)
                 journalRoom(planets: planets)
                     .tag(BookRoom.journal)

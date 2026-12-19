@@ -823,16 +823,45 @@ private struct FirstMoveDetails<Controls: View>: View {
     private func visitList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
         List {
             controls()
-            planetReading
-            marketReading(at: now)
-            if inBook, let saved {
-                bagGap(for: saved)
-                if let checklist = saved.plan.checklist {
-                    taskReadings(checklist, at: now)
-                }
+            if inBook {
+                compactVisitSources(at: now)
+            } else {
+                planetReading
+                marketReading(at: now)
             }
             suggestions(at: now, visit: visit, agenda: agenda)
             personalSteps(at: now, agenda: agenda, inline: false)
+            if inBook, let saved {
+                ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName,
+                                 title: "Add screenshots to this visit") { attempt += 1 }
+                bookReadings(at: now)
+            }
+        }
+        .scrollContentBackground(inBook ? .hidden : .automatic)
+    }
+
+    @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
+        if let saved {
+            VStack(alignment: .leading, spacing: 4) {
+                if let latest = saved.readings.first {
+                    Text("\(latest.source) · Read \(latest.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                } else {
+                    Text("No planet reading for this visit")
+                }
+                if showsMarket(for: saved) {
+                    if let shop {
+                        Text("Starmigo · Read \(shop.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                        Text(shop.period(at: now))
+                    } else {
+                        Text(shopFailed ? "Couldn’t open the saved market display" : "No home bids saved")
+                    }
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("compact-visit-sources")
+            .listRowBackground(Color.white.opacity(0.10))
         }
     }
 
