@@ -5086,6 +5086,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await add.click()
                     await reply("plan_neighbor_visit", more, compared)
                     await frame.get_by_role("heading", name="Blue Lantern").wait_for()
+                    await frame.get_by_text("Added Blue Lantern.").wait_for()
                     assert await frame.get_by_text("Reaction unknown", exact=True).count() == 2
                     await page.wait_for_function("updates.length===1")
                     assert (await page.evaluate("updates.shift().params.structuredContent.neighbor_gift_comparison.candidates")) == more["candidates"]
@@ -5098,6 +5099,12 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("button", name="Remove Blue Lantern").click()
                     await reply("plan_neighbor_visit", request, result)
                     await frame.get_by_role("heading", name="Blue Lantern").wait_for(state="detached")
+                    await frame.get_by_text("Removed Blue Lantern.").wait_for()
+                    await frame.get_by_role("button", name="Undo comparison change").click()
+                    await frame.get_by_role("heading", name="Blue Lantern").wait_for()
+                    await page.wait_for_function("updates.length===2")
+                    assert await page.evaluate("calls.length") == 0
+                    assert await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison.candidates") == more["candidates"]
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
                         "status": "source_unavailable", "category_hints": result["category_hints"]}}})
                     await frame.get_by_text("The catalogue could not confirm individual reactions right now.").wait_for()
