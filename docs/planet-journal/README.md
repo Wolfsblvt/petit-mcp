@@ -253,6 +253,8 @@ In development builds with **A step of your own** in Today, tap **Add your own**
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
 
+Use **Skip goal for now** to free time in this visit while keeping the goal on your plan. Use **Bring back** beside the goal to reconsider it. In previews with **Bring back what I left out**, you can restore several skipped goals at once. Today recalculates what fits in the same visit budget.
+
 ### Pick up where you left off
 
 Forgot which planet you were working on? Tap **Find goals and clues** on the journal home screen. Search for a few words such as “corner lamp” across your device plan and every saved planet. Goals with recent bookmarks come first among the goal results. You can also find completed goals and ones you put away. Check the planet, region and **Files** or **Planet Card** label before you tap a result. It opens the goal in that plan, even when another plan has a copy. Search works offline and leaves your first-move selection alone.
