@@ -155,7 +155,7 @@ import WebKit
     }
 
     /// One opportunistic background check, using the same consent and due-time calculations as active play.
-    func checkOnceIfDue(allowed: @Sendable () -> Bool) async {
+    func checkOnceIfDue(allowed: @escaping @Sendable () -> Bool) async {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
            ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return }
@@ -165,7 +165,7 @@ import WebKit
         _ = await checkIfDue(grant: grant, allowed: allowed)
     }
 
-    private func checkIfDue(grant: String, allowed: @Sendable () -> Bool = { true }) async -> TimeInterval {
+    private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> TimeInterval {
         guard allowed(), !checking, !reviewing else { return interval }
         if lastGrant != grant {
             nextRequest = .distantPast
@@ -191,7 +191,7 @@ import WebKit
         return interval
     }
 
-    private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @Sendable () -> Bool = { true }) async -> String {
+    private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> String {
         guard allowed(), !Task.isCancelled else { return "The live check was interrupted. Your saved display is still available." }
         checking = true
         checkingGrant = grant
@@ -201,7 +201,9 @@ import WebKit
         let result: String
         var requiresReview = false
         do {
-            let reading = try await readAutomatically(previous, allowed: allowed)
+            let reading = try await readAutomatically(previous) {
+                allowed() && UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+            }
             try Task.checkCancellation()
             guard allowed(), !reviewing else { throw CancellationError() }
             let journal = HomeShopJournal.appDisplay
@@ -241,7 +243,7 @@ import WebKit
         return receipt
     }
 
-    private func readAutomatically(_ previous: HomeShopReading, allowed: @Sendable () -> Bool) async throws -> HomeShopReading {
+    private func readAutomatically(_ previous: HomeShopReading, allowed: @escaping @Sendable () -> Bool) async throws -> HomeShopReading {
         try Task.checkCancellation()
         guard allowed() else { throw CancellationError() }
         #if targetEnvironment(simulator)
@@ -266,7 +268,7 @@ import WebKit
         return try await StarmigoShop.read(from: browser.view,
                                           includingBoard: previous.board != nil || unavailable.contains(.crops),
                                           includingSeeds: previous.seedBoard != nil || unavailable.contains(.seeds),
-                                          timeoutMilliseconds: 12_000)
+                                          timeoutMilliseconds: 12_000, allowed: allowed)
     }
 }
 
@@ -478,11 +480,17 @@ struct StarmigoShopSheet: View {
         }
         #endif
         busy = true
+        let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
         Task { @MainActor in
             defer { busy = false }
             do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
                                                         includingSeeds: includingSeeds) }
-            catch StarmigoShop.Failure.signIn { message = "Sign in on the official Starmigo page, open your home shop and try again." }
+            catch StarmigoShop.Failure.signIn {
+                if let grant, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
+                    UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+                }
+                message = "Sign in on the official Starmigo page, open your home shop and try again."
+            }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
             catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }
         }

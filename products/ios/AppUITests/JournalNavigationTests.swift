@@ -4848,8 +4848,8 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        let savedCard = "saved-card-\(uid)-\(region)"
-        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        let home = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(home.waitForExistence(timeout: 8), app.debugDescription)
 
         func settings() {
             app.buttons["Connection"].firstMatch.tap()
@@ -4866,7 +4866,6 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: "other_region",
             name: "Wrong Landing", instant: clock.string(from: .now), dishes: 9)
         app.launch()
-        let home = app.buttons[savedCard]
         XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
         let wrong = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Wrong Landing"), object: home)
         wrong.isInverted = true
@@ -4900,14 +4899,13 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        let savedCard = "saved-card-\(uid)-\(region)"
-        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        let home = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(home.waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
 
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
         app.launch()
-        let home = app.buttons[savedCard]
         XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
         let unchanged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), object: home)
         unchanged.isInverted = true
@@ -4922,7 +4920,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Done"].tap()
         let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
         wait(for: [renamed], timeout: 20)
-        openJournalRow(savedCard, in: app)
+        openJournalRow("Open saved Planet Card", in: app)
         openJournalRow("Chat on this device", in: app)
         XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
         app.buttons["Ask the journal"].tap()

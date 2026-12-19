@@ -118,7 +118,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         providerPage(url) && url?.host == Self.page.host && url?.path == Self.page.path
     }
 
-    private func response(expecting role: PlanetReading.Role?) async throws -> String {
+    private func response(expecting role: PlanetReading.Role?, allowed: (@Sendable () -> Bool)?) async throws -> String {
         #if targetEnvironment(simulator)
         if let fixture { return fixture }
         #endif
@@ -126,15 +126,16 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
               let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { throw CardError.noCard }
         let script = try String(contentsOf: file, encoding: .utf8)
         let expected = role.map { ["uid": $0.uid, "server": $0.server] as Any } ?? NSNull()
-        let result = try await view.callAsyncJavaScript(script, arguments: ["expectedRole": expected], in: nil, contentWorld: .defaultClient)
+        let result = try await ReadingScript.run(script, in: view, arguments: ["expectedRole": expected], allowed: allowed)
         guard let json = result as? String else { throw CardError.unavailable }
         return json
     }
 
-    func read(expecting role: PlanetReading.Role?) async throws -> PlanetReading {
+    func read(expecting role: PlanetReading.Role?, allowed: (@Sendable () -> Bool)? = nil) async throws -> PlanetReading {
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
-        let json = try await response(expecting: role)
+        let json = try await response(expecting: role, allowed: allowed)
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
+        if reply.status == "interrupted" { throw CancellationError() }
         if ["no_card", "no_region"].contains(reply.status) { throw CardError.noCard }
         if reply.status == "card_changed" { throw CardError.cardChanged }
         if reply.status == "different_planet" { throw CardError.differentPlanet }
@@ -195,7 +196,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
-                                     allowed: @Sendable () -> Bool = { true }) async throws -> [PlanetReading]? {
+                                     allowed: @escaping @Sendable () -> Bool = { true }) async throws -> [PlanetReading]? {
         do {
             try Task.checkCancellation()
             guard allowed() else { throw CancellationError() }
@@ -212,7 +213,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// The system may grant a short background opportunity. Check one due Card with the same role and permission boundary.
-    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal, allowed: @Sendable () -> Bool) async {
+    static func checkOnceIfDue(role: PlanetReading.Role, journal: DeviceJournal, allowed: @escaping @Sendable () -> Bool) async {
         guard allowed(), canCheckAutomatically, !Task.isCancelled else { return }
         do {
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60) else { return }
@@ -255,7 +256,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// Wait for HoYoLAB to display its usual card. Account or planet selection stays visible and manual.
-    static func checkAutomatically(for role: PlanetReading.Role, allowed: @Sendable () -> Bool = { true }) async throws -> PlanetReading {
+    static func checkAutomatically(for role: PlanetReading.Role, allowed: @escaping @Sendable () -> Bool = { true }) async throws -> PlanetReading {
         guard allowed() else { throw CancellationError() }
         let browser = PlanetCardBrowser(interactive: false)
         defer { browser.view.stopLoading() }
@@ -264,7 +265,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             try Task.checkCancellation()
             guard allowed() else { throw CancellationError() }
             if browser.notice != nil { throw CardError.noCard }
-            do { return try await browser.read(expecting: role) }
+            do { return try await browser.read(expecting: role, allowed: allowed) }
             catch CardError.noCard where ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(500))
             }

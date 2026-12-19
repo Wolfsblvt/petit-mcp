@@ -16,9 +16,11 @@ public enum StarmigoShop {
 
     @MainActor public static func read(from browser: WKWebView, includingBoard: Bool = false,
                                        includingSeeds: Bool = false,
-                                       timeoutMilliseconds: Int? = nil) async throws -> HomeShopReading {
+                                       timeoutMilliseconds: Int? = nil,
+                                       allowed: (@Sendable () -> Bool)? = nil) async throws -> HomeShopReading {
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         let script = """
+            if (permissionHandler && !await window.webkit.messageHandlers[permissionHandler].postMessage(null)) return "interrupted";
             if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
             const controller = new AbortController();
             if (timeoutMilliseconds > 0) setTimeout(() => controller.abort(), timeoutMilliseconds);
@@ -55,11 +57,14 @@ public enum StarmigoShop {
             for (const type of ["Crop", "Seed"]) {
                 const seed = type === "Seed";
                 if (!(seed ? includingSeeds : includingBoard)) continue;
+                if (permissionHandler && !await window.webkit.messageHandlers[permissionHandler].postMessage(null)) return "interrupted";
                 if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
                 try {
                     const board = await fetch("https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=" + type + "&filter_item_id=0&game_biz=hyg_global&lang=en-us", options);
+                    if (board.status === 401) return "sign_in";
                     if (!board.ok) continue;
                     const listing = await board.json();
+                    if (listing?.retcode === -100) return "sign_in";
                     if (listing?.retcode !== 0 || !Array.isArray(listing.data?.entries)) continue;
                     const offers = [];
                     for (const row of listing.data.entries) {
@@ -78,16 +83,17 @@ public enum StarmigoShop {
             }
             return JSON.stringify(display);
             """
-        let raw = try await browser.callAsyncJavaScript(script, arguments: [
+        let raw = try await ReadingScript.run(script, in: browser, arguments: [
             "expectedOrigin": "https://act.hoyoverse.com", "expectedPath": page.path,
             "includingBoard": includingBoard, "includingSeeds": includingSeeds,
             "timeoutMilliseconds": timeoutMilliseconds ?? 0
-        ], in: nil, contentWorld: .defaultClient)
+        ], allowed: allowed)
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         guard let value = raw as? String else { throw Failure.unavailable }
         switch value {
         case "wrong_page": throw Failure.wrongPage
         case "sign_in": throw Failure.signIn
+        case "interrupted": throw CancellationError()
         case "unavailable": throw Failure.unavailable
         default:
             struct Display: Decodable {
@@ -127,5 +133,36 @@ public enum StarmigoShop {
                 goodsEnd: display.goodsEnd.map { Date(timeIntervalSince1970: Double($0)) }))
             return reading
         }
+    }
+}
+
+/// Lets a reading script check its operation's current consent before each provider request.
+@MainActor public final class ReadingScript: NSObject, WKScriptMessageHandlerWithReply {
+    private let allowed: @Sendable () -> Bool
+
+    private init(allowed: @escaping @Sendable () -> Bool) {
+        self.allowed = allowed
+    }
+
+    public static func run(_ script: String, in browser: WKWebView, arguments: [String: Any],
+                           allowed: (@Sendable () -> Bool)?) async throws -> Any? {
+        var arguments = arguments
+        guard let allowed else {
+            arguments["permissionHandler"] = NSNull()
+            return try await browser.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .defaultClient)
+        }
+        try Task.checkCancellation()
+        guard allowed() else { throw CancellationError() }
+        let name = "readingPermission_" + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
+        let controller = browser.configuration.userContentController
+        controller.addScriptMessageHandler(ReadingScript(allowed: allowed), contentWorld: .defaultClient, name: name)
+        defer { controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient) }
+        arguments["permissionHandler"] = name
+        return try await browser.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .defaultClient)
+    }
+
+    public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                                      replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        replyHandler(message.frameInfo.isMainFrame && allowed(), nil)
     }
 }
