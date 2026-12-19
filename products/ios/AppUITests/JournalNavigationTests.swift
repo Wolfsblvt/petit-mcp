@@ -175,6 +175,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(market.exists, app.debugDescription)
         XCTAssertTrue(backpack.exists, app.debugDescription)
         XCTAssertLessThan(minutes.frame.midX, backpack.frame.midX)
+        XCTAssertEqual(app.navigationBars.buttons.matching(identifier: "Add screenshots").count, 1)
+        XCTAssertTrue(app.staticTexts["today-collection-action"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.staticTexts["today-collection-count"].label, "1 of 8 discoveries")
+        XCTAssertTrue(app.staticTexts["today-collection-source"].label.contains("HoYoLAB Planet Card"))
         let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         spread.name = "Today visit and reading on iPad"
         spread.lifetime = .keepAlways

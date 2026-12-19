@@ -298,13 +298,34 @@ public struct DailyGuide: Decodable, Sendable {
             DailyGuide.group(entries.filter { !completed.contains($0.id) && !needsRecheck($0, at: date) })
         }
 
+        /// Counts apply only to tasks the player recorded, never to the full board in game.
+        public struct BoardProgress: Identifiable, Equatable, Sendable {
+            public let board: Board
+            public let recordedToday: Int
+            public let checkedToday: Int
+            public let toRecheck: Int
+            public var id: Board { board }
+        }
+
+        public func boardProgress(at date: Date = .now) -> [BoardProgress] {
+            let byBoard = Dictionary(grouping: entries, by: \.board)
+            return Board.allCases.compactMap { board in
+                guard let entries = byBoard[board] else { return nil }
+                let today = entries.filter { !needsRecheck($0, at: date) }
+                return BoardProgress(board: board, recordedToday: today.count,
+                                     checkedToday: today.filter { completed.contains($0.id) }.count,
+                                     toRecheck: entries.count - today.count)
+            }
+        }
+
         /// Separate previous-day counters from confirmed completion and open work.
         public func statusSummary(at date: Date = .now) -> String {
-            let current = entries.filter { !needsRecheck($0, at: date) }
-            let done = current.filter { completed.contains($0.id) }.count
-            let old = entries.count - current.count
+            let boards = boardProgress(at: date)
+            let current = boards.map(\.recordedToday).reduce(0, +)
+            let done = boards.map(\.checkedToday).reduce(0, +)
+            let old = entries.count - current
             if old == 0 { return "\(done) of \(entries.count) checked off" }
-            return "\(done) checked off · \(current.count - done) open · \(old) to recheck"
+            return "\(done) checked off · \(current - done) open · \(old) to recheck"
         }
 
         /// The row number alone can refer to an unrelated counter after the player replaces the list.

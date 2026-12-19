@@ -450,7 +450,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                visit: suggestion, focus: focus,
                                                                rosterCard: saved.rosterCard,
-                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst)
+                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst,
+                                                               includeCollectionLine: !inBook)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
@@ -497,8 +498,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                         .disabled(updating)
                     }
+                    if inBook, let suggestion {
+                        collectionReading(suggestion, focus: focus, leading: leading && wanted == nil)
+                    }
                     ForEach(Array(advice.enumerated().dropFirst(agenda.selected.count)), id: \.offset) { index, line in
-                        Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
+                        let leads = index == 0 && leading && wanted == nil && (!inBook || suggestion == nil)
+                        Text(line).font(leads ? .headline : .body)
                             .textSelection(.enabled)
                     }
                     if let suggestion {
@@ -636,9 +641,10 @@ private struct FirstMoveDetails<Controls: View>: View {
         let agenda = validMinutes(visitMinutes)
             ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID,
                             reserveGoalIDs: reserveGoalIDs) : nil
-        let updates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
+        let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
         let now = Date.now
-        TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
+        let dayChange = inBook && saved?.plan.checklist != nil ? Calendar.current.dateInterval(of: .day, for: now)?.end : nil
+        TimelineView(.explicit([now] + (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.sorted())) { context in
             if inBook {
                 GeometryReader { book in
                     if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
@@ -668,7 +674,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     Button("Add goal") { editing = PlayGoal(title: "") }
                         .accessibilityIdentifier("first-move-add-goal")
                         .disabled(updating)
-                    if !sample {
+                    if !sample && !inBook {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
                             attempt += 1
                         }
@@ -791,9 +797,39 @@ private struct FirstMoveDetails<Controls: View>: View {
             controls()
             planetReading
             marketReading(at: now)
-            if inBook, let saved { bagGap(for: saved) }
+            if inBook, let saved {
+                bagGap(for: saved)
+                if let checklist = saved.plan.checklist {
+                    taskReadings(checklist, at: now)
+                }
+            }
             suggestions(at: now, visit: visit, agenda: agenda)
         }
+    }
+
+    private func collectionReading(_ reading: CollectionVisit, focus: CollectionFocus, leading: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Open \(reading.category.capitalized) in your Omnidex")
+                .font(leading ? .title3.weight(.semibold) : .headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("today-collection-action")
+            Text("\(reading.collected) of \(reading.total) discoveries")
+                .font(.subheadline)
+                .accessibilityIdentifier("today-collection-count")
+            if reading.total > 0 {
+                ProgressView(value: Double(reading.collected), total: Double(reading.total))
+                    .tint(OrbitPalette.honey)
+                    .accessibilityHidden(true)
+            }
+            Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                .font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("today-collection-source")
+            Text("\(focus.title) · Time needed is unknown")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 7)
+        .textSelection(.enabled)
+        .listRowBackground(Color.white.opacity(0.10))
     }
 
     @ViewBuilder private func bookReadings(at now: Date) -> some View {
@@ -811,6 +847,9 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
             marketReading(at: now)
             bagGap(for: saved)
+            if let checklist = saved.plan.checklist {
+                taskReadings(checklist, at: now)
+            }
         }
     }
 
@@ -825,6 +864,45 @@ private struct FirstMoveDetails<Controls: View>: View {
                 ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
                                  title: "Add a backpack screenshot") { attempt += 1 }
             }
+        }
+    }
+
+    private func taskReadings(_ checklist: DailyGuide.Checklist, at now: Date) -> some View {
+        let progress = checklist.boardProgress(at: now)
+        let hasOpenTasks = progress.contains { $0.recordedToday > $0.checkedToday }
+        return Section {
+            ForEach(progress) { board in
+                HStack(spacing: 12) {
+                    if board.recordedToday > 0 {
+                        ZStack {
+                            Circle().strokeBorder(.white.opacity(0.20), lineWidth: 3)
+                            Circle()
+                                .trim(from: 0, to: CGFloat(board.checkedToday) / CGFloat(board.recordedToday))
+                                .stroke(OrbitPalette.honey, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 26, height: 26)
+                        .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(board.board.label).font(.subheadline.weight(.semibold))
+                        if board.recordedToday > 0 {
+                            Text("\(board.checkedToday) of \(board.recordedToday) checked off")
+                                .font(.footnote)
+                        }
+                        if board.toRecheck > 0 {
+                            Text("\(board.toRecheck) to recheck in game")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .listRowBackground(Color.white.opacity(0.10))
+            }
+        } header: {
+            Text(hasOpenTasks ? "Still open today" : "Your checklist")
+        } footer: {
+            Text("From your saved checklist. Check the game for tasks you haven’t recorded.")
         }
     }
 
