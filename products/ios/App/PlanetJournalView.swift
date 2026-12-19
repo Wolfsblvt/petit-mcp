@@ -65,6 +65,8 @@ struct PlanetJournalView: View {
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
     @State private var phoneRoom: BookRoom?
+    @Namespace private var phonePlanetGeometry
+    private let phoneDockHeight: CGFloat = 56
     @GestureState private var todayPull: CGFloat = 0
     @GestureState private var todayClosePull: CGFloat = 0
 
@@ -420,11 +422,16 @@ struct PlanetJournalView: View {
     private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                                 marketScreenshots: ScreenshotButton) -> some View {
         let openingTransition: AnyTransition = reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
-        return ZStack {
+        return ZStack(alignment: .top) {
             if let phoneRoom {
                 phoneBook(room: phoneRoom, planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                    .padding(.top, phoneDockHeight)
                     .transition(openingTransition)
                     .zIndex(1)
+                phoneBookDock
+                    .environment(\.colorScheme, .dark)
+                    .transition(.opacity)
+                    .zIndex(2)
             } else {
                 // A mounted Orbit list exposes its controls to accessibility inside the book.
                 homeList(planets: planets, initial: initial, cover: true)
@@ -1024,7 +1031,6 @@ struct PlanetJournalView: View {
     private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                            marketScreenshots: ScreenshotButton) -> some View {
         VStack(spacing: 0) {
-            phoneBookDock
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
                     .tag(BookRoom.today)
@@ -1088,6 +1094,7 @@ struct PlanetJournalView: View {
             } label: {
                 Image("OrbitWorld")
                     .resizable().scaledToFit()
+                    .modifier(OrbitPlanetGeometry(namespace: reduceMotion ? nil : phonePlanetGeometry))
                     .frame(width: 40, height: 40)
                     .frame(width: 48, height: 48)
                     .background(OrbitPalette.sky, in: Circle())
@@ -1114,7 +1121,7 @@ struct PlanetJournalView: View {
             Color.clear.frame(width: 48, height: 48).allowsHitTesting(false).accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 4)
+        .frame(height: phoneDockHeight)
         .background(.regularMaterial)
         .offset(y: reduceMotion ? 0 : min(todayClosePull * 0.25, 18))
     }
@@ -1127,6 +1134,7 @@ struct PlanetJournalView: View {
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions,
+                       planetGeometry: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        openToday: {
                            if bookNavigation { bookRoom = .today }

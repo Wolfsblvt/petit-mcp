@@ -118,6 +118,7 @@ struct OrbitHomeCover<Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
+    var planetGeometry: Namespace.ID?
     var showVisitCue = false
     let openToday: () -> Void
     let openMarket: () -> Void
@@ -273,6 +274,7 @@ struct OrbitHomeCover<Actions: View>: View {
                 orbitRing(diameter: diameter, front: false)
                     .position(center)
                 OrbitLandscape(rotation: bearing + drag)
+                    .modifier(OrbitPlanetGeometry(namespace: planetGeometry))
                     .frame(width: diameter * 1.22, height: diameter * 1.22)
                     .saturation(firstEvening ? 0.74 : 1)
                     .opacity(firstEvening ? 0.87 : 1)
@@ -469,6 +471,19 @@ private struct OrbitMarketRing: View {
         let y = diameter * 0.21 * CGFloat(cos(angle))
         return CGPoint(x: center.x + x * CGFloat(cos(tilt)) - y * CGFloat(sin(tilt)),
                        y: center.y + x * CGFloat(sin(tilt)) + y * CGFloat(cos(tilt)))
+    }
+}
+
+/// Links the compact opening artwork to its dock position when the book opens.
+struct OrbitPlanetGeometry: ViewModifier {
+    let namespace: Namespace.ID?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedGeometryEffect(id: "orbit-planet", in: namespace)
+        } else {
+            content
+        }
     }
 }
 

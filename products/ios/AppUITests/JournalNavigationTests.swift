@@ -263,6 +263,10 @@ final class JournalNavigationTests: XCTestCase {
         let today = app.buttons["Today"].firstMatch
         let opening = app.staticTexts["orbit-planet-name"]
         XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        let cover = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        cover.name = "Orbit before opening Today"
+        cover.lifetime = .keepAlways
+        add(cover)
         let start = today.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -116)))
         let budget = app.textFields["Minutes for this visit"]
@@ -271,6 +275,10 @@ final class JournalNavigationTests: XCTestCase {
         let orbit = app.buttons["Return to Orbit"]
         XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertLessThan(orbit.frame.maxX, app.frame.midX, app.debugDescription)
+        let dock = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        dock.name = "Planet docked above Today"
+        dock.lifetime = .keepAlways
+        add(dock)
         orbit.tap()
         XCTAssertTrue(opening.waitForExistence(timeout: 10), app.debugDescription)
         today.tap()
