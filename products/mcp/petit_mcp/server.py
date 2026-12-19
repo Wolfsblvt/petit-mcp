@@ -961,6 +961,7 @@ class ReturningBrief(TypedDict):
     home_shelves: dict[str, dict[str, Any]]
     refresh_warnings: dict[str, dict[str, Any]]
     market_refresh_available: bool
+    planet_card_refresh_available: bool
     coverage: str
 
 
@@ -998,9 +999,11 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
     market_dates = [row["observed_at"] for row in (home_bids, *shelves.values()) if row.get("observed_at")]
     market_at = min(market_dates, key=datetime.fromisoformat, default=None)
     warnings.update(refresh_warnings(book, market=market_at).get("refresh_warnings", {}))
+    refresh_available = collector_refresh_available(book.path.parent)
     return {"requested_since": since.isoformat() if since else None, "planet_progress": progress, "neighbor_roster": roster,
             "refresh_warnings": warnings,
-            "market_refresh_available": collector_refresh_available(book.path.parent),
+            "market_refresh_available": refresh_available,
+            "planet_card_refresh_available": refresh_available,
             "collection_reports": reports,
             "home_crop_bids": home_bids, "home_shelves": shelves,
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "

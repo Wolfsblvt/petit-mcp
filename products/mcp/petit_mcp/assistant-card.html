@@ -719,6 +719,14 @@
       return result.status === "refreshed" ? "Market refreshed." : null;
     }
 
+    function planetCardRefreshDescription(result, selected) {
+      if (result.status !== "refreshed") return null;
+      if (selected && !result.updated?.includes(selected.server + "/" + selected.uid)) {
+        return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
+      }
+      return "Planet Card refreshed.";
+    }
+
     function savedRefreshResult(source, before, status, selected) {
       const advanced = (key, at) => Number.isFinite(Date.parse(at)) &&
         (!before[key] || Date.parse(at) > Date.parse(before[key]));

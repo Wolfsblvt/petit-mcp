@@ -3061,7 +3061,8 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
                     await frame.locator("#refresh-notices p").wait_for(state="detached")
 
-                    refreshable = {**summary.structuredContent, "market_refresh_available": True}
+                    refreshable = {**summary.structuredContent, "market_refresh_available": True,
+                                   "planet_card_refresh_available": True}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": refreshable})
                     await frame.get_by_text("Change start date", exact=True).click()
                     await frame.locator("#start-day").fill("2026-02-02")
@@ -3081,6 +3082,24 @@ async def browser_specimen():
                     await frame.locator("#shop").get_by_text("Wheat · 13 → 17 Dough each", exact=True).wait_for()
                     await frame.locator("#summary-market-refresh").get_by_text(
                         "Shop refreshed. No new seed board was confirmed.", exact=True).wait_for()
+                    assert await frame.locator("#start-day").input_value() == "2026-02-02"
+
+                    await frame.get_by_role("button", name="Refresh Planet Card", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    refresh = await page.evaluate("requests.shift()")
+                    assert refresh["params"] == {"name": "refresh_player_data", "arguments": {"source": "planet_card"}}
+                    await deliver(id=refresh["id"], result={"structuredContent": {
+                        "source": "planet_card", "status": "refreshed", "updated": ["hill/42"]}})
+                    await page.wait_for_function("requests.length === 1")
+                    repeat = await page.evaluate("requests.shift()")
+                    assert repeat["params"] == {"name": "get_returning_player_brief", "arguments": hill}
+                    new_progress = {**refreshable["planet_progress"], "status": "compared", "changes": [
+                        {"field": "profile.level", "from": 3, "to": 4}]}
+                    await deliver(id=repeat["id"], result={"structuredContent": {
+                        **refreshable, "planet_progress": new_progress}})
+                    await frame.locator("#planet").get_by_text("Profile / Level · 3 → 4", exact=True).wait_for()
+                    await frame.locator("#summary-planet-refresh").get_by_text(
+                        "Planet Card refreshed.", exact=True).wait_for()
                     assert await frame.locator("#start-day").input_value() == "2026-02-02"
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
 
