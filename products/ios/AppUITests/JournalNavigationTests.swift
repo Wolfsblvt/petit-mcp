@@ -311,10 +311,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Almanac"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
-        let recipe = app.collectionViews["phone-almanac"].buttons["Recipe guide"]
-        XCTAssertTrue(recipe.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(recipe.isHittable, app.debugDescription)
-        recipe.tap()
+        openAlmanacRecipeGuide(in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
@@ -339,8 +336,22 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Almanac", in: app)
-        openJournalRow("Recipe guide", in: app)
+        openAlmanacRecipeGuide(in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    private func openAlmanacRecipeGuide(in app: XCUIApplication) {
+        let phoneAlmanac = app.collectionViews["phone-almanac"]
+        // Orbit stays mounted behind the phone book and has its own legacy guide rows.
+        if UIDevice.current.userInterfaceIdiom == .phone,
+           phoneAlmanac.waitForExistence(timeout: 5) {
+            let recipe = phoneAlmanac.buttons["Recipe guide"]
+            XCTAssertTrue(recipe.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(recipe.isHittable, app.debugDescription)
+            recipe.tap()
+        } else {
+            openJournalRow("Recipe guide", in: app)
+        }
     }
 
     func testWideOrbitKeepsPlanetVisibleAcrossRooms() {
