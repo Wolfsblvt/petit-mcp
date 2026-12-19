@@ -25,6 +25,8 @@
       border-radius: .25rem .85rem .85rem .25rem;
     }
     .visit-opening > .label { margin-top: 0; }
+    .visit-reading-dates { display: flex; flex-wrap: wrap; column-gap: .85rem; row-gap: .2rem; margin-block: .25rem .55rem; }
+    .visit-reading-dates p { margin: 0; }
     .visit-opening #time { margin: .7rem 0 0; padding-top: .55rem; }
     /* A gift recount already contains evidence rows. Keep its sale disclosure within easy reach. */
     .visit-opening:has(.visit-gift-checks) { padding: 0; border: 0; background: transparent; }
@@ -478,13 +480,7 @@
         ["planet_hour", "weather", "season", "biome", "query"].every(field => (report[field] ?? null) === (requested[field] ?? null));
     }
 
-    function refreshMessages(report) {
-      const messages = Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
-        const label = ({market: "Market", planet_card: "Planet Card", web_check_in: "Web check-in"})[source] ?? "Reading";
-        const attempted = warning.finished_at ? " at " + seenAt(warning.finished_at) : "";
-        const saved = warning.observed_at ? " · Saved " + seenAt(warning.observed_at) : "";
-        return element("p", label + " refresh failed" + attempted + saved + ". " + warning.action, "source");
-      });
+    function readingDateMessages(report) {
       const sections = {omnidex: "Omnidex", neighbors: "Neighbors", shop: "Shop",
         crop_list: "Crop board", seed_list: "Seed board"};
       const readings = new Map();
@@ -495,9 +491,17 @@
         if (!readings.has(date)) readings.set(date, []);
         readings.get(date).push(label);
       }
-      for (const [date, labels] of readings) {
-        messages.push(element("p", labels.join(", ") + " observed " + date, "source"));
-      }
+      return [...readings].map(([date, labels]) => element("p", labels.join(", ") + " observed " + date, "source"));
+    }
+
+    function refreshMessages(report, includeReadingDates = true) {
+      const messages = Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
+        const label = ({market: "Market", planet_card: "Planet Card", web_check_in: "Web check-in"})[source] ?? "Reading";
+        const attempted = warning.finished_at ? " at " + seenAt(warning.finished_at) : "";
+        const saved = warning.observed_at ? " · Saved " + seenAt(warning.observed_at) : "";
+        return element("p", label + " refresh failed" + attempted + saved + ". " + warning.action, "source");
+      });
+      if (includeReadingDates) messages.push(...readingDateMessages(report));
       const cropPeriod = report.home_crop_period;
       if (cropPeriod?.observed_at) {
         const deadline = cropPeriod.period_ends_unix;
