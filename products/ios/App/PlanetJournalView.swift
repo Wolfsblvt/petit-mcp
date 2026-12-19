@@ -954,29 +954,39 @@ struct PlanetJournalView: View {
             .accessibilityIdentifier("orbit-room-pages")
             HStack(spacing: 7) {
                 compactOrbitRooms(selected: room)
-                Button {
-                    orbitDestination = .sprout(focusDraft: false)
-                } label: {
-                    HStack(spacing: 4) {
-                        if let mark = Self.sproutMarkOnDark {
-                            Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
-                                .frame(width: 26, height: 26).accessibilityHidden(true)
-                        }
-                        Text("Ask").font(.caption.weight(.semibold))
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 48)
-                    .background(.regularMaterial, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Ask Sprout")
-                .keyboardShortcut("k", modifiers: .command)
-                .disabled(loading || importing)
+                phoneBookAsk
             }
             .padding(8)
         }
         .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
         .environment(\.colorScheme, .dark)
+    }
+
+    private var phoneBookAsk: some View {
+        Button {
+            orbitDestination = .sprout(focusDraft: false)
+        } label: {
+            let label = HStack(spacing: 4) {
+                if let mark = Self.sproutMarkOnLight {
+                    Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
+                        .frame(width: 26, height: 26).accessibilityHidden(true)
+                }
+                Text("Ask").font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 48)
+            .foregroundStyle(OrbitPalette.honeyInk)
+
+            if #available(iOS 26, *) {
+                label.glassEffect(.regular.tint(OrbitPalette.honey).interactive())
+            } else {
+                label.background(OrbitPalette.honey, in: Capsule())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ask Sprout")
+        .keyboardShortcut("k", modifiers: .command)
+        .disabled(loading || importing)
     }
 
     private var phoneBookDock: some View {
