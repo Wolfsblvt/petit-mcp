@@ -251,6 +251,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask Sprout"].exists)
     }
 
+    func testPullOrbitRoomsUpOpensTodayAndKeepsTheTodayButton() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launch()
+
+        let today = app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        let start = today.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -116)))
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+
+        goBack(in: app)
+        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        today.tap()
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testOrbitOpensEachPrimaryRoomIndependently() {
         continueAfterFailure = false
         let app = XCUIApplication()

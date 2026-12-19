@@ -64,6 +64,7 @@ struct PlanetJournalView: View {
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
+    @GestureState private var todayPull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
         case readings, devicePlan, journal, shop, copies, sprout, about
@@ -867,6 +868,11 @@ struct PlanetJournalView: View {
         }
     }
 
+    private func openTodayFromOrbit() {
+        guard !loading, !importing, orbitDestination == nil else { return }
+        orbitDestination = .today
+    }
+
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
                             findingPlanetInBook: Bool = false,
@@ -942,35 +948,56 @@ struct PlanetJournalView: View {
                 .disabled(!canAskSprout)
                 .accessibilityLabel("Ask Sprout")
                 if !bookNavigation {
-                    HStack(spacing: 4) {
-                        ForEach(BookRoom.allCases) { room in
-                            Button {
-                                switch room {
-                                case .today: orbitDestination = .today
-                                case .journal: orbitDestination = .journal
-                                case .market: orbitDestination = .market
-                                case .almanac: openAlmanac()
-                                }
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: room.symbol).accessibilityHidden(true)
-                                    Text(room.rawValue).font(.caption.weight(.semibold))
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .keyboardShortcut(room.shortcut, modifiers: .command)
-                            .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
-                            .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
-                        }
-                    }
-                    .padding(4)
-                    .background(.regularMaterial, in: Capsule())
+                    compactOrbitRooms(openAlmanac: openAlmanac)
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: cardReceipt?.reading.observedAt)
         }
+    }
+
+    private func compactOrbitRooms(openAlmanac: @escaping () -> Void) -> some View {
+        let openDistance: CGFloat = 72
+        return VStack(spacing: 0) {
+            Capsule().fill(.white.opacity(todayPull >= openDistance ? 0.9 : 0.45))
+                .frame(width: 32, height: 4).frame(height: 12)
+                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                ForEach(BookRoom.allCases) { room in
+                    Button {
+                        switch room {
+                        case .today: openTodayFromOrbit()
+                        case .journal: orbitDestination = .journal
+                        case .market: orbitDestination = .market
+                        case .almanac: openAlmanac()
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: room.symbol).accessibilityHidden(true)
+                            Text(room.rawValue).font(.caption.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(room.shortcut, modifiers: .command)
+                    .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
+                    .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
+                }
+            }
+        }
+        .padding(4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+        .offset(y: reduceMotion ? 0 : -min(todayPull * 0.25, 18))
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 14)
+            .updating($todayPull) { value, state, _ in
+                let rise = -value.translation.height
+                state = !loading && !importing && rise > abs(value.translation.width) ? rise : 0
+            }
+            .onEnded { value in
+                let rise = -value.translation.height
+                if rise >= openDistance && rise > abs(value.translation.width) { openTodayFromOrbit() }
+            })
     }
 
     private func reloadPictures() {
