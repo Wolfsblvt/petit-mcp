@@ -639,7 +639,12 @@ struct PlanetJournalView: View {
             } else {
                 NavigationStack {
                     overviewList(initial: initial)
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+                        .background { OrbitPalette.sky.ignoresSafeArea() }
                         .navigationTitle("Your planet")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbarBackground(.hidden, for: .navigationBar)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Close") { showingPlanetOverview = false }
@@ -647,8 +652,13 @@ struct PlanetJournalView: View {
                         }
                         .navigationDestination(for: PlanetOverviewPage.self) { page in
                             overviewDestination(page, planets: planets)
+                                .scrollContentBackground(.hidden)
+                                .background { OrbitPalette.sky.ignoresSafeArea() }
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbarBackground(.hidden, for: .navigationBar)
                         }
                 }
+                .environment(\.colorScheme, .dark)
             }
         }
         .sheet(isPresented: $managingData) {
@@ -670,13 +680,16 @@ struct PlanetJournalView: View {
                         overviewPlanetLabel(initial)
                     } else if savedCards.isEmpty && roles.isEmpty {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("No planet yet").font(.system(.title2, design: .serif, weight: .semibold))
+                            Text("No planet yet")
+                                .font(.system(inBook ? .title2 : .largeTitle, design: .serif, weight: .semibold))
+                                .accessibilityAddTraits(.isHeader)
                             Text("Your personal journal and device plan are available here.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
+                        .padding(.vertical, 8)
                     }
                 }
-                .listRowBackground(inBook ? Color.clear : nil)
+                .listRowBackground(Color.clear)
             }
             Section("Kept on this device") {
                 overviewLink(.readings, inBook: inBook) { Text("Planet readings") }
@@ -696,13 +709,13 @@ struct PlanetJournalView: View {
             }
             Section("Game sign-ins") {
                 Button("Reading refresh settings") { showingReadingSettings = true }
-                    .listRowBackground(inBook ? Color.clear : nil)
+                    .listRowBackground(Color.clear)
             }
             Section("This app") {
                 overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
-                    .listRowBackground(inBook ? Color.clear : nil)
+                    .listRowBackground(Color.clear)
             }
         }
     }
@@ -725,7 +738,10 @@ struct PlanetJournalView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
             .listRowBackground(selected ? Color.white.opacity(0.16) : .clear)
         } else {
-            NavigationLink(value: page) { title() }
+            NavigationLink(value: page) {
+                title().frame(minHeight: 44, alignment: .leading)
+            }
+            .listRowBackground(Color.clear)
         }
     }
 
