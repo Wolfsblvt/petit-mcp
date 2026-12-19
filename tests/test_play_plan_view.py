@@ -5043,11 +5043,14 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
                     frame = page.frame_locator("iframe")
-                    await frame.get_by_role("heading", name="Pear · Wheat").wait_for()
+                    await frame.get_by_role("heading", name="Pear and Wheat are featured on this game date.").wait_for()
                     assert await frame.locator("#calendar-market li[data-overlap=true]").count() == 1
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview))
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                        **result, "starting": "2026-03-15"}}})
+                    await frame.get_by_role("heading", name="The featured crop window changes on this game date.").wait_for()
                     await frame.get_by_label("In-game date").fill(new_request["starting"])
                     await frame.get_by_role("button", name="Show date").click()
                     await reply(result)  # A stale reply cannot replace the requested date.
@@ -5056,6 +5059,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("button", name="Show date").click()
                     await reply(updated)
                     await frame.get_by_text("From 2026-03-16").wait_for()
+                    await frame.get_by_role("heading", name="Rice is featured on this game date.").wait_for()
                     assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 0
                     await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("updates.shift().params.structuredContent.game_calendar.starting") == new_request["starting"]
@@ -5075,7 +5079,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await page.set_viewport_size({"width": 390, "height": 844})
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": event_request}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": event_report}})
-                    await frame.get_by_role("heading", name="Event deadlines").wait_for()
+                    await frame.get_by_role("heading", name="1 published deadline in the next 7 game days.").wait_for()
                     assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
                     assert await frame.get_by_text("Available after daily reset", exact=True).is_visible()
                     assert await frame.get_by_text("From 2026-03-05 to 2026-03-17", exact=True).count() == 0
@@ -5096,9 +5100,13 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     assert call["params"] == {"name": "get_event_calendar", "arguments": {**event_request, "starting": "2026-03-12"}}
                     await deliver({"id": call["id"], "result": {"structuredContent": {**event_report, "starting": "2026-03-12", "events": event_report["events"][1:]}}})
                     await frame.get_by_text("From 2026-03-12").wait_for()
+                    await frame.get_by_role("heading", name="1 published deadline in the next 7 game days.").wait_for()
                     assert await frame.get_by_role("heading", name="Sample reward week").count() == 0
                     await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("updates.shift().params.structuredContent.event_calendar.starting") == "2026-03-12"
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                        **event_report, "events": event_report["events"][1:], "total_matching": 3}}})
+                    await frame.get_by_role("heading", name="See the published dates in this list.").wait_for()
                     assert not failures, failures
                 finally:
                     await context.close()
