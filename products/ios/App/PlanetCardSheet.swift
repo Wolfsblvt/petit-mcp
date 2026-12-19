@@ -337,103 +337,147 @@ struct RefreshPlanetCardButton: View {
 
 struct PlanetCardSheet: View {
     var expectedRole: PlanetReading.Role? = nil
+    var endBookReading: (() -> Void)? = nil
     let save: (PlanetReading) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = PlanetCardBrowser()
     @State private var reviewed: PlanetReading?
     @State private var busy = false
     @State private var message: String?
+    private var inBook: Bool { endBookReading != nil }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
                 stages.padding(.horizontal).padding(.bottom, 12)
-                if let reviewed {
-                    List {
-                        Section {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("From the game · Planet Card")
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                                Text(reviewed.planetName ?? "Planet \(reviewed.role.uid)")
-                                    .font(.system(.title, design: .serif, weight: .semibold))
+                if inBook {
+                    HStack(spacing: 0) {
+                        providerPane
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if let reviewed {
+                            reviewPane(reviewed)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Find your planet")
+                                    .font(.system(.title2, design: .serif, weight: .semibold))
                                     .accessibilityAddTraits(.isHeader)
+                                    .padding(.horizontal)
+                                readControls
+                                Spacer(minLength: 0)
                             }
-                            .padding(.vertical, 6)
-                            if let galaxy = reviewed.galaxyName { LabeledContent("Galaxy", value: galaxy) }
-                            LabeledContent("Planet UID", value: reviewed.role.uid)
-                            LabeledContent("Region", value: reviewed.role.server)
-                            LabeledContent("Observed", value: reviewed.observedAt.formatted())
-                        } footer: {
-                            Text("This reading is for the planet that was open on the game’s page.")
-                        }
-                        ProfileActivitySection(activity: reviewed.activity)
-                        if let roster = reviewed.roster {
-                            Section("Residents on this card") {
-                                ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
-                            }
-                        }
-                        if !reviewed.counters.isEmpty || reviewed.emptyCategoryList {
-                            Section("Progress on this card") {
-                                if reviewed.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
-                                ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
-                                    LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
-                                }
-                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }
                     }
-                    footer("Here is what I read. Nothing is kept yet.") {
-                        Button("Back to card") { self.reviewed = nil }
-                        Button(busy ? "Keeping…" : "Keep on this iPhone") {
-                            busy = true
-                            Task { @MainActor in
-                                defer { busy = false }
-                                do { try await save(reviewed); dismiss() }
-                                catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
-                                catch { message = "Couldn’t save the reading. Your card is still open." }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(OrbitPalette.honey)
-                        .foregroundStyle(OrbitPalette.honeyInk)
-                        .accessibilityIdentifier("Save to this device")
-                    }
+                } else if let reviewed {
+                    reviewPane(reviewed)
                 } else {
-                    Label(browser.host, systemImage: "lock")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        .padding(.horizontal)
-                    if let expectedRole {
-                        Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
-                            .font(.subheadline).padding(8).padding(.horizontal, 8)
-                    }
-                    ProviderPage(browser: browser)
-                        .padding(.horizontal)
-                    footer(browser.notice ?? "This is the game’s own page. Sign in there if asked, then open the planet you want to read.") {
-                        Button("Reopen card") { browser.openCard() }
-                        Button(busy ? "Reading…" : "Read this card") {
-                            busy = true
-                            Task { @MainActor in
-                                defer { busy = false }
-                                do { reviewed = try await browser.read(expecting: expectedRole) }
-                                catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
-                                catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
-                                catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
-                                catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("Review this card")
-                    }
+                    providerPane
+                    readControls
                 }
             }
             .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
             .alert("Planet Card", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
+    }
+
+    private func reviewPane(_ reading: PlanetReading) -> some View {
+        VStack(spacing: 0) {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("From the game · Planet Card")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(reading.planetName ?? "Planet \(reading.role.uid)")
+                            .font(.system(.title, design: .serif, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .padding(.vertical, 6)
+                    if let galaxy = reading.galaxyName { LabeledContent("Galaxy", value: galaxy) }
+                    LabeledContent("Planet UID", value: reading.role.uid)
+                    LabeledContent("Region", value: reading.role.server)
+                    LabeledContent("Observed", value: reading.observedAt.formatted())
+                } footer: {
+                    Text("This reading is for the planet that was open on the game’s page.")
+                }
+                ProfileActivitySection(activity: reading.activity)
+                if let roster = reading.roster {
+                    Section("Residents on this card") {
+                        ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
+                    }
+                }
+                if !reading.counters.isEmpty || reading.emptyCategoryList {
+                    Section("Progress on this card") {
+                        if reading.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
+                        ForEach(reading.counters.keys.sorted(), id: \.self) { key in
+                            LabeledContent(PlanetReading.counterLabel(key), value: String(reading.counters[key, default: 0]))
+                        }
+                    }
+                }
+            }
+            footer("Here is what I read. Nothing is kept yet.") {
+                Button("Back to card") { reviewed = nil }
+                let keepTitle = inBook ? "Keep on this device" : "Keep on this iPhone"
+                Button(busy ? "Keeping…" : keepTitle) {
+                    busy = true
+                    Task { @MainActor in
+                        defer { busy = false }
+                        do { try await save(reading); close() }
+                        catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
+                        catch { message = "Couldn’t save the reading. Your card is still open." }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(OrbitPalette.honey)
+                .foregroundStyle(OrbitPalette.honeyInk)
+                .accessibilityIdentifier("Save to this device")
+            }
+        }
+    }
+
+    private var readControls: some View {
+        footer(browser.notice ?? "This is the game’s own page. Sign in there if asked, then open the planet you want to read.") {
+            Button("Reopen card") { browser.openCard() }
+            Button(busy ? "Reading…" : "Read this card") {
+                busy = true
+                Task { @MainActor in
+                    defer { busy = false }
+                    do { reviewed = try await browser.read(expecting: expectedRole) }
+                    catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
+                    catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
+                    catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
+                    catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("Review this card")
+        }
+    }
+
+    private var providerPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label(browser.host, systemImage: "lock")
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            if let expectedRole {
+                Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
+                    .font(.subheadline).padding(8)
+            }
+            ProviderPage(browser: browser)
+                .allowsHitTesting(reviewed == nil)
+                .accessibilityHidden(reviewed != nil)
+        }
+        .padding(.horizontal)
+    }
+
+    private func close() {
+        if let endBookReading { endBookReading() } else { dismiss() }
     }
 
     private var stages: some View {
