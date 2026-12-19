@@ -3396,11 +3396,13 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save this display", in: app)
         XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Seed board was unavailable during this read."].exists)
-        XCTAssertEqual(budget.value as? String, "13")
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
         for _ in 0..<4 where !result.isHittable { app.swipeUp() }
         XCTAssertTrue(result.isHittable, app.debugDescription)
-        for _ in 0..<4 where !app.buttons["Read current Starmigo prices"].isHittable { app.swipeDown() }
+        // The market result and the budget can be on different virtualized parts of Today.
+        for _ in 0..<4 where !budget.isHittable { app.swipeDown() }
+        XCTAssertTrue(budget.isHittable, app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "13")
         openJournalRow("Read current Starmigo prices", in: app)
         XCTAssertTrue(seedToggle.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(seedToggle.value as? String, "1")
