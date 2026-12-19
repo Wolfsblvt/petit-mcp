@@ -316,6 +316,19 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             receiver.close()
             self.assertEqual((await refresh_player_data("planet_card"))["status"], "collector_unavailable")
 
+    async def test_on_demand_reports_sign_in_from_a_local_regular_chrome_listener(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            with patch("petit_mcp.connection_status.socket") as transport:
+                sender = transport.socket.return_value.__enter__.return_value
+                sender.sendto.side_effect = lambda *_: book.finish_refresh("market", "regular_chrome_sign_in_required")
+                attempt = await request_collection(path, "market", wait_seconds=0)
+
+            self.assertEqual(attempt["status"], "regular_chrome_sign_in_required")
+            self.assertIn("Starmigo", attempt["action"])
+            self.assertIn("regular Chrome", attempt["action"])
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
     async def test_market_requires_both_boards_from_this_shop_visit(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as root, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:

@@ -179,10 +179,11 @@ def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
 
 
 async def request_collection(directory: Path, source: str, *, wait_seconds: float = 25) -> dict:
-    """Signal a separate collector and verify new observations in this server's journal."""
+    """Signal the collector and verify new observations in this server's journal."""
     initial = connection_status(directory)
     before = reading_times(initial, source)
-    previous = initial["collector_refresh"].get(source)
+    lanes = ("local_refresh", "collector_refresh")
+    previous = {lane: initial.get(lane, {}).get(source) for lane in lanes}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
             sender.setblocking(False)
@@ -196,8 +197,9 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
         answer = refresh_progress(before, status, source)
         if answer["status"] != "refresh_unconfirmed":
             return answer
-        attempt = status["collector_refresh"].get(source)
-        if attempt and attempt != previous:
+        changed = [attempt for lane in lanes if (attempt := status.get(lane, {}).get(source)) and attempt != previous[lane]]
+        if changed:
+            attempt = max(changed, key=lambda row: datetime.fromisoformat(row["finished_at"]))
             if attempt["status"] == "refreshed":
                 return {**answer, "finished_at": attempt["finished_at"],
                         "action": "The collector finished. No complete new reading was confirmed here. "
@@ -206,7 +208,9 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
             return {**answer, **attempt, "action": attempt.get("action",
                     "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
-            return {**answer, "previous_attempt_at": previous["finished_at"] if previous else None,
+            previous_at = max((row["finished_at"] for row in previous.values() if row),
+                              key=datetime.fromisoformat, default=None)
+            return {**answer, "previous_attempt_at": previous_at,
                     "action": "The collector may still be working. Use get_connection_status to check for new "
                     "readings or a newer collector attempt before retrying. Keep saved readings dated."}
         await asyncio.sleep(1)

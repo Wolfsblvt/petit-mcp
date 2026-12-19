@@ -6,9 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import shutil
+import signal
+import socket
 import sqlite3
+import stat
 import struct
 import sys
 from uuid import uuid4
@@ -16,13 +20,16 @@ from uuid import uuid4
 from . import checkin
 from .account import now
 from .connect import save_market
+from .connection_status import REFRESH_SOCKET
 from .journal import Journal
 from .market import API_HOST, API_PREFIX, MARKET_PAGE, observation
+from .transfer import ingest_packet, player_packet
 
 HOST = "com.wolfsblvt.petit_planet"
 SOURCE = "HoYoLAB Planet Card"
 READER_END = "\nreturn JSON.stringify(await readDisplayedCard(expectedRole));"
 MAX_MESSAGE = 1024 * 1024
+REQUESTS = {b"planet_card\n": "planet_card", b"market\n": "market", b"web_check_in\n": "web_check_in"}
 READ_FAILURES = {
     "browser_in_use": "browser_in_use",
     "browser_unavailable": "browser_unavailable",
@@ -177,12 +184,13 @@ def record_market(result: dict, outcome: str, journal: Journal) -> dict:
     visit = uuid4().hex
     directory = journal.path.parent
     home["visit"] = visit
-    save_market(directory, journal, home)
     for kind in ("crop_list", "seed_list"):
         board = observation(kind, {"retcode": 0, "data": result.get(kind)}, request_url="?filter_item_id=0")
         if board is not None:
             board["visit"] = visit
             save_market(directory, journal, board)
+    # The MCP uses a newer home quote as the sign that this market visit can be read.
+    save_market(directory, journal, home)
     return journal.finish_refresh("market", "refreshed")
 
 
@@ -197,9 +205,9 @@ def stage_extension(root: Path, destination: Path) -> None:
     (destination / "read-planet-card.js").write_text(source.removesuffix(READER_END) + "\n", encoding="utf-8")
 
 
-def register_host(config: Path, state: Path, origin: str, role: dict) -> None:
+def register_host(config: Path, state: Path, origin: str, role: dict, refresh_state: Path | None = None) -> None:
     """Write Linux Chrome's extension-scoped manifest and a private executable launcher."""
-    if not config.is_dir() or not state.is_dir():
+    if not config.is_dir() or not state.is_dir() or (refresh_state is not None and not refresh_state.is_dir()):
         raise ValueError("Choose the existing Chrome configuration and private collector directory.")
     manifest = config / "NativeMessagingHosts" / (HOST + ".json")
     launcher = state / "petit-chrome-host"
@@ -208,6 +216,8 @@ def register_host(config: Path, state: Path, origin: str, role: dict) -> None:
     manifest.parent.mkdir(mode=0o700, exist_ok=True)
     command = [sys.executable, "-m", "petit_mcp.chrome_collector", "native",
                str(state), role["uid"], role["server"], origin]
+    if refresh_state is not None:
+        command.extend(("--refresh-state", str(refresh_state)))
     with open(launcher, "x", encoding="utf-8", newline="\n", opener=private_file(0o700)) as handle:
         handle.write("#!/bin/sh\nexec " + shlex.join(command) + ' "$@"\n')
     try:
@@ -223,6 +233,45 @@ def private_file(mode: int):
     return lambda path, flags: os.open(path, flags, mode)
 
 
+def forward_refreshes(directory: Path, incoming, outgoing) -> None:
+    """Forward only fixed source names while Chrome keeps the native messaging pipe open."""
+    directory_stat = directory.stat()
+    if directory_stat.st_uid != os.getuid() or stat.S_IMODE(directory_stat.st_mode) & 0o077:
+        raise ValueError("Use a private state directory owned by the Chrome user.")
+    path = directory / REFRESH_SOCKET
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
+        mask = os.umask(0o177)
+        try:
+            receiver.bind(str(path))
+        finally:
+            os.umask(mask)
+        owned = path.stat()
+        try:
+            write_message(outgoing, {"status": "listening"})
+            while True:
+                ready, _, _ = select.select([receiver, incoming], [], [])
+                if incoming in ready:
+                    return  # The host accepts no further payloads on this channel.
+                source = REQUESTS.get(receiver.recv(32))
+                if source is not None:
+                    write_message(outgoing, {"source": source})
+        finally:
+            current = path.stat() if path.exists() else None
+            if current is not None and (current.st_dev, current.st_ino) == (owned.st_dev, owned.st_ino):
+                path.unlink()
+
+
+def publish_readings(journal: Journal, destination: Path) -> None:
+    """Use the existing same-player transfer for a separate state directory on this host."""
+    packet, _ = player_packet(journal.path.parent, readings_only=True)
+    packet["collector_refresh"] = journal.refresh_status()
+    ingest_packet(packet, destination, from_pipe=True)
+
+
+def stop_listener(_number, _frame):
+    raise SystemExit(0)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -235,19 +284,29 @@ def main() -> None:
     register.add_argument("uid")
     register.add_argument("server")
     register.add_argument("extension_id")
+    register.add_argument("--refresh-state", type=Path)
     native = commands.add_parser("native")
     native.add_argument("state", type=Path)
     native.add_argument("uid")
     native.add_argument("server")
     native.add_argument("expected_origin")
     native.add_argument("caller")
+    native.add_argument("--refresh-state", type=Path)
     args = parser.parse_args()
     if args.command == "native":
         try:
             if args.caller != args.expected_origin:
                 raise ValueError("Unexpected caller.")
             role = read_role(args.uid, args.server)
-            response = record(read_message(sys.stdin.buffer), role, Journal(args.state / "companion.sqlite3"))
+            message = read_message(sys.stdin.buffer)
+            if message.get("operation") == "listen":
+                signal.signal(signal.SIGTERM, stop_listener)
+                forward_refreshes(args.refresh_state or args.state, sys.stdin.buffer, sys.stdout.buffer)
+                return
+            journal = Journal(args.state / "companion.sqlite3")
+            response = record(message, role, journal)
+            if message.get("operation") != "role" and args.refresh_state is not None and args.refresh_state != args.state:
+                publish_readings(journal, args.refresh_state)
         except (ValueError, OSError, sqlite3.Error):
             response = {"status": "browser_unavailable"}
         write_message(sys.stdout.buffer, response)
@@ -260,7 +319,8 @@ def main() -> None:
                 raise ValueError("Register with the loaded Chrome extension ID on Linux.")
             role = read_role(args.uid, args.server)
             origin = "chrome-extension://" + args.extension_id + "/"
-            register_host(args.chrome_config.resolve(), args.state.resolve(), origin, role)
+            register_host(args.chrome_config.resolve(), args.state.resolve(), origin, role,
+                          args.refresh_state.resolve() if args.refresh_state else None)
     except (ValueError, OSError) as exc:
         parser.exit(1, str(exc) + "\n")
 
