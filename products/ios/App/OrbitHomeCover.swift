@@ -135,13 +135,15 @@ struct OrbitHomeCover<Actions: View>: View {
     @State private var scope = PlayGoalScope.personal
     @State private var displayedPlanet: FirstMoveView.Planet?
     @State private var reading: PlanetReading?
-    @State private var landmarks: [JournalLandmark] = []
+    @State private var loadedLandmarks: [JournalLandmark] = []
     @GestureState private var drag = 0.0
     @GestureState private var sproutPull: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let sproutPullThreshold: CGFloat = 98
 
-    private var name: String { reading?.planetName ?? (initial.map { "Planet \($0.role.uid)" } ?? "Dear Little Planet") }
+    private var currentReading: PlanetReading? { displayedPlanet == initial ? reading : nil }
+    private var landmarks: [JournalLandmark] { displayedPlanet == initial ? loadedLandmarks : [] }
+    private var name: String { currentReading?.planetName ?? (initial.map { "Planet \($0.role.uid)" } ?? "Dear Little Planet") }
 
     var body: some View {
         Group {
@@ -206,12 +208,12 @@ struct OrbitHomeCover<Actions: View>: View {
             scope = chosenScope
             displayedPlanet = initial
             reading = chosenReading
-            landmarks = selectedPlaces
+            loadedLandmarks = selectedPlaces
         }
     }
 
     @ViewBuilder private var visitCue: some View {
-        if showVisitCue, let initial, displayedPlanet == initial, reading?.role == initial.role {
+        if showVisitCue, let initial, currentReading?.role == initial.role {
             OrbitVisitCue(scope: scope, readingRevision: readingRevision, openToday: openToday, openMarket: openMarket)
                 .id(scope)
         }
@@ -219,7 +221,7 @@ struct OrbitHomeCover<Actions: View>: View {
 
     private var greeting: some View {
         VStack(spacing: 4) {
-            Text(firstEvening ? "Dear little planet," : reading?.planetName.map { "Dear \($0)," } ?? name)
+            Text(firstEvening ? "Dear little planet," : currentReading?.planetName.map { "Dear \($0)," } ?? name)
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("orbit-planet-name")
@@ -227,10 +229,10 @@ struct OrbitHomeCover<Actions: View>: View {
                 Text("Every little world has a story.")
                     .font(.system(.subheadline, design: .serif).italic())
                     .foregroundStyle(.white.opacity(0.85))
-            } else if let reading {
+            } else if let reading = currentReading {
                 Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.footnote).foregroundStyle(.white.opacity(0.85))
-            } else if !loading {
+            } else if !loading && displayedPlanet == initial {
                 Text(initial == nil ? "Personal journal" : "No saved reading available")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
