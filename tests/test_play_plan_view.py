@@ -5467,6 +5467,15 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Starmigo market needs sign-in.").wait_for()
                     assert await frame.get_by_text("Sign in to Starmigo.", exact=True).is_visible()
                     assert await frame.get_by_text("Check the selected planet and region on the collector.", exact=True).is_visible()
+                    missing_check_in = {**recovered,
+                        "collector_refresh": {"web_check_in": {"status": "no_personal_reading", "finished_at": new,
+                            "action": "Check for personal reward status on the rewards page."}}}
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": missing_check_in}})
+                    await frame.get_by_role("heading", name="No personal web check-in returned.").wait_for()
+                    check_in_row = frame.locator("#connection-overview li").filter(has_text="HoYoLAB web check-in")
+                    assert await check_in_row.get_by_text("No personal reward status returned", exact=True).is_visible()
+                    assert await check_in_row.locator("[data-known='true']").is_visible()
+                    assert await frame.get_by_text("Check for personal reward status on the rewards page.", exact=True).is_visible()
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()

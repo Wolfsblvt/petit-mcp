@@ -448,6 +448,15 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("selected planet and region", card["action"])
             self.assertEqual(result["reconnect_actions"][0]["sources"], ["market", "web_check_in"])
 
+            packet["collector_refresh"]["web_check_in"] = {
+                "status": "no_personal_reading", "finished_at": "2026-03-02T10:03:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                result = get_connection_status()
+            check_in = result["collector_refresh"]["web_check_in"]
+            self.assertIn("personal reward status", check_in["action"])
+            self.assertNotIn("reconnect_actions", result)
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
