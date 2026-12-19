@@ -22,6 +22,7 @@
         <div class="options" id="gift-matches"></div>
       </fieldset>
       <p id="gift-search-note" role="status" class="source"></p>
+      <button id="gift-undo" type="button" hidden>Undo comparison change</button>
     </section>
     <script>
     const toolName = "show_neighbor_gift_comparison";
@@ -45,6 +46,7 @@
       byId("gift-search-note").textContent = text;
       byId("gift-search").disabled = busy;
       byId("gift-retry").disabled = busy;
+      byId("gift-undo").disabled = busy;
       for (const button of byId("gift-list").querySelectorAll("button")) button.disabled = busy;
     }
     function drawGiftList() {
@@ -71,7 +73,8 @@
           button.type = "button";
           button.setAttribute("aria-label", (removing ? "Remove " : "Compare ") + giftName(item));
           button.disabled = giftBusy;
-          button.onclick = () => updateGiftCandidates(removing ? giftCandidates.filter(id => id !== item.id) : [item.id]);
+          button.onclick = () => updateGiftCandidates(removing ? giftCandidates.filter(id => id !== item.id) : [item.id],
+            (removing ? "Removed " : "Added ") + giftName(item) + ".");
           tile.append(button);
         }
         area.append(tile);
@@ -122,12 +125,27 @@
       if (result?.isError || !result?.structuredContent) return status("Couldn’t open the gift comparison. Ask again when the catalogue is available.");
       giftCandidates = Array.isArray(toolArguments?.candidates) ? [...new Set(toolArguments.candidates)] : null;
       giftShowAll = false;
+      const undo = byId("gift-undo");
+      undo.hidden = true;
+      undo.onclick = null;
       byId("gift-matches").replaceChildren();
       giftFeedback("");
       drawGiftReport(result.structuredContent);
     }
 
-    function updateGiftCandidates(ids) {
+    function shareGiftComparison() {
+      const candidates = giftCandidates;
+      if (hostCapabilities.updateModelContext?.structuredContent) {
+        send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
+          neighbor_gift_comparison: {slug: toolArguments.slug, candidates, gifts: candidates ? giftReport.gifts : undefined, observed_at: giftReport.observed_at}
+        }}});
+      } else if (hostCapabilities.updateModelContext?.text) {
+        send({id: nextId++, method: "ui/update-model-context", params: {content: [{type: "text",
+          text: "The player’s gift comparison for " + toolArguments.slug + ": " + (candidates ? giftRows(giftReport).map(row => giftName(row.item) + " (" + row.label + ")").join(", ") : "catalogue-listed gifts")}]}});
+      }
+    }
+
+    function updateGiftCandidates(ids, change = "") {
       if (giftBusy || !canCompareGifts()) return;
       const requested = ids.length ? [...new Set(ids)] : null;
       giftFeedback("Checking candidate reactions…", true);
@@ -138,18 +156,28 @@
           giftFeedback("Couldn’t confirm that comparison. Your previous results are still here.");
           return;
         }
+        const previous = {candidates: giftCandidates, report: giftReport, showAll: giftShowAll};
         giftCandidates = requested;
         giftShowAll = false;
         byId("gift-matches").replaceChildren();
-        giftFeedback("Comparison updated.");
+        giftFeedback(change ? change + (requested ? "" : " Showing listed gifts.") : "Catalogue checked again.");
         drawGiftReport(report);
-        if (hostCapabilities.updateModelContext?.structuredContent) {
-          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
-            neighbor_gift_comparison: {slug: toolArguments.slug, candidates: requested, gifts: requested ? report.gifts : undefined, observed_at: report.observed_at}
-          }}});
-        } else if (hostCapabilities.updateModelContext?.text) {
-          send({id: nextId++, method: "ui/update-model-context", params: {content: [{type: "text",
-            text: "The player updated the gift comparison for " + toolArguments.slug + ": " + (requested ? giftRows(report).map(row => giftName(row.item) + " (" + row.label + ")").join(", ") : "return to catalogue-listed gifts")}]}});
+        shareGiftComparison();
+        if (change && previous.report.status === "ok") {
+          const undo = byId("gift-undo");
+          undo.hidden = false;
+          undo.onclick = () => {
+            giftCandidates = previous.candidates;
+            giftShowAll = previous.showAll;
+            undo.hidden = true;
+            undo.onclick = null;
+            byId("gift-matches").replaceChildren();
+            giftFeedback("Previous comparison restored.");
+            drawGiftReport(previous.report);
+            shareGiftComparison();
+            byId("gift-list-title").tabIndex = -1;
+            byId("gift-list-title").focus();
+          };
         }
       });
     }
@@ -175,7 +203,7 @@
           button.type = "button";
           button.setAttribute("aria-label", "Add " + giftName(item) + " " + item.id + " to comparison");
           button.disabled = (giftCandidates ?? []).includes(item.id);
-          button.onclick = () => updateGiftCandidates([...(giftCandidates ?? []), item.id]);
+          button.onclick = () => updateGiftCandidates([...(giftCandidates ?? []), item.id], "Added " + giftName(item) + ".");
           byId("gift-matches").append(button);
         }
       });
