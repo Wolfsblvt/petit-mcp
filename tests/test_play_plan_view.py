@@ -2271,7 +2271,7 @@ async def browser_specimen():
                         await deliver(id=reset["id"], result={"structuredContent": full_sale})
                         await frame.get_by_text("Visit code: Hill", exact=True).wait_for()
                         away_quote = full_sale["harvest_comparison"]["complete_trips"][0]
-                        slip = frame.locator(".harvest-slip").first
+                        slip = frame.locator(".worked-price-slip").first
                         await slip.get_by_text(f'{away_quote["total_proceeds"]} Dough', exact=True).wait_for()
                         assert await slip.get_by_text("buyer Hill", exact=False).count() == 1
                         await page.wait_for_function("requests.length === 4")
@@ -2758,6 +2758,7 @@ async def browser_specimen():
                     shelf["facts"].pop("seed_refresh_end_unix")
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
                     await frame.get_by_text("At least 10 Dough · some prices unknown").wait_for()
+                    assert await frame.locator(".worked-price-slip #funds").is_visible()
                     await frame.get_by_text("Shop identity unconfirmed.").wait_for(state="detached")
                     assert not await frame.locator("#market-notices").inner_text()
                     card = frame.locator("#card")
@@ -2844,6 +2845,16 @@ async def browser_specimen():
                     assert not await frame.locator("#smaller button").count()
                     await page.wait_for_function("requests.length === 11")
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    mixed = {**trip, "crops": {"Wheat": 2, "Rice": 1, "Mystery A": 1, "Mystery B": 1}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": mixed})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(mixed)})
+                    more = frame.locator("#more-seeds")
+                    await more.get_by_text("1 more seed", exact=True).wait_for()
+                    assert await frame.locator("#order h3").count() == 3
+                    assert not await more.get_by_role("heading").first.is_visible()
+                    await more.get_by_text("1 more seed", exact=True).click()
+                    assert await more.get_by_role("heading").first.is_visible()
+                    assert "price unknown" in await more.inner_text()
 
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

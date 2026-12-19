@@ -1,14 +1,21 @@
     <section id="card" hidden>
-      <p class="label">Seed shopping · catalogue estimate</p>
-      <h1 id="total"></h1>
-      <p id="funds"></p>
-      <p class="source" id="wallet"></p>
+      <header class="worked-price-slip">
+        <p class="label">Seed shopping · Worked out, not kept</p>
+        <h1 id="total"></h1>
+        <p id="funds"></p>
+        <p class="source" id="wallet"></p>
+        <p class="source">Estimated from the almanac’s seed prices.</p>
+      </header>
       <div id="market-notices"></div>
       <div id="smaller"></div>
       <div class="visit-opening seed-stops" id="stops" hidden></div>
       <section aria-labelledby="seed-order-title">
         <h2 id="seed-order-title">Seed order</h2>
         <div id="order"></div>
+        <details id="more-seeds" hidden>
+          <summary></summary>
+          <div id="remaining-seeds"></div>
+        </details>
       </section>
       <p class="source">Miracle Parade prices and limits. Starmigo sightings are dated. Check price, stock and remaining allowance in game.</p>
       <p class="source" id="planet-status" role="status" hidden></p>
@@ -57,12 +64,20 @@
       byId("wallet").textContent = [budget.source, budget.observed_at && seenAt(budget.observed_at),
         data.shop_label && "Shop " + data.shop_label].filter(Boolean).join(" · ");
       byId("market-notices").replaceChildren(...refreshMessages(data));
-      byId("order").replaceChildren(...data.seeds.map(seedLine));
+      const order = data.seeds.map(seedLine);
+      byId("order").replaceChildren(...order.slice(0, 3));
+      const remaining = order.slice(3);
+      const more = byId("more-seeds");
+      more.hidden = remaining.length === 0;
+      if (more.hidden) more.open = false;
+      more.querySelector("summary").textContent = remaining.length === 1 ? "1 more seed" : remaining.length + " more seeds";
+      byId("remaining-seeds").replaceChildren(...remaining);
       const stops = byId("stops");
       stops.replaceChildren();
       const route = data.suggested_route;
       if (route) {
-        stops.append(element("h2", "Where to check first"));
+        const hasSavedStop = route.check_home.length > 0 || route.visits.length > 0;
+        stops.append(element("h2", hasSavedStop ? "Where to check first" : "Check seed listings"));
         appendSeedRoute(stops, data);
       }
       if (data.listed_stops?.length) {
