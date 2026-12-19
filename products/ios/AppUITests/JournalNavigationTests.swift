@@ -2,6 +2,33 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testYourPlanetOpensCopiesAndSproutWithoutConnecting() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+
+        XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Connection"].tap()
+        app.buttons["open-planet-overview"].tap()
+
+        let copies = app.descendants(matching: .any)["planet-overview-copies"].firstMatch
+        let sprout = app.descendants(matching: .any)["planet-overview-sprout"].firstMatch
+        XCTAssertTrue(copies.waitForExistence(timeout: 10), app.debugDescription)
+        let overview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        overview.name = "Your planet and its local data routes"
+        overview.lifetime = .keepAlways
+        add(overview)
+        copies.tap()
+        XCTAssertTrue(app.buttons["Import progress readings"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Device plan copies"].exists, app.debugDescription)
+
+        if !sprout.isHittable { goBack(in: app) }
+        XCTAssertTrue(sprout.waitForExistence(timeout: 10), app.debugDescription)
+        sprout.tap()
+        XCTAssertTrue(app.buttons["Sprout chat provider"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testIPadPlanetCardStaysBesideItsReading() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         continueAfterFailure = false

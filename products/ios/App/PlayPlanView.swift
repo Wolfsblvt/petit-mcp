@@ -257,7 +257,7 @@ extension View {
     }
 }
 
-private struct PlayPlanFiles: View {
+struct PlayPlanFiles: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let readings: [PlanetReading]
