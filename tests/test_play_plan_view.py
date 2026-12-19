@@ -4945,7 +4945,9 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
                     frame = page.frame_locator("iframe")
-                    await frame.get_by_role("heading", name="Gifts for Cove").wait_for()
+                    await frame.get_by_role("heading", name="Honey Cake · Loved", level=1).wait_for()
+                    assert await frame.get_by_text("Gifts for Cove", exact=True).count() == 1
+                    assert await frame.get_by_text("Miracle Parade · Catalogue read", exact=False).count() == 1
                     assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
                     assert await frame.get_by_text("material: Wood").count() == 1
                     assert await frame.get_by_text("May like Desserts, White.").count() == 1
@@ -4985,7 +4987,17 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("May like Desserts, White.").count() == 1
                     await frame.get_by_role("button", name="Check catalogue again").click()
                     await reply("plan_neighbor_visit", request, result)
-                    await frame.get_by_role("heading", name="Gifts for Cove").wait_for()
+                    await frame.get_by_role("heading", name="Honey Cake · Loved", level=1).wait_for()
+                    board = {**compared, "gifts": {**compared["gifts"],
+                             "liked": [{"id": "item.4", "name": "Sample Ribbon"}]}}
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {
+                        "slug": request["slug"], "language": request["language"]
+                    }}})
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": board}})
+                    await frame.get_by_role("heading", name="Sample Ribbon").wait_for()
+                    assert await frame.get_by_role("heading", name="Blue Lantern").count() == 0
+                    await frame.get_by_role("button", name="Show all listed gifts").click()
+                    await frame.get_by_role("heading", name="Blue Lantern").wait_for()
                     assert not failures, failures
                 finally:
                     await context.close()
