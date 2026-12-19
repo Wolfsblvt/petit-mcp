@@ -269,7 +269,10 @@ struct DatedPages: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .searchable(text: $query, prompt: "Search page words and places")
-        .toolbar { ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } } }
+        .toolbar {
+            ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } }
+                .accessibilityLabel("Add screenshots to this journal")
+        }
         .alert("Rename this place", isPresented: $renamingPlace) {
             TextField("Place name", text: $newPlaceName)
             Button("Rename") {

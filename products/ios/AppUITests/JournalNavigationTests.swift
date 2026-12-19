@@ -660,7 +660,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        let add = app.buttons["Add screenshots"].firstMatch
+        let add = app.buttons["Add screenshots to this journal"]
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
         let sample = app.buttons["Use sample screenshot"]
@@ -681,9 +681,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(words.isHittable, app.debugDescription)
         words.tap()
         words.typeText(note)
+        XCTAssertEqual(words.value as? String, note, app.debugDescription)
         for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         save.tap()
         XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Me · " + note].exists, app.debugDescription)
         closeScreenshotImport(in: app)
         XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
     }
