@@ -3086,6 +3086,19 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Personal journal"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Use sample screenshot"].tap()
         XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
+        let full = app.buttons["View full screenshot"]
+        for _ in 0..<4 where !full.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(full.isHittable, app.debugDescription)
+        full.tap()
+        XCTAssertTrue(app.images["Original screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+        let fit = app.buttons["Fit screenshot"]
+        XCTAssertFalse(fit.isEnabled)
+        app.buttons["Zoom in"].tap()
+        XCTAssertTrue(fit.isEnabled)
+        fit.tap()
+        XCTAssertFalse(fit.isEnabled)
+        app.navigationBars["Screenshot"].buttons["Done"].tap()
+        XCTAssertTrue(full.waitForExistence(timeout: 10), app.debugDescription)
         closeScreenshotImport(in: app)
         XCTAssertTrue(app.navigationBars["First move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(budget.value as? String, "13")
