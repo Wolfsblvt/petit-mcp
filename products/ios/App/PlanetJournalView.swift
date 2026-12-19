@@ -262,42 +262,7 @@ struct PlanetJournalView: View {
                 SavedPlanetView(role: role, journal: journal)
                     .onAppear { recentPlanet = .init(origin: .files, role: role) }
             }
-            .task {
-                do {
-                    #if targetEnvironment(simulator)
-                    if loading, ProcessInfo.processInfo.environment["JOURNAL_TEST_QUEUE_SCREENSHOT"] == "1",
-                       let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
-                        var intent = QueuePlanetScreenshotIntent()
-                        intent.picture = IntentFile(data: try Data(contentsOf: url), filename: "sample-crop-bag.png", type: .png)
-                        _ = try await intent.perform()
-                        reloadPictures()
-                    }
-                    if loading, let time = ProcessInfo.processInfo.environment["JOURNAL_TEST_FIRST_MOVE"] {
-                        var intent = PlanFirstMoveIntent()
-                        intent.minutes = Int(time)
-                        _ = try await intent.perform()
-                    }
-                    if loading, let query = ProcessInfo.processInfo.environment["JOURNAL_TEST_FIND_GOALS"] {
-                        var intent = FindSavedGoalsIntent()
-                        intent.query = query
-                        _ = try await intent.perform()
-                    }
-                    if loading, let end = ProcessInfo.processInfo.environment["JOURNAL_TEST_SHOP_REMINDER"],
-                       let seconds = Double(end) {
-                        requests.openShopReminder(periodEnd: seconds)
-                    }
-                    #endif
-                    savedCards = try await cardJournal.roles()
-                    roles = try await journal.roles()
-                }
-                catch { errorMessage = "Couldn’t open the saved journal." }
-                loading = false
-                #if targetEnvironment(simulator)
-                if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil {
-                    await BackgroundReadings.refresh()
-                }
-                #endif
-            }
+            .task { await loadInitialJournal() }
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil && !showingPlanetOverview }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
@@ -340,6 +305,51 @@ struct PlanetJournalView: View {
             Text("Unfiled pictures will leave this inbox. Saved pages, counts and originals in Photos stay.")
         }
     }
+
+    @MainActor private func loadInitialJournal() async {
+        do {
+            #if targetEnvironment(simulator)
+            if loading { try await applySimulatorLaunchRequests() }
+            #endif
+            savedCards = try await cardJournal.roles()
+            roles = try await journal.roles()
+        } catch {
+            errorMessage = "Couldn’t open the saved journal."
+        }
+        loading = false
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] != nil {
+            await BackgroundReadings.refresh()
+        }
+        #endif
+    }
+
+    #if targetEnvironment(simulator)
+    @MainActor private func applySimulatorLaunchRequests() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["JOURNAL_TEST_QUEUE_SCREENSHOT"] == "1",
+           let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
+            var intent = QueuePlanetScreenshotIntent()
+            intent.picture = IntentFile(data: try Data(contentsOf: url), filename: "sample-crop-bag.png", type: .png)
+            _ = try await intent.perform()
+            reloadPictures()
+        }
+        if let time = environment["JOURNAL_TEST_FIRST_MOVE"] {
+            let minutes: Int? = Int(time)
+            var intent = PlanFirstMoveIntent()
+            intent.minutes = minutes
+            _ = try await intent.perform()
+        }
+        if let query = environment["JOURNAL_TEST_FIND_GOALS"] {
+            var intent = FindSavedGoalsIntent()
+            intent.query = query
+            _ = try await intent.perform()
+        }
+        if let end = environment["JOURNAL_TEST_SHOP_REMINDER"], let seconds = Double(end) {
+            requests.openShopReminder(periodEnd: seconds)
+        }
+    }
+    #endif
 
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
                             initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
