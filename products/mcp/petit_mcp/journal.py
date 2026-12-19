@@ -177,14 +177,15 @@ class Journal:
             return dict(db.execute("SELECT * FROM collector_refresh WHERE source=?", (source,)).fetchone())
 
     def refresh_status(self, *, imported: bool | None = False):
-        """Use imported=None for the newest completed attempt per source across both routes."""
+        """With imported=None, return the newest attempt per source and its origin."""
         if not self.path.is_file():
             return {}
         with self.open() as db:
             query = "SELECT * FROM imported_refresh" if imported else "SELECT * FROM collector_refresh"
             if imported is None:
                 query = """SELECT * FROM (
-                    SELECT * FROM imported_refresh UNION ALL SELECT * FROM collector_refresh
+                    SELECT *, 1 AS imported FROM imported_refresh
+                    UNION ALL SELECT *, 0 AS imported FROM collector_refresh
                 ) ORDER BY utc_instant(finished_at)"""
             return {r["source"]: dict(r) for r in db.execute(query)}
 
