@@ -23,8 +23,10 @@
         <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
       </section>
       <section id="calendar-event-section" hidden>
-        <h2 id="calendar-other-heading" hidden>Other event windows</h2>
-        <ol class="calendar-timeline" id="calendar-events"></ol>
+        <details id="calendar-event-details">
+          <summary id="calendar-other-heading">More event windows</summary>
+          <ol class="calendar-timeline" id="calendar-events"></ol>
+        </details>
         <p id="calendar-event-coverage" class="source"></p>
       </section>
     </section>
@@ -87,6 +89,7 @@
       const undated = report.events.filter(event => event.window === "end_unknown" && !event.ends && !event.until_claimed);
       const undatedEntries = new Set(undated);
       const weekSet = new Set(week);
+      const preview = new Set([...week, ...undated].slice(0, 3));
       const remaining = report.events.filter(event => !weekSet.has(event) && !undatedEntries.has(event));
       const summary = byId("calendar-undated-summary");
       summary.hidden = undated.length === 0;
@@ -127,7 +130,7 @@
           };
           entry.append(link);
         }
-        (thisWeek || undatedEntries.has(event) ? weekList : list).append(entry);
+        (preview.has(event) ? weekList : list).append(entry);
       }
       if (Number.isInteger(report.week_deadline_count) && report.week_deadline_count > week.length)
         weekList.append(element("li", `Showing ${week.length} of ${report.week_deadline_count} deadlines this week.`, "source"));
@@ -136,7 +139,10 @@
         list.append(element("li", `Showing ${report.events.length} of ${report.total_matching} published events.`, "source"));
       byId("calendar-event-coverage").textContent = report.coverage;
       byId("calendar-week").hidden = weekList.childElementCount === 0;
-      byId("calendar-other-heading").hidden = byId("calendar-week").hidden || remaining.length === 0;
+      const details = byId("calendar-event-details");
+      details.hidden = list.childElementCount === 0;
+      details.open = preview.size === 0;
+      byId("calendar-other-heading").textContent = preview.size === 0 ? "Published event windows" : "More event windows";
     }
     function showCalendar(report) {
       byId("calendar-date-label").textContent = "From " + report.starting;

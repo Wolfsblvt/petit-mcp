@@ -5307,6 +5307,10 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     ]
                     assert await frame.get_by_text("One listed event has no published end date.").is_visible()
                     assert await week.get_by_text("Mon · Deadline", exact=True).is_visible()
+                    assert not await frame.locator("#calendar-events").get_by_role("heading", name="Ongoing reward").is_visible()
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("event-calendar-card.png")))
+                    await frame.get_by_text("More event windows", exact=True).click()
                     assert await frame.locator("#calendar-events").get_by_role("heading", name="Ongoing reward").is_visible()
                     assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
                     assert await frame.get_by_text("Available after daily reset", exact=True).is_visible()
@@ -5314,8 +5318,6 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("Ends 2026-03-17", exact=True).is_visible()
                     assert not await frame.locator("#calendar-rotations").is_visible()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
-                    if preview:
-                        await frame.locator("main").screenshot(path=str(preview.with_name("event-calendar-card.png")))
                     await frame.get_by_role("button", name="Read announcement").click()
                     await page.wait_for_function("links.length===1")
                     call = await page.evaluate("links.shift()")
@@ -5341,6 +5343,18 @@ async def calendar_browser_specimen(preview: Path | None = None):
                         **event_report, "events": event_report["events"][:1], "total_matching": 5, "week_deadline_count": 2}}})
                     await frame.get_by_role("heading", name="2 published deadlines in the next 7 game days.").wait_for()
                     assert await week.get_by_text("Showing 1 of 2 deadlines this week.").is_visible()
+                    additional = [{"name": f"Extra deadline {index}", "ends": f"2026-03-{index:02}T00:00:00+08:00",
+                                   "window": "listed_current"} for index in (11, 12, 13)]
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                        **event_report, "events": event_report["events"] + additional, "week_deadline_count": 5}}})
+                    await frame.get_by_role("heading", name="5 published deadlines in the next 7 game days.").wait_for()
+                    assert await week.get_by_role("heading").all_text_contents() == [
+                        "Sample short event", "Sample reward week", "Extra deadline 11",
+                    ]
+                    assert await frame.get_by_text("One listed event has no published end date.").is_visible()
+                    await frame.get_by_text("More event windows", exact=True).click()
+                    assert await frame.locator("#calendar-events").get_by_role("heading", name="Extra deadline 12").is_visible()
+                    assert await frame.locator("#calendar-events").get_by_role("heading", name="Sample open festival").is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()
