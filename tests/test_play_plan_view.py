@@ -5288,14 +5288,18 @@ async def calendar_browser_specimen(preview: Path | None = None):
                         {"name": "Sample reward week", "starts": "2026-03-04", "ends": "2026-03-10T05:59:59+08:00", "window": "listed_current",
                          "when": "Available after daily reset", "rewards": "Sample gifts", "announcement_url": "https://planet.hoyoverse.com/en-us/news?detail=123"},
                         {"name": "Sample short event", "starts": "2026-03-09", "ends": "2026-03-09T01:00:00+08:00", "window": "upcoming"},
+                        {"name": "Sample open festival", "starts": "2026-03-05", "ends": None, "window": "end_unknown"},
                         {"name": "Sample later week", "starts": "2026-03-05", "ends": "2026-03-17", "window": "listed_current", "when": "From 2026-03-05 to 2026-03-17"},
                         {"name": "Ongoing reward", "starts": "2026-03-04", "ends": None, "window": "listed_current", "until_claimed": True}]}
                     await page.set_viewport_size({"width": 390, "height": 844})
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": event_request}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": event_report}})
                     await frame.get_by_role("heading", name="2 published deadlines in the next 7 game days.").wait_for()
-                    week = frame.get_by_role("region", name="Deadlines in the next seven game days")
-                    assert await week.get_by_role("heading").all_text_contents() == ["Sample short event", "Sample reward week"]
+                    week = frame.get_by_role("region", name="The next seven game days")
+                    assert await week.get_by_role("heading").all_text_contents() == [
+                        "Sample short event", "Sample reward week", "Sample open festival",
+                    ]
+                    assert await frame.get_by_text("One listed event has no published end date.").is_visible()
                     assert await week.get_by_text("Mon · Deadline", exact=True).is_visible()
                     assert await frame.locator("#calendar-events").get_by_role("heading", name="Ongoing reward").is_visible()
                     assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
@@ -5323,9 +5327,10 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("updates.shift().params.structuredContent.event_calendar.starting") == "2026-03-12"
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
-                        **event_report, "events": event_report["events"][2:], "total_matching": 4}}})
+                        **event_report, "events": event_report["events"][3:], "total_matching": 5}}})
                     await frame.get_by_role("heading", name="See the published dates in this list.").wait_for()
                     assert not await week.is_visible()
+                    assert not await frame.get_by_text("One listed event has no published end date.").is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()
