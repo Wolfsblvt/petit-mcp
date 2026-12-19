@@ -4,6 +4,7 @@ import test from "node:test";
 import {runInNewContext} from "node:vm";
 
 const source = await readFile(new URL("collector.js", import.meta.url), "utf8");
+const marketReader = await readFile(new URL("read-market.js", import.meta.url), "utf8");
 const cardPage = "https://act.hoyolab.com/app/hyg-game-record/index.html";
 const role = {uid: "42", server: "fixture"};
 const checkIn = {
@@ -11,8 +12,13 @@ const checkIn = {
     info: "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info",
     event: "fixture"
 };
+const market = {
+    page: "https://act.hoyoverse.com/starmigo",
+    api: "https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market"
+};
 
-async function fixture({allowRole = true, adopt = false, includeCheckIn = false, cardStatus = "refreshed"} = {}) {
+async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
+                        cardStatus = "refreshed"} = {}) {
     const calls = [];
     const actions = {};
     let active = false;
@@ -35,7 +41,7 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
         },
         scripting: {
             async executeScript(options) {
-                if (openedPage === checkIn.page) {
+                if (openedPage === checkIn.page || openedPage === market.page) {
                     sandbox.location = new URL(openedPage);
                     return [{result: await options.func(...options.args)}];
                 }
@@ -62,14 +68,17 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
             onStartup: event("startup"),
             async sendNativeMessage(host, message) {
                 assert.equal(host, "com.wolfsblvt.petit_planet");
-                if (message.operation === "record_check_in") {
+                if (message.operation === "record_check_in" || message.operation === "record_market") {
                     calls.push([message.operation, {...message.result}]);
                 } else {
                     calls.push([message.operation, message.result?.status]);
                 }
-                return message.operation === "role"
-                    ? allowRole ? {status: "ready", role, check_in: includeCheckIn ? checkIn : null} : {status: "browser_unavailable"}
-                    : {status: message.operation === "record" ? cardStatus : "refreshed"};
+                if (message.operation === "role") {
+                    if (!allowRole) return {status: "browser_unavailable"};
+                    return {status: "ready", role, check_in: includeCheckIn ? checkIn : null,
+                            market: includeMarket ? market : null};
+                }
+                return {status: message.operation === "record" ? cardStatus : "refreshed"};
             }
         }
     };
@@ -77,11 +86,23 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
         chrome, URL, URLSearchParams, AbortSignal, setTimeout, importScripts() {}, readDisplayedCard() {},
         async fetch(url, options) {
             calls.push(["fetch", url, options.method, options.redirect]);
+            if (url === market.api + "/shop/home") {
+                return {ok: true, async json() {
+                    return {retcode: 0, data: {crops: [{item_id: 1, name: "Wheat", price: 0, owner: "omit"}]}};
+                }};
+            }
+            if (url.startsWith(market.api)) {
+                if (url.includes("type=Crop")) throw new Error("Missing crop board");
+                return {ok: true, async json() {
+                    return {retcode: 0, data: {entries: []}};
+                }};
+            }
             return {ok: true, async json() {
                 return {retcode: 0, data: {is_sign: false, total_sign_day: 0, raw: "outside contract"}};
             }};
         }
     };
+    runInNewContext(marketReader, sandbox);
     runInNewContext(source, sandbox);
     await actions.clicked();
     return calls;
@@ -93,6 +114,20 @@ test("the configured Card is read in an inactive tab and sent to the local host"
         ["role", undefined], ["schedule", "read-planet-card", 15], ["open", cardPage, false],
         ["read", 7, "42"], ["close", 7], ["record", "ok"]
     ]);
+});
+
+test("Starmigo keeps the home quote and the available board when the other board fails", async () => {
+    const calls = await fixture({includeMarket: true, cardStatus: "different_planet"});
+    const marketFetches = calls.filter(call => call[0] === "fetch");
+    assert.equal(marketFetches.length, 3);
+    assert.ok(marketFetches.every(([, url, method, redirects]) =>
+        url.startsWith(market.api) && method === "GET" && redirects === "error"));
+    const [, result] = calls.find(call => call[0] === "record_market");
+    assert.equal(result.status, "ok");
+    assert.equal(result.shop.crops[0].price, 0);
+    assert.equal(result.shop.crops[0].owner, undefined);
+    assert.equal(result.crop_list, undefined);
+    assert.equal(result.seed_list.entries.length, 0);
 });
 
 test("the verified Card gates a check-in status read and only the reward fields leave the page", async () => {

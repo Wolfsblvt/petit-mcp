@@ -360,9 +360,9 @@ For example, use a systemd user timer to start this Bash script at login and 15 
 
 Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. If the collector’s date has advanced and the MCP still shows the old date, check the export and import step. For an expired login, pause the timer, let the current run finish, [reconnect](#sign-in-or-reconnect-the-collector) and resume the timer after closing the sign-in window.
 
-#### Regular Chrome HoYoLAB preview
+#### Regular Chrome collector preview
 
-This Linux preview uses the existing HoYoLAB sign-in in regular Chrome. It opens an inactive tab for the official Planet Card and reads only the configured planet and region. After verifying that Card, it reads the account’s web check-in status in another inactive tab. It records the claim count and whether today’s reward has been claimed. Taking over a collecting tab stops that read and leaves the tab with you. Chrome keeps the sign-in. The extension sends the selected display fields through [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) to the local player journal.
+This Linux preview uses the existing sign-ins in regular Chrome. It opens inactive tabs for the official Planet Card, web check-in and Starmigo. It reads the configured planet and region from the Card and then reads check-in status for that HoYoLAB account. Starmigo has its own sign-in. Taking over a collecting tab stops collection and leaves the tab with you. Chrome keeps the sign-ins. The extension sends selected fields through [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) to the local player journal.
 
 From a persistent source checkout, use an existing private collector directory and a fresh extension directory. Run the first command, then load that directory with **Load unpacked** in `chrome://extensions`. Use that extension’s exact ID in the second command along with the intended planet and Chrome configuration directory.
 
@@ -371,9 +371,9 @@ uv run --locked python -m petit_mcp.chrome_collector stage . /private/petit-brow
 uv run --locked python -m petit_mcp.chrome_collector register /path/to/regular/chrome/config /private/player PLANET_UID SERVER EXTENSION_ID
 ```
 
-In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Then choose **Read HoYoLAB** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. A valid reading goes to the existing journal and its normal readings transfer. Use `petit-connect --status --state-dir /private/player` to confirm that the Card and check-in dates advanced. If web check-in fails after a valid Card read, the new Card and the last confirmed check-in remain available.
+In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Open Starmigo and check that it shows your intended game's shop. Then choose **Read game data** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. Use `petit-connect --status --state-dir /private/player` to confirm which dates advanced. If a board read fails, the new home quote remains usable. A board saved from an earlier visit is excluded from that price comparison.
 
-Market still uses its existing reader. The MCP’s on-demand refresh does not invoke this extension yet. The preview has synthetic protocol and reader tests. It still needs an independent review and a read through a signed-in regular Chrome installation.
+The MCP’s on-demand refresh does not invoke this extension yet. The preview has synthetic protocol and reader tests. It still needs an independent review and a read through a signed-in regular Chrome installation.
 
 To remove the connection, remove the extension in Chrome, then remove its exact `com.wolfsblvt.petit_planet.json` manifest from the selected Chrome configuration’s `NativeMessagingHosts` directory and the `petit-chrome-host` launcher from the private player directory. Keep the saved readings.
 

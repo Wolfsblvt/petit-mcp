@@ -1,4 +1,4 @@
-"""Use Chrome Native Messaging to save selected HoYoLAB readings locally."""
+"""Use Chrome Native Messaging to save selected Petit Planet readings locally."""
 
 import argparse
 from datetime import datetime
@@ -11,10 +11,13 @@ import shutil
 import sqlite3
 import struct
 import sys
+from uuid import uuid4
 
 from . import checkin
 from .account import now
+from .connect import save_market
 from .journal import Journal
+from .market import API_HOST, API_PREFIX, MARKET_PAGE, observation
 
 HOST = "com.wolfsblvt.petit_planet"
 SOURCE = "HoYoLAB Planet Card"
@@ -112,15 +115,18 @@ def record(message: dict, role: dict, journal: Journal) -> dict:
     operation = message.get("operation")
     if operation == "role":
         return {"status": "ready", "role": role,
-                "check_in": {"page": checkin.PAGE, "info": checkin.INFO, "event": checkin.EVENT_ID}}
+                "check_in": {"page": checkin.PAGE, "info": checkin.INFO, "event": checkin.EVENT_ID},
+                "market": {"page": MARKET_PAGE, "api": f"https://{API_HOST}{API_PREFIX}"}}
     result = message.get("result")
-    if operation not in {"record", "record_check_in"} or not isinstance(result, dict):
+    if operation not in {"record", "record_check_in", "record_market"} or not isinstance(result, dict):
         raise ValueError("Unknown native operation.")
     outcome = result.get("status")
     if not isinstance(outcome, str):
         raise ValueError("Invalid observation outcome.")
     if operation == "record_check_in":
         return record_check_in(result, outcome, journal)
+    if operation == "record_market":
+        return record_market(result, outcome, journal)
     if outcome in READ_FAILURES:
         return journal.finish_refresh("planet_card", READ_FAILURES[outcome])
     reading = result.get("reading")
@@ -159,13 +165,34 @@ def record_check_in(result: dict, outcome: str, journal: Journal) -> dict:
     return journal.finish_refresh("web_check_in", "refreshed")
 
 
+def record_market(result: dict, outcome: str, journal: Journal) -> dict:
+    """Publish one Starmigo visit. A board left from an older visit cannot match its home quote."""
+    if outcome in READ_FAILURES:
+        return journal.finish_refresh("market", READ_FAILURES[outcome])
+    if outcome != "ok":
+        raise ValueError("Invalid market result.")
+    home = observation("shop", {"retcode": 0, "data": result.get("shop")})
+    if not home or home["facts"]["crops"] is None:
+        return journal.finish_refresh("market", "no_complete_observation")
+    visit = uuid4().hex
+    directory = journal.path.parent
+    home["visit"] = visit
+    save_market(directory, journal, home)
+    for kind in ("crop_list", "seed_list"):
+        board = observation(kind, {"retcode": 0, "data": result.get(kind)}, request_url="?filter_item_id=0")
+        if board is not None:
+            board["visit"] = visit
+            save_market(directory, journal, board)
+    return journal.finish_refresh("market", "refreshed")
+
+
 def stage_extension(root: Path, destination: Path) -> None:
     """Stage an unpacked extension from the existing first-party Card reader."""
     source = (root / "products/ios/App/read-planet-card.js").read_text(encoding="utf-8").rstrip()
     if not source.endswith(READER_END):
         raise ValueError("The Planet Card reader entry point has changed.")
     destination.mkdir(parents=True, mode=0o700)
-    for name in ("manifest.json", "collector.js"):
+    for name in ("manifest.json", "collector.js", "read-market.js"):
         shutil.copyfile(root / "products/chrome" / name, destination / name)
     (destination / "read-planet-card.js").write_text(source.removesuffix(READER_END) + "\n", encoding="utf-8")
 
