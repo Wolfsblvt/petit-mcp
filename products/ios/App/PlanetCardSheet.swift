@@ -16,24 +16,45 @@ struct ProfileNameRows: View {
 /// The review and the saved reading show the same dated facts.
 struct ProfileActivitySection: View {
     let activity: PlanetReading.Activity
+    var valueColor: Color = .secondary
 
     var body: some View {
         if !activity.isEmpty {
             Section {
                 if let date = activity.registeredAt {
-                    LabeledContent("Registered", value: date.formatted())
+                    PlanetCardFact("Registered", value: date.formatted(), color: valueColor)
                 }
                 if let date = activity.lastLoginAt {
-                    LabeledContent("Last login", value: date.formatted())
+                    PlanetCardFact("Last login", value: date.formatted(), color: valueColor)
                 }
                 if let online = activity.onlineAtObservation {
-                    LabeledContent("When checked", value: online ? "Online" : "Offline")
+                    PlanetCardFact("When checked", value: online ? "Online" : "Offline", color: valueColor)
                 }
             } header: {
                 Text("Profile activity")
             } footer: {
                 Text("As reported on this reading. Times use your device time zone. This does not show current presence.")
             }
+        }
+    }
+}
+
+private struct PlanetCardFact: View {
+    let title: String
+    let value: String
+    let color: Color
+
+    init(_ title: String, value: String, color: Color) {
+        self.title = title
+        self.value = value
+        self.color = color
+    }
+
+    var body: some View {
+        LabeledContent {
+            Text(value).foregroundStyle(color)
+        } label: {
+            Text(title)
         }
     }
 }
@@ -344,7 +365,9 @@ struct PlanetCardSheet: View {
     @State private var reviewed: PlanetReading?
     @State private var busy = false
     @State private var message: String?
+    @Environment(\.colorScheme) private var providerScheme
     private var inBook: Bool { endBookReading != nil }
+    private let midnight = Color(red: 20 / 255, green: 26 / 255, blue: 72 / 255)
 
     var body: some View {
         NavigationStack {
@@ -376,7 +399,11 @@ struct PlanetCardSheet: View {
                     readControls
                 }
             }
+            .background { midnight.ignoresSafeArea(edges: inBook ? [] : .all) }
+            .environment(\.colorScheme, .dark)
             .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(midnight, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
             .alert("Planet Card", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
@@ -385,7 +412,9 @@ struct PlanetCardSheet: View {
     }
 
     private func reviewPane(_ reading: PlanetReading) -> some View {
-        VStack(spacing: 0) {
+        // The wide book can sit inside a light UIKit environment. Use the review surface's own value color.
+        let valueColor = Color.white.opacity(0.88)
+        return VStack(spacing: 0) {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 5) {
@@ -396,30 +425,37 @@ struct PlanetCardSheet: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                     .padding(.vertical, 6)
-                    if let galaxy = reading.galaxyName { LabeledContent("Galaxy", value: galaxy) }
-                    LabeledContent("Planet UID", value: reading.role.uid)
-                    LabeledContent("Region", value: reading.role.server)
-                    LabeledContent("Observed", value: reading.observedAt.formatted())
+                    if let galaxy = reading.galaxyName { PlanetCardFact("Galaxy", value: galaxy, color: valueColor) }
+                    PlanetCardFact("Planet UID", value: reading.role.uid, color: valueColor)
+                    PlanetCardFact("Region", value: reading.role.server, color: valueColor)
+                    PlanetCardFact("Observed", value: reading.observedAt.formatted(), color: valueColor)
                 } footer: {
                     Text("This reading is for the planet that was open on the game’s page.")
                 }
-                ProfileActivitySection(activity: reading.activity)
+                .listRowBackground(Color.white.opacity(0.06))
+                ProfileActivitySection(activity: reading.activity, valueColor: valueColor)
+                    .listRowBackground(Color.white.opacity(0.06))
                 if let roster = reading.roster {
                     Section("Residents on this card") {
                         ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
                     }
+                    .listRowBackground(Color.white.opacity(0.06))
                 }
                 if !reading.counters.isEmpty || reading.emptyCategoryList {
                     Section("Progress on this card") {
                         if reading.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
                         ForEach(reading.counters.keys.sorted(), id: \.self) { key in
-                            LabeledContent(PlanetReading.counterLabel(key), value: String(reading.counters[key, default: 0]))
+                            PlanetCardFact(PlanetReading.counterLabel(key),
+                                           value: String(reading.counters[key, default: 0]), color: valueColor)
                         }
                     }
+                    .listRowBackground(Color.white.opacity(0.06))
                 }
             }
+            .scrollContentBackground(.hidden)
             footer("Here is what I read. Nothing is kept yet.") {
                 Button("Back to card") { reviewed = nil }
+                    .buttonStyle(.bordered).tint(.white)
                 let keepTitle = inBook ? "Keep on this device" : "Keep on this iPhone"
                 Button(busy ? "Keeping…" : keepTitle) {
                     busy = true
@@ -436,6 +472,14 @@ struct PlanetCardSheet: View {
                 .accessibilityIdentifier("Save to this device")
             }
         }
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, inBook ? 0 : 12)
     }
 
     private var readControls: some View {
@@ -470,6 +514,7 @@ struct PlanetCardSheet: View {
                     .font(.subheadline).padding(8)
             }
             ProviderPage(browser: browser)
+                .environment(\.colorScheme, providerScheme)
                 .allowsHitTesting(reviewed == nil)
                 .accessibilityHidden(reviewed != nil)
         }
