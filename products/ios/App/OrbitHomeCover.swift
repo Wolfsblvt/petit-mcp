@@ -118,7 +118,7 @@ struct OrbitHomeCover<Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
-    var fillsOpening = false
+    var openingHeight: CGFloat?
     var planetGeometry: Namespace.ID?
     var showVisitCue = false
     let openToday: () -> Void
@@ -166,12 +166,14 @@ struct OrbitHomeCover<Actions: View>: View {
                 VStack(spacing: 12) {
                     greeting
                     landscape
+                    if openingHeight != nil { Spacer(minLength: 0) }
                     visitCue
                     actions()
                 }
             }
         }
         .padding(20)
+        .frame(minHeight: openingHeight, alignment: .top)
         .foregroundStyle(.white)
         .background {
             TimelineView(.everyMinute) { clock in
@@ -197,7 +199,7 @@ struct OrbitHomeCover<Actions: View>: View {
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: fillsOpening ? 0 : 32, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: openingHeight == nil ? 32 : 0, style: .continuous))
         .environment(\.colorScheme, .dark)
         .task(id: ReadingSelection(planet: initial, revision: readingRevision)) {
             let chosenScope: PlayGoalScope

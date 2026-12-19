@@ -434,25 +434,28 @@ struct PlanetJournalView: View {
                     .zIndex(2)
             } else {
                 // A mounted Orbit list exposes its controls to accessibility inside the book.
-                homeList(planets: planets, initial: initial, cover: true)
-                    .listStyle(.plain)
-                    .environment(\.colorScheme, .dark)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        phoneRoomControls()
-                            .environment(\.colorScheme, .dark)
-                    }
-                    .transition(.identity)
+                GeometryReader { opening in
+                    homeList(planets: planets, initial: initial, openingHeight: opening.size.height)
+                        .listStyle(.plain)
+                }
+                .environment(\.colorScheme, .dark)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    phoneRoomControls()
+                        .environment(\.colorScheme, .dark)
+                }
+                .transition(.identity)
             }
         }
-        .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
         .clipped()
+        .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                          cover: Bool = false) -> some View {
-        List {
-            if cover {
-                orbitCover(planets: planets, initial: initial, fillsOpening: true)
+                          openingHeight: CGFloat? = nil) -> some View {
+        let cover = openingHeight != nil
+        return List {
+            if let openingHeight {
+                orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -1139,12 +1142,12 @@ struct PlanetJournalView: View {
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
-                            findingPlanetInBook: Bool = false, fillsOpening: Bool = false) -> some View {
+                            findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
-                       landscapeBesideActions: landscapeBesideActions, fillsOpening: fillsOpening,
+                       landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
                        planetGeometry: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        openToday: {
