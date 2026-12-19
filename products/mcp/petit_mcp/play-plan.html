@@ -812,11 +812,38 @@
       details.append(element("summary", stacks.length ? "Edit harvest stacks" : "Compare a harvest"), form);
       area.append(details);
     }
-    function harvestDetails(row, sale, title = "What to sell where") {
+    function harvestOption(row, sale) {
       if (row.market_status !== "compared" || sale?.status !== "compared") return null;
-      const option = row.visit_code
+      return row.visit_code
         ? [...sale.complete_trips, ...sale.partial_trips].find(trip => trip.visit_code === row.visit_code)
         : sale.home;
+    }
+
+    function harvestEstimate(row, sale) {
+      const option = harvestOption(row, sale);
+      if (!option?.lines?.some(line => Number.isFinite(line.proceeds))) return null;
+      const complete = Number.isFinite(option.total_proceeds);
+      const total = complete ? option.total_proceeds : option.known_proceeds;
+      if (!Number.isFinite(total)) return null;
+      const estimate = element("div", "", "harvest-slip");
+      estimate.append(element("p", complete ? "Harvest estimate" : "Priced stacks only", "label"),
+        element("p", total.toLocaleString() + " Dough", "harvest-total"));
+      let where = "At home";
+      if (row.visit_code) {
+        where = option.lines.some(line => line.sell_at === "home" && Number.isFinite(line.proceeds))
+          ? "At home and with buyer " + row.visit_code : "With buyer " + row.visit_code;
+      }
+      const gain = option.gain_over_home;
+      const difference = gain > 0 ? " · " + gain.toLocaleString() + " more than selling at home"
+        : gain === 0 ? " · same as selling at home" : "";
+      estimate.append(element("p", where + difference));
+      const unpriced = option.lines.filter(line => line.proceeds == null).map(line => line.display_name || line.crop);
+      if (unpriced.length) estimate.append(element("p", "Bid unknown for " + unpriced.join(", ") + ".", "source"));
+      return estimate;
+    }
+
+    function harvestDetails(row, sale, title = "What to sell where") {
+      const option = harvestOption(row, sale);
       if (!option?.lines.length) return null;
       const details = document.createElement("details");
       details.append(element("summary", title));
@@ -2112,7 +2139,9 @@
       const result = element("div", "");
       const block = Number.isFinite(row.expires_unix) ? element("div", "") : result;
       block.append(element("h2", row.action));
-      if (row.reason) block.append(element("p", row.watch_summary ?? row.reason));
+      const estimate = !plan.target_dough && !plan.seed_plan && !row.watch_summary ? harvestEstimate(row, sale) : null;
+      if (estimate) block.append(estimate);
+      else if (row.reason) block.append(element("p", row.watch_summary ?? row.reason));
       if (row.neighbor && !plan.neighbor_round && hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);
         if (role) {
