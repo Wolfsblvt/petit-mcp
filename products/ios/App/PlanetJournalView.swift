@@ -149,7 +149,7 @@ struct PlanetJournalView: View {
                 .sheet(isPresented: Binding(get: { showingPlanetOverview && !cardInBook }, set: { showingPlanetOverview = $0 })) {
                     planetOverview(planets: planets, initial: initial, inBook: false)
                 }
-                .onChange(of: geometry.size.width >= 600) { _, isWide in
+                .onChange(of: geometry.size.width >= 600) { isWide in
                     if isWide, let phoneRoom {
                         bookRoom = phoneRoom
                         self.phoneRoom = nil
