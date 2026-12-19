@@ -1,15 +1,14 @@
 ---
-import { getImage } from "astro:assets";
 import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
 import sample from "../../../docs/images/iphone-sample-planet.png";
 import BrandHomeLink from "../components/BrandHomeLink.astro";
+import SiteIcons from "../components/SiteIcons.astro";
 import "../styles/home.css";
 
 const source = "https://github.com/Wolfsblvt/petit-mcp";
 const guide = source + "/blob/main/docs/planet-journal/";
 const description = "An independent, open-source companion for Petit Planet. Plan your visits, keep your favourite memories and explore your world with Sprout.";
 const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
-const favicon = await getImage({ src: sprout, width: 48, format: "png" });
 ---
 <!doctype html>
 <html lang="en">
@@ -18,7 +17,7 @@ const favicon = await getImage({ src: sprout, width: 48, format: "png" });
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#f6f1e4" />
-    <link rel="icon" type="image/png" sizes="48x48" href={favicon.src} />
+    <SiteIcons />
     <meta name="robots" content="noindex" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Dear Little Planet" />

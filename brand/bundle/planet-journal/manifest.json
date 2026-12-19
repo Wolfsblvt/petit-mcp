@@ -6,7 +6,7 @@
   },
   "source": {
     "repository": "Wolfsblvt/petit-mcp",
-    "commit": "f3c1f616cc599fdd3389830c4a705d42c61d2bc2",
+    "commit": "91d8f73f0822610220b71f1b34d780c3fd58fe88",
     "exporter": "brand/source/planet-journal/export.py"
   },
   "assets": [
@@ -49,6 +49,112 @@
               },
               "width": 1024,
               "height": 1024,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "icon.favicon",
+      "label": "Dear Little Planet",
+      "variants": [
+        {
+          "appearance": "universal",
+          "colorMode": "full-color",
+          "minimumWidthPx": 16,
+          "qualifiedBackgrounds": [
+            "light",
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/site-icon-qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-favicon/universal.svg",
+                "byteCount": 4036,
+                "sha256": "2714dd3dbd7bbf92279d21569e249fa148a294c9b7a09312912380dc27717506"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-favicon/universal-16x16.png",
+                "byteCount": 884,
+                "sha256": "74cea1ae9248a34e6e917b553157f446d84e3179d12b8a831df93cbf48a5a95d"
+              },
+              "width": 16,
+              "height": 16,
+              "pixelDensity": 1
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-favicon/universal-32x32.png",
+                "byteCount": 2436,
+                "sha256": "0000835cf6864bda9544fb63991bc87e5fecf2a73fe19b62381fcb678e8ed9c9"
+              },
+              "width": 32,
+              "height": 32,
+              "pixelDensity": 1
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-favicon/universal-48x48.png",
+                "byteCount": 4512,
+                "sha256": "e65ffd7019a06c6b7930f7046a8d28103eaf3e6338f60abfb28a78f8a82ad139"
+              },
+              "width": 48,
+              "height": 48,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "icon.touch",
+      "label": "Dear Little Planet",
+      "variants": [
+        {
+          "appearance": "universal",
+          "colorMode": "full-color",
+          "minimumWidthPx": 180,
+          "qualifiedBackgrounds": [
+            "light",
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/site-icon-qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-touch/universal.svg",
+                "byteCount": 4036,
+                "sha256": "2714dd3dbd7bbf92279d21569e249fa148a294c9b7a09312912380dc27717506"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-touch/universal-180x180.png",
+                "byteCount": 28430,
+                "sha256": "dd6df7833497cae7de1484222e459b94d8af2fe7a49bc5c94c6aa33c49c0f095"
+              },
+              "width": 180,
+              "height": 180,
               "pixelDensity": 1
             }
           ]
@@ -278,5 +384,5 @@
       ]
     }
   ],
-  "bundleSha256": "ae4cb7ee626e7580f3decb2f8613d76dd7992a850899fe859b6ddb2fbceb2d04"
+  "bundleSha256": "f23c2ccd31282c07ae9e8f113d834158b06b66372a432e9d9a7ed89ab1670a25"
 }
