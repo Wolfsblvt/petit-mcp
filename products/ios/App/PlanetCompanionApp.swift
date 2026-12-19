@@ -31,11 +31,17 @@ struct PlanetCompanionApp: App {
     nonisolated static let cardKey = "backgroundReadingCard"
     nonisolated static let lastOpportunityKey = "lastBackgroundReadingOpportunity"
     nonisolated static let lastCardAttemptKey = "lastBackgroundCardAttempt"
+    nonisolated static let lastMarketAttemptKey = "lastBackgroundMarketAttempt"
     nonisolated static let openingCardKey = "allowOpeningPlanetCardChecks"
 
     struct CardAttempt: Codable {
         let finishedAt: Date
         let outcome: PlanetCardBrowser.BackgroundCheck
+    }
+
+    struct MarketAttempt: Codable {
+        let finishedAt: Date
+        let message: String
     }
 
     nonisolated static func currentPermission(_ key: String) -> @Sendable () -> Bool {
@@ -80,9 +86,16 @@ struct PlanetCompanionApp: App {
         guard allowed(), !Task.isCancelled else { return }
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastOpportunityKey)
         schedule()
-        async let market: Void = ForegroundMarket.shared.checkOnceIfDue(allowed: allowed)
+        async let market: Void = refreshMarket(allowed: allowed)
         async let card: Void = refreshCard(allowed: allowed)
         _ = await (market, card)
+    }
+
+    private static func refreshMarket(allowed: @escaping @Sendable () -> Bool) async {
+        guard let message = await ForegroundMarket.shared.checkOnceIfDue(allowed: allowed),
+              allowed(), !Task.isCancelled,
+              let receipt = try? JSONEncoder().encode(MarketAttempt(finishedAt: .now, message: message)) else { return }
+        UserDefaults.standard.set(receipt, forKey: lastMarketAttemptKey)
     }
 
     private static func refreshCard(allowed: @escaping @Sendable () -> Bool) async {
@@ -108,6 +121,7 @@ struct ReadingRefreshSettings: View {
     @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
     @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
     @AppStorage(BackgroundReadings.lastCardAttemptKey) private var lastCardAttempt = Data()
+    @AppStorage(BackgroundReadings.lastMarketAttemptKey) private var lastMarketAttempt = Data()
     @State private var schedulingUnavailable = false
 
     var body: some View {
@@ -140,6 +154,10 @@ struct ReadingRefreshSettings: View {
                     if let attempt = try? JSONDecoder().decode(BackgroundReadings.CardAttempt.self, from: lastCardAttempt) {
                         LabeledContent("Last background Planet Card check", value: attempt.finishedAt.formatted())
                         Text(attempt.outcome.message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let attempt = try? JSONDecoder().decode(BackgroundReadings.MarketAttempt.self, from: lastMarketAttempt) {
+                        LabeledContent("Last background Market check", value: attempt.finishedAt.formatted())
+                        Text(attempt.message).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("While you’re away")

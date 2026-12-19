@@ -160,25 +160,29 @@ import WebKit
         #endif
         while !Task.isCancelled, !reviewing,
               UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
-            let delay = await checkIfDue(grant: grant)
-            do { try await Task.sleep(for: .seconds(delay)) }
+            let check = await checkIfDue(grant: grant)
+            do { try await Task.sleep(for: .seconds(check.delay)) }
             catch { return }
         }
     }
 
     /// One opportunistic background check, using the same consent and due-time calculations as active play.
-    func checkOnceIfDue(allowed: @escaping @Sendable () -> Bool) async {
+    func checkOnceIfDue(allowed: @escaping @Sendable () -> Bool) async -> String? {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
-           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return }
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return nil }
         #endif
         guard allowed(), !Task.isCancelled,
-              let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return }
-        _ = await checkIfDue(grant: grant, allowed: allowed)
+              let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return nil }
+        let revision = reviewRevision
+        let check = await checkIfDue(grant: grant, allowed: allowed)
+        guard allowed(), !Task.isCancelled, reviewRevision == revision else { return nil }
+        return check.result
     }
 
-    private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> TimeInterval {
-        guard allowed(), !checking, !reviewing else { return interval }
+    private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true })
+        async -> (delay: TimeInterval, result: String?) {
+        guard allowed(), !checking, !reviewing else { return (interval, nil) }
         if lastGrant != grant {
             nextRequest = .distantPast
             lastGrant = grant
@@ -186,21 +190,24 @@ import WebKit
         }
         do {
             let journal = HomeShopJournal.appDisplay
-            guard let previous = try await journal.read(), !Task.isCancelled else { return interval }
+            guard let previous = try await journal.read(), !Task.isCancelled else { return (interval, nil) }
             let deadlines = [previous.endsAt, previous.board?.endsAt, previous.seedBoard?.endsAt]
                 + previous.shopShelves.map(\.endsAt)
             let earlyDeadline = deadlines.compactMap { $0 }.filter { $0 > previous.observedAt }.min()
             let ageLimit = previous.observedAt.addingTimeInterval(interval)
             let due = max(nextRequest, min(ageLimit, earlyDeadline ?? ageLimit))
             let delay = due.timeIntervalSinceNow
-            guard delay <= 0 else { return max(1, delay) }
-            guard !checking, !reviewing, UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return interval }
-            _ = await performCheck(previous, grant: grant, allowed: allowed)
-            if nextRequest == .distantPast { return 1 }
+            guard delay <= 0 else { return (max(1, delay), nil) }
+            guard allowed(), !checking, !reviewing,
+                  UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return (interval, nil) }
+            let result = await performCheck(previous, grant: grant, allowed: allowed)
+            return (nextRequest == .distantPast ? 1 : interval, result)
         } catch {
-            if !Task.isCancelled { message = "Couldn’t open the saved display." }
+            guard !Task.isCancelled else { return (interval, nil) }
+            let result = "Couldn’t open the saved display."
+            message = result
+            return (interval, result)
         }
-        return interval
     }
 
     private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> String {

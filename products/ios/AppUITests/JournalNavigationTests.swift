@@ -3624,6 +3624,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(background.value as? String, "1")
         let opportunity = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Last background opportunity")).firstMatch
         XCTAssertTrue(opportunity.waitForExistence(timeout: 12), app.debugDescription)
+        let receipt = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Saved a fresh Starmigo display")).firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
         app.buttons["Done"].tap()
         openJournalRow("Ask Sprout", in: app)
         if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
@@ -3633,12 +3635,16 @@ final class JournalNavigationTests: XCTestCase {
             "Background wheat", "47 Dough per unit")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
         app.terminate()
+        app.launchEnvironment.removeValue(forKey: "JOURNAL_TEST_DIRECT_BACKGROUND_READINGS")
+        app.launchEnvironment.removeValue(forKey: "JOURNAL_TEST_AUTOMATIC_SHOP")
         app.launch()
         settings()
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
         changeSwitch(background, to: "0")
         app.buttons["Done"].tap()
         app.terminate()
 
+        app.launchEnvironment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] = "1"
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
         app.launch()
         settings()
