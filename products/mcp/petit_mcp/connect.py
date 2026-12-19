@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from contextlib import asynccontextmanager, contextmanager
+import errno
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,10 @@ try:
     import fcntl
 except ImportError:
     fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 from .market import MARKET_PAGE, observation, response_kind
 from .card import CARD_PAGE, CardVisit, card_request
@@ -63,16 +68,21 @@ def save(path: Path, payload: dict) -> None:
 
 @contextmanager
 def reserve_browser_profile(directory: Path):
-    """Keep regular Chrome and automated visits from launching against the same profile."""
-    if fcntl is None:
-        # The ordinary Chrome reconnect launcher only runs on Linux.
+    """Keep managed sign-in and automated visits from launching against the same profile."""
+    if fcntl is None and msvcrt is None:
         yield
         return
     with (directory / "browser-profile.lock").open("a+b") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+            raise
         yield
 
 
@@ -81,12 +91,13 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
     """Open the collector's dedicated profile with the browser's normal credential protection."""
     from playwright.async_api import Error
 
-    with reserve_browser_profile(directory):
+    profile = directory / "browser"
+    options = dict(channel=channel, headless=headless, accept_downloads=False, chromium_sandbox=True,
+                   service_workers="block" if block_workers else "allow",
+                   ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+    with reserve_browser_profile(directory), collector_launch_args(profile, channel) as args:
         try:
-            context = await driver.chromium.launch_persistent_context(
-                str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
-                args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
-                ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+            context = await driver.chromium.launch_persistent_context(str(profile), args=args, **options)
         except Error as error:
             # Chromium 21 means PROFILE_IN_USE and 24 means an existing browser received the launch.
             if any(f"<process did exit: exitCode={code}," in str(error) for code in (21, 24)):
@@ -99,8 +110,48 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
             await context.close()
 
 
+@contextmanager
+def collector_launch_args(profile: Path, channel: str):
+    """Retain Chrome's cookies without restoring old pages before request guards attach."""
+    args = ["--disable-sync"]
+    supported = (sys.platform.startswith("linux") and channel == "chrome") or (
+        sys.platform == "win32" and channel in {"chrome", "msedge"})
+    if not supported:
+        yield args
+        return
+
+    # Chrome independently restores session cookies and its saved tab session. The collector's
+    # disposable navigation files must be retired while the dedicated profile is reserved and closed.
+    sessions = profile / "Default" / "Sessions"
+    if any(path.is_symlink() or path.is_junction() for path in (profile, sessions.parent, sessions)):
+        raise CollectorBrowserError("browser_unavailable", "Use the dedicated collector browser profile without symlinks or junctions.")
+    require_available_chrome_profile(profile)
+    profile.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="retired-tabs-", dir=profile) as temporary:
+        previous = Path(temporary) / "Sessions"
+        if sessions.is_dir():
+            sessions.rename(previous)
+        try:
+            yield [*args, "--profile-directory=Default", "--restore-last-session"]
+        except BaseException:
+            if previous.exists() and not sessions.exists():
+                previous.rename(sessions)
+            raise
+
+
 def require_available_chrome_profile(profile: Path) -> None:
     """Leave lock cleanup to Chrome and never open sign-in in another running collector."""
+    if sys.platform == "win32":
+        try:
+            # Chromium denies write access to this file while its profile process is running.
+            # Request access without reading, writing or removing the browser-owned lock.
+            with (profile / "lockfile").open("r+b"):
+                pass
+        except FileNotFoundError:
+            pass
+        except PermissionError:
+            raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+        return
     try:
         lock = str((profile / "SingletonLock").readlink())
     except FileNotFoundError:
@@ -129,7 +180,7 @@ def sign_in_browser(directory: Path, executable: Path, pages: list[str]) -> None
         require_available_chrome_profile(profile)
         print("Sign in on the official pages. Close this Chrome window when those pages show your data.", flush=True)
         result = subprocess.run(
-            [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--no-first-run",
+            [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--profile-directory=Default", "--no-first-run",
              "--new-window", *pages],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
         )

@@ -11,7 +11,7 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import (CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources,
+from petit_mcp.connect import (CollectorBrowserError, collect, collector_launch_args, main, open_profile, refresh_once, refresh_sources,
                                reserve_browser_profile, sign_in_browser)
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, refresh_warnings, request_collection
@@ -54,6 +54,38 @@ class MarketTests(unittest.TestCase):
 
 
 class BrowserSignInTests(unittest.TestCase):
+    def test_linux_restore_retires_only_previous_tab_navigation(self):
+        with tempfile.TemporaryDirectory() as work:
+            profile = Path(work) / "browser"
+            tabs = profile / "Default" / "Sessions"
+            tabs.mkdir(parents=True)
+            (tabs / "Session_fixture").write_text("previous tab", encoding="utf-8")
+            cookies = profile / "Default" / "Cookies"
+            cookies.write_text("synthetic cookie database", encoding="utf-8")
+            with patch.object(sys, "platform", "linux"):
+                with collector_launch_args(profile, "chrome") as args:
+                    self.assertIn("--restore-last-session", args)
+                    self.assertFalse(tabs.exists())
+                    tabs.mkdir()
+                    (tabs / "Session_new").write_text("new tab", encoding="utf-8")
+            self.assertEqual(cookies.read_text(encoding="utf-8"), "synthetic cookie database")
+            self.assertTrue((tabs / "Session_new").is_file())
+            self.assertFalse((tabs / "Session_fixture").exists())
+            self.assertFalse(list(profile.glob("retired-tabs-*")))
+
+    def test_linux_restore_preserves_previous_tabs_when_launch_fails_before_recreating_them(self):
+        with tempfile.TemporaryDirectory() as work:
+            profile = Path(work) / "browser"
+            tabs = profile / "Default" / "Sessions"
+            tabs.mkdir(parents=True)
+            previous = tabs / "Session_fixture"
+            previous.write_text("previous tab", encoding="utf-8")
+            with patch.object(sys, "platform", "linux"):
+                with self.assertRaisesRegex(RuntimeError, "synthetic launch failure"):
+                    with collector_launch_args(profile, "chrome"):
+                        raise RuntimeError("synthetic launch failure")
+            self.assertEqual(previous.read_text(encoding="utf-8"), "previous tab")
+
     def test_all_sign_in_opens_only_the_official_pages_in_the_collector_profile(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
@@ -71,7 +103,7 @@ class BrowserSignInTests(unittest.TestCase):
                 main()
             self.assertEqual(browser.call_args.args[0], [
                 str(executable), f"--user-data-dir={state / 'browser'}",
-                "--disable-sync", "--no-first-run", "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
+                "--disable-sync", "--profile-directory=Default", "--no-first-run", "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
             ])
             collect_page.assert_not_called()
             refresh.assert_not_called()
@@ -83,7 +115,7 @@ class BrowserSignInTests(unittest.TestCase):
             root = Path(work).resolve()
             executable = root / "chrome"
             executable.touch(mode=0o700)
-            with patch("petit_mcp.connect.os.access", return_value=True), \
+            with patch.object(sys, "platform", "linux"), patch("petit_mcp.connect.os.access", return_value=True), \
                     patch("petit_mcp.connect.socket.gethostname", return_value="collector"), \
                     patch("petit_mcp.connect.Path.readlink", return_value=Path("collector-42")), \
                     patch("petit_mcp.connect.os.kill", return_value=None), \
@@ -94,7 +126,7 @@ class BrowserSignInTests(unittest.TestCase):
             browser.assert_not_called()
 
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "Regular Chrome reconnect runs on Linux")
+    @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "win32", "requires a native profile lock")
     def test_regular_sign_in_and_collection_use_the_same_reservation(self):
         from subprocess import CompletedProcess
 
@@ -498,12 +530,68 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([call.args for call in notify.call_args_list], [(Path("fixture"), destination)] * 2)
 
 
+async def session_cookie_specimen(channel: str):
+    """Reopen a real dedicated profile without replaying its previous pages."""
+    from playwright.async_api import async_playwright
+
+    requests = []
+
+    async def serve(reader, writer):
+        data = await reader.read(4096)
+        if not data:
+            writer.close()
+            await writer.wait_closed()
+            return
+        method, target, _ = data.splitlines()[0].split()
+        # Browser housekeeping is distinct from restoring a page and rerunning its scripts.
+        if target != b"/favicon.ico":
+            requests.append((method, target))
+        body = (b"<script>fetch('/write', {method:'POST'}).then(()=>document.body.dataset.done='true')</script>"
+                if target == b"/" else b"ok")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: " + str(len(body)).encode() +
+                     b"\r\nConnection: close\r\n\r\n" + body)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+    with tempfile.TemporaryDirectory() as root:
+        async with server, async_playwright() as driver:
+            path = Path(root)
+            async with open_profile(driver, path, channel, headless=True) as initial:
+                await initial.pages[0].goto(url)
+                await initial.pages[0].wait_for_function("document.body.dataset.done === 'true'")
+                second = await initial.new_page()
+                await second.goto(url)
+                await second.wait_for_function("document.body.dataset.done === 'true'")
+                await initial.add_cookies([{"name": "fixture_session", "value": "sample", "url": url},
+                    {"name": "fixture_persistent", "value": "sample", "url": url, "expires": 4102444800}])
+                try:
+                    with collector_launch_args(path / "browser", channel):
+                        raise AssertionError("A live browser profile must prevent tab retirement.")
+                except CollectorBrowserError as error:
+                    assert error.status == "profile_in_use"
+            before = list(requests)
+            async with open_profile(driver, path, channel, headless=True, block_workers=True) as reopened:
+                await asyncio.sleep(0.3)
+                assert all(page.url == "about:blank" for page in reopened.pages), [page.url for page in reopened.pages]
+                assert requests == before, (before, requests)
+                names = {cookie["name"] for cookie in await reopened.cookies(url)}
+                assert names == {"fixture_session", "fixture_persistent"}, "The browser dropped a synthetic cookie."
+                await reopened.pages[0].goto(url)
+                await reopened.pages[0].wait_for_function("document.body.dataset.done === 'true'")
+                assert requests[len(before):] == [(b"GET", b"/"), (b"POST", b"/write")], "The deliberate visit could not reach the synthetic source."
+
+
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""
     from playwright.async_api import async_playwright
 
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
     channel = "msedge" if sys.platform == "win32" else "chrome"
+    if sys.platform.startswith("linux") or sys.platform == "win32":
+        await session_cookie_specimen(channel)
 
     async def fixture(page):
         board_api = f"https://{API_HOST}{API_PREFIX}/market/list"

@@ -211,6 +211,8 @@ The private market path has now also been exercised with a signed-in global acco
 
 Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
 
+The Linux Chrome and Windows Edge/Chrome collectors use the browser's session restoration to retain session-only cookies inside a dedicated Default profile across separate visits. Under the collector's exclusive profile reservation and browser-lock check, they retire the previous visit's disposable tab-navigation files before opening a new browser. This preserves fresh-page navigation without replaying old pages before the request guards are installed. Browser cookie protection and provider expiry remain in force. Other browser channels currently use their ordinary profile startup behavior. Signing in again can be necessary if the provider invalidates the session.
+
 #### Sign in or reconnect the collector
 
 On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
