@@ -2,6 +2,31 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testIPadKeyboardOpensOrbitRoomsAndSprout() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+
+        let planet = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        for (key, title) in [("2", "Journal"), ("3", "Market"), ("4", "Almanac"), ("1", "Today")] {
+            let room = app.buttons[title].firstMatch
+            XCTAssertTrue(room.waitForExistence(timeout: 5), app.debugDescription)
+            app.typeKey(key, modifierFlags: .command)
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in room.isSelected }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, app.debugDescription)
+            XCTAssertTrue(planet.exists)
+        }
+
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testYourPlanetOpensCopiesAndSproutWithoutConnecting() throws {
         continueAfterFailure = false
         let isPad = UIDevice.current.userInterfaceIdiom == .pad

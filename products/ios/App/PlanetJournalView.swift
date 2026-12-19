@@ -71,6 +71,14 @@ struct PlanetJournalView: View {
     private enum BookRoom: String, CaseIterable, Identifiable {
         case today = "Today", journal = "Journal", market = "Market", almanac = "Almanac"
         var id: Self { self }
+        var shortcut: KeyEquivalent {
+            switch self {
+            case .today: "1"
+            case .journal: "2"
+            case .market: "3"
+            case .almanac: "4"
+            }
+        }
         var symbol: String {
             switch self {
             case .today: "sun.max"
@@ -832,6 +840,7 @@ struct PlanetJournalView: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(room.shortcut, modifiers: .command)
                 .accessibilityAddTraits(bookRoom == room ? .isSelected : [])
             }
         }
@@ -923,6 +932,7 @@ struct PlanetJournalView: View {
                     .background(firstEvening ? .white.opacity(0.14) : OrbitPalette.honey, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut("k", modifiers: .command)
                 .disabled(loading || importing)
                 .accessibilityLabel("Ask Sprout")
                 if !bookNavigation {
@@ -944,6 +954,7 @@ struct PlanetJournalView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .keyboardShortcut(room.shortcut, modifiers: .command)
                             .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
                             .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
                         }
