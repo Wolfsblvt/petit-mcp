@@ -3061,6 +3061,29 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
                     await frame.locator("#refresh-notices p").wait_for(state="detached")
 
+                    refreshable = {**summary.structuredContent, "market_refresh_available": True}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": refreshable})
+                    await frame.get_by_text("Change start date", exact=True).click()
+                    await frame.locator("#start-day").fill("2026-02-02")
+                    await frame.get_by_role("button", name="Refresh market", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    refresh = await page.evaluate("requests.shift()")
+                    assert refresh["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
+                    await deliver(id=refresh["id"], result={"structuredContent": {
+                        "source": "market", "status": "partial", "missing_boards": ["seed_list"]}})
+                    await page.wait_for_function("requests.length === 1")
+                    repeat = await page.evaluate("requests.shift()")
+                    assert repeat["params"] == {"name": "get_returning_player_brief", "arguments": hill}
+                    new_bids = {**refreshable["home_crop_bids"], "status": "ok", "changes": [
+                        {"id": 1, "name": "Wheat", "before": 13, "after": 17}]}
+                    await deliver(id=repeat["id"], result={"structuredContent": {
+                        **refreshable, "home_crop_bids": new_bids}})
+                    await frame.locator("#shop").get_by_text("Wheat · 13 → 17 Dough each", exact=True).wait_for()
+                    await frame.locator("#summary-market-refresh").get_by_text(
+                        "Shop refreshed. No new seed board was confirmed.", exact=True).wait_for()
+                    assert await frame.locator("#start-day").input_value() == "2026-02-02"
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
+
                     async def history_request(label, expected):
                         await frame.get_by_role("button", name=label, exact=True).click()
                         await page.wait_for_function("requests.length === 1")
