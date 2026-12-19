@@ -139,17 +139,25 @@ class ChromeCollector(unittest.TestCase):
         config.mkdir()
         origin = "chrome-extension://" + "a" * 32 + "/"
         chrome_collector.register_host(config, self.state, origin, self.role, directory)
-        process = self.enterContext(subprocess.Popen(
-            [str(self.state / "petit-chrome-host"), origin], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        ))
+        path = directory / REFRESH_SOCKET
+        command = [str(self.state / "petit-chrome-host"), origin]
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as interrupted:
+            interrupted.bind(str(path))
+        self.assertTrue(path.is_socket(), "A terminated host leaves its socket path behind")
+        process = self.enterContext(subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ)
             try:
                 chrome_collector.write_message(process.stdin, {"operation": "listen"})
                 self.assertTrue(selector.select(timeout=4), "Native host did not listen")
                 self.assertEqual(chrome_collector.read_message(process.stdout), {"status": "listening"})
-                path = directory / REFRESH_SOCKET
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                listening = path.stat()
+                request = BytesIO()
+                chrome_collector.write_message(request, {"operation": "listen"})
+                duplicate = subprocess.run(command, input=request.getvalue(), stdout=subprocess.PIPE, check=True, timeout=4)
+                self.assertEqual(chrome_collector.read_message(BytesIO(duplicate.stdout)), {"status": "browser_unavailable"})
+                self.assertEqual(path.stat().st_ino, listening.st_ino)
                 with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
                     sender.sendto(b"not-a-source\n", str(path))
                     sender.sendto(b"market\n", str(path))
