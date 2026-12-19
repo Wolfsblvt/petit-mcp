@@ -1191,31 +1191,40 @@ struct PlanetJournalView: View {
                     Text("Planet Card taken back. Your game sign-in is still on this device.")
                         .font(.footnote)
                 }
-                // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
-                Button { orbitDestination = .sprout(focusDraft: false) } label: {
-                    HStack(spacing: 12) {
-                        if let mark = firstEvening ? Self.sproutMarkOnDark : Self.sproutMarkOnLight {
-                            Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
-                                .frame(width: 42, height: 42).accessibilityHidden(true)
-                        }
-                        Text("Ask Sprout").font(.headline)
-                        Spacer()
-                        Image(systemName: "arrow.right").accessibilityHidden(true)
-                    }
-                    .padding(10).padding(.horizontal, 8)
-                    .foregroundStyle(firstEvening ? .white : OrbitPalette.honeyInk)
-                    .background(firstEvening ? .white.opacity(0.14) : OrbitPalette.honey, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut("k", modifiers: .command)
-                .disabled(!canAskSprout)
-                .accessibilityLabel("Ask Sprout")
+                orbitSproutButton(enabled: canAskSprout)
                 if !bookNavigation {
                     compactOrbitRooms()
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: cardReceipt?.reading.observedAt)
         }
+    }
+
+    private func orbitSproutButton(enabled: Bool) -> some View {
+        // A List cell can contain independent plain buttons. NavigationLinks share its row activation.
+        Button { orbitDestination = .sprout(focusDraft: false) } label: {
+            let label = HStack(spacing: 12) {
+                if let mark = Self.sproutMarkOnDark {
+                    Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
+                        .frame(width: 42, height: 42).accessibilityHidden(true)
+                }
+                Text("Ask Sprout").font(.headline)
+                Spacer()
+                Image(systemName: "arrow.right").accessibilityHidden(true)
+            }
+            .padding(10).padding(.horizontal, 8)
+            .foregroundStyle(.white)
+
+            if #available(iOS 26, *) {
+                label.glassEffect(.regular.interactive())
+            } else {
+                label.background(.white.opacity(0.14), in: Capsule())
+            }
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("k", modifiers: .command)
+        .disabled(!enabled)
+        .accessibilityLabel("Ask Sprout")
     }
 
     private func compactOrbitRooms(selected: BookRoom? = nil) -> some View {
