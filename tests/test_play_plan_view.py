@@ -5237,6 +5237,7 @@ async def connection_browser_specimen(preview: Path | None = None):
 
     old = "2026-03-08T10:00:00Z"
     new = "2026-03-08T11:00:00Z"
+    crop_end = int(datetime.fromisoformat("2026-03-08T11:01:00+00:00").timestamp())
     before = {"status": "has_observations", "planet_cards": [{"uid": "42", "server": "fixture",
         "complete_planet_card_at": old, "snapshot_observed_at": new, "source": "HoYoLAB Battle Chronicle",
         "section_readings": {"profile": {"observed_at": new, "source": "HoYoLAB Battle Chronicle"},
@@ -5251,7 +5252,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                             for source in ("planet_card", "market", "web_check_in")},
         "coverage": "Saved readings do not establish a current login."}
     partial = {**before, "market_views": {**before["market_views"],
-        "shop": {"observed_at": new, "crops": {"period_expired": False}},
+        "shop": {"observed_at": new, "crops": {"period_expired": False, "period_ends_unix": crop_end}},
         "crop_list": {"observed_at": new, "period_expired": False, "same_visit_as_shop": True}}}
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
@@ -5269,6 +5270,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                     channel="msedge" if sys.platform == "win32" else "chrome", headless=True, viewport={"width": 390, "height": 844})
                 try:
                     page = await context.new_page()
+                    await page.clock.install(time=datetime.fromisoformat(new))
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
@@ -5311,6 +5313,12 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("New home reading confirmed. Some boards are still missing or from an earlier visit.").wait_for()
                     await page.wait_for_function("updates.length===1")
                     assert (await page.evaluate("updates.shift().params.structuredContent.connection_status.market_views.shop.observed_at")) == new
+                    crop = frame.locator(".connection-record").filter(has_text="Home crop bids")
+                    await crop.get_by_text("Period current at last check", exact=False).wait_for()
+                    await page.clock.fast_forward(61_000)
+                    await crop.get_by_text("Expired", exact=False).wait_for(timeout=3000)
+                    await frame.locator("#connection-overview").get_by_text("Home crop bids expired", exact=True).wait_for()
+                    assert await page.evaluate("calls.length") == 0
                     await frame.get_by_role("button", name="Refresh Planet Card").click()
                     await reply("refresh_player_data", {"source": "planet_card"}, {"source": "planet_card", "status": "sign_in_required"})
                     await reply("get_connection_status", {}, partial)
