@@ -8,8 +8,8 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Start here
 
-- **Try it without signing in.** Tap **Explore a sample planet → Try a 15-minute visit**, then **Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
-- **Use your own planet.** Tap **Open HoYoLAB Planet Card**, sign in on the game page and open your planet. Tap **Review this card → Save to this device**. Back home, tap **What should I do first?** and check the planet, region and **Observed** date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
+- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **Try a 15-minute visit → Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
+- **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
 Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
