@@ -1087,7 +1087,7 @@
         return Number.isInteger(quantity) ? quantity + " × " + item.name : item.name;
       }).join(", ");
     }
-    function dailyChecklist(plan, multiplePlanets) {
+    function dailyChecklist(plan, multiplePlanets, writeAllowed) {
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
@@ -1097,11 +1097,12 @@
       const sourceLabel = checklistSource(observation);
       if (sourceLabel) details.append(element("p", sourceLabel, "source"));
       const savedBoard = plan.saved_board;
+      const persist = savedBoard && writeAllowed;
       const report = toolArguments?.checklist ?? (savedBoard ? plan.player_report : null);
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {
         details.open = byId("task-search").open || Boolean(byId("checklist").querySelector("details[open]"));
-        details.append(element("p", savedBoard
+        details.append(element("p", persist
           ? "Changes update your saved checklist. Nothing changes in game."
           : "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
       }
@@ -1120,7 +1121,7 @@
             ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...update} : original)
             : report.tasks.filter((_, i) => !indices.includes(i));
           const checklist = {...report, tasks};
-          if (savedBoard) {
+          if (persist) {
             callCardTool("save_task_checklist", {checklist, planet: savedBoard.planet, expected_revision: savedBoard.revision}, result => {
               if (result?.status !== "saved" || !result.board?.revision) {
                 status("Couldn’t save that change. Reopen your plan to check the latest checklist.");
@@ -2409,7 +2410,7 @@
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];
-      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
+      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1, plan.write_allowed === true));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
       const journal = byId("journal-notes");
       const planet = editable && collectionPlanet(plan);

@@ -32,6 +32,17 @@ class SavedBoard(BaseModel):
     def encoded(self) -> str:
         return json.dumps(self.payload(), ensure_ascii=False)
 
+    def rechecking(self, revision: UUID, index: int, done: bool, confirmed_at: datetime | None) -> "SavedBoard":
+        if self.revision != revision:
+            raise ValueError("The saved task board changed. Read it again before choosing the counter.")
+        report = self.checklist
+        if not 0 <= index < len(report.tasks):
+            raise ValueError("Select a zero-based task index from the saved board.")
+        at = confirmed_at or datetime.now(UTC)
+        updated = report.model_copy(update={"tasks": [item.model_copy(update={"done": done, "confirmed_at": at})
+                                                       if number == index else item for number, item in enumerate(report.tasks)]})
+        return self.model_copy(update={"revision": uuid4(), "checklist": updated})
+
 
 def _read(db, planet: PlanetRole | None) -> SavedBoard | None:
     row = db.execute("SELECT payload FROM saved_task_boards WHERE scope=?", (pages.scope(planet),)).fetchone()
@@ -81,15 +92,9 @@ def check(book: Journal, planet: PlanetRole | None, revision: UUID, index: int, 
     with book.open() as db:
         db.execute("BEGIN IMMEDIATE")
         board = _read(db, planet)
-        if board is None or board.revision != revision:
+        if board is None:
             raise ValueError("The saved task board changed. Read it again before choosing the counter.")
-        report = board.checklist
-        if index < 0 or index >= len(report.tasks):
-            raise ValueError("Select a zero-based task index from the saved board.")
-        at = confirmed_at or datetime.now(UTC)
-        report = report.model_copy(update={"tasks": [item.model_copy(update={"done": done, "confirmed_at": at})
-                                                      if number == index else item for number, item in enumerate(report.tasks)]})
-        updated = board.model_copy(update={"revision": uuid4(), "checklist": report})
+        updated = board.rechecking(revision, index, done, confirmed_at)
         _write(db, updated)
         return receipt(updated)
 
