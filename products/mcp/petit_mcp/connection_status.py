@@ -14,12 +14,21 @@ from .market import period, saved_market
 REFRESH_SOCKET = "refresh.sock"
 
 LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION, "web_check_in": checkin.LOGIN_ACTION}
+COLLECTOR_PAGES = {"planet_card": "HoYoLAB Planet Card", "market": "Starmigo market", "web_check_in": "HoYoLAB web check-in"}
+COLLECTOR_RECONNECT = (
+    "Use the sign-in route configured on that collector. It needs access to the browser session you sign in to. "
+    "If the connection is unavailable, ask the collector operator to restore it. Use the saved dates until a new reading arrives."
+)
 
 
-def _recovery_action(source: str, status: str) -> str | None:
+def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
     if status == "sign_in_required":
+        if imported and source in COLLECTOR_PAGES:
+            return f"The collector reported sign-in required for {COLLECTOR_PAGES[source]}. " + COLLECTOR_RECONNECT
         return LOGIN_ACTIONS.get(source)
     if status == "profile_in_use":
+        if imported:
+            return "The collector’s browser is busy. Wait for the active read or reconnect to finish, then check for newer readings."
         return ("If the collector's sign-in window is open, finish signing in and close that window. "
                 "If a refresh is running, let it finish before retrying.")
     return None
@@ -35,7 +44,8 @@ def refresh_warnings(book: Journal, **observations: str | None) -> dict:
             continue
         if observed_at and datetime.fromisoformat(observed_at) >= datetime.fromisoformat(latest["finished_at"]):
             continue
-        action = _recovery_action(source, latest["status"]) or (
+        imported = bool(latest.pop("imported"))
+        action = _recovery_action(source, latest["status"], imported=imported) or (
             "Check get_connection_status before retrying. Treat saved readings as dated observations."
         )
         warnings[source] = {**latest, "observed_at": observed_at, "action": action}
@@ -97,17 +107,18 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
     local = book.refresh_status()
     reconnect = []
     for name, attempts in (("local_refresh", local), ("collector_refresh", upstream)):
+        imported = name == "collector_refresh"
         for source, attempt in attempts.items():
-            if action := _recovery_action(source, attempt["status"]):
+            if action := _recovery_action(source, attempt["status"], imported=imported):
                 attempt["action"] = action
         signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"]
         if len(signed_out) > 1:
-            reconnect.append({"attempts": name, "sources": signed_out, "action": (
-                "Several sources on the same collector reported sign-in required. On that collector, open the official pages "
-                "together in regular Chrome using its existing private state directory. On Linux, run "
-                "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome, using the installed Chrome path. "
-                "Sign in on each affected site, close that window and verify new reading dates after collection."
-            )})
+            action = ("Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT if imported else
+                      "Several local sources reported sign-in required. Open their official pages in the local collector’s "
+                      "configured browser. For the dedicated Linux Chrome connector, run "
+                      "petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome with the installed Chrome path. "
+                      "Finish sign-in and verify the new reading dates after collection.")
+            reconnect.append({"attempts": name, "sources": signed_out, "action": action})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream,
             "planet_cards": cards, "market_views": market,
