@@ -3811,10 +3811,14 @@ async def browser_specimen():
                     request_id, args = await dish_request(4, "plan_recipe_from_journal")
                     assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng"}
                     stock = {"role": role, "status": "need_more_ingredients", "batch_capacity": {"crafts_from_counted_stacks": 1},
-                             "records_used": [{"item_id": "forage.7", "name": "Pear", "observed_at": observed}],
+                             "records_used": [{"item_id": "forage.7", "name": "Pear", "observed_at": observed,
+                                               "source": "screenshot", "quantity": 3},
+                                              {"item_id": "forage.8", "name": "Apple", "observed_at": observed,
+                                               "source": "player_report", "quantity": 0}],
                              "slots": [{"label": "Fruit", "needed": 4, "use": {"forage.7": 3}, "unfilled": 1,
                                         "minimum_short_from_recorded_counts": 1}]}
-                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear]}]}
+                    apple = {"id": "forage.8", "name": "Apple"}
+                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear, apple]}]}
                     await deliver(id=request_id, result={"structuredContent": {**batch,
                         "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
                     await frame.get_by_text("Couldn’t confirm the recipe", exact=False).wait_for()
@@ -3824,6 +3828,9 @@ async def browser_specimen():
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
                     await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
                     assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
+                    assert await frame.get_by_text("Use 3 × Pear · Backpack screenshot", exact=False).count() == 1
+                    assert await frame.get_by_text("0 × Apple · Player count", exact=False).count() == 1
+                    assert await frame.get_by_text("Short", exact=True).count() == 1
                     assert "1 more needed" in await frame.locator("#card").inner_text()
                     assert "Ingredient label only" not in await frame.locator("#card").inner_text()
                     await frame.get_by_role("button", name="Find gathering stops").click()
@@ -3833,13 +3840,16 @@ async def browser_specimen():
                     guide = {"status": "planned", "coverage": "Choose one option for each gap.",
                              "places": [{"name": "Orchard", "slots": [{**gap, "option_summary": "Pear or Apple"}]}],
                              "without_location": [{**gap, "option_summary": "Plum (Grow from seed)"}]}
-                    updated = {**stock, "slots": [{**stock["slots"][0], "minimum_short_from_recorded_counts": None,
+                    updated = {**stock, "records_used": stock["records_used"][:1],
+                               "slots": [{**stock["slots"][0], "minimum_short_from_recorded_counts": None,
                                                   "unrecorded_options": ["forage.8"]}],
                                "status": "check_unrecorded_counts"}
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": updated,
                                                                                 "gathering": guide}})
                     await frame.get_by_text("Orchard", exact=True).wait_for()
                     await frame.get_by_text("1 unaccounted for · Check your bag", exact=True).wait_for()
+                    assert await frame.locator(".recipe-evidence-list").get_by_text("Check", exact=True).count() == 1
+                    assert await frame.get_by_text("0 × Apple", exact=False).count() == 0
                     assert "1 more needed" not in await frame.locator("#card").inner_text()
                     await frame.get_by_text("1 × Fruit — Pear or Apple", exact=True).wait_for()
                     await frame.get_by_text("1 × Fruit — Plum (Grow from seed)", exact=True).wait_for()

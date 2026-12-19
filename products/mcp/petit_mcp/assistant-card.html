@@ -177,6 +177,15 @@
     .gift-clues { margin-block: 1rem; padding: .8rem 0; border-block: 1px solid var(--rule); }
     .gift-clues h2 { margin-block-start: 0; }
     .gift-clues p { margin: .3rem 0; }
+    .recipe-evidence { margin-block: .8rem .35rem; padding: .65rem .8rem; border-inline-start: .25rem solid var(--leaf);
+      border-radius: .25rem .75rem .75rem .25rem; background: light-dark(#edf2e8, #273c38); }
+    .recipe-verdict { font: 600 clamp(1.25rem, 3.5vw, 1.65rem)/1.16 Georgia, serif; margin: 0; }
+    .recipe-evidence-list { list-style: none; padding: 0; margin: .45rem 0 .75rem; border-block-end: 1px solid var(--rule); }
+    .recipe-evidence-list li { padding-block: .55rem; border-block-start: 1px solid var(--rule); }
+    .recipe-evidence-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; }
+    .recipe-count-state { border-radius: 1rem; padding: .15rem .5rem; border: 1px solid var(--rule); font-size: .82rem; font-weight: 650; }
+    .recipe-count-state[data-state="Covered"] { color: var(--leaf); background: light-dark(#e1ebd8, #30483e); }
+    .recipe-count-state[data-state="Short"] { color: light-dark(#743f2c, #ffcab6); background: light-dark(#f4e0d7, #583d36); }
     #gift-search input[type="search"] { flex: 1 1 10rem; min-width: 0; max-width: 24rem; min-height: 44px; padding: .45rem; border-radius: .5rem; border: 1px solid var(--rule); color: var(--ink); background: var(--paper); font: inherit; }
     #gift-search button, .gift-item button { color: var(--leaf); font: inherit; font-weight: 600; background: transparent; border: 1px solid var(--rule); border-radius: .5rem; padding: .4rem .65rem; min-height: 44px; cursor: pointer; }
     .gift-item button { grid-column: 2; grid-row: 1 / span 2; border-color: transparent; padding-inline: .35rem; }
