@@ -46,6 +46,20 @@ struct PlanetJournalView: View {
         case place(PlayGoalScope, String, String)
     }
     @State private var orbitDestination: OrbitDestination?
+    @State private var bookRoom: BookRoom = .today
+
+    private enum BookRoom: String, CaseIterable, Identifiable {
+        case today = "Today", journal = "Journal", market = "Market", almanac = "Almanac"
+        var id: Self { self }
+        var symbol: String {
+            switch self {
+            case .today: "sun.max"
+            case .journal: "book.closed"
+            case .market: "tag"
+            case .almanac: "sparkle"
+            }
+        }
+    }
 
     private var activeMarketGrant: String? {
         #if targetEnvironment(simulator)
@@ -80,20 +94,30 @@ struct PlanetJournalView: View {
         NavigationStack {
             GeometryReader { geometry in
                 ScrollViewReader { scroll in
-                    let wide = geometry.size.width >= 720
-                    if wide {
-                        HStack(spacing: 0) {
+                    if geometry.size.width >= 600 {
+                        let wide = geometry.size.width >= 860 && geometry.size.width >= geometry.size.height * 1.05
+                        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+                        layout {
                             ScrollView {
-                                orbitCover(planets: planets, initial: initial) {
-                                    scroll.scrollTo("home-almanac", anchor: .top)
-                                }
-                                .padding(24)
+                                orbitCover(planets: planets, initial: initial, bookNavigation: true) {}
                                 .frame(maxWidth: .infinity)
                             }
-                            .frame(width: min(geometry.size.width * 0.43, 480))
-                            .background(OrbitPalette.sky.ignoresSafeArea())
-                            homeList(planets: planets, initial: initial)
+                            .frame(width: wide ? min(geometry.size.width * 0.43, 520) : nil,
+                                   height: wide ? nil : min(geometry.size.height * 0.44, 380))
+                            VStack(spacing: 6) {
+                                bookNavigation
+                                NavigationStack {
+                                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                                        .navigationBarTitleDisplayMode(.inline)
+                                }
+                                .id(bookRoom)
+                            }
+                            .padding(8)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+                            .clipShape(RoundedRectangle(cornerRadius: 28))
                         }
+                        .padding(12)
+                        .background { OrbitPalette.sky.ignoresSafeArea() }
                     } else {
                         homeList(planets: planets, initial: initial, cover: true) {
                             scroll.scrollTo("home-almanac", anchor: .top)
@@ -455,7 +479,39 @@ struct PlanetJournalView: View {
         showingCard = true
     }
 
-    private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+    private var bookNavigation: some View {
+        HStack(spacing: 4) {
+            ForEach(BookRoom.allCases) { room in
+                Button { bookRoom = room } label: {
+                    Label(room.rawValue, systemImage: room.symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(bookRoom == room ? Color.primary.opacity(0.13) : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(bookRoom == room ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(.thinMaterial, in: Capsule())
+    }
+
+    @ViewBuilder
+    private func bookPage(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                          marketScreenshots: ScreenshotButton) -> some View {
+        switch bookRoom {
+        case .today:
+            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
+        case .journal:
+            MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+        case .market:
+            HomeShopView(screenshots: marketScreenshots)
+        case .almanac:
+            homeList(planets: planets, initial: initial)
+        }
+    }
+
+    private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             openAlmanac: @escaping () -> Void) -> some View {
         OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, openPlace: { scope, name, place in
@@ -494,15 +550,31 @@ struct PlanetJournalView: View {
                 .buttonStyle(.plain)
                 .disabled(loading || importing)
                 .accessibilityLabel("Ask Sprout")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-                    Button { orbitDestination = .today } label: { OrbitHomeAction(title: "Today", symbol: "sun.max") }
-                    .buttonStyle(.plain).disabled(loading || importing)
-                    Button { orbitDestination = .journal } label: { OrbitHomeAction(title: "Open my journal", symbol: "book.closed") }
-                    .buttonStyle(.plain).disabled(loading || importing)
-                    Button { orbitDestination = .market } label: { OrbitHomeAction(title: "Market", symbol: "basket") }
-                    .buttonStyle(.plain).disabled(clearingSignIn)
-                    Button(action: openAlmanac) { OrbitHomeAction(title: "Almanac", symbol: "text.book.closed") }
-                        .buttonStyle(.plain)
+                if !bookNavigation {
+                    HStack(spacing: 4) {
+                        ForEach(BookRoom.allCases) { room in
+                            Button {
+                                switch room {
+                                case .today: orbitDestination = .today
+                                case .journal: orbitDestination = .journal
+                                case .market: orbitDestination = .market
+                                case .almanac: openAlmanac()
+                                }
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: room.symbol).accessibilityHidden(true)
+                                    Text(room.rawValue).font(.caption.weight(.semibold))
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
+                            .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
+                        }
+                    }
+                    .padding(4)
+                    .background(.regularMaterial, in: Capsule())
                 }
             }
         }

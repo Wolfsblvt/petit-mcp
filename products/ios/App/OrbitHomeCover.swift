@@ -53,7 +53,9 @@ struct OrbitHomeCover<Actions: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 4) {
-                Text(name).font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
+                Text(reading?.planetName.map { "Dear \($0)," } ?? name)
+                    .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                    .multilineTextAlignment(.center)
                     .accessibilityIdentifier("orbit-planet-name")
                 if let reading {
                     Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")

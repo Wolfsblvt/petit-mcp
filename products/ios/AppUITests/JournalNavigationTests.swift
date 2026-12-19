@@ -39,6 +39,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testWideOrbitKeepsPlanetVisibleAcrossRooms() {
+        let app = XCUIApplication()
+        app.launch()
+        let planet = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        for room in ["Today", "Journal", "Market", "Almanac"] {
+            let tab = app.buttons[room].firstMatch
+            XCTAssertTrue(tab.isHittable, app.debugDescription)
+            tab.tap()
+            XCTAssertTrue(tab.isSelected, app.debugDescription)
+            XCTAssertTrue(planet.isHittable, app.debugDescription)
+        }
+        app.buttons["Today"].firstMatch.tap()
+        let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        spread.name = "Orbit and Today side by side"
+        spread.lifetime = .keepAlways
+        add(spread)
+    }
+
     func testOpenPublicUsesFromARecordedCrop() {
         executionTimeAllowance = 420
         continueAfterFailure = false
