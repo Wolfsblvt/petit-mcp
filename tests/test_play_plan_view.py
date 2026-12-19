@@ -5331,6 +5331,10 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="See the published dates in this list.").wait_for()
                     assert not await week.is_visible()
                     assert not await frame.get_by_text("One listed event has no published end date.").is_visible()
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                        **event_report, "events": event_report["events"][:1], "total_matching": 5, "week_deadline_count": 2}}})
+                    await frame.get_by_role("heading", name="2 published deadlines in the next 7 game days.").wait_for()
+                    assert await week.get_by_text("Showing 1 of 2 deadlines this week.").is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()

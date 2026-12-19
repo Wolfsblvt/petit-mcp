@@ -58,7 +58,9 @@
         return names + (crops.length === 1 ? " is featured" : " are featured") + " on this game date.";
       }
 
-      const partial = report.total_matching > report.events.length;
+      const hasWeekCount = Number.isInteger(report.week_deadline_count) && report.week_deadline_count >= deadlines;
+      if (hasWeekCount) deadlines = report.week_deadline_count;
+      const partial = !hasWeekCount && report.total_matching > report.events.length;
       if (deadlines === 0) return partial ? "See the published dates in this list." : "No published deadlines in the next 7 game days.";
       const count = deadlines === 1 ? "1 published deadline" : deadlines + " published deadlines";
       return (partial ? "At least " : "") + count + " in the next 7 game days.";
@@ -127,6 +129,8 @@
         }
         (thisWeek || undatedEntries.has(event) ? weekList : list).append(entry);
       }
+      if (Number.isInteger(report.week_deadline_count) && report.week_deadline_count > week.length)
+        weekList.append(element("li", `Showing ${week.length} of ${report.week_deadline_count} deadlines this week.`, "source"));
       if (!report.events.length) list.append(element("li", "No published event windows from this date.", "source"));
       if (Number.isInteger(report.total_matching) && report.total_matching > report.events.length)
         list.append(element("li", `Showing ${report.events.length} of ${report.total_matching} published events.`, "source"));
