@@ -29,9 +29,11 @@
       const choosing = report.status === "choose_vignette";
       byId("vignette-title").textContent = choosing ? "Choose a Vignette" : data.name;
       const rewards = (data?.rewards ?? []).map(row => [row.qty, row.name].filter(value => value != null).join(" "));
+      const creatures = (data?.attracts ?? []).map(row => row.name).filter(Boolean);
       const facts = byId("vignette-facts");
       facts.replaceChildren();
-      for (const [label, value] of [["Published area", data?.size], ["Stars", data?.stars], ["Reward", rewards.join(" · ")]]) {
+      for (const [label, value] of [["Published area", data?.size], ["Stars", data?.stars], ["Reward", rewards.join(" · ")],
+          ["May attract", creatures.join(" · ")]]) {
         if (value == null || value === "") continue;
         const fact = element("div", "");
         fact.append(element("dt", label), element("dd", String(value)));
@@ -85,6 +87,7 @@
           row.append(element("p", `${count.recorded} last counted · ${seenAt(count.observed_at)}`, "source"));
           if (count.recount) row.append(element("p", "Recount after the recorded gift.", "source"));
         }
+        if (!covered && count?.clue) row.append(element("p", count.clue, "source"));
         checklist.append(row);
       }
 

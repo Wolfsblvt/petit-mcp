@@ -1245,7 +1245,10 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
     async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
-        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources. On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
+        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources.
+        For a missing furniture item, use its acquisition clue. To check for a craft recipe, use find_item_uses with its exact
+        ID and relation craftedFrom, then plan_recipe_from_journal with the listed recipe slug for this planet.
+        On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)

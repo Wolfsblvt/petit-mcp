@@ -197,7 +197,7 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
                     shop_prices.add(int(match[1]))
             if clue or not value:
                 continue
-            if field == "How to get":
+            if field in {"How to get", "Obtained from"}:
                 clue = value
             elif field in {"Picked from", "Grows on", "Grown from", "Found in"}:
                 clue = f"{label} {value}"
