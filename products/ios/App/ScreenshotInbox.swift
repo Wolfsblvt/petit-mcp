@@ -1053,11 +1053,17 @@ private struct ScreenshotCard: View {
         Picker("Keep as", selection: Binding(get: { item.subject }, set: item.selectSubject)) {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }.pickerStyle(.menu)
-        if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
-        if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
-        if item.subject == .quest { Text("Keep the objective as a clue. Check completion in the game.") }
-        if item.subject == .taskBoard { Text("Save the picture, then review which tasks are still open.") }
-        if item.subject == .tradingRack { Text("Keep the pictured listing for reference. Check the rack for current stock before traveling.") }
+        let guidance: LocalizedStringKey? = switch item.subject {
+        case .setup: "These are required materials. They won’t change what’s in your bag."
+        case .placement: "This shows a possible location. Placement is still unconfirmed."
+        case .quest: "Keep the objective as a clue. Check completion in the game."
+        case .taskBoard: "Save the picture, then review which tasks are still open."
+        case .tradingRack: "Check current stock at the rack before traveling."
+        default: nil
+        }
+        if let guidance {
+            Text(guidance).fixedSize(horizontal: false, vertical: true)
+        }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
         if !item.hasEventTime, let hint = item.albumHint {
