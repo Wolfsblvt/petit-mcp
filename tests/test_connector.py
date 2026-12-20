@@ -508,6 +508,27 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(warnings["refresh_warnings"]["market"]["action"], market["action"])
             self.assertNotIn("reconnect_actions", incomplete)
 
+    def test_grouped_chrome_reconnect_keeps_the_extension_instructions(self):
+        from petit_mcp.connection_status import connection_status
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            for source in ("planet_card", "market"):
+                book.finish_refresh(source, "regular_chrome_sign_in_required")
+            receipt = connection_status(path)
+            group, = receipt["reconnect_actions"]
+            self.assertEqual(group["sources"], ["planet_card", "market"])
+            self.assertIn("HoYoLAB Planet Card", group["action"])
+            self.assertIn("Starmigo market", group["action"])
+            self.assertIn("extension icon", group["action"])
+
+            book.finish_refresh("market", "sign_in_required")
+            mixed = connection_status(path)
+            self.assertNotIn("reconnect_actions", mixed)
+            self.assertIn("extension icon", mixed["local_refresh"]["planet_card"]["action"])
+            self.assertNotIn("extension icon", mixed["local_refresh"]["market"]["action"])
+
     def test_new_market_board_does_not_confirm_personal_shop_reconnect(self):
         from petit_mcp.transfer import ingest_packet
 

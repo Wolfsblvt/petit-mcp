@@ -40,7 +40,7 @@ def refresh_recovery_action(source: str, status: str, *, imported: bool = False)
     if status == "regular_chrome_sign_in_required":
         page = COLLECTOR_PAGES.get(source, "the official HoYoLAB page")
         return (f"Open {page} in the collector’s regular Chrome and sign in there. "
-                "Check the selected account and use the extension’s Read game data action.")
+                "Check the selected account, then click the Dear Little Planet extension icon to read again.")
     if source == "planet_card" and status == "different_planet":
         return "Open the planet selected for this collector in regular Chrome, then read the Planet Card again."
     if status == "sign_in_required":
@@ -147,8 +147,15 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
                       {"sign_in_required", "regular_chrome_sign_in_required"}
                       and not attempts[source].get("reading_after_attempt")]
         if len(signed_out) > 1:
-            regular_chrome = any(attempts[source]["status"] == "regular_chrome_sign_in_required" for source in signed_out)
-            if imported or regular_chrome:
+            sign_in_routes = {attempts[source]["status"] for source in signed_out}
+            if len(sign_in_routes) > 1:
+                # Each route has its own instructions when a browser or collector changed between attempts.
+                continue
+            if sign_in_routes == {"regular_chrome_sign_in_required"}:
+                pages = ", ".join(COLLECTOR_PAGES[source] for source in signed_out)
+                action = (f"Sign in to these pages in the collector’s regular Chrome: {pages}. "
+                          "Check the selected account, then click the Dear Little Planet extension icon to read again.")
+            elif imported:
                 action = "Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT
             else:
                 action = ("Several local sources reported sign-in required. Open their official pages in the local collector’s "
