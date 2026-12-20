@@ -591,14 +591,21 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict[str, Any]:
+async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
+                                          include_cooking: bool = False,
+                                          cooking_offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
-    For a listed recipe gift the player wants to cook, pass its recipe slug to plan_recipe_from_journal for the same
-    planet. Use find_stops for missing ingredients. Confirm recipe unlock and cookware separately from ingredient counts.
+    Set include_cooking for dishes the Neighbor likes. Use cooking_offset with the returned next_offset for more options.
+    Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
     If only dated category hints are available, do not treat them as confirmation of any exact gift or bag choice."""
     book = journal()
-    return await neighbors.gift_from_records(slug, language, book.ingredient_counts(uid, server), book.gift_times(uid, server))
+    records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
+    result = await neighbors.gift_from_records(slug, language, records, gift_times)
+    if include_cooking and result["status"] == "ok":
+        result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
+            book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset)
+    return result
 
 
 @mcp.tool(annotations=READ_SOURCE)

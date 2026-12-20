@@ -9,6 +9,47 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_cooking_gifts_uses_only_exact_favorites_and_the_selected_planet(self):
+        role = {"uid": "42", "server": "garden"}
+        resident = {"id": "neighbor.1", "kind": "neighbor", "name": "Aster", "slug": "aster",
+                    "lovedGifts": [{"id": "recipe.1"}, {"id": "recipe.3"}, {"id": "recipe.4"}],
+                    "likedGifts": [{"id": "recipe.2"}], "dislikedGifts": [{"id": "recipe.4"}]}
+        rows = [{"dish": [{"ref": f"recipe.{i}", "name": f"Dish {i}"}], "cookware": "Oven"} for i in (1, 2, 4, 5)]
+
+        async def detail(kind, slug, language):
+            if kind == "neighbor":
+                return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": resident}
+            i = slug.removeprefix("dish-")
+            return {"status": "ok", "data": {"kind": "recipe", "id": f"recipe.{i}", "dish": {"slots": [
+                {"label": "Fruit", "qty": 2, "options": [{"fits": [{"id": f"forage.{i}"}]}]}
+            ]}}}
+
+        def table(path, **params):
+            self.assertEqual(path, "/datasets/cooking")
+            return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+
+        def descriptions(refs, language):
+            return {row["id"]: {"id": row["id"], "slug": row["id"].replace("recipe.", "dish-"),
+                                "name": row["id"]} for row in refs}
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.detail", side_effect=detail), \
+                patch("petit_mcp.catalogue.fetch", side_effect=table) as lookup, \
+                patch("petit_mcp.catalogue.describe_items", side_effect=descriptions):
+            server.record_bag_counts(**role, counts={"forage.1": 2, "forage.2": 0})
+            server.record_bag_counts(**{**role, "server": "hill"}, counts={"forage.2": 5})
+            server.record_collection_entry(**role, entry_id="recipe.1", name="Dish 1", state="discovered")
+            request = {**role, "slug": "aster"}
+            _, basic = await server.mcp.call_tool("plan_neighbor_gift_from_journal", request)
+            lookup.assert_not_awaited()
+            _, included = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "include_cooking": True})
+        self.assertNotIn("cooking", basic)
+        ready, short = included["cooking"]["dishes"]
+        self.assertEqual((ready["recipe_id"], ready["reaction"], ready["journal_state"], ready["stock_status"]),
+                         ("recipe.1", "loved", "discovered", "covered_by_recorded_counts"))
+        self.assertEqual((short["recipe_id"], short["reaction"], short["journal_state"], short["stock_status"]),
+                         ("recipe.2", "liked", "unrecorded", "need_more_ingredients"))
+
     async def test_explicit_candidates_show_catalogue_traits_without_confirming_reaction(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
                  "lovedGifts": [{"id": "recipe.1"}], "likedGifts": [], "dislikedGifts": []}
