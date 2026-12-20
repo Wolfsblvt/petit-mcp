@@ -473,9 +473,15 @@ final class JournalNavigationTests: XCTestCase {
             window.exists && window.frame.width >= 600
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 15), .completed, app.debugDescription)
-        openJournalRow("Journal", in: app)
-        openJournalRow("Add screenshots to this journal", in: app)
-        openJournalRow("Use sample screenshot", in: app)
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        journal.tap()
+        let addScreenshot = app.buttons["Add screenshots to this journal"]
+        XCTAssertTrue(addScreenshot.waitForExistence(timeout: 10), app.debugDescription)
+        addScreenshot.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        sample.tap()
         let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
         for _ in 0..<4 where !input.isHittable { app.swipeUp() }
