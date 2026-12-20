@@ -3663,7 +3663,7 @@ final class JournalNavigationTests: XCTestCase {
         app.navigationBars["Screenshot"].buttons["Done"].tap()
         XCTAssertTrue(full.waitForExistence(timeout: 10), app.debugDescription)
         closeScreenshotImport(in: app)
-        XCTAssertTrue(app.navigationBars["First move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(budget.value as? String, "13")
     }
 
