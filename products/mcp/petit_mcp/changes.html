@@ -5,6 +5,8 @@
         <ul id="visit-highlights" hidden></ul>
       </header>
       <div id="refresh-notices"></div>
+      <div id="summary-market-refresh"></div>
+      <div id="summary-planet-refresh"></div>
       <details id="comparison-start" class="comparison" hidden>
         <summary>Change start date</summary>
         <fieldset>
@@ -849,8 +851,27 @@
       section.append(actions, result);
       return section;
     }
+    function recheckSummary(brief, receipt, notice) {
+      const args = toolArguments;
+      notice.textContent = receipt + " Checking this comparison…";
+      callCardTool(toolName, args, data => {
+        if (args !== toolArguments || !notice.isConnected) return;
+        const role = brief.planet_progress.role;
+        const nextRole = data?.planet_progress?.role;
+        const sameRole = role ? samePlanet(nextRole, role) : !nextRole;
+        const sameSource = (data?.planet_progress?.source_filter ?? null) === (brief.planet_progress.source_filter ?? null);
+        if (!sameRole || !sameSource || data?.requested_since !== brief.requested_since ||
+            data.shop_status || !data.neighbor_roster || !data.home_crop_bids || !data.home_shelves) {
+          notice.textContent = receipt + " The comparison could not be verified. Ask your assistant to reopen it.";
+          return;
+        }
+        render({structuredContent: data}, null, true, true);
+        notice.textContent = receipt;
+      });
+    }
+
     let previewRole, previewShop;
-    function render(result, _planet, fromChoice = false) {
+    function render(result, _planet, fromChoice = false, keepRefresh = false) {
       const brief = result?.structuredContent;
       const progress = brief?.planet_progress;
       const shared = !!brief?.shop_status;
@@ -868,8 +889,25 @@
       const role = progress.role;
       const labels = (brief.shops ?? []).map(shop => shop.label);
       const shop = brief.shop_label ?? null;
-      comparisonStart(role, shop);
-      if (!fromChoice || !role || !samePlanet(previewRole, role) || previewShop !== shop) {
+      if (!keepRefresh) comparisonStart(role, shop);
+      const refresh = byId("summary-market-refresh");
+      if (shared || !hostCapabilities.serverTools || toolArguments === null || brief.market_refresh_available !== true) {
+        refresh.replaceChildren();
+      } else if (!keepRefresh) {
+        refresh.replaceChildren(readingRefreshButton("market", "Refresh market", "Reading Starmigo…",
+          marketRefreshDescription, (receipt, notice) => recheckSummary(brief, receipt, notice)));
+      }
+      const planetRefresh = byId("summary-planet-refresh");
+      const cardSource = !progress.source_filter || progress.source_filter === "HoYoLAB Planet Card";
+      if (shared || !hostCapabilities.serverTools || toolArguments === null || !role || !cardSource ||
+          brief.planet_card_refresh_available !== true) {
+        planetRefresh.replaceChildren();
+      } else if (!keepRefresh) {
+        planetRefresh.replaceChildren(readingRefreshButton("planet_card", "Refresh Planet Card", "Reading the Planet Card…",
+          result => planetCardRefreshDescription(result, role),
+          (receipt, notice) => recheckSummary(brief, receipt, notice), role));
+      }
+      if (!keepRefresh && (!fromChoice || !role || !samePlanet(previewRole, role) || previewShop !== shop)) {
         visitPreview(role, shop);
         previewRole = role;
         previewShop = shop;

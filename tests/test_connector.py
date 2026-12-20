@@ -437,6 +437,74 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("petit-connect", grouped["action"])
             self.assertIn("--sign-in-browser", receipt["local_refresh"]["planet_card"]["action"])
 
+            packet["collector_refresh"]["planet_card"] = {
+                "status": "no_complete_observation", "finished_at": "2026-03-02T10:02:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                result = get_connection_status()
+            card = result["collector_refresh"]["planet_card"]
+            self.assertEqual(card["status"], "no_complete_observation")
+            self.assertIn("configured collector", card["action"])
+            self.assertIn("selected planet and region", card["action"])
+            self.assertEqual(result["reconnect_actions"][0]["sources"], ["market", "web_check_in"])
+
+            packet["collector_refresh"]["web_check_in"] = {
+                "status": "no_personal_reading", "finished_at": "2026-03-02T10:03:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                result = get_connection_status()
+            check_in = result["collector_refresh"]["web_check_in"]
+            self.assertIn("personal reward status", check_in["action"])
+            self.assertNotIn("reconnect_actions", result)
+
+            # A separately imported reading can be newer than the last collector receipt.
+            with book.open() as db:
+                checkin.remember(db, {"observed_at": "2026-03-02T10:04:00Z", "checked_in": True, "days_claimed": 3})
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                recovered = get_connection_status()
+            attempt = recovered["collector_refresh"]["web_check_in"]
+            self.assertEqual(attempt["status"], "no_personal_reading")
+            self.assertTrue(attempt["reading_after_attempt"])
+            self.assertNotIn("action", attempt)
+            self.assertEqual(recovered["collector_refresh"]["market"]["status"], "sign_in_required")
+            self.assertIn("action", recovered["collector_refresh"]["market"])
+            packet["collector_refresh"]["web_check_in"] = {
+                "status": "sign_in_required", "finished_at": "2026-03-02T10:03:30Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                recovered = get_connection_status()
+            self.assertTrue(recovered["collector_refresh"]["web_check_in"]["reading_after_attempt"])
+            self.assertNotIn("reconnect_actions", recovered)
+
+    def test_new_market_board_does_not_confirm_personal_shop_reconnect(self):
+        from petit_mcp.transfer import ingest_packet
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"market": {"status": "sign_in_required",
+                                                      "finished_at": "2026-03-02T10:00:00Z"}}}
+            ingest_packet(packet, path, from_pipe=True)
+
+            def save(kind, day):
+                (path / f"{kind}.json").write_text(json.dumps({
+                    "kind": kind, "source": "Starmigo", "visit": str(day), "facts": {},
+                    "observed_at": f"2026-03-0{day}T10:00:00Z"}), encoding="utf-8")
+
+            save("shop", 1)
+            save("crop_list", 3)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                board_only = get_connection_status()
+                save("shop", 4)
+                recovered = get_connection_status()
+
+            self.assertEqual(board_only["market_views"]["crop_list"]["observed_at"], "2026-03-03T10:00:00Z")
+            self.assertIn("action", board_only["collector_refresh"]["market"])
+            self.assertNotIn("reading_after_attempt", board_only["collector_refresh"]["market"])
+            self.assertTrue(recovered["collector_refresh"]["market"]["reading_after_attempt"])
+            self.assertNotIn("action", recovered["collector_refresh"]["market"])
+            self.assertFalse(recovered["market_views"]["crop_list"]["same_visit_as_shop"])
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)

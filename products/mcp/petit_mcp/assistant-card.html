@@ -28,6 +28,8 @@
     .visit-reading-dates { display: flex; flex-wrap: wrap; column-gap: .85rem; row-gap: .2rem; margin-block: .25rem .55rem; }
     .visit-reading-dates p { margin: 0; }
     .visit-opening #time { margin: .7rem 0 0; padding-top: .55rem; }
+    .visit-change { margin: .55rem 0 0; font-size: .9rem; }
+    .visit-change:empty { margin: 0; }
     /* A gift recount already contains evidence rows. Keep its sale disclosure within easy reach. */
     .visit-opening:has(.visit-gift-checks) { padding: 0; border: 0; background: transparent; }
     .visit-opening:has(.visit-gift-checks) #time { margin: 1rem 0 .35rem; padding-top: .75rem; }
@@ -142,11 +144,14 @@
     }
     .reading-status h1 { font: 650 1.2rem/1.2 system-ui, sans-serif; margin: 0 0 .3rem; }
     .reading-eyebrow { color: var(--muted); font-size: .8rem; font-weight: 650; margin: 0 0 .4rem; }
+    .reading-reconnect { margin-block: .85rem; padding-inline: .75rem; border-inline-start: 2px solid #ffd46a; }
+    .reading-reconnect h2 { margin: 0; font-size: .95rem; }
+    .reading-reconnect p { margin: .25rem 0; overflow-wrap: anywhere; }
     .reading-overview { list-style: none; margin: .8rem 0; padding: 0; }
     .reading-overview li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem;
       align-items: baseline; padding-block: .55rem; border-top: 1px solid var(--rule); }
     .reading-overview small { display: block; color: var(--muted); }
-    .reading-time { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
+    .reading-time { display: inline-flex; flex-wrap: wrap; gap: .15rem .4rem; align-items: center; font-size: .85rem; }
     .reading-time::before { content: ""; flex: none; width: .55rem; height: .55rem; border-radius: 50%;
       border: 1px dashed currentColor; }
     .reading-time[data-known="true"]::before { border-style: solid; }
@@ -254,8 +259,8 @@
       const notice = element("span", "", "source");
       notice.setAttribute("role", "status");
       copy.onclick = async () => {
-        const quote = row.closest("[data-bid-end]");
-        if (quote && Number(quote.dataset.bidEnd) * 1000 <= Date.now()) {
+        const quote = row.closest("[data-bid-end], [data-seed-end]");
+        if (quote && Number(quote.dataset.bidEnd ?? quote.dataset.seedEnd) * 1000 <= Date.now()) {
           checkPrices();
           return;
         }
@@ -362,20 +367,27 @@
       return {next: Math.min(next, latest)};
     }
 
-    // Update just the affected quotes. Leave form edits and expanded history intact.
+    // Update time-sensitive labels without replacing forms or expanded details.
     let priceTimer;
     function checkPrices() {
       clearTimeout(priceTimer);
       const now = Date.now();
       let next = visitClock ? visitClock(now) : Infinity;
-      for (const bid of document.querySelectorAll("[data-bid-end]")) {
-        const end = Number(bid.dataset.bidEnd) * 1000;
+      if (typeof connectionClock === "function") next = Math.min(next, connectionClock(now));
+      for (const node of document.querySelectorAll("[data-bid-end], [data-seed-end]")) {
+        const end = Number(node.dataset.bidEnd ?? node.dataset.seedEnd) * 1000;
         if (end > now) {
           next = Math.min(next, end);
           continue;
         }
-        delete bid.dataset.bidEnd;
-        expireBid(bid);
+        if (node.dataset.seedEnd !== undefined) {
+          delete node.dataset.seedEnd;
+          if (node.dataset.seedExpiredText) node.textContent = node.dataset.seedExpiredText;
+          else node.remove();
+        } else {
+          delete node.dataset.bidEnd;
+          expireBid(node);
+        }
       }
       if (Number.isFinite(next)) priceTimer = setTimeout(checkPrices, Math.min(next - now, 2147483647));
     }
@@ -486,9 +498,13 @@
         : id === "source" ? "Tell your assistant which reading source to use." : "Tell your assistant which shop label to use.", "source"));
     }
     function setPending(request) {
+      if (!request && pending?.receipt) {
+        byId("status").parentElement.style.removeProperty("min-height");
+      }
       pending = request;
       const controls = ".goal-choice, .comparison fieldset, .comparison button, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
+      for (const button of document.querySelectorAll(".seed-fields button")) button.disabled = Boolean(request);
       if (byId("visit-preview")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }
@@ -579,25 +595,35 @@
       for (const place of guide.places) group(place.name || place.id, place.slots);
       group("Other sources and items to check", guide.without_location.filter(slot => !slot.in_shopping_estimate));
     }
+    function untilSeedRefresh(node, reading, expiredText = "") {
+      if (Number.isFinite(reading?.period_ends_unix)) {
+        node.dataset.seedEnd = reading.period_ends_unix;
+        node.dataset.seedExpiredText = expiredText;
+      }
+      return node;
+    }
+
     function appendSeedRoute(area, plan) {
       const route = plan.suggested_route;
       if (!route) return;
       // Each list uses one home reading and one board reading, which can be from different days.
       const first = plan.seeds[0];
       for (const [label, reading] of [["Home seed shelf", first.home], ["Seed board", first.board]]) {
-        if (reading?.period_expired) area.append(element("p", label + " expired. Refresh the market to check again."));
-        else if (reading?.period_ends_unix) area.append(element("p", label + " refreshes · " +
-          seenAt(new Date(reading.period_ends_unix * 1000)), "source"));
+        const expiredText = label + " expired. Refresh the market to check again.";
+        if (reading?.period_expired) area.append(element("p", expiredText, "source"));
+        else if (reading?.period_ends_unix) area.append(untilSeedRefresh(element("p", label + " refreshes · " +
+          seenAt(new Date(reading.period_ends_unix * 1000)), "source"), reading, expiredText));
       }
       const unchecked = plan.seeds.filter(row => row.board?.status === "unchecked_board_filter");
       if (unchecked.length) area.append(element("p",
         "Check the seed board with its filter cleared for " + unchecked.map(row => row.request).join(", ") + "."));
       if (route.check_home.length) {
-        area.append(element("p", "At home · " + route.check_home.join(", ")),
+        area.append(untilSeedRefresh(element("p", "At home · " + route.check_home.join(", ")), first.home),
           element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));
       }
       route.visits.forEach((stop, index) => {
-        area.append(visitCode(stop.visit_code, "Visit " + (index + 1) + " · ", " · " + stop.requests.join(", ")));
+        const visit = visitCode(stop.visit_code, "Visit " + (index + 1) + " · ", " · " + stop.requests.join(", "));
+        area.append(untilSeedRefresh(visit, first.board));
       });
       if (route.visits.length) area.append(element("p", "Seed board · " + seenAt(first.board?.observed_at), "source"));
       if (route.unlocated.length) area.append(element("p", "Still to locate · " + route.unlocated.join(", ")));
@@ -689,6 +715,108 @@
         : "Each option keeps the other quantities the same.", "source"));
     }
 
+    function marketRefreshDescription(result) {
+      if (result.status === "partial") {
+        const missing = Array.isArray(result.missing_boards) ? result.missing_boards : [];
+        const crops = missing.includes("crop_list");
+        const seeds = missing.includes("seed_list");
+        if (crops && seeds) return "Shop refreshed. Neither board was confirmed for this visit.";
+        if (crops) return "Shop refreshed. No new crop buyer board was confirmed.";
+        if (seeds) return "Shop refreshed. No new seed board was confirmed.";
+        return "Shop refreshed. Some boards are still unconfirmed.";
+      }
+      return result.status === "refreshed" ? "Market refreshed." : null;
+    }
+
+    function planetCardRefreshDescription(result, selected) {
+      if (result.status !== "refreshed") return null;
+      if (selected && !result.updated?.includes(selected.server + "/" + selected.uid)) {
+        return "Another Planet Card refreshed. No new reading was confirmed for this planet.";
+      }
+      return "Planet Card refreshed.";
+    }
+
+    function savedRefreshResult(source, before, status, selected) {
+      const advanced = (key, at) => Number.isFinite(Date.parse(at)) &&
+        (!before[key] || Date.parse(at) > Date.parse(before[key]));
+      if (source === "market") {
+        const views = status?.market_views;
+        if (!advanced("shop", views?.shop?.observed_at)) return null;
+        const missing = ["crop_list", "seed_list"].filter(kind =>
+          !views[kind]?.same_visit_as_shop || !advanced(kind, views[kind].observed_at));
+        return {status: missing.length ? "partial" : "refreshed", missing_boards: missing};
+      }
+      if (source === "web_check_in") {
+        return advanced(source, status?.web_check_in_observed_at) ? {status: "refreshed"} : null;
+      }
+      const cards = (status?.planet_cards ?? []).filter(card => !selected || samePlanet(card, selected));
+      const updated = cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at])
+        .filter(([key, at]) => advanced(key, at)).map(([key]) => key);
+      return updated.length ? {status: "refreshed", updated} : null;
+    }
+
+    function readingRefreshButton(source, label, loading, describeResult, onRefreshed, selected = null) {
+      const controls = element("div", "", "options");
+      const button = element("button", label, "goal-choice");
+      const notice = element("p", "", "source");
+      notice.setAttribute("role", "status");
+      const check = element("button", "Check for new readings", "goal-choice");
+      check.type = "button";
+      check.hidden = true;
+      button.type = "button";
+      button.onclick = () => {
+        check.hidden = true;
+        notice.textContent = loading;
+        callCardTool("refresh_player_data", {source}, result => {
+          const waiting = result?.status === "refresh_unconfirmed" && result.previous_attempt_at !== undefined;
+          const awaitingReading = result?.status === "refresh_unconfirmed" && result.finished_at != null;
+          const needsSignIn = result?.status === "sign_in_required" && result.observed_at != null;
+          if (result?.source === source && (waiting || awaitingReading || needsSignIn)) {
+            const recoveryMessage = needsSignIn ? result.action || "Sign in again on the collector."
+              : awaitingReading ? "The collector finished. No newer reading is available here yet."
+              : "The collector may still be working. Check for new readings before refreshing again.";
+            notice.textContent = recoveryMessage;
+            check.onclick = () => {
+              notice.textContent = "Checking your saved readings…";
+              callCardTool("get_connection_status", {}, status => {
+                const found = savedRefreshResult(source, result.observed_at ?? {}, status, selected);
+                if (found) {
+                  check.hidden = true;
+                  onRefreshed(describeResult(found), notice);
+                  return;
+                }
+                const attempt = status?.collector_refresh?.[source];
+                const finished = Date.parse(attempt?.finished_at);
+                const previous = result.finished_at ?? result.previous_attempt_at;
+                if (attempt && Number.isFinite(finished) &&
+                    (previous === null || finished > Date.parse(previous))) {
+                  notice.textContent = attempt.status === "refreshed"
+                    ? "The collector finished. No newer reading is available here yet."
+                    : attempt.action || "The collector could not complete this read. Saved readings are still available.";
+                  return;
+                }
+                notice.textContent = !status ? "Couldn’t check your saved readings. Try checking again."
+                  : needsSignIn ? "No newer reading yet. " + recoveryMessage
+                  : awaitingReading ? recoveryMessage
+                  : "No newer reading yet. You can check again while the collector finishes.";
+              });
+            };
+            check.hidden = false;
+            return;
+          }
+          const text = result?.source === source ? describeResult(result) : null;
+          if (text) {
+            onRefreshed(text, notice);
+            return;
+          }
+          notice.textContent = result?.source === source && typeof result.action === "string"
+            ? result.action : "Couldn’t confirm the refresh. Check with your assistant before trying again.";
+        });
+      };
+      controls.append(button, notice, check);
+      return controls;
+    }
+
     function callCardTool(name, args, onResult) {
       const id = nextId++;
       setPending({id, onResult});
@@ -716,8 +844,15 @@
             !toolArguments.crafts_by_goal) args.keep_in_bag = {};
       }
       // Hide advice based on the old journal until the refreshed plan arrives.
-      if (receipt) status((receipt.text ?? receipt) + " Rechecking your plan…");
-      else planetStatus("Opening the " + viewName + " for " + label + "…");
+      if (receipt) {
+        const surface = byId("status").parentElement;
+        if (!byId("card").hidden) {
+          surface.style.minHeight = Math.ceil(surface.getBoundingClientRect().height) + "px";
+        }
+        status((receipt.text ?? receipt) + " Rechecking your plan…");
+      } else {
+        planetStatus("Opening the " + viewName + " for " + label + "…");
+      }
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes, reveal, receipt});
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }

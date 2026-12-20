@@ -42,6 +42,7 @@ instructions = (
     "Use what_should_i_do_next for a first move with the player's time and priorities. "
     "For connection checks, call get_connection_status. A successful call confirms tool access. "
     "Report the saved reading dates and refresh options, including missing observations. "
+    "Call out sign-in failures only when the latest attempt has no newer saved reading for that source. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
@@ -74,6 +75,7 @@ READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorl
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
+CROP_QUOTE_VIEW = "ui://petit-planet/crop-quote-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
@@ -180,13 +182,13 @@ async def list_planets() -> dict:
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
-def get_connection_status() -> dict:
+def get_connection_status() -> dict[str, Any]:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
     complete_planet_card_at separately for the complete Card. section_readings dates individual sections across saved sources.
     Check the home crop and crop board deadlines separately.
-    Check collector_refresh and local_refresh before retrying. When reconnect_actions is present, use its grouped
-    instructions for the affected sources on that collector. Verify saved timestamps after reconnecting."""
+    Check collector_refresh and local_refresh before retrying. A failed attempt with reading_after_attempt=true
+    describes earlier history. Use reconnect_actions for sources that still need sign-in and verify updated dates."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
     return connection_status(private_dir(), include_section_dates=True)
@@ -228,7 +230,7 @@ def get_saved_planet(uid: str | None = None, server: str | None = None, complete
 
 
 @mcp.tool(title="Refresh now", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
-async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict:
+async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict[str, Any]:
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.
@@ -386,6 +388,7 @@ async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0
     browser = saved_check_in(book)
     overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
     overview["last_browser_reading"] = browser
+    overview["web_check_in_refresh_available"] = collector_refresh_available(book.path.parent)
     if overview["today"] is None:
         overview.update(refresh_warnings(book, web_check_in=browser["observed_at"] if browser else None))
     if overview["next_reward"].get("estimate"):
@@ -440,7 +443,7 @@ async def show_game_calendar(starting: date, windows: Annotated[int, Field(ge=1,
 @mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
 async def get_event_calendar(starting: date, limit: Annotated[int, Field(ge=1, le=30)] = 20,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find published current and upcoming game events for the player's in-game date. Current fixed deadlines appear first.
+    """Find published game events for the player's in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit.
     Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
     return await catalogue.event_calendar(starting, limit, language)
 
@@ -960,6 +963,8 @@ class ReturningBrief(TypedDict):
     home_crop_bids: dict[str, Any]
     home_shelves: dict[str, dict[str, Any]]
     refresh_warnings: dict[str, dict[str, Any]]
+    market_refresh_available: bool
+    planet_card_refresh_available: bool
     coverage: str
 
 
@@ -997,8 +1002,11 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
     market_dates = [row["observed_at"] for row in (home_bids, *shelves.values()) if row.get("observed_at")]
     market_at = min(market_dates, key=datetime.fromisoformat, default=None)
     warnings.update(refresh_warnings(book, market=market_at).get("refresh_warnings", {}))
+    refresh_available = collector_refresh_available(book.path.parent)
     return {"requested_since": since.isoformat() if since else None, "planet_progress": progress, "neighbor_roster": roster,
             "refresh_warnings": warnings,
+            "market_refresh_available": refresh_available,
+            "planet_card_refresh_available": refresh_available,
             "collection_reports": reports,
             "home_crop_bids": home_bids, "home_shelves": shelves,
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "
@@ -1012,11 +1020,20 @@ async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Langua
 
     Give a trip budget or select a planet for its recorded Dough.
     """
-    records = journal().ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
+    book = journal()
+    records = book.ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
     shop = get_market_observation("shop")
     board = get_market_observation("seed_list")
     result = await seed_shopping.plan(crops, shop, board, language, available_dough=available_dough, records=records)
+    if result["status"] == "planned" and collector_refresh_available(book.path.parent):
+        result["market_refresh_available"] = True
     return with_market_warning(result, shop, board)
+
+
+def collector_refresh_available(directory: Path) -> bool:
+    """Whether this private companion can ask its collector to read again."""
+    return not sample_active.get() and (
+        (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
 
 
 def with_market_warning(result: dict, *views: dict) -> dict:
@@ -1085,13 +1102,15 @@ async def assess_home_crop_bids(language: Language = "eng") -> dict:
     return with_market_warning(await crop_prices.home_bids(shop, language), shop)
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(title="Compare crop bids", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Compare your own current-period Starmigo crop bid with the matching displayed board listings."""
+    """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
+    home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip."""
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
-    return with_market_warning(buyer_comparison(shop, board, crop, quantity, limit), shop, board)
+    result = with_market_warning(buyer_comparison(shop, board, crop, quantity, limit), shop, board)
+    return {**result, "market_refresh_available": collector_refresh_available(private_dir())}
 
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
@@ -1104,7 +1123,18 @@ def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: i
             action = "Refresh the expired crop board and shop together."
         else:
             action = "Refresh the shop and crop board together."
-        return {"status": status, "crop": crop, "quantity": quantity, "reason": reason, "action": action, **evidence}
+        answer = {"status": status, "crop": crop, "quantity": quantity, "reason": reason, "action": action, **evidence}
+        home_period = period(shop, "crops")
+        if shop.get("crop_period_expired") is False and home_period.get("period_expired") is False:
+            home = crop_quotes(shop, {}, crop, SaleTravel(home_only=True))
+            if (price := home.get("home_unit_bid")) is not None:
+                answer["home_estimate"] = {"crop": home["crop"], "item_id": home["item_id"], "quantity": quantity,
+                                           "unit_bid": price, "proceeds": price * quantity, "currency": "Dough",
+                                           "source": "Starmigo home shop", "observed_at": shop["observed_at"],
+                                           "period_ends_unix": home_period["period_ends_unix"]}
+            elif home["status"] == "choose_crop_id":
+                answer["home_crop_choices"] = home["choices"]
+        return answer
 
     if not shop.get("visit") or shop.get("visit") != board.get("visit"):
         return refresh_needed("needs_joint_refresh", "There is no matching shop and crop board from one visit.")
@@ -1408,6 +1438,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
             "expires_unix": comparison["period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
         })
+    elif home := comparison.get("home_estimate"):
+        suggestions.insert(0, {**comparison, "source": home["source"], "sell_at": "home",
+                               "action": f"Check the home bid for {quantity} {home['crop']}. {comparison['action']}",
+                               "reason": f"The home shop would pay {home['proceeds']} Dough. {comparison['reason']}",
+                               "unit_bid": home["unit_bid"], "proceeds": home["proceeds"],
+                               "observed_at": home["observed_at"], "expires_unix": home["period_ends_unix"]})
     elif comparison.get("status") in {"needs_joint_refresh", "needs_fresh_prices"}:
         suggestions.insert(0, {**comparison, "source": "Starmigo Greenmarket",
                                "action": f"{comparison['action']} Then compare bids for {quantity} {crop}."})
@@ -1506,9 +1542,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         observed["planet_card"] = (min(card_times, key=datetime.fromisoformat) if card_times
                                    else book.last_planet_card_at(**roles[0]))
     home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
-    directory = book.path.parent
-    refresh_available = not sample_active.get() and (
-        (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
+    refresh_available = collector_refresh_available(book.path.parent)
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             "market_refresh_available": refresh_available,
             "planet_card_refresh_available": refresh_available,
@@ -1590,6 +1624,11 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def changes_view() -> str:
         """Compare independently dated planet and shop readings in a compatible assistant."""
         return _assistant_card("changes.html")
+
+    @app.resource(CROP_QUOTE_VIEW, title="Crop price estimate", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
+    def crop_quote_view() -> str:
+        """Recalculate a crop quote locally until its dated prices expire."""
+        return _assistant_card("crop-quote.html")
 
     @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def seed_view() -> str:

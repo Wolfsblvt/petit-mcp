@@ -2,10 +2,11 @@
       <header class="gift-intro">
         <p class="label" id="calendar-kind">Game calendar</p>
         <h1 id="calendar-headline"></h1>
+        <p id="calendar-undated-summary" hidden></p>
         <p id="calendar-date-label"></p>
         <p id="calendar-observed" class="source"></p>
       </header>
-      <section id="calendar-week" aria-label="Deadlines in the next seven game days" hidden>
+      <section id="calendar-week" aria-label="The next seven game days" hidden>
         <ol class="calendar-timeline" id="calendar-week-events"></ol>
       </section>
       <form id="calendar-form" class="calendar-date options" hidden>
@@ -22,8 +23,10 @@
         <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
       </section>
       <section id="calendar-event-section" hidden>
-        <h2 id="calendar-other-heading" hidden>Other event windows</h2>
-        <ol class="calendar-timeline" id="calendar-events"></ol>
+        <details id="calendar-event-details">
+          <summary id="calendar-other-heading">More event windows</summary>
+          <ol class="calendar-timeline" id="calendar-events"></ol>
+        </details>
         <p id="calendar-event-coverage" class="source"></p>
       </section>
     </section>
@@ -57,7 +60,9 @@
         return names + (crops.length === 1 ? " is featured" : " are featured") + " on this game date.";
       }
 
-      const partial = report.total_matching > report.events.length;
+      const hasWeekCount = Number.isInteger(report.week_deadline_count) && report.week_deadline_count >= deadlines;
+      if (hasWeekCount) deadlines = report.week_deadline_count;
+      const partial = !hasWeekCount && report.total_matching > report.events.length;
       if (deadlines === 0) return partial ? "See the published dates in this list." : "No published deadlines in the next 7 game days.";
       const count = deadlines === 1 ? "1 published deadline" : deadlines + " published deadlines";
       return (partial ? "At least " : "") + count + " in the next 7 game days.";
@@ -81,11 +86,18 @@
     function drawEvents(report, week) {
       const list = byId("calendar-events");
       const weekList = byId("calendar-week-events");
+      const undated = report.events.filter(event => event.window === "end_unknown" && !event.ends && !event.until_claimed);
+      const undatedEntries = new Set(undated);
       const weekSet = new Set(week);
-      const remaining = report.events.filter(event => !weekSet.has(event));
+      const preview = new Set([...week, ...undated].slice(0, 3));
+      const remaining = report.events.filter(event => !weekSet.has(event) && !undatedEntries.has(event));
+      const summary = byId("calendar-undated-summary");
+      summary.hidden = undated.length === 0;
+      summary.textContent = undated.length === 1 ? "One listed event has no published end date."
+        : undated.length + " listed events have no published end date.";
       weekList.replaceChildren();
       list.replaceChildren();
-      for (const event of [...week, ...remaining]) {
+      for (const event of [...week, ...undated, ...remaining]) {
         const entry = element("li", "");
         const thisWeek = weekSet.has(event);
         const current = event.window === "listed_current";
@@ -93,8 +105,10 @@
         const label = thisWeek ? weekday.format(publishedDay(event.ends)) + " · Deadline"
           : event.window === "upcoming" ? "Upcoming · " + dateLabel(event.starts)
           : event.window === "end_unknown" ? "End unknown" : event.ends ? "Published deadline" : "Until claimed";
-        let ending = event.ends ? "Ends " + dateLabel(event.ends) : event.until_claimed ? "Check remaining reward eligibility in game" : "End date unknown";
-        entry.append(element("p", label, "label"), element("h3", event.name), element("p", ending, "source"));
+        entry.append(element("p", label, "label"), element("h3", event.name));
+        if (event.ends) entry.append(element("p", "Ends " + dateLabel(event.ends), "source"));
+        else if (event.until_claimed) entry.append(element("p", "Check remaining reward eligibility in game", "source"));
+        else if (event.window !== "end_unknown") entry.append(element("p", "End date unknown", "source"));
         if (event.window !== "upcoming" && event.starts) entry.append(element("p", "Started " + dateLabel(event.starts), "source"));
         const plainDateRange = event.starts && event.ends && event.when === `From ${event.starts.slice(0, 10)} to ${event.ends.slice(0, 10)}`;
         if (event.when && !plainDateRange) entry.append(element("p", event.when));
@@ -116,14 +130,19 @@
           };
           entry.append(link);
         }
-        (thisWeek ? weekList : list).append(entry);
+        (preview.has(event) ? weekList : list).append(entry);
       }
+      if (Number.isInteger(report.week_deadline_count) && report.week_deadline_count > week.length)
+        weekList.append(element("li", `Showing ${week.length} of ${report.week_deadline_count} deadlines this week.`, "source"));
       if (!report.events.length) list.append(element("li", "No published event windows from this date.", "source"));
       if (Number.isInteger(report.total_matching) && report.total_matching > report.events.length)
         list.append(element("li", `Showing ${report.events.length} of ${report.total_matching} published events.`, "source"));
       byId("calendar-event-coverage").textContent = report.coverage;
-      byId("calendar-week").hidden = week.length === 0;
-      byId("calendar-other-heading").hidden = week.length === 0 || remaining.length === 0;
+      byId("calendar-week").hidden = weekList.childElementCount === 0;
+      const details = byId("calendar-event-details");
+      details.hidden = list.childElementCount === 0;
+      details.open = preview.size === 0;
+      byId("calendar-other-heading").textContent = preview.size === 0 ? "Published event windows" : "More event windows";
     }
     function showCalendar(report) {
       byId("calendar-date-label").textContent = "From " + report.starting;
@@ -136,6 +155,7 @@
       byId("calendar-headline").textContent = answer(report, week.length);
       if (mode === "events") drawEvents(report, week);
       else {
+        byId("calendar-undated-summary").hidden = true;
         byId("calendar-week").hidden = true;
         drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
         drawWindows("calendar-seasons", report.seasons, report.starting, row => row.season.charAt(0).toUpperCase() + row.season.slice(1));

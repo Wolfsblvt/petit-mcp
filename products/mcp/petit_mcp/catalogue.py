@@ -210,7 +210,7 @@ async def recent_news(since: date | None, limit: int, language: str) -> dict:
 
 
 async def event_calendar(starting: date, limit: int, language: str) -> dict:
-    """Order current published deadlines before open-ended and upcoming events."""
+    """Keep the seven-day deadline count before applying the item limit."""
     reply = await fetch("/datasets/events", langs="eng" if language == "eng" else f"{language},eng")
     if reply["status"] != "ok":
         return reply
@@ -247,10 +247,16 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
                     item["announcement_url"] = link
             except ValueError:
                 pass
-        rank = (0, end) if start <= starting and end else (1, start) if start <= starting else (2, start)
+        if end and (end - starting).days < 7:
+            rank = (0, end)
+        elif start <= starting:
+            rank = (1, end) if end else (2, start)
+        else:
+            rank = (3, start)
         events.append((rank, item))
     events.sort(key=lambda entry: entry[0])
     return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
+            "week_deadline_count": sum(rank[0] == 0 for rank, _ in events),
             "total_matching": len(events), "reference_url": SOURCE + "/data/events",
             "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; date-only endings have no exact cutoff time. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
 

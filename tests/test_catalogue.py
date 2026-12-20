@@ -83,14 +83,22 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             event("Ongoing rewards", "2026-12-04", untilClaimed="yes"),
             event("Later event", "2026-12-20", end="2027-01-01"),
             event("Closed", "2026-12-01", end="2026-12-14"),
+            event("Long-running", "2026-12-04", end="2026-12-22"),
+            event("Short weekend event", "2026-12-18", end="2026-12-19"),
             event("Deadline", "2026-12-04", end="2026-12-15T05:59:59+08:00", when={"eng": "Available after daily reset"}, href="https://planet.hoyoverse.com/en-us/news?detail=123"),
             event("Date only", "2026-12-04", end="2026-12-17", href="https://example.test/unsupported"),
         ]}]}
-        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": data}) as lookup:
+        with patch.object(catalogue, "fetch", side_effect=[{"status": "ok", "data": data} for _ in range(2)]) as lookup:
             result = await get_event_calendar(date(2026, 12, 15))
             lookup.assert_awaited_once_with("/datasets/events", langs="eng")
-        self.assertEqual([row["name"] for row in result["events"]], ["Deadline", "Date only", "Ongoing rewards", "Later event"])
-        deadline, date_only, ongoing, upcoming = result["events"]
+            limited = await get_event_calendar(date(2026, 12, 15), limit=1)
+        self.assertEqual([row["name"] for row in result["events"]], [
+            "Deadline", "Date only", "Short weekend event", "Long-running", "Ongoing rewards", "Later event",
+        ])
+        self.assertEqual(limited["week_deadline_count"], 3)
+        self.assertEqual(limited["total_matching"], 6)
+        self.assertEqual([row["name"] for row in limited["events"]], ["Deadline"])
+        deadline, date_only, short, _, ongoing, upcoming = result["events"]
         self.assertEqual(deadline["ends"], "2026-12-15T05:59:59+08:00")
         self.assertEqual(deadline["when"], "Available after daily reset")
         self.assertEqual(deadline["announcement_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
@@ -98,6 +106,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("announcement_url", date_only)
         self.assertTrue(ongoing["until_claimed"])
         self.assertIsNone(ongoing["ends"])
+        self.assertEqual(short["window"], "upcoming")
         self.assertEqual(upcoming["window"], "upcoming")
 
     async def test_guide_search_keeps_source_pages_and_handles_empty_or_invalid_replies(self):

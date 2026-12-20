@@ -101,11 +101,20 @@
       if (saved) args.goal_ids = Object.keys(goals);
       if (!saved || mixed) args.crafts_by_recipe = batches;
       if (findStops) args.find_stops = true;
-      output.textContent = findStops ? "Finding gathering stops…" : "Checking your recorded bag…";
+      const feedback = element("p", findStops ? "Finding gathering stops…" : "Checking your recorded bag…", "source");
+      feedback.setAttribute("role", "status");
+      feedback.classList.add("recipe-check-feedback");
+      if (findStops) {
+        output.querySelector(".recipe-check-feedback")?.remove();
+        output.prepend(feedback);
+      } else {
+        output.replaceChildren(feedback);
+      }
       callCardTool("plan_crafting_session", args, result => {
+        if (feedback.parentElement !== output) return;
         if (saved && (Object.keys(result?.crafts_by_goal ?? {}).length !== args.goal_ids.length ||
             args.goal_ids.some(id => !sameCounts(result.crafts_by_goal[id], goals[id])))) {
-          output.textContent = "Couldn’t confirm the saved batches. Refresh your saved goals and check the quantities again.";
+          feedback.textContent = "Couldn’t confirm the saved batches. Refresh your saved goals and check the quantities again.";
           return;
         }
         const stock = result?.stock_comparison;
@@ -119,7 +128,12 @@
         }
         if (result?.status !== "ok" || !samePlanet(stock?.role, role) ||
             dishes.length !== count || remaining.size || (mixed && !sameCounts(result.extra_crafts, batches))) {
-          output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
+          feedback.textContent = findStops ? "Couldn’t find gathering stops. Your previous ingredient check is still shown."
+            : "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
+          return;
+        }
+        if (findStops && !result.gathering) {
+          feedback.textContent = "Gathering stops weren’t available. Your ingredient check is still shown.";
           return;
         }
         showComparison(output, stock);

@@ -1,0 +1,125 @@
+    <style>
+      #crop-quantity { align-items: center; margin-block: .7rem; }
+      #crop-stack { flex: 1 1 9rem; font-weight: 650; }
+      #crop-code button, #card:not(:has(#crop-code button)) #crop-refresh .goal-choice:not([hidden]):first-child {
+        background: #ffc94a; border-color: #ffc94a; color: #3a2438;
+      }
+    </style>
+    <section id="card" hidden>
+      <header class="worked-price-slip">
+        <p class="label">Crop price · Worked out, not kept</p>
+        <h1 id="crop-total" aria-live="polite"></h1>
+        <p id="crop-math"></p>
+      </header>
+      <div id="crop-quantity" class="options" role="group" aria-label="Quantity to sell" hidden>
+        <span id="crop-stack"></span>
+        <button id="crop-fewer" type="button" class="goal-choice" aria-label="Sell one fewer">−</button>
+        <button id="crop-more" type="button" class="goal-choice" aria-label="Sell one more">+</button>
+      </div>
+      <div id="crop-evidence"></div>
+      <div id="crop-code"></div>
+      <div id="crop-refresh"></div>
+    </section>
+    <script>
+    const toolName = "find_crop_buyers";
+    const viewName = "crop price estimate";
+    document.addEventListener("visibilitychange", checkPrices);
+
+    function render(result, keptQuantity = null, receipt = "") {
+      const report = result?.structuredContent;
+      if (result?.isError || !report?.status) return status("Couldn’t open this crop estimate.");
+      const crop = report.home_estimate?.crop ?? report.crop ?? toolArguments?.crop;
+      let quantity = keptQuantity ?? report.quantity ?? toolArguments?.quantity ?? 1;
+      const home = report.home_estimate ?? {unit_bid: report.home_unit_bid, observed_at: report.home_observed_at,
+        period_ends_unix: report.home_period_ends_unix};
+      const boardEnd = report.board_display?.period_ends_unix;
+      const buyer = report.best_with_visit_code;
+      const active = (offer, end, now) => Number.isSafeInteger(offer?.unit_bid) && offer.unit_bid >= 0
+        && Number.isFinite(end) && end * 1000 > now;
+      const quoteFits = offer => Number.isSafeInteger(offer.unit_bid * quantity);
+      let state;
+
+      function redraw(now) {
+        const homeOpen = active(home, home.period_ends_unix, now);
+        const boardOpen = active(buyer, boardEnd, now);
+        const next = Math.min(homeOpen ? home.period_ends_unix * 1000 : Infinity,
+                              boardOpen ? boardEnd * 1000 : Infinity);
+        const stateNow = `${homeOpen}/${boardOpen}/${quantity}`;
+        if (state === stateNow) return next;
+        state = stateNow;
+        const awayWins = boardOpen && (!homeOpen || buyer.unit_bid > home.unit_bid);
+        const offer = awayWins ? buyer : homeOpen ? home : null;
+        const price = byId("crop-total");
+        const math = byId("crop-math");
+        const evidence = byId("crop-evidence");
+        evidence.replaceChildren(...refreshMessages(report, false));
+        byId("crop-code").replaceChildren();
+        price.textContent = "No current price confirmed";
+        math.textContent = report.reason ?? report.action ?? "Check the shop or choose the exact crop grade.";
+        byId("crop-quantity").hidden = !offer || !Number.isSafeInteger(quantity) || quantity < 1;
+        if (offer && quoteFits(offer)) {
+          price.textContent = `${(quantity * offer.unit_bid).toLocaleString()} Dough ${awayWins ? "on a visit" : "at home"}`;
+          math.textContent = `${quantity.toLocaleString()} × ${offer.unit_bid.toLocaleString()} Dough per ${crop || "crop"}.`;
+          if (awayWins) math.textContent += homeOpen
+            ? ` ${(quantity * (buyer.unit_bid - home.unit_bid)).toLocaleString()} more than home.`
+            : " The current home bid is unknown.";
+          const end = awayWins ? boardEnd : home.period_ends_unix;
+          const read = awayWins ? report.observed_at : home.observed_at;
+          evidence.prepend(element("p", `${awayWins ? "Starmigo crop board" : "Starmigo home shop"} · Read ${seenAt(read)}. Valid until ${seenAt(end * 1000)}.`, "source"));
+          if (awayWins) {
+            const code = visitCode(buyer.visit_code);
+            code.dataset.seedEnd = boardEnd;
+            byId("crop-code").append(code);
+          } else if (report.home_estimate || !report.board_compared || !boardEnd || boardEnd * 1000 <= now) {
+            evidence.prepend(element("p", "Home estimate only. A current away comparison is unavailable.", "source"));
+          }
+        } else if (offer) {
+          math.textContent = "Use a smaller quantity to compare safely.";
+        }
+        const choices = report.choices ?? report.home_crop_choices;
+        if (!offer && choices?.length) {
+          evidence.prepend(element("p", "Choose the item ID for your crop: " + choices.map(row => row.id).join(", ") + ".", "source"));
+        }
+        byId("crop-stack").textContent = `${quantity.toLocaleString()} × ${crop || "crop"}`;
+        byId("crop-fewer").disabled = quantity <= 1;
+        byId("crop-more").disabled = !offer || !Number.isSafeInteger(offer.unit_bid * (quantity + 1))
+          || quantity >= Number.MAX_SAFE_INTEGER;
+        return next;
+      }
+
+      byId("crop-fewer").onclick = () => {
+        if (quantity > 1) { quantity--; checkPrices(); }
+      };
+      byId("crop-more").onclick = () => {
+        const now = Date.now();
+        const prices = [[home, home.period_ends_unix], [buyer, boardEnd]]
+          .filter(([offer, end]) => active(offer, end, now));
+        if (prices.length && Number.isSafeInteger(quantity + 1) &&
+            prices.every(([offer]) => Number.isSafeInteger(offer.unit_bid * (quantity + 1)))) {
+          quantity++;
+          checkPrices();
+        }
+      };
+      const refresh = byId("crop-refresh");
+      refresh.replaceChildren();
+      const requested = report.item_id ?? report.home_estimate?.item_id ?? toolArguments?.crop ?? report.crop;
+      if (hostCapabilities.serverTools && report.market_refresh_available === true && requested) {
+        refresh.append(readingRefreshButton("market", "Refresh market", "Reading Starmigo…", marketRefreshDescription,
+          (confirmed, notice) => {
+            notice.textContent = `${confirmed} Checking this crop…`;
+            callCardTool(toolName, {crop: requested, quantity, limit: toolArguments?.limit ?? 5}, updated => {
+              if (!updated?.status) {
+                notice.textContent = "The market was read, but this quote couldn’t reopen. Ask again for the crop price.";
+                return;
+              }
+              render({structuredContent: updated}, quantity, confirmed);
+            });
+          }));
+      }
+      if (receipt) refresh.append(element("p", receipt, "source"));
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+      visitClock = redraw;
+      checkPrices();
+    }
+    </script>

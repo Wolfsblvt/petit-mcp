@@ -22,6 +22,14 @@ COLLECTOR_RECONNECT = (
 
 
 def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    if source == "planet_card" and status == "no_complete_observation":
+        where = "on its configured collector" if imported else "in the local connector"
+        return (f"Open the HoYoLAB Planet Card {where} and check the selected planet and region. "
+                "Check saved readings again once a complete Card has been collected.")
+    if source == "web_check_in" and status == "no_personal_reading":
+        where = "on its configured collector" if imported else "in the local connector"
+        return (f"Open the HoYoLAB web check-in {where} and confirm the rewards page shows your personal reward status. "
+                "Use the saved reading date until a new reading arrives.")
     if status == "sign_in_required":
         if imported and source in COLLECTOR_PAGES:
             return f"The collector reported sign-in required for {COLLECTOR_PAGES[source]}. " + COLLECTOR_RECONNECT
@@ -105,13 +113,25 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
         refresh["battle_chronicle"] = [{"tool": "get_planet_snapshot"}]
     upstream = book.refresh_status(imported=True)
     local = book.refresh_status()
+    observations = {"planet_cards": cards, "market_views": market,
+                    "web_check_in_observed_at": web["observed_at"] if web else None}
+    latest_readings = {source: max(map(datetime.fromisoformat, reading_times(observations, source).values()), default=None)
+                       for source in ("planet_card", "web_check_in")}
+    # A board can advance independently of the personal shop; only the shop confirms recovery for this source.
+    shop_at = market["shop"].get("observed_at")
+    latest_readings["market"] = datetime.fromisoformat(shop_at) if shop_at else None
     reconnect = []
     for name, attempts in (("local_refresh", local), ("collector_refresh", upstream)):
         imported = name == "collector_refresh"
         for source, attempt in attempts.items():
-            if action := _recovery_action(source, attempt["status"], imported=imported):
+            observed = latest_readings.get(source)
+            if attempt["status"] != "refreshed" and observed and observed >= datetime.fromisoformat(attempt["finished_at"]):
+                # Importing a fresh observation does not overwrite the receipt for an earlier failed attempt.
+                attempt["reading_after_attempt"] = True
+            elif action := _recovery_action(source, attempt["status"], imported=imported):
                 attempt["action"] = action
-        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"]
+        signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"
+                      and not attempts[source].get("reading_after_attempt")]
         if len(signed_out) > 1:
             action = ("Several sources on the collector reported sign-in required. " + COLLECTOR_RECONNECT if imported else
                       "Several local sources reported sign-in required. Open their official pages in the local collector’s "
@@ -120,9 +140,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
                       "Finish sign-in and verify the new reading dates after collection.")
             reconnect.append({"attempts": name, "sources": signed_out, "action": action})
     return {"status": "has_observations" if readings else "no_saved_observations",
-            "collector_refresh": upstream,
-            "planet_cards": cards, "market_views": market,
-            "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": local,
+            "collector_refresh": upstream, **observations, "local_refresh": local,
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
             "refresh_options": refresh,
             **({"reconnect_actions": reconnect} if reconnect else {}),

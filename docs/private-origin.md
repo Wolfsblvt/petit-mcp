@@ -10,6 +10,8 @@ Ask “Are my planet and market readings current?” The **Reading status** card
 
 When the collector offers a refresh action, choose the source you need. The card checks saved reading dates afterward and reports whether new readings were actually confirmed. **Check saved readings** checks the dates without requesting another refresh. If sign-in is required, follow the collector's reconnect instructions and check again after signing in.
 
+If the journal has a newer reading than the last failed attempt, the card shows **Newer reading saved** for that source. You can still see the earlier attempt in its details.
+
 ## Remember an attached screenshot
 
 If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. The save receipt identifies the connected server's single-player journal and the saved page ID. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.
@@ -23,6 +25,8 @@ The HTTP test saves against a simulated file service, closes the session and ope
 Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question, then a live account count if available. Otherwise it can estimate from a saved browser count for the same month. Check the date beside the count. The estimate describes the sequence at that reading and leaves today’s status unknown. Ask for a web check-in refresh when you need current status.
 
 Enter **Claims this month** and choose **Find a reward**. If the reward appears several times, the card finds the next occurrence after that count. Clear the count to see the first occurrence. Trying another number stays in the card and leaves your account status unchanged. Check HoYoLAB for availability today.
+
+Choose **Refresh check-in** when your private collector is available. If it is still working, choose **Check for new readings** to look for a newer saved reading without starting another refresh. Your typed count and reward choice stay in the card. Opening the HoYoLAB page lets you claim there.
 
 ## Compare gifts
 
@@ -261,6 +265,10 @@ When you want the assistant to remember a stack, give its full in-game name and 
 Check the returned grade, the six units available to sell, the buyer and the observation time. An unpriced stack should remain visible. A sale estimate leaves the saved count intact. After selling, tell the assistant how many are left. In your next connected chat, ask “What counts do you have for this planet, and when did I report them?”
 
 If the buyer board is out of sync but the home bids are still current, a plan using recorded surplus can estimate how many crops to sell at home to cover a seed order. The estimate keeps your reserved crops and uses the home bid deadline. Refresh the market to compare buyers.
+
+A direct crop quote or first-move request can also show the current home price when the away board is unavailable. The quote uses the home shop’s own deadline. Check the crop grade before using it, and refresh the market before choosing a trip.
+
+For a quick comparison, ask “What would I earn selling three Wheat at home or away?” In the crop price card, use **Sell one fewer** or **Sell one more** to recalculate without writing a bag count. The card removes an expired visit code and falls back to the home bid while its separate period is open.
 
 If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for a typed harvest or recorded surplus. Choose it to price the same crops at home. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
 
