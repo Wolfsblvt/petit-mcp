@@ -26,6 +26,13 @@
       return source + (item.observed_at ? " · " + seenAt(item.observed_at) : "");
     }
 
+    function appendRecipeJournal(output, record) {
+      const labels = {discovered: "You recorded this recipe as discovered", wanted: "On your wanted list",
+        unrecorded: "No recipe entry in your journal. Check the unlock in game."};
+      const label = record?.source === "player collection journal" && labels[record.state];
+      if (label) output.append(element("p", label + (record.observed_at ? " · " + seenAt(record.observed_at) : ""), "source"));
+    }
+
     function appendSlots(output, stock, requirements) {
       const records = new Map(stock.records_used.map(item => [item.item_id, item]));
       const list = element("ul", "", "recipe-evidence-list");

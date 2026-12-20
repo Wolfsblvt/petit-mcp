@@ -172,6 +172,7 @@
         const stock = data.stock_comparison;
         showComparison(output, stock, "h1");
         output.append(element("p", crafts + " × " + (data.name || data.recipe_id || "this recipe")));
+        appendRecipeJournal(output, data.recipe_journal);
         const requirements = data.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
         appendSlots(output, stock, requirements);
         if (editable) offerCountPreview(output, requirements, counts, readAgain);

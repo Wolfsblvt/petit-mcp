@@ -1402,10 +1402,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         theirs = await answer(bob, "plan_dish_discoveries", role)
                         empty = await answer(reader, "find_dishes_from_my_bag", role)
                         prepared = await answer(bob, "find_dishes_from_my_bag", role)
+                        exact = {**role, "slug": "fixture-tea"}
+                        to_try = await answer(reader, "plan_recipe_from_journal", exact)
+                        learned = await answer(bob, "plan_recipe_from_journal", exact)
                         filtered = {**role, "ingredient_id": "forage.5"}
                         leads = await answer(reader, "plan_dish_discoveries", filtered)
                         known = await answer(bob, "plan_dish_discoveries", filtered)
                         grade = await answer(bob, "find_dishes_from_my_bag", filtered)
+                    self.assertEqual(to_try["recipe_journal"]["state"], "wanted")
+                    self.assertEqual(learned["recipe_journal"]["state"], "discovered")
                     self.assertEqual(leads["dishes"][0]["ingredient_match"], "recipe_link")
                     self.assertFalse(leads["menu"]["compare_bag"])
                     self.assertEqual(leads["role"], role)

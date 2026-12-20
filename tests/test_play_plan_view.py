@@ -4008,7 +4008,8 @@ async def browser_specimen():
                              "slots": [{"label": "Fruit", "needed": 4, "use": {"forage.7": 3}, "unfilled": 1,
                                         "minimum_short_from_recorded_counts": 1}]}
                     apple = {"id": "forage.8", "name": "Apple"}
-                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear, apple]}]}
+                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear, apple]}],
+                             "recipe_journal": {"state": "discovered", "source": "player collection journal", "observed_at": observed}}
                     await deliver(id=request_id, result={"structuredContent": {**batch,
                         "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
                     await frame.get_by_text("Couldn’t confirm the recipe", exact=False).wait_for()
@@ -4017,6 +4018,7 @@ async def browser_specimen():
                     request_id, _ = await dish_request(5, "plan_recipe_from_journal")
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
                     await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
+                    await frame.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
                     assert await frame.get_by_text("Use 3 × Pear · Backpack screenshot", exact=False).count() == 1
                     assert await frame.get_by_text("0 × Apple · Player count", exact=False).count() == 1
@@ -4075,6 +4077,7 @@ async def browser_specimen():
                     assert not await frame.locator("#card").is_visible()
                     answer = frame.locator("#recipe-answer")
                     await answer.get_by_text("2 × Pear Tart", exact=True).wait_for()
+                    await answer.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     await answer.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**batch,

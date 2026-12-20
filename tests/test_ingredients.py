@@ -18,14 +18,19 @@ def slot(label, count, *items, partial=False):
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
     async def test_recipe_uses_temporary_counts_without_replacing_dated_stacks(self):
         role = {"uid": "42", "server": "garden"}
-        recipe = {"status": "ok", "requirements": [slot("Wheat", 4, "crop.1"), slot("Eggs", 2, "pantry.2")]}
+        recipe = {"status": "ok", "recipe_id": "recipe.9",
+                  "requirements": [slot("Wheat", 4, "crop.1"), slot("Eggs", 2, "pantry.2")]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch.object(recipes, "plan", return_value=recipe):
             server.record_bag_counts(**role, counts={"crop.1": 4})
             server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.fromisoformat("2099-01-01T10:00:00Z"), gift="crop.1")
             before = server.list_ingredient_counts(**role)
             args = {**role, "slug": "loaf"}
+            observed = datetime.fromisoformat("2026-03-01T10:00:00Z")
+            server.record_collection_entry(**{**role, "server": "hill"}, entry_id="recipe.9", name="Loaf",
+                                           state="discovered", observed_at=observed)
             checked = await server.plan_recipe_from_journal(**args, counts_for_this_check={"pantry.2": 2, "crop.9": 1})
+            self.assertEqual(checked["recipe_journal"], {"source": "player collection journal", "state": "unrecorded"})
             stock = checked["stock_comparison"]
             self.assertEqual(stock["status"], "covered_by_recorded_counts")
             self.assertEqual([row["item_id"] for row in stock["recount_before_cooking"]], ["crop.1"])
@@ -33,7 +38,11 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                              {"crop.1": "player_report", "pantry.2": "this_check"})
             zero = await server.plan_recipe_from_journal(**args, counts_for_this_check={"pantry.2": 0})
             self.assertEqual(zero["stock_comparison"]["status"], "need_more_ingredients")
+            server.record_collection_entry(**role, entry_id="recipe.9", name="Loaf", state="discovered",
+                                           observed_at=observed, note="Private recipe note")
             saved = await server.plan_recipe_from_journal(**args)
+            self.assertEqual(saved["recipe_journal"], {"source": "player collection journal", "state": "discovered",
+                             "observed_at": "2026-03-01T10:00:00.000000+00:00"})
             self.assertEqual(saved["stock_comparison"]["status"], "check_unrecorded_counts")
             self.assertEqual(server.list_ingredient_counts(**role), before)
 

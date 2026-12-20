@@ -1297,6 +1297,7 @@ def application(settings: CommunitySettings, keys=None):
                                        find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:
         """Compare a recipe with dated counts. If the player gives a count in follow-up, pass it by catalogue item ID
         in counts_for_this_check to use it for this answer without saving it. Zero is a reported count.
+        Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
         Set find_stops for missing ingredient locations."""
         player = player_subject()
         recipe = await recipes.plan(slug, crafts, language)
@@ -1305,6 +1306,9 @@ def application(settings: CommunitySettings, keys=None):
         plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts,
                                  reports=visits.GiftReports(await journal.gift_times(player, uid, server)),
                                  counts_for_this_check=counts_for_this_check)
+        if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
+            page = await journal.collection_entries(player, uid, server, None, None, 1, 0, entry_id=recipe_id)
+            plan["recipe_journal"] = recipes.journal_evidence(page)
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan

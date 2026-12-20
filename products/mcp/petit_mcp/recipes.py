@@ -22,6 +22,15 @@ IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 
 
+def journal_evidence(page: dict) -> dict:
+    """Report the state and date of an exact recipe entry without including its notes."""
+    entries = page["entries"]
+    if not entries:
+        return {"source": page["source"], "state": "unrecorded"}
+    entry = entries[0]
+    return {"source": page["source"], "state": entry["state"], "observed_at": entry["observed_at"]}
+
+
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None) -> dict:
