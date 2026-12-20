@@ -463,6 +463,7 @@ async def lookup_game_reference(table: Annotated[str, Field(pattern=r"^[a-z0-9][
                                 offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
     """Browse and search Miracle Parade's public game tables. Omit table to discover available keys.
     For a specific table, search by its row text (e.g. bond-levels, query 'Heyu'), and optionally choose a returned section ID.
+    Use omni-gallery for published museum galleries and zones. Species counts describe the exhibit, not the player's donations.
     Search text stays local. Keep query, table and section unchanged when paging with next_offset. Use personal readings separately."""
     return await reference_tables.browse(table, query, section, language, limit, offset)
 
