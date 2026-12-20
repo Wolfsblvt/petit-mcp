@@ -16,15 +16,15 @@ On iPhone in the book preview, pull up on the room controls to open **Today**. T
 
 In the newer native source preview, Orbit shows a clock on the ring when your saved Starmigo home bids end within three hours. Slide the clock left to see whether the saved period will still be open later. Lift your finger to return to now, or tap the clock to open **Market**.
 
-On iPad, the book stays alongside Orbit in landscape and below it in portrait. Switch rooms using the book tabs. With a keyboard, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
+On iPad in the book preview, the book sits alongside Orbit when the window is wide enough and below it in a narrower window. Switch rooms using the book tabs. With a keyboard, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
 Use **Connection → Sprout chat provider** to choose what opens from **Ask Sprout**. It starts **On device** unless you change it. Apple cloud, OpenAI and Claude open their setup screens, where you can choose whether to include the journal before starting a conversation.
 
-Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. In the newer source preview, it’s also under **Connection → Reading status** and in **Your planet**. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. On iPad in the newer source preview, look under the greeting on Orbit. **Connection → Reading status** and **Your planet** also lead there in the preview. Each Card section has its own date, so a newer collection reading does not make an older roster current. **Check saved readings** reloads the dates already stored on this device. Follow a source’s link to read it again.
 
-In the newer source preview, Reading status shows age alongside the exact timestamp. A reading can be recent and its recorded bid period can already have ended. Check the bid period before deciding where to sell.
+In the newer source preview, Reading status shows age alongside the exact timestamp. **Home crop bids** and **Crop buyer board** can expire at different times. Check the home deadline before selling there. Check both readings before traveling to another buyer on the strength of a comparison.
 
 Choose **Refresh market now** to use the existing live-price connection after enabling it in Market. The status screen follows new saved market and Card readings as they arrive. **Reading refresh settings** opens the existing controls for background opportunities.
 
@@ -52,7 +52,7 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. In the design preview, **Add screenshots to this journal** starts in the book you already have open. Check the name at the top of the importer before you continue.
 
-On iPad in the design preview, the journal’s own import button opens the review inside the book. When the window has room, the screenshot sits beside your notes and the reading controls. A smaller window stacks them. Close the review to return to the same journal, where you can resume an unfinished note.
+On iPad in the design preview, the journal’s own import button opens the review inside the book. When the window has room, the screenshot sits beside your notes and the reading controls. A smaller window stacks them. Use **Close** at the top of the book to go back. A review opened from Orbit’s shared inbox returns to the batch list. A review started in the journal returns to that journal, where you can resume an unfinished note.
 
 Tap **View full screenshot** to read small text or inspect a slot in a wide capture. Pinch or use **Zoom in**, then tap **Done** to return to the same picture and continue your review.
 
