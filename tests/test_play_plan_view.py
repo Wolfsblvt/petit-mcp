@@ -5619,7 +5619,8 @@ async def connection_browser_specimen(preview: Path | None = None):
                     frame = page.frame_locator("iframe")
                     await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
                     await frame.locator("#connection-overview").get_by_text("Last attempt needed sign-in", exact=True).wait_for()
-                    card = frame.locator("#connection-overview li").filter(has_text="Planet Card")
+                    card = frame.locator("#connection-overview li").filter(
+                        has=frame.get_by_text("Planet Card", exact=True))
                     await card.get_by_text("1 hour old", exact=True).wait_for()
                     assert await card.locator("time").get_attribute("datetime") == old
                     assert await frame.locator("#connection-overview li").count() == 3
@@ -5670,7 +5671,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
                     assert await frame.get_by_text("Sign back in on the collector.", exact=True).is_visible()
                     assert await frame.get_by_text("Reconnect the Planet Card and Starmigo together.", exact=True).count() == 0
-                    incomplete = {**recovered, "collector_refresh": {**grouped["collector_refresh"], "planet_card": {
+                    incomplete = {**recovered, "collector_refresh": {"market": grouped["collector_refresh"]["market"], "planet_card": {
                         "status": "no_complete_observation", "finished_at": new,
                         "action": "Check the selected planet and region on the collector.",
                     }}}
