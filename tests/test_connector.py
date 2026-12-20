@@ -5,9 +5,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
-import shutil
 import socket
-import subprocess
 import tempfile
 import unittest
 import sys
@@ -671,18 +669,27 @@ async def session_cookie_specimen(channel: str):
                 except CollectorBrowserError as error:
                     assert error.status == "profile_in_use"
             if sys.platform.startswith("linux") and channel == "chrome":
-                # Exercise the ordinary executable through the production launcher. Headless output
-                # lets CI finish the synthetic visit without a display or an account.
-                executable = shutil.which("google-chrome") or shutil.which("google-chrome-stable")
-                assert executable, "The Chrome collector specimen needs the installed Chrome executable."
-                real_run = subprocess.run
+                # The CLI unit tests cover the ordinary browser invocation. Give Chromium a
+                # controlled close here so it can commit the fixture profile before reopening.
+                from playwright.sync_api import sync_playwright
+                from subprocess import CompletedProcess
 
-                def run_reconnect(command, **options):
-                    return real_run([command[0], "--headless", "--dump-dom", *command[1:]], timeout=30, **options)
+                def run_reconnect(command, **_):
+                    with sync_playwright() as reconnect_driver:
+                        context = reconnect_driver.chromium.launch_persistent_context(
+                            str(path / "browser"), channel=channel, headless=True, chromium_sandbox=True,
+                            args=command[2:-1], ignore_default_args=["--password-store=basic", "--use-mock-keychain"],
+                        )
+                        try:
+                            assert all(page.url == "about:blank" for page in context.pages)
+                            context.pages[0].goto(command[-1])
+                        finally:
+                            context.close()
+                    return CompletedProcess(command, 0)
 
                 before_reconnect = len(requests)
                 with patch("petit_mcp.connect.subprocess.run", side_effect=run_reconnect):
-                    await asyncio.to_thread(sign_in_browser, path, Path(executable), [reconnect_url], channel=channel)
+                    await asyncio.to_thread(sign_in_browser, path, Path(sys.executable), [reconnect_url], channel=channel)
                 assert requests[before_reconnect:] == [(b"GET", b"/reconnect")], "Reconnect revisited a previous page."
             before = list(requests)
             async with open_profile(driver, path, channel, headless=True, block_workers=True) as reopened:
