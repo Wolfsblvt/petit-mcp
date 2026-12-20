@@ -5430,6 +5430,9 @@ async def connection_browser_specimen(preview: Path | None = None):
                     frame = page.frame_locator("iframe")
                     await frame.get_by_role("heading", name="Planet Card needs sign-in.").wait_for()
                     await frame.locator("#connection-overview").get_by_text("Last attempt needed sign-in", exact=True).wait_for()
+                    card = frame.locator("#connection-overview li").filter(has_text="Planet Card")
+                    await card.get_by_text("1 hour old", exact=True).wait_for()
+                    assert await card.locator("time").get_attribute("datetime") == old
                     assert await frame.locator("#connection-overview li").count() == 3
                     assert not await frame.locator("#connection-sources").is_visible()
                     assert await frame.get_by_text("Sign back in on the collector.", exact=True).is_visible()
@@ -5448,8 +5451,12 @@ async def connection_browser_specimen(preview: Path | None = None):
                     assert (await page.evaluate("updates.shift().params.structuredContent.connection_status.market_views.shop.observed_at")) == new
                     crop = frame.locator(".connection-record").filter(has_text="Home crop bids")
                     await crop.get_by_text("Period current at last check", exact=False).wait_for()
+                    market = frame.locator("#connection-overview li").filter(has_text="Starmigo market")
+                    await market.get_by_text("Just read", exact=True).wait_for()
                     await page.clock.fast_forward(61_000)
                     await crop.get_by_text("Expired", exact=False).wait_for(timeout=3000)
+                    await market.get_by_text("1 min old", exact=True).wait_for(timeout=3000)
+                    assert await market.locator("time").get_attribute("datetime") == new
                     await frame.locator("#connection-overview").get_by_text("Home crop bids expired", exact=True).wait_for()
                     assert await page.evaluate("calls.length") == 0
                     await frame.get_by_role("button", name="Refresh Planet Card").click()

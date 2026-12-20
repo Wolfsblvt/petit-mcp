@@ -46,6 +46,28 @@
         return attempt ? [{...attempt, channel}] : [];
       }).sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))[0];
     }
+    function connectionClock(now) {
+      let next = Infinity;
+      for (const label of byId("connection-overview").querySelectorAll("[data-reading-stamp]")) {
+        const stamp = Number(label.dataset.readingStamp);
+        const elapsed = now - stamp;
+        if (elapsed < 0) {
+          label.textContent = "Reading time is ahead";
+          next = Math.min(next, stamp);
+          continue;
+        }
+        const minute = 60_000;
+        const hour = 60 * minute;
+        const day = 24 * hour;
+        const unit = elapsed >= day ? day : elapsed >= hour ? hour : minute;
+        const count = Math.floor(elapsed / unit);
+        const name = unit === day ? (count === 1 ? "day" : "days") : unit === hour ? (count === 1 ? "hour" : "hours") : "min";
+        const message = count ? count + " " + name + " old" : "Just read";
+        if (label.textContent !== message) label.textContent = message;
+        next = Math.min(next, stamp + (count + 1) * unit);
+      }
+      return next;
+    }
     function record(label, stamp, note = "") {
       const row = element("div", "", "connection-record");
       const date = Number.isFinite(Date.parse(stamp)) ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"}) : "No saved reading";
@@ -190,8 +212,17 @@
         }
         const date = Date.parse(stamp);
         const known = Number.isFinite(date);
-        const time = element("span", known ? seenAt(stamp) : "Not read yet", "reading-time");
+        const time = element("span", "", "reading-time");
         time.dataset.known = String(known);
+        if (known) {
+          const exact = element("time", seenAt(stamp));
+          exact.dateTime = stamp;
+          const age = element("span", "", "source");
+          age.dataset.readingStamp = date;
+          time.append(exact, age);
+        } else {
+          time.textContent = "Not read yet";
+        }
         row.append(words, time);
         return row;
       }));

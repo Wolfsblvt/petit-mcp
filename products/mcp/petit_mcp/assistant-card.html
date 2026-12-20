@@ -151,7 +151,7 @@
     .reading-overview li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem;
       align-items: baseline; padding-block: .55rem; border-top: 1px solid var(--rule); }
     .reading-overview small { display: block; color: var(--muted); }
-    .reading-time { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
+    .reading-time { display: inline-flex; flex-wrap: wrap; gap: .15rem .4rem; align-items: center; font-size: .85rem; }
     .reading-time::before { content: ""; flex: none; width: .55rem; height: .55rem; border-radius: 50%;
       border: 1px dashed currentColor; }
     .reading-time[data-known="true"]::before { border-style: solid; }
@@ -367,12 +367,13 @@
       return {next: Math.min(next, latest)};
     }
 
-    // Update just the affected quotes. Leave form edits and expanded history intact.
+    // Update time-sensitive labels without replacing forms or expanded details.
     let priceTimer;
     function checkPrices() {
       clearTimeout(priceTimer);
       const now = Date.now();
       let next = visitClock ? visitClock(now) : Infinity;
+      if (typeof connectionClock === "function") next = Math.min(next, connectionClock(now));
       for (const node of document.querySelectorAll("[data-bid-end], [data-seed-end]")) {
         const end = Number(node.dataset.bidEnd ?? node.dataset.seedEnd) * 1000;
         if (end > now) {
