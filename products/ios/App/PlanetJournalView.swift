@@ -24,6 +24,8 @@ struct PlanetJournalView: View {
     @State private var overviewPage: PlanetOverviewPage = .readings
     @State private var managingData = false
     @State private var showingReadingSettings = false
+    @State private var showingOrbitReadingStatus = false
+    @State private var showingOrbitReadingSettings = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
     @State private var websiteReset = WebsiteReset.idle
@@ -1018,11 +1020,46 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func readingStatus(planets: [FirstMoveView.Planet]) -> some View {
+    private func readingStatus(planets: [FirstMoveView.Planet], inOrbitPopover: Bool = false) -> some View {
         ReadingStatusView(cards: cardJournal,
             screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal),
             cardOpen: showingCard, cardRevision: orbitReadingRevision,
-            openCard: openPlanetCard, openSettings: { showingReadingSettings = true })
+            openCard: {
+                if inOrbitPopover { showingOrbitReadingStatus = false }
+                openPlanetCard()
+            }, openSettings: {
+                if inOrbitPopover { showingOrbitReadingSettings = true }
+                else { showingReadingSettings = true }
+            })
+    }
+
+    private func orbitReadingStatus(planets: [FirstMoveView.Planet]) -> some View {
+        Button {
+            showingOrbitReadingStatus = true
+        } label: {
+            Text("Reading status")
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(.white.opacity(0.13), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("orbit-reading-status")
+        .popover(isPresented: $showingOrbitReadingStatus) {
+            NavigationStack {
+                readingStatus(planets: planets, inOrbitPopover: true)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { showingOrbitReadingStatus = false }
+                                .accessibilityIdentifier("close-orbit-reading-status")
+                        }
+                    }
+            }
+            .frame(idealWidth: 420, idealHeight: 540)
+            .sheet(isPresented: $showingOrbitReadingSettings) {
+                ReadingRefreshSettings(roles: savedCards)
+            }
+        }
     }
 
     private func overviewPlanetLabel(_ planet: FirstMoveView.Planet) -> some View {
@@ -1215,6 +1252,10 @@ struct PlanetJournalView: View {
                        pullToAsk: !bookNavigation && canAskSprout ? { orbitDestination = .sprout(focusDraft: true) } : nil,
                        openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)
+                       }, sourceStatus: {
+                           if bookNavigation && !loading && !findingPlanetInBook {
+                               orbitReadingStatus(planets: planets)
+                           }
                        }) {
             VStack(spacing: 10) {
                 if findingPlanetInBook {

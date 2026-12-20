@@ -108,7 +108,7 @@ private struct OrbitVisitCue: View {
 }
 
 /// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
-struct OrbitHomeCover<Actions: View>: View {
+struct OrbitHomeCover<Status: View, Actions: View>: View {
     let initial: FirstMoveView.Planet?
     let files: DeviceJournal
     let cards: DeviceJournal
@@ -125,6 +125,7 @@ struct OrbitHomeCover<Actions: View>: View {
     let openMarket: () -> Void
     var pullToAsk: (() -> Void)?
     let openPlace: (PlayGoalScope, String, String) -> Void
+    @ViewBuilder let sourceStatus: () -> Status
     @ViewBuilder let actions: () -> Actions
     private struct ReadingSelection: Hashable {
         let planet: FirstMoveView.Planet?
@@ -249,6 +250,7 @@ struct OrbitHomeCover<Actions: View>: View {
                 Text(initial == nil ? "Personal journal" : "No saved reading available")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
+            sourceStatus()
         }
     }
 

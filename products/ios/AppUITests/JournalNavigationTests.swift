@@ -23,6 +23,20 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(planet.exists)
         }
 
+        let readings = app.buttons["orbit-reading-status"]
+        XCTAssertTrue(readings.waitForExistence(timeout: 10), app.debugDescription)
+        readings.tap()
+        let status = app.navigationBars["Reading status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertLessThan(status.frame.width, app.windows.firstMatch.frame.width, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Starmigo market"].exists, app.debugDescription)
+        let popover = XCTAttachment(screenshot: app.screenshot())
+        popover.name = "Reading status under the iPad greeting"
+        popover.lifetime = .keepAlways
+        add(popover)
+        app.buttons["close-orbit-reading-status"].tap()
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+
         app.typeKey("k", modifierFlags: .command)
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
     }
