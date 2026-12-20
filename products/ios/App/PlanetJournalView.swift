@@ -494,24 +494,19 @@ struct PlanetJournalView: View {
                 }
             }
         case .picture(let scope, let name, let place):
-            // Crop-count and item review push within the book; the root owns its own Close.
-            NavigationStack {
-                ScreenshotInbox(scope: scope, name: name, shared: nil, place: place, inBook: true) {
-                    bookScreenshotReview = nil
-                }
+            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place, inBook: true) {
+                bookScreenshotReview = nil
             }
         case .shared(let batch, let planet, let returnToInbox):
             let close = {
                 reloadPictures()
                 bookScreenshotReview = returnToInbox ? .inbox : nil
             }
-            NavigationStack {
-                if let planet {
-                    PlanetInbox(planet: planet, journal: planet.origin == .planetCard ? cardJournal : journal,
-                                shared: batch, inBook: true, close: close)
-                } else {
-                    ScreenshotInbox(scope: .personal, name: "Personal journal", shared: batch, inBook: true, close: close)
-                }
+            if let planet {
+                PlanetInbox(planet: planet, journal: planet.origin == .planetCard ? cardJournal : journal,
+                            shared: batch, inBook: true, close: close)
+            } else {
+                ScreenshotInbox(scope: .personal, name: "Personal journal", shared: batch, inBook: true, close: close)
             }
         }
     }

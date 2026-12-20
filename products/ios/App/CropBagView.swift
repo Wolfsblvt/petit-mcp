@@ -462,6 +462,7 @@ struct ScreenshotReview: View {
     @Environment(\.dismiss) private var dismiss
     var original: Data? = nil
     var originalTime: Date? = nil
+    var backInBook: (() -> Void)? = nil
     private enum Input: Equatable { case photo(PhotosPickerItem), sample, original }
     @State private var input: Input?
     @State private var preview: UIImage?
@@ -478,6 +479,18 @@ struct ScreenshotReview: View {
     @State private var error: String?
 
     var body: some View {
+        if let backInBook {
+            VStack(spacing: 0) {
+                ScreenshotBookHeader(title: target.title, identifier: "back-to-screenshot-review",
+                                     actionTitle: "Back", closeDisabled: saving, close: backInBook)
+                fields.scrollContentBackground(.hidden)
+            }
+        } else {
+            fields.navigationTitle(target.title)
+        }
+    }
+
+    private var fields: some View {
         Form {
             if original == nil {
                 PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
@@ -547,7 +560,6 @@ struct ScreenshotReview: View {
         }
         .disabled(saving)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(target.title)
         // The form outlives its visible rows as the image and reviewed stacks change the layout.
         .sheet(isPresented: $pickingGrade) {
             if case .crops(let bag, let shop, _) = target {
@@ -609,7 +621,7 @@ struct ScreenshotReview: View {
                     defer { saving = false }
                     do {
                         try await save(counts, takenAt)
-                        dismiss()
+                        if let backInBook { backInBook() } else { dismiss() }
                     } catch PlayGoalJournal.InputError.supersededCount {
                         saveError = "Nothing saved. A saved count is newer or was entered manually at this time. Check the time or clear that row."
                     } catch PlayGoalJournal.InputError.missingGradeTable {

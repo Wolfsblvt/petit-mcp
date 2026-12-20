@@ -128,6 +128,7 @@ struct PlanetInbox: View {
 struct ScreenshotBookHeader: View {
     let title: String
     let identifier: String
+    var actionTitle = "Close"
     var closeDisabled = false
     let close: () -> Void
 
@@ -136,7 +137,7 @@ struct ScreenshotBookHeader: View {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             Button(action: close) {
-                Text("Close").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                Text(actionTitle).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityIdentifier(identifier)
             .disabled(closeDisabled)
@@ -171,6 +172,7 @@ struct ScreenshotInbox: View {
     @State private var processing = false
     @State private var reviewOnly = false
     @State private var reviewing = false
+    @State private var reviewingCrops = false
     @State private var writing = false
     @State private var choosingBatchTime = false
     @State private var batchTime = Date()
@@ -211,8 +213,10 @@ struct ScreenshotInbox: View {
             // The book keeps its room stack mounted while reviewing. Keep the review's
             // close action in the page so rotation cannot move it to the hidden stack.
             VStack(spacing: 0) {
-                ScreenshotBookHeader(title: title, identifier: "close-screenshot-import",
-                                     closeDisabled: reviewing || processing || writing, close: close)
+                if !reviewingCrops {
+                    ScreenshotBookHeader(title: title, identifier: "close-screenshot-import",
+                                         closeDisabled: reviewing || processing || writing, close: close)
+                }
                 contents
             }
         } else {
@@ -290,7 +294,8 @@ struct ScreenshotInbox: View {
                     return !items.isEmpty
                 }
             } else if let selected {
-                ScreenshotCard(item: items[selected], name: name, inBook: inBook, busy: $reviewing, writing: $writing,
+                ScreenshotCard(item: items[selected], name: name, inBook: inBook, reviewingCrops: $reviewingCrops,
+                               busy: $reviewing, writing: $writing,
                                done: total == 1 ? "Done" : "Back to batch") {
                     if total == 1 { close() } else { self.selected = nil }
                 }.id(selected)
@@ -877,6 +882,7 @@ private struct ScreenshotCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var editing: MemoryPage?
+    @Binding var reviewingCrops: Bool
     @Binding var busy: Bool
     @Binding var writing: Bool
     @State private var writer: Task<Void, Never>?
@@ -889,6 +895,19 @@ private struct ScreenshotCard: View {
     private var scope: PlayGoalScope { item.scope }
 
     var body: some View {
+        ZStack {
+            // Keep the picture and its scroll position mounted while reviewing counts in this page.
+            pictureReview
+                .opacity(reviewingCrops ? 0 : 1)
+                .accessibilityHidden(reviewingCrops)
+                .allowsHitTesting(!reviewingCrops)
+            if reviewingCrops, let data {
+                cropReview(data, backInBook: { reviewingCrops = false })
+            }
+        }
+    }
+
+    private var pictureReview: some View {
         GeometryReader { available in
             let spread = inBook && available.size.width >= 580 && !textSize.isAccessibilitySize
             let layout = spread ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
@@ -1113,14 +1132,20 @@ private struct ScreenshotCard: View {
                 }
             }
             if item.reviewed { Text("Counts saved to this planet.") }
-            NavigationLink("Review crop counts") {
-                ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
-                    let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
-                    item.refreshBag(plan)
-                    item.reviewed = true
-                }, original: data, originalTime: bagCountTime.wrappedValue)
+            if inBook {
+                Button("Review crop counts") { reviewingCrops = true }
+            } else {
+                NavigationLink("Review crop counts") { cropReview(data) }
             }
         }
+    }
+
+    private func cropReview(_ data: Data, backInBook: (() -> Void)? = nil) -> ScreenshotReview {
+        ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
+            let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
+            item.refreshBag(plan)
+            item.reviewed = true
+        }, original: data, originalTime: bagCountTime.wrappedValue, backInBook: backInBook)
     }
 
     private var bagCountTime: Binding<Date> {

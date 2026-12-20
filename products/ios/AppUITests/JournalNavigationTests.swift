@@ -786,12 +786,19 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !review.isHittable { app.swipeUp() }
         XCTAssertTrue(review.isHittable, app.debugDescription)
         review.tap()
-        XCTAssertTrue(app.navigationBars["Crop screenshot"].waitForExistence(timeout: 10), app.debugDescription)
         if isPad {
+            let heading = app.staticTexts["Crop screenshot"]
+            let back = app.buttons["back-to-screenshot-review"]
+            XCTAssertTrue(heading.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
-            XCTAssertLessThan(app.navigationBars["Crop screenshot"].frame.width, app.windows.firstMatch.frame.width)
+            XCTAssertLessThan(app.staticTexts["orbit-planet-name"].frame.midX, heading.frame.minX)
+            XCTAssertTrue(app.buttons["Add a crop grade"].waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(back.isHittable, app.debugDescription)
+            back.tap()
+        } else {
+            XCTAssertTrue(app.navigationBars["Crop screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+            goBack(in: app)
         }
-        goBack(in: app)
         XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
