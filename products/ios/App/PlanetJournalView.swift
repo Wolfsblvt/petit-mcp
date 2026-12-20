@@ -420,8 +420,11 @@ struct PlanetJournalView: View {
                 }
             }
             #endif
-            ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
-                .disabled(loading || importing)
+            // The compact Journal shares this navigation bar and supplies its own scoped import.
+            if phoneRoom != .journal {
+                ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
+                    .disabled(loading || importing)
+            }
             Menu("Connection") {
                 Button("Your planet", action: openPlanetOverview)
                     .accessibilityIdentifier("open-planet-overview")

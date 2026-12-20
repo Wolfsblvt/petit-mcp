@@ -385,6 +385,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(dock.isHittable, app.debugDescription)
         XCTAssertTrue(app.buttons["Open my journal"].firstMatch.isSelected, app.debugDescription)
+        let journalBar = app.navigationBars["My journal"]
+        XCTAssertTrue(journalBar.buttons["Add screenshots to this journal"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(journalBar.buttons["Add screenshots"].exists, app.debugDescription)
         let journal = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         journal.name = "Phone book - Journal"
         journal.lifetime = .keepAlways
