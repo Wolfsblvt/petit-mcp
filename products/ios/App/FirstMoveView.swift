@@ -73,6 +73,7 @@ struct FirstMoveView: View {
     private let cardsChanged: (([PlanetReading]) -> Void)?
     private let inBook: Bool
     private let planChanged: (() -> Void)?
+    private let openReadingStatus: (() -> Void)?
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
@@ -80,7 +81,7 @@ struct FirstMoveView: View {
     @ScaledMetric(relativeTo: .body) private var minutesFieldWidth: CGFloat = 48
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
-         inBook: Bool = false, planChanged: (() -> Void)? = nil) {
+         inBook: Bool = false, planChanged: (() -> Void)? = nil, openReadingStatus: (() -> Void)? = nil) {
         goals = .device
         sample = false
         initialGoalID = nil
@@ -88,6 +89,7 @@ struct FirstMoveView: View {
         cardsChanged = nil
         self.inBook = inBook
         self.planChanged = planChanged
+        self.openReadingStatus = openReadingStatus
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -110,6 +112,7 @@ struct FirstMoveView: View {
         self.cardsChanged = cardsChanged
         inBook = false
         planChanged = nil
+        openReadingStatus = nil
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
             return (scope, try await cardJournal.readings(for: role))
@@ -121,7 +124,8 @@ struct FirstMoveView: View {
         let connected = planets.isEmpty || planet?.origin == .planetCard ? cardJournal : nil
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
-                         inBook: inBook, planChanged: planChanged, visitMinutes: $visitMinutes) { savedMinutes in
+                         inBook: inBook, planChanged: planChanged, openReadingStatus: openReadingStatus,
+                         visitMinutes: $visitMinutes) { savedMinutes in
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -146,7 +150,7 @@ struct FirstMoveView: View {
             }
         }
         .id(planet)
-        .navigationTitle(sample ? "Sample visit" : "First move")
+        .navigationTitle(inBook ? "Today" : (sample ? "Sample visit" : "First move"))
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Button("Clear minutes") { visitMinutes = "" }
@@ -210,6 +214,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     let cardsChanged: (([PlanetReading]) -> Void)?
     let inBook: Bool
     let planChanged: (() -> Void)?
+    let openReadingStatus: (() -> Void)?
     @Binding var visitMinutes: String
     @ViewBuilder let controls: (Int?) -> Controls
     private struct Visit {
@@ -718,6 +723,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .scrollContentBackground(.hidden)
                             .frame(width: book.size.width * 0.55)
                             List {
+                                if let openReadingStatus {
+                                    readingStatusButton(openReadingStatus)
+                                }
                                 bookReadings(at: context.date)
                             }
                             .scrollContentBackground(.hidden)
@@ -891,27 +899,44 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
         if let saved {
-            VStack(alignment: .leading, spacing: 4) {
-                if let latest = saved.readings.first {
-                    Text("\(latest.source) · Read \(latest.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                } else {
-                    Text("No planet reading for this visit")
-                }
-                if showsMarket(for: saved) {
-                    if let shop {
-                        Text("Starmigo · Read \(shop.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                        Text(shop.period(at: now))
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let latest = saved.readings.first {
+                        Text("\(latest.source) · Read \(latest.observedAt.formatted(date: .abbreviated, time: .shortened))")
                     } else {
-                        Text(shopFailed ? "Couldn’t open the saved market display" : "No home bids saved")
+                        Text("No planet reading for this visit")
+                    }
+                    if showsMarket(for: saved) {
+                        if let shop {
+                            Text("Starmigo · Read \(shop.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                            Text(shop.period(at: now))
+                        } else {
+                            Text(shopFailed ? "Couldn’t open the saved market display" : "No home bids saved")
+                        }
                     }
                 }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("compact-visit-sources")
+                if let openReadingStatus {
+                    readingStatusButton(openReadingStatus)
+                }
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("compact-visit-sources")
             .listRowBackground(Color.white.opacity(0.10))
         }
+    }
+
+    private func readingStatusButton(_ open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            Text("Reading status")
+                .font(.subheadline.weight(.semibold))
+                .underline()
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("today-reading-status")
     }
 
     private func agenda(for visit: PlayGoals?, at date: Date) -> PlayAgenda? {

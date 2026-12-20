@@ -1259,7 +1259,8 @@ struct PlanetJournalView: View {
                 FirstEveningBook(cardInBook: cardInBook) { preferOfflineTabletVisit = true }
             } else {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
-                              inBook: true, planChanged: { orbitReadingRevision += 1 })
+                              inBook: true, planChanged: { orbitReadingRevision += 1 },
+                              openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus })
             }
         case .journal:
             journalRoom(planets: planets) { scope, name, place in
@@ -1312,7 +1313,8 @@ struct PlanetJournalView: View {
                            marketScreenshots: ScreenshotButton) -> some View {
         VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
-                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, inBook: true)
+                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
+                              inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus })
                     .tag(BookRoom.today)
                 journalRoom(planets: planets)
                     .tag(BookRoom.journal)

@@ -331,6 +331,13 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["5 minutes"].tap()
         let selectedBudget = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5"), object: budget)
         XCTAssertEqual(XCTWaiter.wait(for: [selectedBudget], timeout: 10), .completed, app.debugDescription)
+        let readingStatus = app.buttons["today-reading-status"]
+        XCTAssertTrue(readingStatus.isHittable, app.debugDescription)
+        readingStatus.tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "5")
         let orbit = app.buttons["Return to Orbit"]
         XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertLessThan(orbit.frame.maxX, app.frame.midX, app.debugDescription)
