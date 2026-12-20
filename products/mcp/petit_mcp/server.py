@@ -463,6 +463,7 @@ async def lookup_game_reference(table: Annotated[str, Field(pattern=r"^[a-z0-9][
                                 offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
     """Browse and search Miracle Parade's public game tables. Omit table to discover available keys.
     For a specific table, search by its row text (e.g. bond-levels, query 'Heyu'), and optionally choose a returned section ID.
+    Use omni-gallery for published museum galleries and zones. Species counts describe the exhibit, not the player's donations.
     Search text stays local. Keep query, table and section unchanged when paging with next_offset. Use personal readings separately."""
     return await reference_tables.browse(table, query, section, language, limit, offset)
 
@@ -705,7 +706,9 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                               weather: hunting.Weather | None = None, query: Name | None = None) -> dict[str, Any]:
-    """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows."""
+    """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows.
+    To check which Vignettes may attract a wanted creature, search lookup_game_reference table vignettes with its exact
+    public creature ID. Check that the row lists that ID under attracts, then open its setup with plan_vignette."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True, query=query)
     trip = await hunting.outing(page, biome, season, planet_hour, language, weather)
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}

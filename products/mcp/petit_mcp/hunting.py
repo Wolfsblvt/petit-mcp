@@ -22,7 +22,7 @@ STARSEA_ISLETS = "planetoid.starsea"
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
                  "Highlake": "High lake", "Lowlake": "Low lake"}
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
-                "Catch difficulty": "catch_difficulty"}
+                "Catch difficulty": "catch_difficulty", "Exhibit": "exhibit"}
 
 
 class Outing(BaseModel):
@@ -169,7 +169,7 @@ def next_check(rules: list, biome: str | None, season: Season | None, hour: int,
 
 
 def catch_clues(ref: dict, language: str) -> dict:
-    """Keep the catalogue's localized field notes that help a player find or recognize the catch."""
+    """Keep the catalogue's localized notes for finding a catch and locating its exhibit."""
     clues = {}
     for row in ref.get("extra") or []:
         if not isinstance(row, dict):

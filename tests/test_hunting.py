@@ -108,7 +108,9 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
                     {"id": "critter.2", "kind": "critter", "spawn": [
                         {"seasons": ["summer"], "hours": [[6, 18]]}, {"seasons": ["fall"], "hours": [[18, 6]]}]}]
             data[0]["extra"] = [{"label": {"eng": "Shadow size", "deu": "Schattengröße"},
-                                 "value": {"eng": "Large", "deu": "Groß"}}]
+                                 "value": {"eng": "Large", "deu": "Groß"}},
+                                {"label": {"eng": "Exhibit", "deu": "Ausstellung"},
+                                 "value": {"eng": "Aquarium · Sample Zone", "deu": "Aquarium · Beispielzone"}}]
             islets = [{"kind": "islet", "id": "islet.lake", "name": {"deu": "Seeinsel"},
                        "creatures": [{"id": "critter.1"}, {"id": "critter.2"}, {"id": "critter.3"}]}]
             def public(path, **params):
@@ -123,7 +125,8 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([(t["entry_id"], t["fit"]) for t in answer["targets"]],
                              [("critter.1", "matches"), ("local.secret", "unconfirmed"), ("critter.2", "outside")])
             self.assertEqual(answer["targets"][0]["habitat"], "River")
-            self.assertEqual(answer["targets"][0]["catch_clues"], {"shadow_size": "Groß"})
+            self.assertEqual(answer["targets"][0]["catch_clues"],
+                             {"shadow_size": "Groß", "exhibit": "Aquarium · Beispielzone"})
             stop, = answer["islet_stops"]["stops"]
             self.assertEqual((stop["name"], stop["targets"], stop["matching_conditions"]), ("Seeinsel", ["critter.1"], ["critter.1"]))
             with patch("petit_mcp.catalogue.fetch", side_effect=public):
