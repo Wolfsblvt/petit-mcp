@@ -429,6 +429,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             return {"dish": [{"ref": f"recipe.{n}", "name": {"eng": f"Dish {n}"}}],
                     "chef": level, "cookware": {"eng": station, "deu": "Topf" if station == "Cooking Pot" else "Ofen"}}
         rows = [row(1, 1), row(2, 1), row(3, 2), row(4, 3), row(5, 1, "Oven"), row(6, None)]
+        rows[2].update(category={"eng": "Simple", "deu": "Einfach"}, type={"eng": "Soup"}, strength=30)
         calls = []
         async def catalogue_read(path, **params):
             calls.append((path, params))
@@ -444,7 +445,12 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["recipe_id"] for r in result["dishes"]], ["recipe.3", "recipe.2"])
             self.assertEqual(result["dishes"][0]["journal_state"], "wanted")
             self.assertEqual(result["dishes"][0]["slug"], "dish-three")
+            self.assertEqual(result["dishes"][0]["category"], "Einfach")
+            self.assertEqual(result["dishes"][0]["dish_type"], "Soup")
+            self.assertEqual(result["dishes"][0]["strength"], 30)
             self.assertEqual(result["dishes"][1]["journal_state"], "unrecorded")
+            self.assertIsNone(result["dishes"][1]["category"])
+            self.assertIsNone(result["dishes"][1]["strength"])
             self.assertEqual(result["matching_or_unconfirmed"], 3)
             self.assertEqual(calls, [("/datasets/cooking", {"langs": "deu"}), ("/entities", {"ids": "recipe.3,recipe.2", "langs": "deu"})])
             page = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", offset=result["next_offset"])
