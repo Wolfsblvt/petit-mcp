@@ -67,6 +67,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             unlisted, = result["gifts"]["unlisted"]
             self.assertEqual(unlisted["name"], "Sample Table")
             self.assertEqual(unlisted["catalogue_traits"], {"color": "White, Black", "material": "Wood"})
+            self.assertEqual(unlisted["category_hint_matches"], {
+                "likes": [{"hint": "white", "trait": "color"}, {"hint": "black", "trait": "color"}], "avoids": []})
             self.assertIsNone(result["suggestion"])
             lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
             lookup.reset_mock()
@@ -76,6 +78,28 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3}], {})
             self.assertIsNone(journal["suggestion"])
             lookup.assert_awaited_once_with("/entities", ids="recipe.1", langs="eng")
+
+    async def test_translated_candidate_keeps_positive_and_negative_category_evidence_without_promoting_a_gift(self):
+        entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "harpeno", "name": "Sample Neighbor"}
+        hints = {"likes": ["multicolored items", "wood"], "avoids": ["glass", "laptops"]}
+        card = {"id": "furniture.1", "kind": "furniture", "name": {"deu": "Beispielstuhl"}, "extra": [
+            {"label": {"eng": "Color"}, "value": {"eng": "Multicolor", "deu": "Bunt"}},
+            {"label": {"eng": "Material"}, "value": {"eng": "Wood, Glass", "deu": "Holz, Glas"}},
+            {"label": {"eng": "Type"}, "value": {"eng": "Laptop stands", "deu": "Laptop-Ständer"}},
+        ]}
+        with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": entry}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [card]}) as fetch, \
+                patch("petit_mcp.neighbors.category_hints", return_value=hints):
+            _, result = await server.mcp.call_tool("plan_neighbor_visit", {
+                "slug": "harpeno", "candidates": ["furniture.1"], "language": "deu"})
+        item, = result["gifts"]["unlisted"]
+        self.assertEqual(item["catalogue_traits"]["material"], "Holz, Glas")
+        self.assertEqual(item["category_hint_matches"], {
+            "likes": [{"hint": "multicolored items", "trait": "color"}, {"hint": "wood", "trait": "material"}],
+            "avoids": [{"hint": "glass", "trait": "material"}]})
+        self.assertNotIn("comparison_traits", item)
+        self.assertIsNone(result["suggestion"])
+        fetch.assert_awaited_once_with("/entities", ids="furniture.1", langs="deu,eng")
 
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},

@@ -112,7 +112,7 @@ For furniture you still need, the Vignette card shows published acquisition clue
 
 For Heyu, the two guides checked on December 17 agree on white and black items and desserts, and flag dishes that contain fish or seafood. These are leads for checking your bag in game. The gift planner only packs individually listed items with a positive recorded count. [Heyu at PetitPlanet.tools](https://petitplanet.tools/neighbors/heyu#what-to-give-heyu) · [Heyu’s wiki gift preferences](https://petitplanetwiki.net/neighbors/heyu/#gift-preferences)
 
-When you explicitly ask `plan_neighbor_visit` to compare specific public item IDs, its catalogue lookup also returns available `catalogue_traits`, such as color, material, type, style, dish type and ingredients. The assistant can compare these source attributes with a Neighbor's category hints even when the item is unlisted. An unlisted reaction stays unknown. The journal gift planner does not send saved bag IDs to the public catalogue.
+When you explicitly ask `plan_neighbor_visit` to compare specific public item IDs, its catalogue lookup also returns available `catalogue_traits`, such as color, material, type, style, dish type and ingredients. Where a listed trait matches a guide category, `category_hint_matches` identifies the match and keeps positive and negative hints visible together. An unlisted reaction stays unknown. The journal gift planner does not send saved bag IDs to the public catalogue.
 
 If the catalogue is temporarily unavailable or rate-limited, these tools can still return the dated category hints for a covered Neighbor. **Check gifts for this round** shows the hints beside stops with matching names. Exact reactions, bag recommendations and reservations need a successful catalogue lookup.
 

@@ -4,12 +4,23 @@ from collections import Counter
 from datetime import date, datetime
 import json
 from pathlib import Path
+import re
 
 from . import catalogue, recipes, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
+HINT_CATEGORIES = {
+    "color": {"black", "blue", "brown", "green", "multicolored items", "orange", "red", "teal", "white", "yellow"},
+    "material": {"bamboo", "glass", "metal", "natural fibers", "plastic", "stone", "wood"},
+    "style": {"classic styles", "sporty styles"},
+    "type": {"bathtubs", "glasses", "headwear", "laptops", "plush toys", "slippers"},
+    "dish type": {"desserts", "drinks", "grilled food", "stews"},
+}
+HINT_ALIASES = {"multicolor": "multicolored items", "natural fiber": "natural fibers", "classic": "classic styles",
+                "sporty": "sporty styles", "bathtub": "bathtubs", "laptop": "laptops", "plush toy": "plush toys",
+                "dessert": "desserts", "drink": "drinks", "grilled dish": "grilled food", "stew": "stews"}
 
 
 def category_hints(slug: str) -> dict | None:
@@ -42,6 +53,19 @@ def preferences_for(entry):
             refs.append(row)
             preferences.setdefault(row["id"], set()).add(preference)
     return refs, preferences
+
+
+def category_matches(traits: dict, hints: dict) -> dict:
+    """Compare documented traits with exact guide categories without assigning a reaction."""
+    matches = {}
+    for field, categories in HINT_CATEGORIES.items():
+        labels = (catalogue.name_key(token) for token in re.split(r"[,·;]", traits.get(field, "")))
+        for label in labels:
+            category = HINT_ALIASES.get(label, label)
+            if category in categories:
+                matches.setdefault(category, field)
+    return {direction: [{"hint": hint, "trait": matches[hint]} for hint in hints[direction] if hint in matches]
+            for direction in ("likes", "avoids")}
 
 
 def neighbor_profile(entry: dict, language: str) -> dict:
@@ -91,6 +115,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     if parsed is None:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     refs, preferences = parsed
+    hints = None if practice else category_hints(entry.get("slug", slug))
     if not practice and candidates is not None:
         # Explicit public item lookups can describe unlisted candidates. Journal gift planning
         # never passes its private recorded bag here.
@@ -105,7 +130,12 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
         descriptions = await gift_names(refs, language, practice=practice)
     ranked = {key: [] for key in (*PREFERENCES, "conflicting", "unlisted")}
     for key in dict.fromkeys(preferences if candidates is None else candidates):
-        info = descriptions.get(key, {"id": key})
+        info = dict(descriptions.get(key, {"id": key}))
+        comparison_traits = info.pop("comparison_traits", info.get("catalogue_traits", {}))
+        if hints and comparison_traits:
+            matches = category_matches(comparison_traits, hints)
+            if any(matches.values()):
+                info["category_hint_matches"] = matches
         labels = preferences.get(key, set())
         if len(labels) == 1:
             preference, = labels
@@ -117,7 +147,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
             "neighbor_profile": neighbor_profile(entry, language),
-            "category_hints": None if practice else category_hints(entry.get("slug", slug)),
+            "category_hints": hints,
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
             "selection": "player-supplied candidates" if candidates is not None else "catalogue-listed gifts",
