@@ -296,7 +296,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             ZStack {
                 orbitRing(diameter: diameter, front: false)
                     .position(center)
-                OrbitLandscape(rotation: bearing + drag, shaded: firstEvening)
+                OrbitLandscape(rotation: bearing + drag, shade: firstEvening ? 1 : 0)
                     .opacity(hidesPlanetArtwork ? 0 : 1)
                     .animation(nil, value: hidesPlanetArtwork)
                     .frame(width: diameter * 1.22, height: diameter * 1.22)
@@ -505,7 +505,7 @@ private struct OrbitMarketRing: View {
 /// Original cover artwork. Turning the orbit moves remembered places, rather than claiming to map game terrain.
 struct OrbitLandscape: View {
     let rotation: Double
-    var shaded = false
+    var shade: Double = 0
     var shadowRadius: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -514,8 +514,8 @@ struct OrbitLandscape: View {
             .resizable()
             .scaledToFit()
             .rotation3DEffect(.degrees(reduceMotion ? 0 : sin(rotation) * 7), axis: (x: 0, y: 1, z: 0))
-            .saturation(shaded ? 0.35 : 1)
-            .colorMultiply(shaded ? Color(red: 0.60, green: 0.65, blue: 0.86) : .white)
+            .saturation(1 - 0.65 * shade)
+            .colorMultiply(Color(red: 1 - 0.40 * shade, green: 1 - 0.35 * shade, blue: 1 - 0.14 * shade))
             .shadow(color: Color(red: 0.14, green: 0.57, blue: 0.53).opacity(0.4), radius: shadowRadius)
     }
 }

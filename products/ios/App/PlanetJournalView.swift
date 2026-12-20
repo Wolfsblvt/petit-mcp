@@ -82,7 +82,11 @@ struct PlanetJournalView: View {
     @State private var phoneRoom: BookRoom?
     @Namespace private var phonePlanetGeometry
     @State private var phoneOrbitFrame: CGRect?
-    @State private var phonePlanetFlight: UUID?
+    @State private var phonePlanetFlight: PhonePlanetFlight?
+    private struct PhonePlanetFlight {
+        let id = UUID()
+        let orbit: CGRect
+    }
     private let phoneDockHeight: CGFloat = 56
     private let phoneDockInset: CGFloat = 16
     private let phoneDockPlanetTarget: CGFloat = 48
@@ -571,18 +575,41 @@ struct PlanetJournalView: View {
     }
 
     private func movingPhonePlanet(from orbit: CGRect, shaded: Bool) -> some View {
-        let docked = phoneRoom != nil
-        let size = docked ? CGSize(width: phoneDockPlanetSize, height: phoneDockPlanetSize) : orbit.size
-        let x = docked ? phoneDockInset + phoneDockPlanetTarget / 2 : orbit.midX
-        let y = docked ? phoneDockHeight / 2 : orbit.midY
-        return OrbitLandscape(rotation: docked ? 0 : orbitBearing, shaded: !docked && shaded,
-                              shadowRadius: docked ? 0 : 20)
-            .opacity(phonePlanetFlight == nil ? 0 : 1)
-            .animation(nil, value: phonePlanetFlight)
-            .frame(width: size.width, height: size.height)
-            .position(x: x, y: y)
+        let dock = CGRect(x: phoneDockInset + (phoneDockPlanetTarget - phoneDockPlanetSize) / 2,
+                          y: (phoneDockHeight - phoneDockPlanetSize) / 2,
+                          width: phoneDockPlanetSize, height: phoneDockPlanetSize)
+        return PhonePlanetInFlight(progress: phoneRoom == nil ? 0 : 1,
+                                   orbit: phonePlanetFlight?.orbit ?? orbit, dock: dock,
+                                   bearing: orbitBearing, shaded: shaded, visible: phonePlanetFlight != nil)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
+    }
+
+    private struct PhonePlanetInFlight: View, Animatable {
+        var progress: Double
+        let orbit: CGRect
+        let dock: CGRect
+        let bearing: Double
+        let shaded: Bool
+        let visible: Bool
+
+        var animatableData: Double {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        var body: some View {
+            OrbitLandscape(rotation: bearing * (1 - progress), shade: shaded ? 1 - progress : 0,
+                           shadowRadius: 20 * CGFloat(1 - progress))
+                .frame(width: between(orbit.width, dock.width), height: between(orbit.height, dock.height))
+                .position(x: between(orbit.midX, dock.midX), y: between(orbit.midY, dock.midY))
+                .opacity(visible ? 1 : 0)
+                .transaction { $0.animation = nil }
+        }
+
+        private func between(_ start: CGFloat, _ end: CGFloat) -> CGFloat {
+            start + (end - start) * CGFloat(progress)
+        }
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
@@ -1252,15 +1279,15 @@ struct PlanetJournalView: View {
         let animation = Animation.easeInOut(duration: duration)
         if !reduceMotion, (phoneRoom == nil) != (room == nil), let phoneOrbitFrame, !phoneOrbitFrame.isEmpty {
             // A stable foreground copy travels while the Orbit list and book exchange places below it.
-            let flight = UUID()
+            let flight = PhonePlanetFlight(orbit: phoneOrbitFrame)
             phonePlanetFlight = flight
             if #available(iOS 17, *) {
-                withAnimation(animation) { phoneRoom = room } completion: { finishPhonePlanetFlight(flight) }
+                withAnimation(animation) { phoneRoom = room } completion: { finishPhonePlanetFlight(flight.id) }
             } else {
                 withAnimation(animation) { phoneRoom = room }
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(duration))
-                    finishPhonePlanetFlight(flight)
+                    finishPhonePlanetFlight(flight.id)
                 }
             }
         } else {
@@ -1273,7 +1300,7 @@ struct PlanetJournalView: View {
     }
 
     private func finishPhonePlanetFlight(_ flight: UUID) {
-        if phonePlanetFlight == flight { phonePlanetFlight = nil }
+        if phonePlanetFlight?.id == flight { phonePlanetFlight = nil }
     }
 
     private func selectBookRoom(_ room: BookRoom) {
@@ -1352,7 +1379,7 @@ struct PlanetJournalView: View {
                 Image("OrbitWorld")
                     .resizable().scaledToFit()
                     .opacity(phonePlanetFlight == nil || reduceMotion ? 1 : 0)
-                    .animation(nil, value: phonePlanetFlight)
+                    .animation(nil, value: phonePlanetFlight?.id)
                     .frame(width: phoneDockPlanetSize, height: phoneDockPlanetSize)
                     .frame(width: phoneDockPlanetTarget, height: phoneDockPlanetTarget)
                     .background(OrbitPalette.sky, in: Circle())
