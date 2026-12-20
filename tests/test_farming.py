@@ -3,10 +3,44 @@
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import farming
+from petit_mcp import farming, server
 
 
 class FarmingPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_radiant_name_resolves_base_crop_and_preserves_relative_weight_and_composter_clues(self):
+        wheat = {"eng": "Wheat", "deu": "Weizen"}
+        aqua = {"ref": "forage.10", "name": {"eng": "Aqua Crown Wheat", "deu": "Seegrüner Weizen"}}
+        red = {"ref": "forage.11", "name": {"eng": "Red Crown Wheat"}}
+        fertilizer = {"name": {"eng": "Sample fertilizer", "deu": "Beispieldünger"}}
+        guide = {"sections": [
+            {"id": "grades", "rows": [{"grade": "Radiant Crown", "level": 9}]},
+            {"id": "radiant-colors", "rows": [
+                {"crop": wheat, "variant": [aqua], "color": {"eng": "Green", "deu": "Grün"}, "base": 0, "boosted": 40},
+                {"crop": wheat, "variant": [red], "color": "Red", "base": 30, "boosted": 40}]},
+            {"id": "fertilizers", "rows": [{"level": 3, "fertilizer": [fertilizer]}]},
+            {"id": "composter-materials", "rows": [
+                {"material": {"eng": "Grass", "deu": "Gras"}, "adds": {"eng": "Yield", "deu": "Ertrag"},
+                 "favors": [fertilizer]},
+                {"material": "Fish", "adds": "Growth", "favors": [{"name": "Different fertilizer"}]}]},
+        ]}
+        crops = {"sections": [{"id": "crops", "rows": [{"crop": wheat, "seed": [{"name": "Wheat Seed"}]}]}]}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {
+                "status": "ok", "data": guide if path == "/datasets/farming" else crops}) as lookup:
+            args = {"crop": "Seegrüner Weizen", "target_grade": "radiant_crown", "farming_skill": 3, "language": "deu"}
+            _, answer = await server.mcp.call_tool("plan_crop_care", args)
+            _, base = await server.mcp.call_tool("plan_crop_care", {**args, "crop": "Wheat"})
+        self.assertEqual(answer["crop"]["name"], "Weizen")
+        self.assertEqual(answer["crop"]["seeds"], [{"name": "Wheat Seed"}])
+        variant, = answer["radiant_variants"]
+        self.assertEqual((variant["variants"][0]["ref"], variant["nearby_plant_color"],
+                          variant["base_weight"], variant["weight_with_color"]), ("forage.10", "Grün", 0, 40))
+        self.assertEqual(len(base["radiant_variants"]), 2)
+        self.assertEqual(answer["target"]["skill_status"], "higher_level_needed")
+        self.assertEqual(answer["fertilizers_at_reported_skill"][0]["composter_materials"],
+                         [{"material": "Gras", "contribution": "Ertrag"}])
+        self.assertTrue(all(call.kwargs == {"langs": "deu,eng"} for call in lookup.await_args_list))
+
     async def test_reported_plot_and_skill_determine_care_and_unlocks(self):
         guide = {"sections": [
             {"id": "grades", "rows": [{"grade": {"eng": "Plump"}, "level": 2, "how": {"eng": "Group planting"}}]},

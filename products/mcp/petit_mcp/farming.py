@@ -93,6 +93,37 @@ def crop_details(table: dict, crop: str, grade: str, language: str) -> dict:
             "seed_price_dough": row.get("seed_price"), "growth_stages": row.get("stages"), "listed_target_variants": variants}
 
 
+def radiant_choices(table: dict, query: str, language: str) -> tuple[str, list[dict]]:
+    """Resolve a crop or an exact Radiant Crown variant using the farming table."""
+    key = catalogue.name_key(query)
+    colors = rows(table, "radiant-colors")
+    matches = [row for row in colors if key in catalogue.title_keys(row.get("crop"), language)]
+    if not matches:
+        matches = [row for row in colors if any(
+            key == item.get("ref") or key in catalogue.title_keys(item["name"], language)
+            for lang in {language, "eng"} for item in named(row.get("variant"), lang))]
+    crop_names = {catalogue.localized(row.get("crop"), "eng") for row in matches}
+    if len(crop_names) != 1:
+        return query, []
+    crop, = crop_names
+    if not isinstance(crop, str) or not crop:
+        return query, []
+    choices = [{"variants": named(row.get("variant"), language),
+                "nearby_plant_color": catalogue.localized(row.get("color"), language),
+                "base_weight": row.get("base"), "weight_with_color": row.get("boosted")}
+               for row in matches]
+    return crop, choices
+
+
+def compost_materials(table: dict, fertilizer: dict, language: str) -> list[dict]:
+    """Show materials whose published composter contribution favors this fertilizer."""
+    names = {item["name"] for item in named(fertilizer.get("fertilizer"), "eng") if item["name"]}
+    return [{"material": catalogue.localized(row.get("material"), language),
+             "contribution": catalogue.localized(row.get("adds"), language)}
+            for row in rows(table, "composter-materials") if
+            names.intersection(item["name"] for item in named(row.get("favors"), "eng"))]
+
+
 async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered: bool | None,
                pests: bool | None, language: str) -> dict:
     """Keep the player's crop, skill and plot conditions local when consulting the reference."""
@@ -126,10 +157,16 @@ async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered:
         answer["fertilizers_at_reported_skill"] = [
             {"items": named(row.get("fertilizer"), language), "required_skill": row["level"],
              "effect": catalogue.localized(row.get("effect"), language), "limits": catalogue.localized(row.get("limits"), language),
-             "materials": catalogue.localized(row.get("mix"), language)}
+             "materials": catalogue.localized(row.get("mix"), language),
+             "composter_materials": compost_materials(table, row, language)}
             for row in fertilizers if type(row.get("level")) is int and row["level"] <= skill_level
         ]
     if crop is not None:
+        if grade == "radiant_crown":
+            crop, variants = radiant_choices(table, crop, language)
+            if variants:
+                answer["radiant_variants"] = variants
+                answer["coverage"] += " Radiant Crown color weights compare variants. They are relative weights, not harvest percentages."
         crops = await catalogue.fetch("/datasets/crop-grades", langs=langs)
         crop_table = crops.pop("data", {})
         answer["crop_reference"] = crops
