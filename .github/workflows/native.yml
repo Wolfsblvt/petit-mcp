@@ -23,6 +23,10 @@ on:
         description: Run specific JournalNavigationTests methods on iPhone, separated by commas
         type: string
         default: ''
+      record_phone_video:
+        description: Record the simulator display during a focused iPhone journey
+        type: boolean
+        default: false
       ipad_test:
         description: Run specific JournalNavigationTests methods on iPad, separated by commas
         type: string
@@ -71,10 +75,15 @@ jobs:
         env:
           PHONE_TEST: ${{ inputs.phone_test }}
           USE_DUO: ${{ inputs.duo }}
+          RECORD_PHONE_VIDEO: ${{ inputs.record_phone_video }}
         run: |
           set -o pipefail
           if [[ -n "$PHONE_TEST" && ! "$PHONE_TEST" =~ ^test[A-Za-z0-9_]+(,test[A-Za-z0-9_]+)*$ ]]; then
             echo "Enter JournalNavigationTests method names separated by commas without spaces"
+            exit 1
+          fi
+          if [[ "$RECORD_PHONE_VIDEO" == "true" && -z "$PHONE_TEST" ]]; then
+            echo "Choose a focused iPhone test before recording the simulator display."
             exit 1
           fi
           build_settings=()
@@ -143,6 +152,12 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi
+          if [[ "$RECORD_PHONE_VIDEO" == "true" ]]; then
+            xcrun simctl io "$phone" recordVideo --codec=h264 "$RUNNER_TEMP/phone-journey.mp4" &
+            recording=$!
+            # SIGINT lets Simulator finish writing the movie even when XCTest fails.
+            trap 'kill -INT "$recording" 2>/dev/null || true; wait "$recording" || true' EXIT
+          fi
           # Avoid shared SwiftPM repository-cache entries disappearing during another job.
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             "${selection[@]}" \
@@ -175,6 +190,13 @@ jobs:
         with:
           name: sample-planet-screen
           path: ${{ runner.temp }}/journal-screens/*.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && inputs.record_phone_video && steps.simulator.outcome != 'skipped' }}
+        with:
+          name: phone-journey-video
+          path: ${{ runner.temp }}/phone-journey.mp4
+          if-no-files-found: error
+          retention-days: 7
       - name: Exercise the journal on iPad
         if: ${{ !cancelled() && !inputs.swift_only && (inputs.ipad_only || ((github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true'))) }}
         id: tablet
