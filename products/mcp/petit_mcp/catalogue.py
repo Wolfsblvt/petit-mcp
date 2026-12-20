@@ -464,4 +464,6 @@ async def describe_items(refs: list[dict], language: str, *, include_gift_traits
         for key, row in items.items():
             if traits := gift_traits(row, language):
                 descriptions[key]["catalogue_traits"] = traits
+            if language != "eng":
+                descriptions[key]["comparison_traits"] = gift_traits(row, "eng")
     return descriptions
