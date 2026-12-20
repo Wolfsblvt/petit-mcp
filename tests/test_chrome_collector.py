@@ -163,6 +163,14 @@ class ChromeCollector(unittest.TestCase):
                     sender.sendto(b"market\n", str(path))
                 self.assertTrue(selector.select(timeout=4), "Native host did not forward market")
                 self.assertEqual(chrome_collector.read_message(process.stdout), {"source": "market"})
+                with subprocess.Popen([sys.executable, "-m", "petit_mcp.chrome_collector", "request",
+                                       str(directory), "web_check_in"], stdout=subprocess.PIPE) as request:
+                    self.assertTrue(selector.select(timeout=8), "Native host did not forward the operator request")
+                    self.assertEqual(chrome_collector.read_message(process.stdout), {"source": "web_check_in"})
+                    Journal(directory / "companion.sqlite3").finish_refresh("web_check_in", "sign_in_required")
+                    output, _ = request.communicate(timeout=8)
+                    self.assertEqual(request.returncode, 1)
+                    self.assertEqual(json.loads(output), {"source": "web_check_in", "status": "sign_in_required"})
                 process.stdin.close()
                 self.assertEqual(process.wait(timeout=4), 0)
                 self.assertFalse(path.exists())

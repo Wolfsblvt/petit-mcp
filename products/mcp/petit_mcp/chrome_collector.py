@@ -1,6 +1,7 @@
 """Use Chrome Native Messaging to save selected Petit Planet readings locally."""
 
 import argparse
+import asyncio
 from datetime import datetime
 import errno
 import json
@@ -21,7 +22,7 @@ from uuid import uuid4
 from . import checkin
 from .account import now
 from .connect import save_market
-from .connection_status import REFRESH_SOCKET
+from .connection_status import REFRESH_SOCKET, request_collection
 from .journal import Journal
 from .market import API_HOST, API_PREFIX, MARKET_PAGE, observation
 from .transfer import ingest_packet, player_packet
@@ -326,6 +327,9 @@ def main() -> None:
     register.add_argument("server")
     register.add_argument("extension_id")
     register.add_argument("--refresh-state", type=Path)
+    request = commands.add_parser("request", help="Ask a running local Chrome collector to refresh one source")
+    request.add_argument("state", type=Path)
+    request.add_argument("source", choices=("planet_card", "market", "web_check_in"))
     native = commands.add_parser("native")
     native.add_argument("state", type=Path)
     native.add_argument("uid")
@@ -355,6 +359,14 @@ def main() -> None:
     try:
         if args.command == "stage":
             stage_extension(args.checkout.resolve(), args.destination.resolve())
+        elif args.command == "request":
+            if not args.state.is_dir():
+                raise ValueError("Choose the existing private Chrome collector directory.")
+            result = asyncio.run(request_collection(args.state.resolve(), args.source))
+            status = result["status"]
+            print(json.dumps({"source": args.source, "status": status}))
+            if status not in {"refreshed", "partial"}:
+                raise SystemExit(1)
         else:
             if not sys.platform.startswith("linux") or not re.fullmatch(r"[a-p]{32}", args.extension_id):
                 raise ValueError("Register with the loaded Chrome extension ID on Linux.")
