@@ -324,6 +324,18 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             reversed_route = await server.plan_neighbor_gift_round("42", "one", ["Aster", "Cove", "Brook"], keep_order=True)
             self.assertEqual([s.get("gift", {}).get("id") for s in reversed_route["suggestions"]],
                              ["forage.1", "forage.2", None])
+            later = datetime.fromisoformat("2026-03-01T10:15:00Z")
+            server.record_neighbor_visit("42", "one", "Aster", at, gift="forage.2")
+            server.record_neighbor_visit("42", "one", "aster", later)
+            server.record_neighbor_visit("42", "other", "Cove", later, gift="forage.4")
+            legacy = datetime.fromisoformat("2026-03-01T09:59:59Z")
+            server.record_neighbor_visit("42", "one", "Brook", legacy, gift="forage.1")
+            daily = await server.plan_neighbor_gift_round("42", "one", ["Cove", "Aster", "Brook"],
+                                                         keep_order=True, gifted_since=at)
+            self.assertEqual([stop["name"] for stop in daily["suggestions"]], ["Cove", "Brook"])
+            self.assertEqual(daily["already_gifted_since"], [{"name": "Aster", "last_reported_gift_at": "2026-03-01T10:00:00.000000+00:00"}])
+            self.assertEqual(daily["already_visited_since"], [])
+            self.assertEqual(daily["already_gifted_count"], 1)
 
     async def test_use_a_spare_liked_gift_before_a_loved_one_that_needs_recounting(self):
         vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",

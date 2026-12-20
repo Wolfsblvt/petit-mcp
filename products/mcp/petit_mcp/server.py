@@ -45,6 +45,8 @@ instructions = (
     "Call out sign-in failures only when the latest attempt has no newer saved reading for that source. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
+    "Journaled gifts can guide the next stop. The game shows the task counter. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
@@ -550,13 +552,15 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 @mcp.tool(annotations=READ_LOCAL)
 def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                         since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                        keep_order: bool = False, lowest_favor_first: bool = False) -> dict:
-    """Plan a round from names, roster or reports. Give since to skip visits. Use keep_order for a supplied route
-    or lowest_favor_first for the lowest dated Card levels first, unknown last."""
+                        keep_order: bool = False, lowest_favor_first: bool = False,
+                        gifted_since: AwareDatetime | None = None) -> dict:
+    """Plan a round from names, roster or reports. Give since to skip visits or gifted_since to skip reported gifts.
+    Use keep_order for a supplied route or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
     roster = get_observed_neighbors(uid, server) if candidates is None or lowest_favor_first else {}
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
     route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
-                        keep_order=keep_order, lowest_favor_first=lowest_favor_first)
+                        keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
     return {**route, **_card_warnings(roster)}
 
 
@@ -564,10 +568,12 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                    since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                                    language: Language = "eng", keep_order: bool = False,
-                                   lowest_favor_first: bool = False) -> dict[str, Any]:
-    """Pack favorites from your dated bag. Give since to skip visits. Use keep_order for a supplied route
+                                   lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None) -> dict[str, Any]:
+    """Pack favorites from your dated bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
+    to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first to prioritize low Card levels when gifts are scarce."""
-    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first)
+    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first,
+                                    gifted_since=gifted_since)
     book = journal()
     return await neighbors.pack_round(itinerary, book.ingredient_counts(uid, server), language, book.gift_times(uid, server))
 
