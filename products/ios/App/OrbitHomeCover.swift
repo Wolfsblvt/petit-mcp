@@ -62,6 +62,7 @@ private struct OrbitVisitCue: View {
     let scope: PlayGoalScope
     let readingRevision: Int
     let market: HomeShopReading?
+    let prominent: Bool
     let openToday: () -> Void
     let openMarket: () -> Void
     @Environment(\.scenePhase) private var phase
@@ -111,7 +112,7 @@ private struct OrbitVisitCue: View {
             Text(title).font(.system(.title3, design: .serif, weight: .semibold))
             if let detail { Text(detail).font(.subheadline) }
             Button(action: open) {
-                OrbitHomeAction(title: action, symbol: symbol, prominent: true)
+                OrbitHomeAction(title: action, symbol: symbol, prominent: prominent)
             }
             .buttonStyle(.plain)
         }
@@ -135,6 +136,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     var openingHeight: CGFloat?
     var planetGeometry: Namespace.ID?
     var showVisitCue = false
+    var prominentVisitCue = true
     let openToday: () -> Void
     let openMarket: () -> Void
     var pullToAsk: (() -> Void)?
@@ -241,7 +243,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     @ViewBuilder private var visitCue: some View {
         if showVisitCue, let initial, currentReading?.role == initial.role {
-            OrbitVisitCue(scope: scope, readingRevision: readingRevision, market: market,
+            OrbitVisitCue(scope: scope, readingRevision: readingRevision, market: market, prominent: prominentVisitCue,
                           openToday: openToday, openMarket: openMarket)
                 .id(scope)
         }

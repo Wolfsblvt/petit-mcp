@@ -1078,9 +1078,16 @@ private struct ScreenshotCard: View {
         Text(item.privatePage ? "Sprout won’t see this page. Bag counts are separate." :
              "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
             .font(.footnote)
-        Button(item.subject == .memory ? "Save moment" : "Save reference") { save(data) }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("save-screenshot")
+        let saveTitle = item.subject == .memory ? "Save moment" : "Save reference"
+        if inBook {
+            Button { save(data) } label: { OrbitHomeAction(title: saveTitle, prominent: true) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("save-screenshot")
+        } else {
+            Button(saveTitle) { save(data) }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("save-screenshot")
+        }
     }
 
     @ViewBuilder private var inventoryReview: some View {

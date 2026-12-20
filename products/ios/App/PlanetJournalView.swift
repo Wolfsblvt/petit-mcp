@@ -1321,12 +1321,17 @@ struct PlanetJournalView: View {
                             findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
+        let reviewingPicture = switch bookScreenshotReview {
+        case .picture, .shared: bookNavigation
+        case .inbox, nil: false
+        }
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening,
                        landscapeHeight: firstEvening && !bookNavigation ? landscapeHeight - 28 : landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
                        planetGeometry: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
+                       prominentVisitCue: !reviewingPicture,
                        openToday: {
                            if bookNavigation { bookRoom = .today }
                            else { setPhoneRoom(.today) }
@@ -1361,7 +1366,7 @@ struct PlanetJournalView: View {
                         Text("Sign in on the game’s own page and open your Planet Card. Review the reading before keeping it on this device.")
                             .font(.subheadline)
                         Button(action: openPlanetCard) {
-                            OrbitHomeAction(title: "Find my planet", symbol: "link", prominent: true)
+                            OrbitHomeAction(title: "Find my planet", symbol: "link", prominent: !reviewingPicture)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("Open HoYoLAB Planet Card")
