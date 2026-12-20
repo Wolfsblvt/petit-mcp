@@ -3619,10 +3619,8 @@ final class JournalNavigationTests: XCTestCase {
             return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
         }
         func settings() {
-            let orbit = app.buttons["Return to Orbit"]
-            if orbit.isHittable { orbit.tap() }
             let connection = app.buttons["Connection"].firstMatch
-            XCTAssertTrue(connection.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(connection.waitForExistence(timeout: 10) && connection.isHittable, app.debugDescription)
             connection.tap()
             let refreshSettings = app.buttons["Reading refresh settings"]
             XCTAssertTrue(refreshSettings.waitForExistence(timeout: 10), app.debugDescription)
@@ -3640,7 +3638,10 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !live.isHittable { app.swipeDown() }
         if live.value as? String == "0" { changeSwitch(live, to: "1") }
         XCTAssertEqual(live.value as? String, "1")
-        goBack(in: app)
+        // The Market room exposes the Orbit control, not a NavigationStack Back button.
+        let orbit = app.buttons["Return to Orbit"]
+        XCTAssertTrue(orbit.waitForExistence(timeout: 10) && orbit.isHittable, app.debugDescription)
+        orbit.tap()
         settings()
         let background = app.switches["allow-background-readings"]
         if background.value as? String == "0" { changeSwitch(background, to: "1") }
