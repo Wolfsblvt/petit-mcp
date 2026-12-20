@@ -537,27 +537,28 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish
                     let suggestion = saved.progress?.unfinished(focus).first
-                    let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
-                                                               visit: suggestion, focus: focus,
-                                                               rosterCard: saved.rosterCard,
-                                                               interactiveRows: true, lowestFavorFirst: lowestFavorFirst,
-                                                               includeCollectionLine: !inBook)
+                    let advice = LocalPlanetSession.firstMoveAdvice(plan: saved.plan, agenda: agenda,
+                                                                    visit: suggestion, focus: focus,
+                                                                    rosterCard: saved.rosterCard,
+                                                                    interactiveRows: true, lowestFavorFirst: lowestFavorFirst,
+                                                                    includeCollectionLine: !inBook)
                     let firstPackingID = agenda.packingGoals.first?.id
-                    ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
-                        Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
-                        savedClue(for: agenda.selected[index], scope: saved.scope)
-                        if agenda.selected[index].setup != nil {
+                    ForEach(Array(advice.scheduled.enumerated()), id: \.element.goal.id) { index, step in
+                        let goal = step.goal
+                        scheduledGoal(step, position: index + 1)
+                        savedClue(for: goal, scope: saved.scope)
+                        if goal.setup != nil {
                             Button("Check setup and backpack") {
-                                editing = saved.plan.goals.first { $0.id == agenda.selected[index].id }
+                                editing = saved.plan.goals.first { $0.id == goal.id }
                             }
                             .disabled(updating)
                         }
-                        if agenda.selected[index].id == firstPackingID {
+                        if goal.id == firstPackingID {
                             RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) { updated in
                                 self.saved?.plan = updated
                             }
                         }
-                        if index == 0, let goal = agenda.selected.first {
+                        if index == 0 {
                             let remaining = (Int(visitMinutes) ?? saved.plan.minutes).map { $0 - (goal.minutes ?? 0) }
                             Button(finishLabel(remaining)) {
                                 change(goal, completed: true, minutes: remaining.map(String.init) ?? visitMinutes)
@@ -569,8 +570,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 editing = saved.plan.goals.first { $0.id == goal.id }
                             }.disabled(updating)
                         }
-                        tryEstimate(agenda.selected[index])
-                        skipOptions(for: agenda.selected[index], onPlanet: saved.scope.role != nil)
+                        tryEstimate(goal)
+                        skipOptions(for: goal, onPlanet: saved.scope.role != nil)
                     }
                     ForEach(agenda.skipped) { goal in
                         Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
@@ -600,7 +601,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if inBook, let suggestion {
                         collectionReading(suggestion, focus: focus, leading: leading && wanted == nil)
                     }
-                    ForEach(Array(advice.enumerated().dropFirst(agenda.selected.count)), id: \.offset) { index, line in
+                    ForEach(Array(advice.followUps.enumerated()), id: \.offset) { index, line in
                         let leads = index == 0 && leading && wanted == nil && (!inBook || suggestion == nil)
                         Text(line).font(leads ? .headline : .body)
                             .textSelection(.enabled)
@@ -730,6 +731,37 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
         }
         .listRowBackground(inBook ? Color.white.opacity(0.06) : nil)
+    }
+
+    @ViewBuilder private func scheduledGoal(_ step: LocalPlanetSession.ScheduledVisitMove, position: Int) -> some View {
+        if inBook {
+            HStack(alignment: .top, spacing: 12) {
+                Text(position, format: .number)
+                    .font(.system(.headline, design: .rounded))
+                    .padding(8)
+                    .frame(minWidth: 34, minHeight: 34)
+                    .foregroundStyle(position == 1 ? OrbitPalette.honeyInk : .white)
+                    .background(position == 1 ? OrbitPalette.honey : Color.white.opacity(0.14), in: Circle())
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(step.goal.title).font(.system(.headline, design: .rounded))
+                    let time = step.goal.minutes.map { "\($0) min" } ?? "Time unknown"
+                    Text("You said · Priority \(step.goal.priority)/5 · \(time)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    let details = step.details.trimmingCharacters(in: .newlines)
+                    if !details.isEmpty {
+                        Text(details).font(.subheadline).textSelection(.enabled)
+                    }
+                }
+            }
+            .padding(.vertical, 7)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(step.text(position: position))
+            .accessibilityAddTraits(.isStaticText)
+        } else {
+            Text(step.text(position: position))
+                .font(position == 1 ? .headline : .body)
+                .textSelection(.enabled)
+        }
     }
 
     var body: some View {

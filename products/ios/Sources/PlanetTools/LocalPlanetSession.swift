@@ -1413,11 +1413,39 @@ public struct LocalPlanetSession: Sendable {
     public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
                                   focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool = false,
                                   lowestFavorFirst: Bool = false, includeCollectionLine: Bool = true) -> [String] {
+        let advice = firstMoveAdvice(plan: plan, agenda: agenda, visit: visit, focus: focus, rosterCard: rosterCard,
+                                     interactiveRows: interactiveRows, lowestFavorFirst: lowestFavorFirst,
+                                     includeCollectionLine: includeCollectionLine)
+        return advice.personalSteps + advice.scheduled.enumerated().map { $0.element.text(position: $0.offset + 1) }
+            + advice.followUps
+    }
+
+    /// A scheduled goal retains its identity when rendered as a native row or spoken as text.
+    public struct ScheduledVisitMove {
+        public let goal: PlayGoal
+        public let details: String
+
+        public func text(position: Int) -> String {
+            let estimate = goal.minutes.map { ", \($0) min" } ?? ""
+            return "\(position). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + details
+        }
+    }
+
+    /// The plan's ordered goals and the guidance that follows them. Native rows show personal steps separately.
+    public struct VisitAdvice {
+        public let scheduled: [ScheduledVisitMove]
+        public let followUps: [String]
+        fileprivate let personalSteps: [String]
+    }
+
+    /// Compute evidence and packing guidance once, before choosing how to present the visit.
+    public static func firstMoveAdvice(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
+                                       focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool,
+                                       lowestFavorFirst: Bool, includeCollectionLine: Bool) -> VisitAdvice {
         let firstPackingID = agenda.packingGoals.first?.id
         let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
                                   lowestFavorFirst: lowestFavorFirst)
-        var lines = agenda.selected.enumerated().map { index, goal in
-            let estimate = goal.minutes.map { ", \($0) min" } ?? ""
+        let scheduled = agenda.selected.map { goal in
             let gift = goal.giftVisit.map { gift in
                 let reminder = round?.visitedToday(forGiftGoal: goal.id) == true
                     ? " You recorded a visit today. The gift is still open."
@@ -1428,20 +1456,21 @@ public struct LocalPlanetSession: Sendable {
             let setupDetail = goal.setup.map { setup in
                 "\n" + (interactiveRows ? "Check the \(setup.items.count) saved setup requirements before starting." : setup.comparisonReport(in: plan))
             } ?? ""
-            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note + setupDetail
+            var details = note + setupDetail + gift
             if goal.id == firstPackingID {
                 let packing = plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals)
-                return title + gift + "\n" + packing.nextAction
+                details += "\n" + packing.nextAction
             }
-            return title + gift
+            return ScheduledVisitMove(goal: goal, details: details)
         }
         let task = plan.checklist?.advice()
         let wanted = plan.nextWanted(for: visit)
+        var lines: [String] = []
+        var personalSteps: [String] = []
         if !interactiveRows {
-            let own = agenda.personalSteps.map { step in
+            personalSteps = agenda.personalSteps.map { step in
                 "You added: \(step.title)" + (step.minutes > 0 ? " · \(step.minutes) min." : ".")
             }
-            lines.insert(contentsOf: own, at: 0)
             if agenda.personalOverage > 0 {
                 lines.append("Your own steps stay in today’s plan and need \(agenda.personalOverage) more minutes than the budget.")
             }
@@ -1455,7 +1484,8 @@ public struct LocalPlanetSession: Sendable {
             let order = lowestFavorFirst ? " Lowest recorded favor first among extra stops. Unknown levels last." : ""
             lines.append(suggestion + order + " Time needed is unknown.")
         }
-        if lines.isEmpty && visit == nil && task == nil && wanted == nil && round?.additionalStop == nil {
+        if scheduled.isEmpty && personalSteps.isEmpty && lines.isEmpty
+            && visit == nil && task == nil && wanted == nil && round?.additionalStop == nil {
             if let goal = agenda.needsEstimate.first {
                 lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
             } else if agenda.outsideBudget.isEmpty {
@@ -1482,7 +1512,7 @@ public struct LocalPlanetSession: Sendable {
             lines.append("With \(addition.minutes) minutes in total, keep all scheduled goals and add “\(addition.goal.title)”.")
         }
         if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left after planned goals.") }
-        return lines
+        return VisitAdvice(scheduled: scheduled, followUps: lines, personalSteps: personalSteps)
     }
 
     private static func describe(_ reading: PlanetReading?) -> String {
