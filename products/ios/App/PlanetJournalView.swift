@@ -137,7 +137,8 @@ struct PlanetJournalView: View {
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
-              !showingPlanetOverview, !clearingSignIn, errorMessage == nil, destination == nil, orbitDestination == nil
+              !showingPlanetOverview, !clearingSignIn, errorMessage == nil,
+              destination == nil, orbitDestination == nil, bookScreenshotReview == nil
         else { return nil }
         return requests.pending
     }

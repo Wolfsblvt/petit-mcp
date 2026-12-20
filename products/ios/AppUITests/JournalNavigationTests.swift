@@ -1155,6 +1155,44 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
     }
 
+    @MainActor
+    func testWidgetLinkWaitsForInBookScreenshotReview() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad, #available(iOS 27, *) else {
+            throw XCTSkip("This journey opens a system URL during an in-book review.")
+        }
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        journal.tap()
+        let addScreenshot = app.buttons["Add screenshots to this journal"]
+        XCTAssertTrue(addScreenshot.waitForExistence(timeout: 10), app.debugDescription)
+        addScreenshot.tap()
+        app.buttons["Use sample screenshot"].tap()
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        input.tap()
+        input.typeText("Still working on this page")
+        XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12))
+
+        device.system.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        XCTAssertTrue(input.isHittable, app.debugDescription)
+        XCTAssertEqual(input.value as? String, "Still working on this page")
+        closeScreenshotImport(in: app)
+        let openedJournal = app.navigationBars["My journal"].firstMatch
+        let openedAtWindowWidth = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            openedJournal.exists && openedJournal.frame.width > app.windows.firstMatch.frame.width * 0.9
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [openedAtWindowWidth], timeout: 12), .completed, app.debugDescription)
+    }
+
     func testKeepsakeTitleSurvivesRelaunch() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
