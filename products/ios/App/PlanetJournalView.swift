@@ -434,6 +434,8 @@ struct PlanetJournalView: View {
                         bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
                             .scrollContentBackground(.hidden)
                             .navigationBarTitleDisplayMode(.inline)
+                            // Keep the journal mounted for its draft and scroll position, but let the review own its bar.
+                            .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
                     }
                     .id(bookRoom)
                     .opacity(bookScreenshotReview == nil ? 1 : 0)

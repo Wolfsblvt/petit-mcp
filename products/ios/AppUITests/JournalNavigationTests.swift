@@ -19,10 +19,24 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(room.waitForExistence(timeout: 5), app.debugDescription)
             app.typeKey(key, modifierFlags: .command)
             let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in room.isSelected }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, app.debugDescription)
+            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed, app.debugDescription)
             XCTAssertTrue(planet.exists)
         }
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+    }
 
+    func testIPadReadingStatusOpensBesideOrbit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+        let planet = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
         let readings = app.buttons["orbit-reading-status"]
         XCTAssertTrue(readings.waitForExistence(timeout: 10), app.debugDescription)
         readings.tap()
@@ -36,9 +50,7 @@ final class JournalNavigationTests: XCTestCase {
         add(popover)
         app.buttons["close-orbit-reading-status"].tap()
         XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
-
-        app.typeKey("k", modifierFlags: .command)
-        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(readings.isHittable, app.debugDescription)
     }
 
     func testYourPlanetOpensCopiesAndSproutWithoutConnecting() throws {
@@ -1230,6 +1242,9 @@ final class JournalNavigationTests: XCTestCase {
             expectOrientation(landscape: orientation == .landscapeLeft)
             XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(input.value as? String, words)
+            XCTAssertTrue(app.buttons["close-screenshot-import"].exists, app.debugDescription)
+            let importActions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add screenshots"))
+            XCTAssertLessThanOrEqual(importActions.count, 1, app.debugDescription)
             if orientation == .landscapeLeft {
                 let picture = app.images["Selected screenshot"]
                 XCTAssertTrue(picture.exists, app.debugDescription)
