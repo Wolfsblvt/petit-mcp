@@ -1268,15 +1268,17 @@ def application(settings: CommunitySettings, keys=None):
         return await gathering.plan(targets, records, language)
 
     @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
-    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
+                            include_crafting: bool = False) -> dict[str, Any]:
         """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources.
-        For a missing furniture item, use its acquisition clue. To check for a craft recipe, use find_item_uses with its exact
-        ID and relation craftedFrom, then plan_recipe_from_journal with the listed recipe slug for this planet.
+        For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+        materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
         On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)
-        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server})
+        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server},
+                                      include_crafting=include_crafting)
         return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
     @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
