@@ -14,7 +14,8 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         row = {"name": {"eng": "Sample Garden"}, "size": {"eng": "4 x 4"}, "stars": 2,
                "items": [{"ref": "furniture.10", "name": {"eng": "Sample Bench"}, "qty": 2},
                          {"ref": "furniture.11", "name": {"eng": "Sample Arch"}, "qty": 1}],
-               "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}]}
+               "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}],
+               "attracts": [{"ref": "critter.10", "name": {"eng": "Sample Beetle"}}]}
         category_only = {"name": {"eng": "Sample Thicket"}, "other": {"eng": "Shrub x4"}}
         table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}, category_only]}]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -26,6 +27,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             _, answer = await server.mcp.call_tool("plan_vignette", {"name": "Sample Garden", "uid": "42", "server": "one"})
             self.assertEqual(answer["vignette"]["other_requirement"], "Flower Plant x4")
             self.assertEqual(answer["vignette"]["size"], "4 x 4")
+            self.assertEqual(answer["vignette"]["attracts"], [{"ref": "critter.10", "name": "Sample Beetle"}])
             first, second = answer["gathering"]["items"]
             self.assertEqual((first["name"], first["needed"]), ("Sample Bench", 0))
             self.assertIsNone(second["recorded"])
@@ -34,6 +36,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
             _, category = await server.mcp.call_tool("plan_vignette", {"name": "Sample Thicket", "uid": "42", "server": "one"})
             self.assertEqual(category["vignette"]["other_requirement"], "Shrub x4")
+            self.assertEqual(category["vignette"]["attracts"], [])
             self.assertNotIn("gathering", category)
             draft = category["setup_draft"]
             self.assertEqual(draft["planet"], {"uid": "42", "server": "one"})

@@ -46,7 +46,8 @@ async def plan(name: str, records: list[dict], language: str, reports: GiftRepor
                           "stars": row.get("stars"), "size": catalogue.localized(row.get("size"), language),
                           "specific_items": items, "other_requirement": catalogue.localized(row.get("other"), language),
                           "placement_rules": catalogue.localized(row.get("rules"), language),
-                          "rewards": farming.named(row.get("reward"), language)}
+                          "rewards": farming.named(row.get("reward"), language),
+                          "attracts": farming.named(row.get("attracts"), language)}
     targets = Counter()
     unresolved = []
     requirements = []

@@ -55,6 +55,10 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
         level = level if type(level) is int and level > 0 else None
         if chef_level is not None and level is not None and chef_level < level:
             continue
+        category = localized(row.get("category"), language)
+        dish_type = localized(row.get("type"), language)
+        strength = row.get("strength")
+        strength = strength if type(strength) is int and strength >= 0 else None
         unknown = []
         if chef_level is not None and level is None:
             unknown.append("chef_level")
@@ -71,7 +75,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             if state == "discovered" and not include_discovered:
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
-                            "cookware": station, "journal_state": state, "unconfirmed_conditions": unknown})
+                            "cookware": station, "category": category, "dish_type": dish_type, "strength": strength,
+                            "journal_state": state, "unconfirmed_conditions": unknown})
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
