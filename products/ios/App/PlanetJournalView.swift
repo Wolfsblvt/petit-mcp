@@ -1983,7 +1983,7 @@ private struct ReadingStatusView: View {
                 else if shopError { Text("Couldn’t open the saved market display.") }
                 else if let shop {
                     marketRow("Home crop bids", seen: shop.observedAt, end: shop.endsAt)
-                    marketRow("Crop buyer board", seen: shop.board?.observedAt, end: shop.comparisonEnd)
+                    marketRow("Crop buyer board", seen: shop.board?.observedAt, end: shop.board?.endsAt)
                     marketRow("Seed board", seen: shop.seedBoard?.observedAt, end: shop.seedBoard?.endsAt)
                     ForEach(shop.shopShelves) { shelf in
                         marketRow(shelf.id + " shelf", seen: shelf.observedAt, end: shelf.endsAt)
@@ -2006,7 +2006,7 @@ private struct ReadingStatusView: View {
                 .disabled(loading || refreshingMarket || marketRefresh.checking)
                 NavigationLink("Open Starmigo market") { HomeShopView(screenshots: screenshots) }
             } header: { Text("Starmigo market") } footer: {
-                Text("The shop display has no planet identifier. Check the recorded price period before traveling.")
+                Text("The shop display has no planet identifier. Compare home and away prices only while both periods are open.")
             }
             Section {
                 if loading && checkIn == nil { ProgressView() }

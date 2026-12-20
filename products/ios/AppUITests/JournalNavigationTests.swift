@@ -3050,10 +3050,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
     }
 
-    func testReadingStatusOpensTheSourcesWithoutSigningIn() {
+    func testReadingStatusOpensTheSourcesWithoutSigningIn() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date()
+        let seen = now.addingTimeInterval(-3600)
+        let homeEnd = now.addingTimeInterval(-1800)
+        let boardEnd = now.addingTimeInterval(3600)
+        let display: [String: Any] = [
+            "observedAt": seen.timeIntervalSinceReferenceDate,
+            "endsAt": homeEnd.timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "wheat", "name": "Wheat", "unitPrice": 17]],
+            "board": ["observedAt": seen.timeIntervalSinceReferenceDate, "rowsSeen": 1,
+                      "offers": [["itemID": "wheat", "code": "SAMPLE", "unitPrice": 22]],
+                      "endsAt": boardEnd.timeIntervalSinceReferenceDate]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
         XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 8), app.debugDescription)
         app.buttons["Connection"].tap()
@@ -3073,6 +3088,11 @@ final class JournalNavigationTests: XCTestCase {
         if !market.isHittable { app.swipeUp() }
         market.tap()
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 8))
+        openJournalRow("Open Starmigo shop", in: app)
+        let review = app.buttons["Review crop bids"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8), app.debugDescription)
+        review.tap()
+        openJournalSheetRow("Save this display", in: app)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
         let check = app.buttons["Check saved readings"]
@@ -3080,8 +3100,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 8))
         check.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].exists)
+        let homeExpired = app.staticTexts["Expired " + homeEnd.formatted()]
+        let boardCurrent = app.staticTexts["Recorded until " + boardEnd.formatted()]
+        for _ in 0..<4 where !boardCurrent.isHittable { app.swipeDown() }
+        XCTAssertTrue(homeExpired.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(boardCurrent.waitForExistence(timeout: 8), app.debugDescription)
         let settings = app.buttons["Reading refresh settings"]
-        if !settings.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
         XCTAssertTrue(settings.waitForExistence(timeout: 8))
         settings.tap()
         XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 8))
