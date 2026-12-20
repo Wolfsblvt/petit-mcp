@@ -20,7 +20,9 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}, category_only]}]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table, "observed_at": stamp.isoformat()},
-                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"}}]},
+                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"},
+                        "buyPrice": {"value": 100}, "extra": [{"label": {"eng": "Obtained from"},
+                            "value": {"eng": "Redeemed at Giftarium"}}]}]},
                     {"status": "ok", "data": table, "observed_at": stamp.isoformat()}]) as source:
             server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
             server.record_bag_counts("43", "one", {"furniture.11": 20}, stamp)
@@ -32,6 +34,8 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((first["name"], first["needed"]), ("Sample Bench", 0))
             self.assertIsNone(second["recorded"])
             self.assertIsNone(second["needed"])
+            self.assertEqual(second["clue"], "Redeemed at Giftarium")
+            self.assertNotIn("glenn_unit_dough", second)
             self.assertEqual(source.await_args_list[0].args, ("/datasets/vignettes",))
             self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
             _, category = await server.mcp.call_tool("plan_vignette", {"name": "Sample Thicket", "uid": "42", "server": "one"})

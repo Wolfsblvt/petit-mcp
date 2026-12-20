@@ -4966,7 +4966,8 @@ async def setup_browser_specimen(preview: Path | None = None):
     records = [{"item_id": item, "quantity": quantity, "observed_at": stamp} for item, quantity in
                [("furniture.1", 1), ("furniture.2", 2), ("forage.5", 5), ("furniture.4", 2), ("furniture.6", 4)]]
     place = {"id": "planetoid.fixture", "kind": "planetoid"}
-    entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place]},
+    entities = [{"id": "furniture.1", "name": "Garden Bench", "locations": [place], "extra": [
+                    {"label": {"eng": "Obtained from"}, "value": {"eng": "Redeemed at Giftarium"}}]},
                 {"id": "forage.5", "name": "Reeds", "locations": [place]}]
     role = {"uid": "42", "server": "fixture"}
     async def fixture_plan(rows, published=False):
@@ -5118,6 +5119,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert call["params"] == {"name": "plan_vignette", "arguments": {**role, "name": "Pocket Park"}}
                     vignette = {"name": "Pocket Park", "size": "4 x 4", "stars": 2,
                                 "rewards": [{"name": "Footprint", "qty": 300}],
+                                "attracts": [{"name": "Sample Beetle"}],
                                 "specific_items": [{"name": "Garden Bench", "qty": 2, "ref": "furniture.1"}],
                                 "other_requirement": "Flower Plant x4"}
                     vignette_report = {"status": "ok", "requested_name": "Pocket Park", "role": role, "vignette": vignette,
@@ -5134,6 +5136,8 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("4 x 4", exact=True).count() == 1
                     assert await frame.get_by_text("300 Footprint", exact=True).count() == 1
                     assert await frame.get_by_text("1 short", exact=True).count() == 1
+                    assert await frame.get_by_text("Redeemed at Giftarium", exact=True).count() == 1
+                    assert await frame.get_by_text("Sample Beetle", exact=True).count() == 1
                     assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
