@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from . import catalogue, vignettes
 from .collection import Name
@@ -18,12 +18,24 @@ Shadow = Literal["Small", "Medium", "Large"]
 Biome = Literal["planetoid.hexia", "planetoid.tafa", "planetoid.starsea"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
 DonationReports = Annotated[dict[Name, Literal["donated", "not_donated"]], Field(min_length=1, max_length=500)]
+DonationSource = Literal["player_report", "screenshot"]
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
                  "Highlake": "High lake", "Lowlake": "Low lake"}
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
                 "Catch difficulty": "catch_difficulty", "Exhibit": "exhibit"}
+
+
+class MuseumReport(BaseModel):
+    """One view or player report, with its observation time when known."""
+
+    reports: DonationReports
+    source: DonationSource = "player_report"
+    observed_at: AwareDatetime | None = None
+
+
+MuseumReports = Annotated[list[MuseumReport], Field(min_length=1, max_length=12)]
 
 
 class Outing(BaseModel):
@@ -372,39 +384,46 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
     return direct, refs, {}
 
 
-async def museum_donations(reports: DonationReports, language: str) -> dict:
+async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
     """Group explicit donation observations by exhibit using resolved creature IDs."""
-    entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in reports]
+    labels = dict.fromkeys(label for report in reports for label in report.reports)
+    entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in labels]
     reference, refs, names = await creature_references(entries, language)
     matched = {}
     unresolved = []
-    for label, state in reports.items():
-        if PUBLIC_ID.fullmatch(label):
-            options = {label} if label in refs else set()
-            lookup = reference
-        else:
-            options = names.get(catalogue.name_key(label), set())
-            lookup = reference.get("name_lookup", reference)
-        if len(options) == 1:
-            key, = options
-            matched.setdefault(key, []).append({"label": label, "donation_status": state})
-        else:
-            reason = "ambiguous_name" if options else "unmatched" if lookup["status"] == "ok" else "catalogue_unavailable"
-            unresolved.append({"label": label, "donation_status": state, "reason": reason, "candidate_ids": sorted(options)})
+    for report in reports:
+        for label, state in report.reports.items():
+            observation = {"label": label, "donation_status": state, "source": report.source,
+                           "observed_at": report.observed_at}
+            if PUBLIC_ID.fullmatch(label):
+                options = {label} if label in refs else set()
+                lookup = reference
+            else:
+                options = names.get(catalogue.name_key(label), set())
+                lookup = reference.get("name_lookup", reference)
+            if len(options) == 1:
+                key, = options
+                matched.setdefault(key, []).append(observation)
+            else:
+                reason = "ambiguous_name" if options else "unmatched" if lookup["status"] == "ok" else "catalogue_unavailable"
+                unresolved.append({**observation, "reason": reason, "candidate_ids": sorted(options)})
 
     exhibits = {}
     for key, observations in matched.items():
-        states = {report["donation_status"] for report in observations}
+        latest = max((row["observed_at"] for row in observations if row["observed_at"] is not None), default=None)
+        current = [row for row in observations if row["observed_at"] in (latest, None)]
+        states = {report["donation_status"] for report in current}
         ref = refs[key]
         if len(states) != 1:
-            unresolved.append({"catalogue_id": key, "reason": "conflicting_status", "reports": observations})
+            unresolved.append({"catalogue_id": key, "reason": "conflicting_status", "reports": current})
             continue
         state, = states
         clues = catch_clues(ref, language)
         exhibit = clues.pop("exhibit", None)
         name = catalogue.localized(ref.get("name"), language)
         entry = {"catalogue_id": key, "name": name if isinstance(name, str) and name else key,
-                 "donation_status": state, "catalogue_slug": ref.get("slug")}
+                 "donation_status": state, "catalogue_slug": ref.get("slug"),
+                 "observed_at": latest, "sources": sorted({row["source"] for row in current if row["observed_at"] == latest})}
         if state == "not_donated":
             entry.update(habitat=catalogue.localized(ref.get("habitat"), language), catch_clues=clues,
                          spawn=ref.get("spawn") if isinstance(ref.get("spawn"), list) else [])
