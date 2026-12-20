@@ -79,7 +79,7 @@ jobs:
           fi
           build_settings=()
           required_runtime=''
-          if [[ ",$PHONE_TEST," == *,testDuoKeepsTheSelectedRoomAcrossHinge,* ]]; then
+          if [[ ",$PHONE_TEST," =~ ,testDuo[A-Za-z0-9]+AcrossHinge, ]]; then
             if [[ "$USE_DUO" != "true" ]]; then
               echo "::error::Select the iPhone Duo simulator for its hinge journey."
               exit 1

@@ -455,6 +455,52 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Return to Orbit"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
     }
+
+    @MainActor
+    func testDuoKeepsAnOpenScreenshotDraftAcrossHinge() throws {
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
+        device.orientation = .portrait
+        hinge.angle = .pi
+        defer { hinge.angle = 0 }
+
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        let window = app.windows.firstMatch
+        let open = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && window.frame.width >= 600
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 15), .completed, app.debugDescription)
+        openJournalRow("Journal", in: app)
+        openJournalRow("Add screenshots to this journal", in: app)
+        openJournalRow("Use sample screenshot", in: app)
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        let words = "From the inner screen"
+        input.tap()
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12), app.debugDescription)
+
+        hinge.angle = 0
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && window.frame.width < 600
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, app.debugDescription)
+        XCTAssertTrue(input.waitForExistence(timeout: 10), "The review should remain open on the outer screen. " + app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+
+        hinge.angle = .pi
+        let reopened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && window.frame.width >= 600
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [reopened], timeout: 15), .completed, app.debugDescription)
+        XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+        closeScreenshotImport(in: app)
+    }
     #endif
 
     func testOrbitOpensEachPrimaryRoomIndependently() {
