@@ -66,6 +66,12 @@ struct PlanetJournalView: View {
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
+    private struct BookScreenshotReview {
+        let scope: PlayGoalScope
+        let name: String
+        let place: String?
+    }
+    @State private var bookScreenshotReview: BookScreenshotReview?
     @State private var phoneRoom: BookRoom?
     @Namespace private var phonePlanetGeometry
     private let phoneDockHeight: CGFloat = 56
@@ -258,15 +264,21 @@ struct PlanetJournalView: View {
         .onChange(of: phase) { phase in
             if phase == .background { BackgroundReadings.schedule() }
         }
+        .onChange(of: bookRoom) { _ in bookScreenshotReview = nil }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+            guard let update = change.object as? DeviceJournal.CardUpdate else { return }
+            Task { @MainActor in
+                guard let journalID = try? await cardJournal.journalID(), update.scope.journalID == journalID else { return }
+                orbitReadingRevision += 1
+            }
+        }
         .task(id: activeMarketGrant) {
             if let grant = activeMarketGrant { await foregroundMarket.keepCurrent(grant: grant) }
         }
         .task(id: activeCardRole) {
             guard let role = activeCardRole, let id = try? await cardJournal.journalID() else { return }
             let allowed = BackgroundReadings.currentPermission(BackgroundReadings.openingCardKey)
-            await PlanetCardBrowser.keepCurrent(in: .init(journalID: id, role: role), journal: cardJournal, allowed: allowed) { event in
-                if case .readings = event { orbitReadingRevision += 1 }
-            }
+            await PlanetCardBrowser.keepCurrent(in: .init(journalID: id, role: role), journal: cardJournal, allowed: allowed) { _ in }
         }
         .confirmationDialog("Remove these shared copies?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
@@ -415,12 +427,24 @@ struct PlanetJournalView: View {
             } else if cardInBook && showingPlanetOverview {
                 planetOverview(planets: planets, initial: initial, inBook: true)
             } else {
-                NavigationStack {
-                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
-                        .scrollContentBackground(.hidden)
-                        .navigationBarTitleDisplayMode(.inline)
+                ZStack {
+                    NavigationStack {
+                        bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
+                            .scrollContentBackground(.hidden)
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                    .id(bookRoom)
+                    .opacity(bookScreenshotReview == nil ? 1 : 0)
+                    .accessibilityHidden(bookScreenshotReview != nil)
+                    .allowsHitTesting(bookScreenshotReview == nil)
+                    if let review = bookScreenshotReview {
+                        NavigationStack {
+                            ScreenshotInbox(scope: review.scope, name: review.name, shared: nil, place: review.place, inBook: true) {
+                                bookScreenshotReview = nil
+                            }
+                        }
+                    }
                 }
-                .id(bookRoom)
             }
         }
         .padding(8)
@@ -585,9 +609,10 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func journalRoom(planets: [FirstMoveView.Planet], inBook: Bool = false) -> some View {
+    private func journalRoom(planets: [FirstMoveView.Planet],
+                             openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil) -> some View {
         let count = batches.reduce(0) { $0 + $1.pictures.count }
-        return JournalRoom(files: journal, cards: cardJournal, planets: planets, inBook: inBook,
+        return JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
                            pendingScreenshots: loading || sharedPicturesUnavailable ? 0 : count,
                            screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
             List {
@@ -604,7 +629,7 @@ struct PlanetJournalView: View {
         let files: DeviceJournal
         let cards: DeviceJournal
         let planets: [FirstMoveView.Planet]
-        let inBook: Bool
+        let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
         let pendingScreenshots: Int
         let screenshotsUnavailable: Bool
         @ViewBuilder let review: () -> Review
@@ -631,7 +656,7 @@ struct PlanetJournalView: View {
                     .padding(.horizontal, 12)
                     .accessibilityIdentifier("open-shared-journal-screenshots")
                 }
-                MemoryBookView(files: files, cards: cards, planets: planets, inBook: inBook)
+                MemoryBookView(files: files, cards: cards, planets: planets, openScreenshotReview: openScreenshotReview)
             }
             .navigationTitle("My journal")
             .navigationDestination(isPresented: $showingReview, destination: review)
@@ -1045,7 +1070,9 @@ struct PlanetJournalView: View {
                               inBook: true, planChanged: { orbitReadingRevision += 1 })
             }
         case .journal:
-            journalRoom(planets: planets, inBook: true)
+            journalRoom(planets: planets) { scope, name, place in
+                bookScreenshotReview = .init(scope: scope, name: name, place: place)
+            }
         case .market:
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:

@@ -20,7 +20,7 @@ struct MemoryBookView: View {
     let files: DeviceJournal
     let cards: DeviceJournal
     let planets: [FirstMoveView.Planet]
-    var inBook = false
+    var openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil
     @State private var selected: FirstMoveView.Planet?
     @State private var loaded: FirstMoveView.Planet?
     @State private var scope: PlayGoalScope?
@@ -43,7 +43,7 @@ struct MemoryBookView: View {
                 Button("Try again") { Task { await load() } }
             } else if let scope, loaded == selected {
                 DatedPages(scope: scope, name: selected.map(journalTitle) ?? "Personal journal",
-                           moveDestinations: moveDestinations, inBook: inBook) { selected = $0.id }
+                           moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview) { selected = $0.id }
                     .id(scope)
             } else { ProgressView() }
         }
@@ -119,7 +119,7 @@ struct DatedPages: View {
     private let allowsPlaceRename: Bool
     private let moveDestinations: [PageMoveDestination]
     private let didMove: ((PageMoveDestination) -> Void)?
-    private let inBook: Bool
+    private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -137,16 +137,16 @@ struct DatedPages: View {
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
-    @State private var reviewingScreenshots = false
 
     init(scope: PlayGoalScope, name: String, startingAt place: String? = nil,
-         moveDestinations: [PageMoveDestination] = [], inBook: Bool = false,
+         moveDestinations: [PageMoveDestination] = [],
+         openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil,
          didMove: ((PageMoveDestination) -> Void)? = nil) {
         self.scope = scope
         self.name = name
         self.moveDestinations = moveDestinations
         self.didMove = didMove
-        self.inBook = inBook
+        self.openScreenshotReview = openScreenshotReview
         allowsPlaceRename = place == nil
         _place = State(initialValue: place)
     }
@@ -275,20 +275,14 @@ struct DatedPages: View {
         .scrollDismissesKeyboard(.interactively)
         .searchable(text: $query, prompt: "Search page words and places")
         .toolbar {
-            if inBook {
-                Button { reviewingScreenshots = true } label: {
+            if let openScreenshotReview {
+                Button { openScreenshotReview(scope, name, place) } label: {
                     Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
                         .labelStyle(.iconOnly)
                 }
             } else {
                 ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } }
                     .accessibilityLabel("Add screenshots to this journal")
-            }
-        }
-        .navigationDestination(isPresented: $reviewingScreenshots) {
-            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place, inBook: true) {
-                reviewingScreenshots = false
-                Task { await reload() }
             }
         }
         .alert("Rename this place", isPresented: $renamingPlace) {

@@ -3604,8 +3604,14 @@ final class JournalNavigationTests: XCTestCase {
             return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
         }
         func settings() {
-            app.buttons["Connection"].firstMatch.tap()
-            app.buttons["Reading refresh settings"].tap()
+            let orbit = app.buttons["Return to Orbit"]
+            if orbit.isHittable { orbit.tap() }
+            let connection = app.buttons["Connection"].firstMatch
+            XCTAssertTrue(connection.waitForExistence(timeout: 10), app.debugDescription)
+            connection.tap()
+            let refreshSettings = app.buttons["Reading refresh settings"]
+            XCTAssertTrue(refreshSettings.waitForExistence(timeout: 10), app.debugDescription)
+            refreshSettings.tap()
             XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
         }
 

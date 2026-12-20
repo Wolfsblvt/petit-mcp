@@ -50,7 +50,9 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 ## Add a game screenshot
 
-You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. If you open **Add screenshots** inside a journal, that journal is already selected. Check the name at the top of the importer before you continue.
+You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. In the design preview, **Add screenshots to this journal** starts in the book you already have open. Check the name at the top of the importer before you continue.
+
+On iPad in the design preview, the journal’s own import button opens the review inside the book. When the window has room, the screenshot sits beside your notes and the reading controls. A smaller window stacks them. Close the review to return to the same journal, where you can resume an unfinished note.
 
 Tap **View full screenshot** to read small text or inspect a slot in a wide capture. Pinch or use **Zoom in**, then tap **Done** to return to the same picture and continue your review.
 
