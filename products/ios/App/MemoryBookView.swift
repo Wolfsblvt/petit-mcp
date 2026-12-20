@@ -53,16 +53,11 @@ struct MemoryBookView: View {
     }
 
     private func journalTitle(_ planet: FirstMoveView.Planet) -> String {
-        guard let name = planetNames[planet] else { return planet.title }
-        return "\(name) · \(planet.title)"
+        planet.displayTitle(named: planetNames[planet])
     }
 
     private func loadPlanetNames() async {
-        var names: [FirstMoveView.Planet: String] = [:]
-        for planet in planets {
-            let journal = planet.origin == .planetCard ? cards : files
-            names[planet] = try? await journal.latest(for: planet.role)?.planetName
-        }
+        let names = await FirstMoveView.Planet.savedNames(for: planets, files: files, cards: cards)
         if !Task.isCancelled { planetNames = names }
     }
 

@@ -245,6 +245,12 @@ final class JournalNavigationTests: XCTestCase {
         let reading = app.buttons["Refresh Planet Card"].firstMatch
         XCTAssertTrue(minutes.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(reading.waitForExistence(timeout: 10), app.debugDescription)
+        let plan = app.buttons["first-move-plan-picker"]
+        XCTAssertTrue(plan.isHittable, app.debugDescription)
+        plan.tap()
+        let namedPlan = app.buttons["Reading Garden · Planet 100000097 · test_region · Planet Card"]
+        XCTAssertTrue(namedPlan.waitForExistence(timeout: 8), app.debugDescription)
+        namedPlan.tap()
         XCTAssertLessThan(minutes.frame.midX, reading.frame.midX)
         let market = app.buttons["Read current Starmigo prices"].firstMatch
         let backpack = app.buttons["Add a backpack screenshot"].firstMatch

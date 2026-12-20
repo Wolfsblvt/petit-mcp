@@ -62,6 +62,22 @@ struct FirstMoveView: View {
             let source = origin == .planetCard ? "Planet Card" : "Files"
             return "Planet \(role.uid) · \(role.server) · \(source)"
         }
+
+        func displayTitle(named name: String?) -> String {
+            guard let name else { return title }
+            return "\(name) · \(title)"
+        }
+
+        /// Read private labels from each choice's own journal, independently of opening a plan.
+        static func savedNames(for planets: [Self], files: DeviceJournal, cards: DeviceJournal) async -> [Self: String] {
+            var names: [Self: String] = [:]
+            for planet in planets {
+                if Task.isCancelled { break }
+                let journal = planet.origin == .planetCard ? cards : files
+                names[planet] = try? await journal.latest(for: planet.role)?.planetName
+            }
+            return names
+        }
     }
 
     private let goals: PlayGoalJournal
@@ -74,6 +90,8 @@ struct FirstMoveView: View {
     private let inBook: Bool
     private let planChanged: (() -> Void)?
     private let openReadingStatus: (() -> Void)?
+    private let loadPlanetNames: @MainActor () async -> [Planet: String]
+    @State private var planetNames: [Planet: String] = [:]
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
@@ -90,6 +108,7 @@ struct FirstMoveView: View {
         self.inBook = inBook
         self.planChanged = planChanged
         self.openReadingStatus = openReadingStatus
+        loadPlanetNames = { await Planet.savedNames(for: planets, files: files, cards: cards) }
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -113,6 +132,7 @@ struct FirstMoveView: View {
         inBook = false
         planChanged = nil
         openReadingStatus = nil
+        loadPlanetNames = { [:] }
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
             return (scope, try await cardJournal.readings(for: role))
@@ -131,9 +151,10 @@ struct FirstMoveView: View {
                     Picker("Plan", selection: $planet) {
                         Text("My device plan").tag(nil as Planet?)
                         ForEach(planets, id: \.self) { choice in
-                            Text(choice.title).tag(Optional(choice))
+                            Text(choice.displayTitle(named: planetNames[choice])).tag(Optional(choice))
                         }
                     }
+                    .accessibilityIdentifier("first-move-plan-picker")
                 }
                 if inBook {
                     bookTime(savedMinutes: savedMinutes)
@@ -150,6 +171,10 @@ struct FirstMoveView: View {
             }
         }
         .id(planet)
+        .task(id: planets) {
+            let names = await loadPlanetNames()
+            if !Task.isCancelled { planetNames = names }
+        }
         .navigationTitle(inBook ? "Today" : (sample ? "Sample visit" : "First move"))
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
