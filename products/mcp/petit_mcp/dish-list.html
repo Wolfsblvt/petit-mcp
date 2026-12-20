@@ -157,6 +157,7 @@
             return;
           }
           showComparison(output, stock);
+          appendRecipeJournal(output, result.recipe_journal);
           if (menu.ingredient_id) {
             const listed = result.requirements.some(row => row.alternatives.some(item => item.id === menu.ingredient_id));
             lead.textContent = listed ? "Recipe lists this ingredient as an option." : "Check this ingredient in game.";
