@@ -9,21 +9,51 @@ from . import catalogue, farming, gathering
 from .visits import GiftReports
 
 
+async def reference(language: str) -> tuple[dict, list[dict]]:
+    """Read the same localized Vignette table for setup planning and attraction lookups."""
+    reply = await catalogue.fetch("/datasets/vignettes", langs="eng" if language == "eng" else f"{language},eng")
+    if reply["status"] != "ok":
+        return reply, []
+    data = reply.pop("data")
+    groups = data.get("sections") if isinstance(data, dict) else None
+    if not isinstance(groups, list) or any(not isinstance(group, dict) or not isinstance(group.get("rows"), list)
+                                           for group in groups):
+        return {"status": "source_schema_changed", "source": catalogue.SOURCE}, []
+    return {**reply, "reference_url": catalogue.SOURCE + "/data/vignettes"}, groups
+
+
+async def attractions(creature_ids: set[str], language: str) -> dict:
+    """Find published setups listing one or more exact targets without sending the target list upstream."""
+    source, groups = await reference(language)
+    if source["status"] != "ok":
+        return source
+    setups = []
+    for group in groups:
+        for row in group["rows"]:
+            if not isinstance(row, dict):
+                continue
+            name = catalogue.localized(row.get("name"), language)
+            if not isinstance(name, str) or not name:
+                continue
+            matches = sorted({ref for item in farming.named(row.get("attracts"), language)
+                              if isinstance(ref := item.get("ref"), str) and ref in creature_ids})
+            if matches:
+                setups.append({"name": name, "section": group.get("id"), "creature_ids": matches})
+    setups.sort(key=lambda setup: (-len(setup["creature_ids"]), setup["name"].casefold()))
+    return {**source, "setups": setups,
+            "coverage": "Listed Vignette attractions are places to try. Check the setup and current catch conditions in game. "
+                        "An empty list means no attraction was listed for the matched creatures."}
+
+
 async def plan(name: str, records: list[dict], language: str, reports: GiftReports | None = None, *, planet: dict) -> dict:
     query = catalogue.name_key(name)
     if not query:
         raise ValueError("Give the name of a Vignette.")
-    reply = await catalogue.fetch("/datasets/vignettes", langs="eng" if language == "eng" else f"{language},eng")
+    reply, groups = await reference(language)
     if reply["status"] != "ok":
         return reply
-    data = reply.pop("data")
-    groups = data.get("sections") if isinstance(data, dict) else None
-    if not isinstance(groups, list):
-        return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     matches = []
     for group in groups:
-        if not isinstance(group, dict) or not isinstance(group.get("rows"), list):
-            return {"status": "source_schema_changed", "source": catalogue.SOURCE}
         for row in group["rows"]:
             if not isinstance(row, dict) or ("items" not in row and "other" not in row):
                 continue
@@ -32,7 +62,7 @@ async def plan(name: str, records: list[dict], language: str, reports: GiftRepor
                 matches.append((query in keys, group.get("id"), row))
     exact = [match for match in matches if match[0]]
     choices = exact or matches
-    result = {**reply, "reference_url": catalogue.SOURCE + "/data/vignettes",
+    result = {**reply,
               "coverage": "Published community Vignette reference. Compare against the visible setup checklist in game before using the plan. "
                           "If a screenshot disagrees, preserve its visible requirements. Flexible categories need player-confirmed items. "
                           "Recorded bag counts do not establish that a setup is complete."}
