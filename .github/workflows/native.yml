@@ -78,6 +78,7 @@ jobs:
             exit 1
           fi
           build_settings=()
+          required_runtime=''
           if [[ ",$PHONE_TEST," == *,testDuoKeepsTheSelectedRoomAcrossHinge,* ]]; then
             if [[ "$USE_DUO" != "true" ]]; then
               echo "::error::Select the iPhone Duo simulator for its hinge journey."
@@ -90,6 +91,12 @@ jobs:
             fi
             echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
             xcodebuild -version
+            # The 27.3 SDK alone did not enable hinge automation on the 27.2 Duo runtime.
+            required_runtime=27.3
+            if ! xcrun simctl list runtimes --json | jq -e --arg version "$required_runtime" '
+              any(.runtimes[]; .isAvailable and .version == $version)' >/dev/null; then
+              xcodebuild -downloadPlatform iOS -buildVersion "$required_runtime" -architectureVariant arm64
+            fi
             build_settings+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) JOURNAL_DUO_HINGE')
           fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
@@ -99,10 +106,11 @@ jobs:
               echo "::error::This Xcode installation does not provide the iPhone Duo simulator device type."
               exit 1
             fi
-            if ! runtime=$(xcrun simctl list runtimes --json | jq -er --arg type "$duo_type" '
-              [.runtimes[] | select(.isAvailable and any(.supportedDeviceTypes[]?; .identifier == $type))]
+            if ! runtime=$(xcrun simctl list runtimes --json | jq -er --arg type "$duo_type" --arg version "$required_runtime" '
+              [.runtimes[] | select(.isAvailable and ($version == "" or .version == $version)
+                and any(.supportedDeviceTypes[]?; .identifier == $type))]
               | max_by(.version | split(".") | map(tonumber)).identifier // empty'); then
-              echo "::error::This runner has no installed runtime for the iPhone Duo simulator."
+              echo "::error::This runner has no installed ${required_runtime:+$required_runtime }runtime for the iPhone Duo simulator."
               exit 1
             fi
             echo "Creating a fresh iPhone Duo with $runtime"
