@@ -158,6 +158,7 @@ struct FirstMoveView: View {
                 }
                 if inBook {
                     bookTime(savedMinutes: savedMinutes)
+                        .listRowBackground(Color.clear)
                 } else {
                     LabeledContent("Minutes for this visit") {
                         TextField("Minutes for this visit", text: $visitMinutes, prompt: Text("Optional"))
@@ -191,10 +192,10 @@ struct FirstMoveView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Text("I have").font(.system(.title3, design: .serif))
+            Text("I have").font(.system(.title3, design: .rounded).weight(.semibold))
             HStack(spacing: 5) {
                 TextField("Minutes for this visit", text: $visitMinutes,
-                          prompt: Text(savedMinutes.map(String.init) ?? "—"))
+                          prompt: Text(savedMinutes.map(String.init) ?? "—").foregroundColor(OrbitPalette.honeyInk))
                     .accessibilityLabel("Minutes for this visit")
                     .accessibilityIdentifier("Minutes for this visit")
                     .monospacedDigit()
@@ -218,14 +219,16 @@ struct FirstMoveView: View {
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
+                        .foregroundStyle(OrbitPalette.honeyInk)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Quick visit times")
             }
+            .foregroundStyle(OrbitPalette.honeyInk)
             .padding(.leading, 7)
-            .background(.white.opacity(0.13), in: Capsule())
+            .background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 12))
         }
     }
 }
@@ -726,6 +729,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 ProgressView("Opening plan…")
             }
         }
+        .listRowBackground(inBook ? Color.white.opacity(0.06) : nil)
     }
 
     var body: some View {
@@ -957,6 +961,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             Text("Reading status")
                 .font(.subheadline.weight(.semibold))
                 .underline()
+                .foregroundStyle(.white)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }

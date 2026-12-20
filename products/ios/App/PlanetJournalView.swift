@@ -1311,7 +1311,9 @@ struct PlanetJournalView: View {
 
     private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                            marketScreenshots: ScreenshotButton) -> some View {
-        VStack(spacing: 0) {
+        let edge = RoundedRectangle(cornerRadius: 28)
+        let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
+        return VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus })
@@ -1331,9 +1333,12 @@ struct PlanetJournalView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("orbit-room-pages")
+            .background(fill, in: edge)
+            .clipShape(edge)
+            .overlay { edge.strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
+            .padding(.horizontal, 6)
             phoneRoomControls(selected: room)
         }
-        .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
         .environment(\.colorScheme, .dark)
     }
 
