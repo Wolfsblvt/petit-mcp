@@ -213,7 +213,7 @@ Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the
 
 #### Sign in or reconnect the collector
 
-The experimental [regular Chrome collector](#regular-chrome-planet-card-preview) reads a selected Planet Card from an existing sign-in. The dedicated collector below still handles the market and web check-in.
+The [regular Chrome collector preview](#regular-chrome-collector-preview) reads the selected Planet Card, web check-in and Starmigo market using sign-ins in regular Chrome on Linux. The instructions below cover the separate collector profile.
 
 On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
 
@@ -373,7 +373,9 @@ uv run --locked python -m petit_mcp.chrome_collector register /path/to/chrome/us
 
 In regular Chrome, open the official Planet Card and confirm it shows the selected planet. Open Starmigo and check that it shows your intended game's shop. Then choose **Read game data** from Chrome’s extension menu. While Chrome is running, the collector attempts a read every 15 minutes. Use `petit-connect --status --state-dir /private/player` to confirm which dates advanced. If a board read fails, the new home quote remains usable. A board saved from an earlier visit is excluded from that price comparison.
 
-While Chrome is running, the extension’s native host can also receive **Refresh now** requests on the private `refresh.sock`. With a shared player directory, the host listens there and writes directly to the journal. If the collector and MCP use separate private directories on the same host, pass `--refresh-state /private/mcp-player` to `register`. The Chrome user needs access to both and must own the socket directory with mode 0700. The host transfers readings through the existing same-player import, including refresh results. Use one listener per directory. If there is a separate listener already running, it retains the socket until you stop it using its own service controls.
+While Chrome is running, the extension’s native host can also receive **Refresh now** requests on the private `refresh.sock`. With a shared player directory, the host listens there and writes directly to the journal. If the collector and MCP run as the same operating-system user with separate private directories, pass `--refresh-state /private/mcp-player` to `register`. That user must own the socket directory with mode 0700. The host transfers readings through the existing same-player import, including refresh results. Use one listener per directory. A listener already running retains its socket until stopped through its own service controls.
+
+If the MCP runs under a separate service account, leave `--refresh-state` unset. Keep the collector journal and its socket under the Chrome user. Transfer readings through the existing authorized export/import route, with the receiving service account performing the import. For **Refresh now**, the service-side relay must forward the request to the Chrome listener and import the completed attempt. Verify scheduled and requested reads at the MCP before transferring collector custody. Keep the private directories owned by their respective accounts.
 
 The preview still needs independent review and a read through a signed-in regular Chrome installation.
 
