@@ -4679,6 +4679,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         XCTAssertTrue(next.label.contains("Your note: Start by the pond"))
         XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
+        let itinerary = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        itinerary.name = "Today — a saved goal with its time and note"
+        itinerary.lifetime = .keepAlways
+        add(itinerary)
         app.buttons["Skip goal for now"].tap()
         XCTAssertTrue(app.staticTexts["15 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertFalse(next.exists)
