@@ -3949,8 +3949,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_SHARE_INBOX"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_QUEUE_SCREENSHOT"] = "1"
         app.launch()
-        openJournalRow("Open my journal", in: app)
-        let inbox = app.buttons["open-shared-journal-screenshots"]
+        let inbox = app.buttons["orbit-shared-screenshots"]
         guard inbox.waitForExistence(timeout: 12), inbox.isHittable else { return XCTFail(app.debugDescription) }
         inbox.tap()
         XCTAssertTrue(app.navigationBars["Shared screenshots"].waitForExistence(timeout: 10), app.debugDescription)

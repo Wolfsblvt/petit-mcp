@@ -64,6 +64,7 @@ struct PlanetJournalView: View {
         case sprout(focusDraft: Bool)
         case reading(FirstMoveView.Planet)
         case readingStatus
+        case sharedScreenshots
         case place(PlayGoalScope, String, String)
     }
     @State private var orbitDestination: OrbitDestination?
@@ -403,11 +404,16 @@ struct PlanetJournalView: View {
         let portraitCover = !wide && cardInBook
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return layout {
-            ScrollView {
-                orbitCover(planets: planets, initial: initial, bookNavigation: true,
-                           landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
-                           landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: 8) {
+                ScrollView {
+                    orbitCover(planets: planets, initial: initial, bookNavigation: true,
+                               landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
+                               landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
+                        .frame(maxWidth: .infinity)
+                }
+                if !showingCard && !showingPlanetOverview {
+                    orbitSharedScreenshots
+                }
             }
             .frame(width: wide ? min(size.width * 0.43, 520) : nil, height: wide ? nil : stackHeight)
             tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
@@ -480,6 +486,7 @@ struct PlanetJournalView: View {
                             .listStyle(.plain)
                     }
                     .clipped()
+                    orbitSharedScreenshots
                     phoneRoomControls()
                 }
                 .environment(\.colorScheme, .dark)
@@ -502,7 +509,7 @@ struct PlanetJournalView: View {
             } else {
                 almanacSections
             }
-            sharedScreenshotRows(planets: planets)
+            if !cover { sharedScreenshotRows(planets: planets) }
             NavigationLink("Take me somewhere") {
                 JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
             }
@@ -615,18 +622,40 @@ struct PlanetJournalView: View {
 
     private func journalRoom(planets: [FirstMoveView.Planet],
                              openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil) -> some View {
-        let count = batches.reduce(0) { $0 + $1.pictures.count }
-        return JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
-                           pendingScreenshots: loading || sharedPicturesUnavailable ? 0 : count,
-                           screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
-            List {
-                sharedScreenshotRows(planets: planets)
-                if batches.isEmpty && !sharedPicturesUnavailable {
-                    Text("No shared pictures to review.").foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("Shared screenshots")
+        JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
+                    pendingScreenshots: sharedScreenshotCount,
+                    screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
+            sharedScreenshotList(planets: planets)
         }
+    }
+
+    private var sharedScreenshotCount: Int {
+        guard !loading && !sharedPicturesUnavailable else { return 0 }
+        return batches.reduce(0) { $0 + $1.pictures.count }
+    }
+
+    @ViewBuilder private var orbitSharedScreenshots: some View {
+        let count = sharedScreenshotCount
+        if count > 0 || (!loading && sharedPicturesUnavailable) {
+            Button { orbitDestination = .sharedScreenshots } label: {
+                let title = sharedPicturesUnavailable ? "Check shared screenshots" :
+                    "Review \(count.formatted()) shared \(count == 1 ? "screenshot" : "screenshots")"
+                OrbitHomeAction(title: title, symbol: "photo.on.rectangle")
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .accessibilityIdentifier("orbit-shared-screenshots")
+        }
+    }
+
+    private func sharedScreenshotList(planets: [FirstMoveView.Planet]) -> some View {
+        List {
+            sharedScreenshotRows(planets: planets)
+            if !loading && batches.isEmpty && !sharedPicturesUnavailable {
+                Text("No shared pictures to review.").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Shared screenshots")
     }
 
     private struct JournalRoom<Review: View>: View {
@@ -724,6 +753,8 @@ struct PlanetJournalView: View {
                 .onAppear { recentPlanet = planet }
         case .readingStatus:
             readingStatus(planets: planets)
+        case .sharedScreenshots:
+            sharedScreenshotList(planets: planets)
         case .place(let scope, let name, let place):
             DatedPages(scope: scope, name: name, startingAt: place)
         case nil:
