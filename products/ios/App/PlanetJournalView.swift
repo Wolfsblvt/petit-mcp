@@ -69,10 +69,9 @@ struct PlanetJournalView: View {
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
-    private struct BookScreenshotReview {
-        let scope: PlayGoalScope
-        let name: String
-        let place: String?
+    private enum BookScreenshotReview {
+        case inbox
+        case picture(scope: PlayGoalScope, name: String, place: String?)
     }
     @State private var bookScreenshotReview: BookScreenshotReview?
     @State private var phoneRoom: BookRoom?
@@ -412,7 +411,7 @@ struct PlanetJournalView: View {
                         .frame(maxWidth: .infinity)
                 }
                 if !showingCard && !showingPlanetOverview {
-                    orbitSharedScreenshots
+                    orbitSharedScreenshots { bookScreenshotReview = .inbox }
                 }
             }
             .frame(width: wide ? min(size.width * 0.43, 520) : nil, height: wide ? nil : stackHeight)
@@ -449,9 +448,7 @@ struct PlanetJournalView: View {
                     .allowsHitTesting(bookScreenshotReview == nil)
                     if let review = bookScreenshotReview {
                         NavigationStack {
-                            ScreenshotInbox(scope: review.scope, name: review.name, shared: nil, place: review.place, inBook: true) {
-                                bookScreenshotReview = nil
-                            }
+                            tabletScreenshotReview(review, planets: planets)
                         }
                     }
                 }
@@ -462,6 +459,25 @@ struct PlanetJournalView: View {
         .clipShape(edge)
         .overlay { edge.strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
         .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder private func tabletScreenshotReview(_ review: BookScreenshotReview,
+                                                      planets: [FirstMoveView.Planet]) -> some View {
+        switch review {
+        case .inbox:
+            sharedScreenshotList(planets: planets)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { bookScreenshotReview = nil }
+                            .accessibilityIdentifier("close-book-shared-screenshots")
+                    }
+                }
+        case .picture(let scope, let name, let place):
+            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place, inBook: true) {
+                bookScreenshotReview = nil
+            }
+        }
     }
 
     private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
@@ -486,7 +502,7 @@ struct PlanetJournalView: View {
                             .listStyle(.plain)
                     }
                     .clipped()
-                    orbitSharedScreenshots
+                    orbitSharedScreenshots { orbitDestination = .sharedScreenshots }
                     phoneRoomControls()
                 }
                 .environment(\.colorScheme, .dark)
@@ -634,10 +650,10 @@ struct PlanetJournalView: View {
         return batches.reduce(0) { $0 + $1.pictures.count }
     }
 
-    @ViewBuilder private var orbitSharedScreenshots: some View {
+    @ViewBuilder private func orbitSharedScreenshots(open: @escaping () -> Void) -> some View {
         let count = sharedScreenshotCount
         if count > 0 || (!loading && sharedPicturesUnavailable) {
-            Button { orbitDestination = .sharedScreenshots } label: {
+            Button(action: open) {
                 let title = sharedPicturesUnavailable ? "Check shared screenshots" :
                     "Review \(count.formatted()) shared \(count == 1 ? "screenshot" : "screenshots")"
                 OrbitHomeAction(title: title, symbol: "photo.on.rectangle")
@@ -1141,7 +1157,7 @@ struct PlanetJournalView: View {
             }
         case .journal:
             journalRoom(planets: planets) { scope, name, place in
-                bookScreenshotReview = .init(scope: scope, name: name, place: place)
+                bookScreenshotReview = .picture(scope: scope, name: name, place: place)
             }
         case .market:
             HomeShopView(screenshots: marketScreenshots)

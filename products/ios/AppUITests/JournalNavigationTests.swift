@@ -3944,6 +3944,9 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testScreenshotShortcutQueuesAnOriginalForReview() {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
         let app = XCUIApplication()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_SHARE_INBOX"] = UUID().uuidString
@@ -3951,8 +3954,21 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         let inbox = app.buttons["orbit-shared-screenshots"]
         guard inbox.waitForExistence(timeout: 12), inbox.isHittable else { return XCTFail(app.debugDescription) }
+        let journal = app.navigationBars["My journal"]
+        if isPad {
+            app.buttons["Journal"].firstMatch.tap()
+            XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        }
         inbox.tap()
-        XCTAssertTrue(app.navigationBars["Shared screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        let screenshots = app.navigationBars["Shared screenshots"]
+        XCTAssertTrue(screenshots.waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
+            XCTAssertLessThan(screenshots.frame.width, app.windows.firstMatch.frame.width, app.debugDescription)
+            app.buttons["close-book-shared-screenshots"].tap()
+            XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+            inbox.tap()
+        }
         let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review 1 picture")).firstMatch
         guard review.waitForExistence(timeout: 10), review.isHittable else { return XCTFail(app.debugDescription) }
         review.tap()
