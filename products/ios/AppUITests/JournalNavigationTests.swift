@@ -3102,9 +3102,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Reading status"].exists)
         let homeExpired = app.staticTexts["Expired " + homeEnd.formatted()]
         let boardCurrent = app.staticTexts["Recorded until " + boardEnd.formatted()]
-        for _ in 0..<4 where !boardCurrent.isHittable { app.swipeDown() }
-        XCTAssertTrue(homeExpired.waitForExistence(timeout: 8), app.debugDescription)
+        // Checking readings preserves the scroll position. The earlier home row can be
+        // outside the list's realized cells even while the buyer board is present.
+        for _ in 0..<4 where !boardCurrent.exists { app.collectionViews.firstMatch.swipeDown() }
         XCTAssertTrue(boardCurrent.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !homeExpired.exists { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssertTrue(homeExpired.waitForExistence(timeout: 8), app.debugDescription)
         let settings = app.buttons["Reading refresh settings"]
         for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
         XCTAssertTrue(settings.waitForExistence(timeout: 8))
