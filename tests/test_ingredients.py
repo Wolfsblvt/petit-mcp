@@ -429,7 +429,9 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             return {"dish": [{"ref": f"recipe.{n}", "name": {"eng": f"Dish {n}"}}],
                     "chef": level, "cookware": {"eng": station, "deu": "Topf" if station == "Cooking Pot" else "Ofen"}}
         rows = [row(1, 1), row(2, 1), row(3, 2), row(4, 3), row(5, 1, "Oven"), row(6, None)]
+        rows[1]["category"] = {"eng": "Signature"}
         rows[2].update(category={"eng": "Simple", "deu": "Einfach"}, type={"eng": "Soup"}, strength=30)
+        rows[5]["category"] = {"eng": "Simple"}
         calls = []
         async def catalogue_read(path, **params):
             calls.append((path, params))
@@ -449,13 +451,22 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["dishes"][0]["dish_type"], "Soup")
             self.assertEqual(result["dishes"][0]["strength"], 30)
             self.assertEqual(result["dishes"][1]["journal_state"], "unrecorded")
-            self.assertIsNone(result["dishes"][1]["category"])
+            self.assertEqual(result["dishes"][1]["category"], "Signature")
             self.assertIsNone(result["dishes"][1]["strength"])
             self.assertEqual(result["matching_or_unconfirmed"], 3)
             self.assertEqual(calls, [("/datasets/cooking", {"langs": "deu"}), ("/entities", {"ids": "recipe.3,recipe.2", "langs": "deu"})])
             page = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", offset=result["next_offset"])
             self.assertEqual(page["dishes"][0]["unconfirmed_conditions"], ["chef_level"])
             self.assertIsNone(page["next_offset"])
+            first = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", limit=1, category="Simple")
+            self.assertEqual((first["menu"]["category"], first["matching_or_unconfirmed"]), ("Simple", 2))
+            self.assertEqual(first["dishes"][0]["category"], "Einfach")
+            second = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", limit=1,
+                                                       offset=first["next_offset"], category="Simple")
+            self.assertEqual([dish["recipe_id"] for dish in second["dishes"]], ["recipe.6"])
+            self.assertIsNone(second["next_offset"])
+            bag = await server.find_dishes_from_my_bag("42", "one", category="Signature")
+            self.assertEqual((bag["status"], bag["menu"]["category"]), ("needs_bag_counts", "Signature"))
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "20"}):
             answer = await server.recipes.discoveries({}, 2, None, "eng", 8, 0)
             self.assertEqual(answer["retry_after"], "20")

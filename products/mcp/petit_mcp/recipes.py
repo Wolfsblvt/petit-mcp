@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -17,13 +17,14 @@ MAX_RECIPES = 20
 CraftingList = Annotated[dict[RecipeSlug, Annotated[int, Field(ge=1, strict=True)]], Field(min_length=1, max_length=MAX_RECIPES)]
 ChefLevel = Annotated[int, Field(ge=1, strict=True)]
 Cookware = Annotated[str, Field(min_length=1, max_length=100)]
+DishCategory = Literal["Simple", "Signature", "Banquet", "Secret", "Miracle Feast"]
 IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 
 
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
-                      ingredient_id: IngredientId | None = None) -> dict:
+                      ingredient_id: IngredientId | None = None, category: DishCategory | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
@@ -46,6 +47,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
         if not isinstance(row, dict) or not isinstance(row.get("dish"), list):
             skipped += 1
             continue
+        if category and localized(row.get("category"), "eng") != category:
+            continue
         station = localized(row.get("cookware"), language)
         english_station = localized(row.get("cookware"), "eng")
         known_stations = {name.casefold() for name in (station, english_station) if isinstance(name, str) and name}
@@ -55,7 +58,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
         level = level if type(level) is int and level > 0 else None
         if chef_level is not None and level is not None and chef_level < level:
             continue
-        category = localized(row.get("category"), language)
+        dish_category = localized(row.get("category"), language)
         dish_type = localized(row.get("type"), language)
         strength = row.get("strength")
         strength = strength if type(strength) is int and strength >= 0 else None
@@ -75,7 +78,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             if state == "discovered" and not include_discovered:
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
-                            "cookware": station, "category": category, "dish_type": dish_type, "strength": strength,
+                            "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
                             "journal_state": state, "unconfirmed_conditions": unknown})
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
@@ -228,27 +231,30 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
 
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
-                    *, reports: GiftReports | None = None) -> dict:
+                    *, category: DishCategory | None = None, reports: GiftReports | None = None) -> dict:
     """Keep the menu’s planet and applied filters with the result, including an empty bag."""
     if records is None:
-        page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id)
+        page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
+                                 category=category)
     else:
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   reports=reports)
+                                   category=category, reports=reports)
     return {**page, "role": {"uid": uid, "server": server},
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
-                     "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id}}
+                     "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id,
+                     **({"category": category} if category is not None else {})}}
 
 
 async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
-                        ingredient_id: IngredientId | None = None, *, reports: GiftReports | None = None) -> dict:
+                        ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
+                        reports: GiftReports | None = None) -> dict:
     """Compare alternative dishes separately against one planet's recorded bag."""
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
-                             ingredient_id=ingredient_id)
+                             ingredient_id=ingredient_id, category=category)
     if page["status"] != "ok":
         return page
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,

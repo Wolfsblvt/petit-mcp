@@ -3976,7 +3976,8 @@ async def browser_specimen():
                             "chef_level": 2, "cookware": "Oven"}
                     ideas = {"role": role, "menu": menu, "status": "ok", "dishes": [dish], "matching_or_unconfirmed": 1}
                     await deliver(id=request_id, result={"structuredContent": ideas})
-                    await frame.get_by_text("Ingredient, Chef Level and cookware").click()
+                    await frame.get_by_text("Dish filters", exact=True).click()
+                    await frame.get_by_label("Dish tier", exact=True).select_option("Signature")
                     await frame.get_by_label("Ingredient name or forage ID").fill("Pear")
                     await frame.get_by_label("Chef Level", exact=True).fill("2")
                     await frame.get_by_label("Cookware", exact=True).fill("Oven")
@@ -3987,7 +3988,9 @@ async def browser_specimen():
                     await deliver(id=request_id, result={"structuredContent": {"status": "ok", "matched": {"Pear": pear}}})
                     request_id, args = await dish_request(3, "plan_dish_discoveries")
                     assert args["ingredient_id"] == pear["id"] and args["chef_level"] == 2 and args["cookware"] == "Oven"
-                    filtered = {**menu, "ingredient_id": pear["id"], "chef_level": 2, "cookware": "Oven"}
+                    assert args["category"] == "Signature"
+                    filtered = {**menu, "ingredient_id": pear["id"], "chef_level": 2, "cookware": "Oven",
+                                "category": "Signature"}
                     await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": filtered,
                         "ingredient": {"item": pear}, "dishes": [{**dish, "ingredient_match": "ingredient_label"}]}})
                     await frame.get_by_text("Pear Tart", exact=True).click()
@@ -4090,7 +4093,7 @@ async def browser_specimen():
                     await page.evaluate("requests.splice(6)")
                     await frame.get_by_role("button", name="Compare with my bag").click()
                     request_id, args = await dish_request(7, "find_dishes_from_my_bag")
-                    assert args["limit"] == 6 and args["ingredient_id"] == pear["id"]
+                    assert args["limit"] == 6 and args["ingredient_id"] == pear["id"] and args["category"] == "Signature"
                     await deliver(id=request_id, result={"structuredContent": ideas})
                     await frame.get_by_text("Couldn’t confirm this menu.", exact=False).wait_for()
                     await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
@@ -4242,6 +4245,26 @@ async def browser_specimen():
                     assert args == {**role, "language": "eng", "crafts_by_recipe": {"toast": 1}}
                     await deliver(id=request_id, result={"structuredContent": await picnic_call(plan_crafting_session, args)})
                     await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
+
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**ideas,
+                        "menu": filtered, "ingredient": {"item": pear}, "next_offset": 8}})
+                    await frame.get_by_role("button", name="Next dishes").click()
+                    request_id, args = await dish_request(23, "plan_dish_discoveries")
+                    assert args["offset"] == 8 and args["category"] == "Signature"
+                    await deliver(id=request_id, result={"structuredContent": {**ideas,
+                        "menu": {**filtered, "offset": 8}, "ingredient": {"item": pear}}})
+                    await frame.get_by_text("Dish filters", exact=True).click()
+                    tier = frame.get_by_label("Dish tier", exact=True)
+                    assert await tier.input_value() == "Signature"
+                    await tier.select_option("")
+                    await frame.get_by_role("button", name="Apply filters").click()
+                    request_id, args = await dish_request(24, "plan_dish_discoveries")
+                    assert args["offset"] == 0 and "category" not in args
+                    unfiltered = {key: value for key, value in filtered.items() if key != "category"}
+                    await deliver(id=request_id, result={"structuredContent": {**ideas,
+                        "menu": unfiltered, "ingredient": {"item": pear}}})
+                    await frame.get_by_text("Pear Tart", exact=True).wait_for()
+
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": ideas})
                     await frame.get_by_text("Discover a dish", exact=True).wait_for()
                     assert await selected.is_hidden()

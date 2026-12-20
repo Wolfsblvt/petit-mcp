@@ -6,7 +6,7 @@
         <button id="mode" class="goal-choice" type="button"></button>
       </div>
       <details id="dish-filters">
-        <summary>Ingredient, Chef Level and cookware</summary>
+        <summary>Dish filters</summary>
         <form id="menu-form">
           <fieldset id="counts" class="goal-choice">
             <label for="ingredient">Ingredient name or forage ID</label>
@@ -14,6 +14,15 @@
             <label>Chef Level <input id="chef" type="number" inputmode="numeric" min="1" step="1" placeholder="Any"></label>
             <label for="cookware">Cookware</label>
             <input id="cookware" maxlength="100" placeholder="Any cookware">
+            <label for="dish-category">Dish tier</label>
+            <select id="dish-category">
+              <option value="">Any tier</option>
+              <option>Simple</option>
+              <option>Signature</option>
+              <option>Banquet</option>
+              <option>Secret</option>
+              <option>Miracle Feast</option>
+            </select>
             <div class="options"><button type="submit">Apply filters</button></div>
             <div id="ingredients" class="options"></div>
           </fieldset>
@@ -61,6 +70,9 @@
       options.replaceChildren();
       const filters = {...menu, offset: 0, chef_level: byId("chef").valueAsNumber || null,
         cookware: byId("cookware").value.trim() || null};
+      const category = byId("dish-category").value;
+      if (category) filters.category = category;
+      else delete filters.category;
       const apply = id => changeMenu(role, {...filters, ingredient_id: id}, cooking);
       if (query && query === originalIngredient) return apply(menu.ingredient_id);
       if (!query || /^forage\.[0-9]{1,24}$/.test(query)) return apply(query || null);
@@ -192,7 +204,7 @@
       byId("card").hidden = false;
       byId("kitchen-source").textContent = "Miracle Parade · " + role.uid + " · " + role.server;
       byId("menu-title").textContent = bag ? "What can I cook?" : "Discover a dish";
-      const filters = [ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level, menu.cookware].filter(Boolean);
+      const filters = [menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level, menu.cookware].filter(Boolean);
       byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately, including known dishes."
         : "Wanted dishes come first among confirmed matches."].join(" · ");
       const mode = byId("mode");
@@ -202,6 +214,7 @@
       byId("ingredient").value = ingredient ?? "";
       byId("chef").value = menu.chef_level ?? "";
       byId("cookware").value = menu.cookware ?? "";
+      byId("dish-category").value = menu.category ?? "";
       byId("ingredients").replaceChildren();
       byId("dish-filters").open = false;
       byId("menu-form").oninput = () => byId("ingredients").replaceChildren();
