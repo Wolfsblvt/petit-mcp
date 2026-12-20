@@ -1241,9 +1241,21 @@ final class JournalNavigationTests: XCTestCase {
         input.tap()
         input.typeText(words)
         XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12))
+        let orbit = app.staticTexts["orbit-planet-name"]
+        let reviewHeading = app.staticTexts["Add screenshots"]
+        func expectBookBesideOrbit(_ beside: Bool) {
+            let arranged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard orbit.exists && reviewHeading.exists else { return false }
+                return (reviewHeading.frame.midX > orbit.frame.midX) == beside
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [arranged], timeout: 10), .completed, app.debugDescription)
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.exists, app.debugDescription)
+        expectBookBesideOrbit(false)
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
             device.orientation = orientation
             expectOrientation(landscape: orientation == .landscapeLeft)
+            expectBookBesideOrbit(orientation == .landscapeLeft)
             XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(input.value as? String, words)
             XCTAssertTrue(app.buttons["close-screenshot-import"].exists, app.debugDescription)

@@ -69,6 +69,7 @@ struct PlanetJournalView: View {
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
+    @State private var wideBookWindow: Bool?
     private enum BookScreenshotReview {
         case inbox
         case picture(scope: PlayGoalScope, name: String, place: String?)
@@ -168,6 +169,15 @@ struct PlanetJournalView: View {
                         self.phoneRoom = nil
                     }
                 }
+            }
+            .background {
+                // Measure the window behind the keyboard. The book still lays out its
+                // contents in the smaller usable space while the player is typing.
+                Color.clear
+                    .onGeometryChange(for: Bool.self, of: { Self.prefersWideBook($0.size) }) {
+                        wideBookWindow = $0
+                    }
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
             .navigationBarTitleDisplayMode(.inline)
@@ -399,7 +409,7 @@ struct PlanetJournalView: View {
 
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
                             initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
-        let wide = size.width >= 860 && size.width >= size.height * 1.05
+        let wide = wideBookWindow ?? Self.prefersWideBook(size)
         let stackHeight = min(size.height * 0.44, 380)
         let portraitCover = !wide && cardInBook
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
@@ -422,6 +432,10 @@ struct PlanetJournalView: View {
         .padding(12)
         .background { OrbitPalette.sky.ignoresSafeArea() }
         .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    private nonisolated static func prefersWideBook(_ size: CGSize) -> Bool {
+        size.width >= 860 && size.width >= size.height * 1.05
     }
 
     private func tabletBookPages(cardInBook: Bool, planets: [FirstMoveView.Planet],
