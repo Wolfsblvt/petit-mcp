@@ -389,6 +389,35 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testPhoneKeepsTheSelectedRoomAcrossWidthChanges() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .portrait
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launch()
+        let window = app.windows.firstMatch
+        XCTAssertLessThan(window.frame.width, 600)
+        openJournalRow("Market", in: app)
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+
+        device.orientation = .landscapeLeft
+        let wide = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in window.frame.width >= 600 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [wide], timeout: 12), .completed, app.debugDescription)
+        let almanac = app.buttons["Almanac"].firstMatch
+        XCTAssertTrue(almanac.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].firstMatch.isSelected, app.debugDescription)
+        almanac.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+
+        device.orientation = .portrait
+        let narrow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in window.frame.width < 600 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [narrow], timeout: 12), .completed, app.debugDescription)
+        XCTAssertTrue(app.buttons["Return to Orbit"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
+    }
+
     func testOrbitOpensEachPrimaryRoomIndependently() {
         continueAfterFailure = false
         let app = XCUIApplication()

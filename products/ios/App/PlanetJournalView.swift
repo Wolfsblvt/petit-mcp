@@ -69,6 +69,7 @@ struct PlanetJournalView: View {
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
+    @State private var bookRoomWasOpened = false
     @State private var wideBookWindow: Bool?
     private enum BookScreenshotReview {
         case inbox
@@ -163,10 +164,15 @@ struct PlanetJournalView: View {
                 .sheet(isPresented: Binding(get: { showingPlanetOverview && !cardInBook }, set: { showingPlanetOverview = $0 })) {
                     planetOverview(planets: planets, initial: initial, inBook: false)
                 }
-                .onChange(of: geometry.size.width >= 600) { isWide in
-                    if isWide, let phoneRoom {
-                        bookRoom = phoneRoom
-                        self.phoneRoom = nil
+                .onChange(of: geometry.size.width >= 600) { showsBook in
+                    if showsBook {
+                        bookRoomWasOpened = phoneRoom != nil
+                        if let phoneRoom {
+                            bookRoom = phoneRoom
+                            self.phoneRoom = nil
+                        }
+                    } else if bookRoomWasOpened {
+                        phoneRoom = bookRoom
                     }
                 }
             }
@@ -638,6 +644,7 @@ struct PlanetJournalView: View {
     }
 
     @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet],
+        showHeading: Bool = true,
         openInBook: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = nil) -> some View {
         if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
             Section {
@@ -657,7 +664,7 @@ struct PlanetJournalView: View {
                         }
                 }
             } header: {
-                Text("Shared screenshots")
+                if showHeading { Text("Shared screenshots") }
             } footer: {
                 if sharedPicturesUnavailable {
                     Text("You can still use Add screenshots to choose pictures from Photos or Files.")
@@ -702,7 +709,7 @@ struct PlanetJournalView: View {
     private func sharedScreenshotList(planets: [FirstMoveView.Planet],
         openInBook: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = nil) -> some View {
         List {
-            sharedScreenshotRows(planets: planets, openInBook: openInBook)
+            sharedScreenshotRows(planets: planets, showHeading: false, openInBook: openInBook)
             if !loading && batches.isEmpty && !sharedPicturesUnavailable {
                 Text("No shared pictures to review.").foregroundStyle(.secondary)
             }
@@ -1162,7 +1169,7 @@ struct PlanetJournalView: View {
                 Button {
                     showingCard = false
                     showingPlanetOverview = false
-                    bookRoom = room
+                    selectBookRoom(room)
                 } label: {
                     Label(room.rawValue, systemImage: room.symbol)
                         .font(.subheadline.weight(.semibold))
@@ -1212,6 +1219,11 @@ struct PlanetJournalView: View {
             orbitReadingRevision += 1
             reloadPictures()
         }
+    }
+
+    private func selectBookRoom(_ room: BookRoom) {
+        bookRoomWasOpened = true
+        bookRoom = room
     }
 
     private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
@@ -1333,11 +1345,11 @@ struct PlanetJournalView: View {
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        prominentVisitCue: !reviewingPicture,
                        openToday: {
-                           if bookNavigation { bookRoom = .today }
+                           if bookNavigation { selectBookRoom(.today) }
                            else { setPhoneRoom(.today) }
                        },
                        openMarket: {
-                           if bookNavigation { bookRoom = .market }
+                           if bookNavigation { selectBookRoom(.market) }
                            else { setPhoneRoom(.market) }
                        },
                        pullToAsk: !bookNavigation && canAskSprout ? { orbitDestination = .sprout(focusDraft: true) } : nil,
