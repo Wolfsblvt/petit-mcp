@@ -20,7 +20,9 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             if kind == "neighbor":
                 return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": resident}
             i = slug.removeprefix("dish-")
-            return {"status": "ok", "data": {"kind": "recipe", "id": f"recipe.{i}", "dish": {"slots": [
+            return {"status": "ok", "data": {"kind": "recipe", "id": f"recipe.{i}", "dish": {
+                "source": {"type": "neighbor", "neighbor": {"id": "neighbor.1", "name": {"eng": "Aster"}}},
+                "slots": [
                 {"label": "Fruit", "qty": 2, "options": [{"fits": [{"id": f"forage.{i}"}]}]}
             ]}}}
 
@@ -47,6 +49,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         ready, short = included["cooking"]["dishes"]
         self.assertEqual((ready["recipe_id"], ready["reaction"], ready["journal_state"], ready["stock_status"]),
                          ("recipe.1", "loved", "discovered", "covered_by_recorded_counts"))
+        self.assertEqual(ready["recipe_source"]["neighbor"]["id"], "neighbor.1")
         self.assertEqual((short["recipe_id"], short["reaction"], short["journal_state"], short["stock_status"]),
                          ("recipe.2", "liked", "unrecorded", "need_more_ingredients"))
 

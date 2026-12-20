@@ -4,10 +4,30 @@ from datetime import datetime
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import recipes, visits
+from petit_mcp import recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_chef_progress_uses_the_next_levels_requirement_and_does_not_skip_missing_levels(self):
+        rows = [
+            {"level": 4, "requirement": "Current requirement", "unlocks": "Current unlock"},
+            {"level": 5, "requirement": "Next requirement", "unlocks": "Next unlock"},
+            {"level": 7, "unlocks": "Later unlock"},
+        ]
+        def table(path, **params):
+            self.assertEqual((path, params), ("/datasets/cooking", {"langs": "eng"}))
+            return {"status": "ok", "source": "fixture",
+                    "data": {"sections": [{"id": "chef-levels", "rows": rows}]}}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=table):
+            _, answer = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 4})
+            _, missing = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 5})
+        self.assertEqual(answer["next"], {"level": 5, "title": None, "requirement": "Next requirement",
+                                          "unlocks": "Next unlock"})
+        self.assertEqual(answer["current"]["requirement"], "Current requirement")
+        self.assertIsNone(missing["next"])
+        self.assertEqual(missing["highest_listed_level"], 7)
+
     async def test_pantry_compares_each_dish_against_the_same_counts(self):
         foods = ["stew", "tea", "cakes", "pie", "toast"]
         rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}

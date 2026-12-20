@@ -675,6 +675,13 @@ def list_collection_entries(uid: PlanetUid | None = None, server: Region | None 
     return {**page, "category": category, "state": state, "offset": offset}
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_chef_progress(chef_level: recipes.ChefLevel, language: Language = "eng") -> dict[str, Any]:
+    """Find what it takes to reach the next Chef Level and what it unlocks. Use the level the player sees in game.
+    For particular undiscovered dishes, follow with plan_dish_discoveries using their current level and cookware."""
+    return await recipes.chef_progress(chef_level, language)
+
+
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
