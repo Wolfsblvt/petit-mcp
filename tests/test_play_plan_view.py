@@ -3918,6 +3918,32 @@ async def browser_specimen():
                     assert await wanted.input_value() == "Tea"
                     assert await open_check_in.is_visible()
 
+                    # The crop slip can change quantity without a tool call. Expiring the board removes
+                    # the code and leaves the separately dated home bid until its own turnover.
+                    buyer_tool = {tool.name: tool for tool in (await client.list_tools()).tools}["find_crop_buyers"]
+                    source = (await client.read_resource(buyer_tool.meta["ui"]["resourceUri"])).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    now = await iframe.evaluate("f => Math.floor(f.contentWindow.Date.now() / 1000)")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "status": "ok", "crop": "Wheat", "item_id": "14", "quantity": 3,
+                        "home_unit_bid": 10, "home_period_ends_unix": now + 240, "home_observed_at": observed,
+                        "board_compared": True, "board_display": {"period_ends_unix": now + 120},
+                        "observed_at": refreshed_at, "best_with_visit_code": {"unit_bid": 14, "visit_code": "Sample"},
+                    }})
+                    await frame.get_by_role("heading", name="42 Dough on a visit").wait_for()
+                    await frame.get_by_role("button", name="Sell one more").click()
+                    await frame.get_by_role("heading", name="56 Dough on a visit").wait_for()
+                    assert await frame.get_by_role("button", name="Copy code for Sample").is_visible()
+                    await page.clock.fast_forward(130_000)
+                    await frame.get_by_role("heading", name="40 Dough at home").wait_for()
+                    assert not await frame.get_by_role("button", name="Copy code for Sample").count()
+                    await page.clock.fast_forward(120_000)
+                    await frame.get_by_role("heading", name="No current price confirmed").wait_for()
+                    assert await frame.get_by_role("button", name="Sell one more").is_hidden()
+                    assert await page.evaluate("requests.length") == 0
+
                     # Check an empty bag, then browse, filter and scale one dish without changing any records.
                     role = {"uid": "123", "server": "garden"}
                     empty = await client.call_tool("find_dishes_from_my_bag", role)

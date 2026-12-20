@@ -74,6 +74,7 @@ READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorl
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
+CROP_QUOTE_VIEW = "ui://petit-planet/crop-quote-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
@@ -1100,14 +1101,15 @@ async def assess_home_crop_bids(language: Language = "eng") -> dict:
     return with_market_warning(await crop_prices.home_bids(shop, language), shop)
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(title="Compare crop bids", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
     home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip."""
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
-    return with_market_warning(buyer_comparison(shop, board, crop, quantity, limit), shop, board)
+    result = with_market_warning(buyer_comparison(shop, board, crop, quantity, limit), shop, board)
+    return {**result, "market_refresh_available": collector_refresh_available(private_dir())}
 
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
@@ -1621,6 +1623,11 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def changes_view() -> str:
         """Compare independently dated planet and shop readings in a compatible assistant."""
         return _assistant_card("changes.html")
+
+    @app.resource(CROP_QUOTE_VIEW, title="Crop price estimate", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
+    def crop_quote_view() -> str:
+        """Recalculate a crop quote locally until its dated prices expire."""
+        return _assistant_card("crop-quote.html")
 
     @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def seed_view() -> str:
