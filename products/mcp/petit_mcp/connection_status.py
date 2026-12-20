@@ -116,7 +116,10 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
     observations = {"planet_cards": cards, "market_views": market,
                     "web_check_in_observed_at": web["observed_at"] if web else None}
     latest_readings = {source: max(map(datetime.fromisoformat, reading_times(observations, source).values()), default=None)
-                       for source in LOGIN_ACTIONS}
+                       for source in ("planet_card", "web_check_in")}
+    # A board can advance independently of the personal shop; only the shop confirms recovery for this source.
+    shop_at = market["shop"].get("observed_at")
+    latest_readings["market"] = datetime.fromisoformat(shop_at) if shop_at else None
     reconnect = []
     for name, attempts in (("local_refresh", local), ("collector_refresh", upstream)):
         imported = name == "collector_refresh"

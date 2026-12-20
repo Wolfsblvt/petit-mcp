@@ -476,6 +476,35 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(recovered["collector_refresh"]["web_check_in"]["reading_after_attempt"])
             self.assertNotIn("reconnect_actions", recovered)
 
+    def test_new_market_board_does_not_confirm_personal_shop_reconnect(self):
+        from petit_mcp.transfer import ingest_packet
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"market": {"status": "sign_in_required",
+                                                      "finished_at": "2026-03-02T10:00:00Z"}}}
+            ingest_packet(packet, path, from_pipe=True)
+
+            def save(kind, day):
+                (path / f"{kind}.json").write_text(json.dumps({
+                    "kind": kind, "source": "Starmigo", "visit": str(day), "facts": {},
+                    "observed_at": f"2026-03-0{day}T10:00:00Z"}), encoding="utf-8")
+
+            save("shop", 1)
+            save("crop_list", 3)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                board_only = get_connection_status()
+                save("shop", 4)
+                recovered = get_connection_status()
+
+            self.assertEqual(board_only["market_views"]["crop_list"]["observed_at"], "2026-03-03T10:00:00Z")
+            self.assertIn("action", board_only["collector_refresh"]["market"])
+            self.assertNotIn("reading_after_attempt", board_only["collector_refresh"]["market"])
+            self.assertTrue(recovered["collector_refresh"]["market"]["reading_after_attempt"])
+            self.assertNotIn("action", recovered["collector_refresh"]["market"])
+            self.assertFalse(recovered["market_views"]["crop_list"]["same_visit_as_shop"])
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
