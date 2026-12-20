@@ -77,6 +77,8 @@ struct PlanetJournalView: View {
         case shared(SharedScreenshots.Batch, FirstMoveView.Planet?, returnToInbox: Bool)
     }
     @State private var bookScreenshotReview: BookScreenshotReview?
+    @State private var bookPageFrame: CGRect?
+    @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
     @Namespace private var phonePlanetGeometry
     private let phoneDockHeight: CGFloat = 56
@@ -152,7 +154,7 @@ struct PlanetJournalView: View {
             GeometryReader { geometry in
                 let showsBook = geometry.size.width >= 600
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
-                Group {
+                ZStack {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
                                    initial: initial, marketScreenshots: marketScreenshots)
@@ -162,22 +164,19 @@ struct PlanetJournalView: View {
                             .allowsHitTesting(bookScreenshotReview == nil)
                             .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
                     }
-                }
-                .overlayPreferenceValue(ScreenshotReviewBounds.self) { bounds in
                     if let review = bookScreenshotReview {
-                        GeometryReader { overlay in
-                            // Keep the editor mounted while the window moves between the book pane and the outer screen.
-                            let frame = bounds.map { overlay[$0] } ?? overlay.frame(in: .local)
-                            screenshotReview(review, planets: planets)
-                                .frame(width: frame.width, height: frame.height)
-                                .background {
-                                    if !showsBook { OrbitPalette.night }
-                                }
-                                .position(x: frame.midX, y: frame.midY)
-                        }
-                        .environment(\.colorScheme, .dark)
+                        // The book and Orbit can change layout without replacing this editor or its selected picture.
+                        let frame = (showsBook ? bookPageFrame : nil) ?? CGRect(origin: .zero, size: geometry.size)
+                        screenshotReview(review, planets: planets)
+                            .frame(width: frame.width, height: frame.height)
+                            .background {
+                                if !showsBook { OrbitPalette.night }
+                            }
+                            .position(x: frame.midX, y: frame.midY)
+                            .environment(\.colorScheme, .dark)
                     }
                 }
+                .coordinateSpace(name: journalWindowSpace)
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
                     planetCard(inBook: false)
                 }
@@ -486,7 +485,9 @@ struct PlanetJournalView: View {
                 .opacity(bookScreenshotReview == nil ? 1 : 0)
                 .accessibilityHidden(bookScreenshotReview != nil)
                 .allowsHitTesting(bookScreenshotReview == nil)
-                .anchorPreference(key: ScreenshotReviewBounds.self, value: .bounds) { $0 }
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(journalWindowSpace)) }) {
+                    bookPageFrame = $0
+                }
             }
         }
         .padding(8)
@@ -494,13 +495,6 @@ struct PlanetJournalView: View {
         .clipShape(edge)
         .overlay { edge.strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
         .environment(\.colorScheme, .dark)
-    }
-
-    private struct ScreenshotReviewBounds: PreferenceKey {
-        static var defaultValue: Anchor<CGRect>? { nil }
-        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-            value = nextValue() ?? value
-        }
     }
 
     @ViewBuilder private func screenshotReview(_ review: BookScreenshotReview,
