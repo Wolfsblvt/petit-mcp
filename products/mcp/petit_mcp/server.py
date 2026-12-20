@@ -666,26 +666,30 @@ def list_collection_entries(uid: PlanetUid | None = None, server: Region | None 
 async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
-                                ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
-    """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
+                                ingredient_id: recipes.IngredientId | None = None,
+                                category: recipes.DishCategory | None = None) -> dict[str, Any]:
+    """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
+    or by a forage ingredient ID. An unrecorded dish may already be known in game.
     Check ingredient labels against plan_recipe before assuming a grade fits."""
     states = journal().recipe_collection_states(uid, server)
-    return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
+    return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
+                                   category=category)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                   cookware: recipes.Cookware | None = None, language: Language = "eng",
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
-                                  ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
+                                  ingredient_id: recipes.IngredientId | None = None,
+                                  category: recipes.DishCategory | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-    Optionally filter by a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+    Optionally filter by category or a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
     book = journal()
     return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   reports=visits.GiftReports(book.gift_times(uid, server)))
+                                   category=category, reports=visits.GiftReports(book.gift_times(uid, server)))
 
 
 @mcp.tool(annotations=READ_SOURCE)
