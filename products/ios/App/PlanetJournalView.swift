@@ -81,7 +81,12 @@ struct PlanetJournalView: View {
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
     @Namespace private var phonePlanetGeometry
+    @State private var phoneOrbitFrame: CGRect?
+    @State private var phonePlanetFlight: UUID?
     private let phoneDockHeight: CGFloat = 56
+    private let phoneDockInset: CGFloat = 16
+    private let phoneDockPlanetTarget: CGFloat = 48
+    private let phoneDockPlanetSize: CGFloat = 40
     @GestureState private var todayPull: CGFloat = 0
     @GestureState private var todayClosePull: CGFloat = 0
 
@@ -553,11 +558,31 @@ struct PlanetJournalView: View {
                     phoneRoomControls()
                 }
                 .environment(\.colorScheme, .dark)
-                .transition(.identity)
+                .transition(.opacity)
+            }
+            if let phoneOrbitFrame, !reduceMotion {
+                movingPhonePlanet(from: phoneOrbitFrame, shaded: planets.isEmpty && !loading && errorMessage == nil)
+                    .zIndex(3)
             }
         }
+        .coordinateSpace(name: phonePlanetGeometry)
         .clipped()
         .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
+    }
+
+    private func movingPhonePlanet(from orbit: CGRect, shaded: Bool) -> some View {
+        let docked = phoneRoom != nil
+        let size = docked ? CGSize(width: phoneDockPlanetSize, height: phoneDockPlanetSize) : orbit.size
+        let x = docked ? phoneDockInset + phoneDockPlanetTarget / 2 : orbit.midX
+        let y = docked ? phoneDockHeight / 2 : orbit.midY
+        return OrbitLandscape(rotation: docked ? 0 : orbitBearing, shaded: !docked && shaded,
+                              shadowRadius: docked ? 0 : 20)
+            .opacity(phonePlanetFlight == nil ? 0 : 1)
+            .animation(nil, value: phonePlanetFlight)
+            .frame(width: size.width, height: size.height)
+            .position(x: x, y: y)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
@@ -1223,13 +1248,32 @@ struct PlanetJournalView: View {
 
     private func setPhoneRoom(_ room: BookRoom?) {
         guard orbitDestination == nil else { return }
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.16) : .easeInOut(duration: 0.42)) {
-            phoneRoom = room
+        let duration = reduceMotion ? 0.16 : 0.42
+        let animation = Animation.easeInOut(duration: duration)
+        if !reduceMotion, (phoneRoom == nil) != (room == nil), let phoneOrbitFrame, !phoneOrbitFrame.isEmpty {
+            // A stable foreground copy travels while the Orbit list and book exchange places below it.
+            let flight = UUID()
+            phonePlanetFlight = flight
+            if #available(iOS 17, *) {
+                withAnimation(animation) { phoneRoom = room } completion: { finishPhonePlanetFlight(flight) }
+            } else {
+                withAnimation(animation) { phoneRoom = room }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(duration))
+                    finishPhonePlanetFlight(flight)
+                }
+            }
+        } else {
+            withAnimation(animation) { phoneRoom = room }
         }
         if room == nil {
             orbitReadingRevision += 1
             reloadPictures()
         }
+    }
+
+    private func finishPhonePlanetFlight(_ flight: UUID) {
+        if phonePlanetFlight == flight { phonePlanetFlight = nil }
     }
 
     private func selectBookRoom(_ room: BookRoom) {
@@ -1307,9 +1351,10 @@ struct PlanetJournalView: View {
             } label: {
                 Image("OrbitWorld")
                     .resizable().scaledToFit()
-                    .modifier(OrbitPlanetGeometry(namespace: reduceMotion ? nil : phonePlanetGeometry))
-                    .frame(width: 40, height: 40)
-                    .frame(width: 48, height: 48)
+                    .opacity(phonePlanetFlight == nil || reduceMotion ? 1 : 0)
+                    .animation(nil, value: phonePlanetFlight)
+                    .frame(width: phoneDockPlanetSize, height: phoneDockPlanetSize)
+                    .frame(width: phoneDockPlanetTarget, height: phoneDockPlanetTarget)
                     .background(OrbitPalette.sky, in: Circle())
             }
             .buttonStyle(.plain)
@@ -1331,9 +1376,10 @@ struct PlanetJournalView: View {
                         }
                     })
                 .accessibilityHidden(true)
-            Color.clear.frame(width: 48, height: 48).allowsHitTesting(false).accessibilityHidden(true)
+            Color.clear.frame(width: phoneDockPlanetTarget, height: phoneDockPlanetTarget)
+                .allowsHitTesting(false).accessibilityHidden(true)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, phoneDockInset)
         .frame(height: phoneDockHeight)
         .background(.regularMaterial)
         .offset(y: reduceMotion ? 0 : min(todayClosePull * 0.25, 18))
@@ -1352,7 +1398,9 @@ struct PlanetJournalView: View {
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening,
                        landscapeHeight: firstEvening && !bookNavigation ? landscapeHeight - 28 : landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
-                       planetGeometry: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
+                       planetCoordinateSpace: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
+                       hidesPlanetArtwork: !bookNavigation && !reduceMotion && phonePlanetFlight != nil,
+                       planetFrameChanged: { phoneOrbitFrame = $0 },
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        prominentVisitCue: !reviewingPicture,
                        openToday: {

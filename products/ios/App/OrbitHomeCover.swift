@@ -134,7 +134,9 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
     var openingHeight: CGFloat?
-    var planetGeometry: Namespace.ID?
+    var planetCoordinateSpace: Namespace.ID?
+    var hidesPlanetArtwork = false
+    var planetFrameChanged: (CGRect) -> Void = { _ in }
     var showVisitCue = false
     var prominentVisitCue = true
     let openToday: () -> Void
@@ -294,11 +296,15 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             ZStack {
                 orbitRing(diameter: diameter, front: false)
                     .position(center)
-                OrbitLandscape(rotation: bearing + drag)
-                    .modifier(OrbitPlanetGeometry(namespace: planetGeometry))
+                OrbitLandscape(rotation: bearing + drag, shaded: firstEvening)
+                    .opacity(hidesPlanetArtwork ? 0 : 1)
+                    .animation(nil, value: hidesPlanetArtwork)
                     .frame(width: diameter * 1.22, height: diameter * 1.22)
-                    .saturation(firstEvening ? 0.35 : 1)
-                    .colorMultiply(firstEvening ? Color(red: 0.60, green: 0.65, blue: 0.86) : .white)
+                    .onGeometryChange(for: CGRect?.self, of: { [planetCoordinateSpace] proxy in
+                        planetCoordinateSpace.map { proxy.frame(in: .named($0)) }
+                    }) { frame in
+                        if let frame { planetFrameChanged(frame) }
+                    }
                     .position(center)
                     .accessibilityHidden(true)
                 orbitRing(diameter: diameter, front: true)
@@ -496,22 +502,11 @@ private struct OrbitMarketRing: View {
     }
 }
 
-/// Links the compact opening artwork to its dock position when the book opens.
-struct OrbitPlanetGeometry: ViewModifier {
-    let namespace: Namespace.ID?
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if let namespace {
-            content.matchedGeometryEffect(id: "orbit-planet", in: namespace)
-        } else {
-            content
-        }
-    }
-}
-
 /// Original cover artwork. Turning the orbit moves remembered places, rather than claiming to map game terrain.
-private struct OrbitLandscape: View {
+struct OrbitLandscape: View {
     let rotation: Double
+    var shaded = false
+    var shadowRadius: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -519,6 +514,8 @@ private struct OrbitLandscape: View {
             .resizable()
             .scaledToFit()
             .rotation3DEffect(.degrees(reduceMotion ? 0 : sin(rotation) * 7), axis: (x: 0, y: 1, z: 0))
-            .shadow(color: Color(red: 0.14, green: 0.57, blue: 0.53).opacity(0.4), radius: 20)
+            .saturation(shaded ? 0.35 : 1)
+            .colorMultiply(shaded ? Color(red: 0.60, green: 0.65, blue: 0.86) : .white)
+            .shadow(color: Color(red: 0.14, green: 0.57, blue: 0.53).opacity(0.4), radius: shadowRadius)
     }
 }
