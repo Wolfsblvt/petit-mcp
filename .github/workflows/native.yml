@@ -77,6 +77,21 @@ jobs:
             echo "Enter JournalNavigationTests method names separated by commas without spaces"
             exit 1
           fi
+          build_settings=()
+          if [[ ",$PHONE_TEST," == *,testDuoKeepsTheSelectedRoomAcrossHinge,* ]]; then
+            if [[ "$USE_DUO" != "true" ]]; then
+              echo "::error::Select the iPhone Duo simulator for its hinge journey."
+              exit 1
+            fi
+            export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+            if [[ ! -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ]]; then
+              echo "::error::Xcode 27.3 is required for the native iPhone Duo hinge test."
+              exit 1
+            fi
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+            xcodebuild -version
+            build_settings+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) JOURNAL_DUO_HINGE')
+          fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           if [[ "$USE_DUO" == "true" ]]; then
             if ! duo_type=$(xcrun simctl list devicetypes --json | jq -er '
@@ -126,6 +141,7 @@ jobs:
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 420 \
+            "${build_settings[@]}" \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/journal-test.log"
           for selected in "${selection[@]}"; do

@@ -418,6 +418,45 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
     }
 
+    #if JOURNAL_DUO_HINGE && targetEnvironment(simulator)
+    @MainActor
+    func testDuoKeepsTheSelectedRoomAcrossHinge() throws {
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
+        device.orientation = .portrait
+        hinge.angle = 0
+        defer { hinge.angle = 0 }
+
+        let app = XCUIApplication()
+        app.launch()
+        let window = app.windows.firstMatch
+        func expectBookWidth(wide: Bool) {
+            let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.exists && (window.frame.width >= 600) == wide
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 15), .completed, app.debugDescription)
+        }
+
+        expectBookWidth(wide: false)
+        openJournalRow("Market", in: app)
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+
+        hinge.angle = .pi
+        expectBookWidth(wide: true)
+        let almanac = app.buttons["Almanac"].firstMatch
+        XCTAssertTrue(almanac.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].firstMatch.isSelected, app.debugDescription)
+        almanac.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+
+        hinge.angle = 0
+        expectBookWidth(wide: false)
+        XCTAssertTrue(app.buttons["Return to Orbit"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
+    }
+    #endif
+
     func testOrbitOpensEachPrimaryRoomIndependently() {
         continueAfterFailure = false
         let app = XCUIApplication()
