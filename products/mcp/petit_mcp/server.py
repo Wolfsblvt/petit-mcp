@@ -730,9 +730,22 @@ async def plan_museum_donations(reports: hunting.DonationReports, source: Litera
                                 observed_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
     """Group visible Omni-Gallery donations by exhibit and find catch clues for creatures marked not donated.
     Map each readable creature name or exact catalogue ID to donated or not_donated. For a screenshot, give its capture
-    time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation. Nothing is saved."""
-    return {**await hunting.museum_donations(reports, language), "report_source": source,
-            "report_observed_at": observed_at.isoformat() if observed_at else None}
+    time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation.
+    Only on request, save journal_draft with remember_journal_page in the selected planet's journal. In a later chat,
+    search the same journal for Omni-Gallery donation report and use dated observations and any player corrections.
+    If undated reports disagree, confirm the status in game."""
+    plan = await hunting.museum_donations(reports, language)
+    captured = observed_at.isoformat() if observed_at else None
+    result = {**plan, "report_source": source, "report_observed_at": captured}
+    if plan["exhibits"]:
+        heading = "Screenshot transcription" if source == "screenshot" else "Player-reported donations"
+        lines = [f"- {row['name']} [{row['catalogue_id']}] — {row['donation_status'].replace('_', ' ')}"
+                 for group in plan["exhibits"] for row in group["creatures"]]
+        timing = f"Observed {captured}." if captured else "Observation time unknown."
+        result["journal_draft"] = {"title": "Omni-Gallery donation report", "happened_at": captured,
+                                   "agent_note": "\n".join([heading, timing, "", *lines, "",
+                                                             "Other creatures have unknown donation status."])}
+    return result
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
