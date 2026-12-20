@@ -182,11 +182,42 @@ struct ScreenshotInbox: View {
 
     var body: some View {
         if inBook {
-            contents.navigationBarBackButtonHidden()
+            // The book keeps its room stack mounted while reviewing. Keep the review's
+            // close action in the page so rotation cannot move it to the hidden stack.
+            VStack(spacing: 0) {
+                HStack {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 12)
+                    closeButton
+                }
+                .padding(.horizontal, 12)
+                contents
+            }
         } else {
             // Match the native sheet background and toolbar to the journal controls.
-            NavigationStack { contents }.preferredColorScheme(colorScheme)
+            NavigationStack {
+                contents
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { closeButton } }
+            }
+            .preferredColorScheme(colorScheme)
         }
+    }
+
+    private var title: String {
+        guard total > 1 else { return "Add screenshots" }
+        return selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots"
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Text("Close")
+                .frame(minWidth: inBook ? 44 : nil, minHeight: inBook ? 44 : nil)
+                .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("close-screenshot-import")
+        .disabled(reviewing || processing || writing)
     }
 
     private var contents: some View {
@@ -249,13 +280,6 @@ struct ScreenshotInbox: View {
                 batch
             }
         }
-        .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) {
-            Button("Close", action: close)
-                .accessibilityIdentifier("close-screenshot-import")
-                .disabled(reviewing || processing || writing)
-        } }
         .interactiveDismissDisabled(reviewing || processing || writing)
         .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }
         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
