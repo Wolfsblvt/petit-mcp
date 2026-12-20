@@ -1273,9 +1273,11 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
+    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict[str, Any]:
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
-        this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown."""
+        this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
+        For a listed recipe gift the player wants to cook, pass its recipe slug to plan_recipe_from_journal for the same
+        planet. Use find_stops for missing ingredients. Confirm recipe unlock and cookware separately from ingredient counts."""
         player = player_subject()
         return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
                                                 await journal.gift_times(player, uid, server))
