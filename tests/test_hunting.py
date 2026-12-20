@@ -7,6 +7,27 @@ from petit_mcp import hunting, server
 
 
 class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_report_comparison_uses_capture_time_and_keeps_unordered_conflicts_unknown(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 5)]
+        reports = [
+            {"observed_at": "2026-03-02T09:00:00Z", "source": "screenshot",
+             "reports": {"Fixture 1": "donated", "critter.2": "not_donated", "critter.3": "donated"}},
+            {"observed_at": "2026-03-01T10:00:00Z", "reports": {"critter.1": "not_donated"}},
+            {"observed_at": "2026-03-02T10:00:00+01:00", "reports": {"critter.2": "donated"}},
+            {"reports": {"Fixture 3": "not_donated"}},
+        ]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {"reports": reports})
+        fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertEqual(answer["reports_compared"], 4)
+        creature, = answer["exhibits"][0]["creatures"]
+        self.assertEqual((creature["catalogue_id"], creature["donation_status"], creature["sources"]),
+                         ("critter.1", "donated", ["screenshot"]))
+        self.assertIn("2026-03-02T09:00:00", creature["observed_at"])
+        self.assertEqual([(r["catalogue_id"], r["reason"]) for r in answer["unresolved"]],
+                         [("critter.2", "conflicting_status"), ("critter.3", "conflicting_status")])
+        self.assertNotIn("journal_draft", answer)
+
     async def test_only_confirmed_catalogue_matches_enter_the_exhibit_checklist(self):
         exhibit = {"label": {"eng": "Exhibit"}, "value": {"eng": "Aquarium · Lake", "deu": "Aquarium · See"}}
         activity = [{"seasons": ["summer"], "hours": [[8, 18]]}]
