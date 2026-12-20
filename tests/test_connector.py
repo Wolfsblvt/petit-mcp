@@ -103,7 +103,8 @@ class BrowserSignInTests(unittest.TestCase):
                 main()
             self.assertEqual(browser.call_args.args[0], [
                 str(executable), f"--user-data-dir={state / 'browser'}",
-                "--disable-sync", "--profile-directory=Default", "--no-first-run", "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
+                "--disable-sync", "--profile-directory=Default", "--restore-last-session", "--no-first-run",
+                "--new-window", MARKET_PAGE, CARD_PAGE, checkin.PAGE,
             ])
             collect_page.assert_not_called()
             refresh.assert_not_called()
@@ -121,7 +122,7 @@ class BrowserSignInTests(unittest.TestCase):
                     patch("petit_mcp.connect.os.kill", return_value=None), \
                     patch("petit_mcp.connect.subprocess.run") as browser:
                 with self.assertRaises(CollectorBrowserError) as problem:
-                    sign_in_browser(root, executable, [MARKET_PAGE])
+                    sign_in_browser(root, executable, [MARKET_PAGE], channel="chrome")
             self.assertEqual(problem.exception.status, "profile_in_use")
             browser.assert_not_called()
 
@@ -134,8 +135,15 @@ class BrowserSignInTests(unittest.TestCase):
             root = Path(work).resolve()
             executable = root / "chrome"
             executable.touch(mode=0o700)
+            tabs = root / "browser" / "Default" / "Sessions"
+            tabs.mkdir(parents=True)
+            previous = tabs / "Session_fixture"
+            previous.touch()
 
             def running_browser(args, **_):
+                self.assertIn("--restore-last-session", args)
+                self.assertFalse(tabs.exists())
+                self.assertEqual(args[-1], MARKET_PAGE)
                 with self.assertRaises(CollectorBrowserError) as problem:
                     with reserve_browser_profile(root):
                         self.fail("An automated visit entered during sign-in.")
@@ -145,11 +153,28 @@ class BrowserSignInTests(unittest.TestCase):
             with patch("petit_mcp.connect.subprocess.run", side_effect=running_browser) as browser:
                 with reserve_browser_profile(root):
                     with self.assertRaises(CollectorBrowserError) as problem:
-                        sign_in_browser(root, executable, [MARKET_PAGE])
+                        sign_in_browser(root, executable, [MARKET_PAGE], channel="chrome")
                     self.assertEqual(problem.exception.status, "profile_in_use")
                     browser.assert_not_called()
-                sign_in_browser(root, executable, [MARKET_PAGE])
+                    self.assertTrue(previous.is_file())
+                sign_in_browser(root, executable, [MARKET_PAGE], channel="chrome")
                 browser.assert_called_once()
+
+    def test_windows_default_reconnect_uses_edge_and_targets_only_the_selected_source(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            executable = root / "msedge.exe"
+            executable.touch()
+            argv = ["petit-connect", "--state-dir", str(root), "--planet-card", "--sign-in-browser", str(executable)]
+            with patch.object(sys, "argv", argv), patch.object(sys, "platform", "win32"), \
+                    patch("petit_mcp.connect.os.access", return_value=True), \
+                    patch("petit_mcp.connect.subprocess.run") as browser:
+                browser.return_value.returncode = 0
+                main()
+            self.assertEqual(browser.call_args.args[0], [
+                str(executable), f"--user-data-dir={root / 'browser'}", "--disable-sync", "--profile-directory=Default",
+                "--restore-last-session", "--no-first-run", "--new-window", CARD_PAGE,
+            ])
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
