@@ -102,12 +102,17 @@ struct PlanetInbox: View {
     var body: some View {
         Group {
             if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared, inBook: inBook, close: close) }
-            else if failed { Text("Couldn’t open this planet. Close and try again.") }
-            else { ProgressView() }
-        }
-        .toolbar {
-            if inBook && scope == nil {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
+            else {
+                VStack(spacing: 0) {
+                    if inBook {
+                        ScreenshotBookHeader(title: "Add screenshots", identifier: "close-screenshot-import", close: close)
+                    }
+                    Group {
+                        if failed { Text("Couldn’t open this planet. Close and try again.") }
+                        else { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
         .task {
@@ -116,6 +121,27 @@ struct PlanetInbox: View {
                 scope = PlayGoalScope(journalID: id, role: planet.role)
             } catch { failed = true }
         }
+    }
+}
+
+/// Keep the in-book view's title and close action with its contents across window changes.
+struct ScreenshotBookHeader: View {
+    let title: String
+    let identifier: String
+    var closeDisabled = false
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            Button(action: close) {
+                Text("Close").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier(identifier)
+            .disabled(closeDisabled)
+        }
+        .padding(.horizontal, 12)
     }
 }
 
@@ -185,12 +211,8 @@ struct ScreenshotInbox: View {
             // The book keeps its room stack mounted while reviewing. Keep the review's
             // close action in the page so rotation cannot move it to the hidden stack.
             VStack(spacing: 0) {
-                HStack {
-                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 12)
-                    closeButton
-                }
-                .padding(.horizontal, 12)
+                ScreenshotBookHeader(title: title, identifier: "close-screenshot-import",
+                                     closeDisabled: reviewing || processing || writing, close: close)
                 contents
             }
         } else {
@@ -211,13 +233,9 @@ struct ScreenshotInbox: View {
     }
 
     private var closeButton: some View {
-        Button(action: close) {
-            Text("Close")
-                .frame(minWidth: inBook ? 44 : nil, minHeight: inBook ? 44 : nil)
-                .contentShape(Rectangle())
-        }
-        .accessibilityIdentifier("close-screenshot-import")
-        .disabled(reviewing || processing || writing)
+        Button("Close", action: close)
+            .accessibilityIdentifier("close-screenshot-import")
+            .disabled(reviewing || processing || writing)
     }
 
     private var contents: some View {

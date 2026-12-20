@@ -3972,6 +3972,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testScreenshotShortcutQueuesAnOriginalForReview() {
+        continueAfterFailure = false
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
         defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
@@ -3988,7 +3989,7 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
         }
         inbox.tap()
-        let screenshots = app.navigationBars["Shared screenshots"]
+        let screenshots = isPad ? app.staticTexts["Shared screenshots"] : app.navigationBars["Shared screenshots"]
         XCTAssertTrue(screenshots.waitForExistence(timeout: 10), app.debugDescription)
         if isPad {
             XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
@@ -4000,11 +4001,12 @@ final class JournalNavigationTests: XCTestCase {
         let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review 1 picture")).firstMatch
         guard review.waitForExistence(timeout: 10), review.isHittable else { return XCTFail(app.debugDescription) }
         review.tap()
-        XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        let importPage = isPad ? app.staticTexts["Add screenshots"] : app.navigationBars["Add screenshots"]
+        XCTAssertTrue(importPage.waitForExistence(timeout: 10), app.debugDescription)
         if isPad {
             XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
             let close = app.buttons["close-screenshot-import"]
-            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in close.isEnabled }, object: nil)
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in close.isHittable && close.isEnabled }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
             close.tap()
             XCTAssertTrue(screenshots.waitForExistence(timeout: 10), app.debugDescription)

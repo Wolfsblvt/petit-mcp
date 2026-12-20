@@ -440,6 +440,7 @@ struct PlanetJournalView: View {
                         bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
                             .scrollContentBackground(.hidden)
                             .navigationBarTitleDisplayMode(.inline)
+                            .accessibilityHidden(bookScreenshotReview != nil)
                             // Keep the journal mounted for its draft and scroll position, but let the review own its bar.
                             .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
                     }
@@ -448,9 +449,7 @@ struct PlanetJournalView: View {
                     .accessibilityHidden(bookScreenshotReview != nil)
                     .allowsHitTesting(bookScreenshotReview == nil)
                     if let review = bookScreenshotReview {
-                        NavigationStack {
-                            tabletScreenshotReview(review, planets: planets)
-                        }
+                        tabletScreenshotReview(review, planets: planets)
                     }
                 }
             }
@@ -466,16 +465,14 @@ struct PlanetJournalView: View {
                                                       planets: [FirstMoveView.Planet]) -> some View {
         switch review {
         case .inbox:
-            sharedScreenshotList(planets: planets) { batch, planet in
-                bookScreenshotReview = .shared(batch, planet, returnToInbox: true)
-            }
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { bookScreenshotReview = nil }
-                            .accessibilityIdentifier("close-book-shared-screenshots")
-                    }
+            VStack(spacing: 0) {
+                ScreenshotBookHeader(title: "Shared screenshots", identifier: "close-book-shared-screenshots") {
+                    bookScreenshotReview = nil
                 }
+                sharedScreenshotList(planets: planets) { batch, planet in
+                    bookScreenshotReview = .shared(batch, planet, returnToInbox: true)
+                }
+            }
         case .picture(let scope, let name, let place):
             ScreenshotInbox(scope: scope, name: name, shared: nil, place: place, inBook: true) {
                 bookScreenshotReview = nil
