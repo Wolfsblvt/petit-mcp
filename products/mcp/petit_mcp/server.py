@@ -1092,8 +1092,9 @@ def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
 async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
                          target_grade: farming.Grade = "regular", farming_skill: farming.SkillLevel | None = None,
                          watered_this_stage: bool | None = None, pests_present: bool | None = None,
-                         language: Language = "eng") -> dict:
-    """Plan crop care, a target grade and the next Farming Skill unlock. Supply conditions actually seen on the plot."""
+                         language: Language = "eng") -> dict[str, Any]:
+    """Give just the current Farming Skill for the next goal, rewards, and listed unlocks. Add a crop and
+    target grade for growing advice. Supply only conditions actually seen on the plot."""
     return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
 
 

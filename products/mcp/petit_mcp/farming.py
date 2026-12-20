@@ -55,7 +55,8 @@ def rows(table: dict, section_id: str) -> list[dict]:
 def named(value, language: str) -> list[dict]:
     if not isinstance(value, list):
         return []
-    return [{"name": catalogue.localized(row.get("name"), language), **{k: row[k] for k in ("ref", "qty") if k in row}}
+    return [{"name": catalogue.localized(row.get("name"), language),
+             **{k: row[k] for k in ("ref", "qty", "itemId") if k in row}}
             for row in value if isinstance(row, dict)]
 
 
@@ -118,7 +119,8 @@ async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered:
                           "Meeting growing conditions does not guarantee a particular harvest."}
     if next_level:
         answer["next_listed_skill_level"] = {"level": next_level["level"], "goal": catalogue.localized(next_level.get("goal"), language),
-            "perk": catalogue.localized(next_level.get("perk"), language), "rewards": named(next_level.get("reward"), language)}
+            "perk": catalogue.localized(next_level.get("perk"), language), "rewards": named(next_level.get("reward"), language),
+            "unlocked_items": named(next_level.get("unlockedItems"), language)}
     fertilizers = rows(table, "fertilizers")
     if skill_level is not None and fertilizers:
         answer["fertilizers_at_reported_skill"] = [

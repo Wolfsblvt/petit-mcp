@@ -12,7 +12,9 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
             {"id": "grades", "rows": [{"grade": {"eng": "Plump"}, "level": 2, "how": {"eng": "Group planting"}}]},
             {"id": "care", "rows": [{"check": {"eng": "The plot is watered"}, "effect": {"eng": "Water helps."}},
                                      {"check": {"eng": "Pests are on the plant"}, "effect": {"eng": "Lower quality."}}]},
-            {"id": "levels", "rows": [{"level": 6}, {"level": 3, "goal": {"eng": "Harvest 20 crops."}}]},
+            {"id": "levels", "rows": [{"level": 6}, {"level": 3, "goal": {"eng": "Harvest 20 crops."},
+                "reward": [{"name": {"eng": "Sample Seeds"}, "qty": 10, "itemId": 123}],
+                "unlockedItems": [{"name": {"eng": "Sample Seeds"}, "itemId": 123}]}]},
             {"id": "fertilizers", "rows": [{"level": 3, "fertilizer": [{"name": {"eng": "Yield fertilizer"}}]},
                                             {"level": 4, "fertilizer": [{"name": {"eng": "Quality fertilizer"}}]}]}]}
         crops = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "stages": 1, "seed_price": 2}]},
@@ -24,13 +26,17 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([c.args for c in lookup.await_args_list], [("/datasets/farming",), ("/datasets/crop-grades",)])
             self.assertEqual(answer["target"]["skill_status"], "level_met")
             self.assertEqual([c["basis"] for c in answer["care_now"]], ["player_report", "condition_unknown"])
-            self.assertEqual(answer["next_listed_skill_level"]["level"], 3)
+            milestone = answer["next_listed_skill_level"]
+            self.assertEqual(milestone["level"], 3)
+            self.assertEqual(milestone["rewards"], [{"name": "Sample Seeds", "qty": 10, "itemId": 123}])
+            self.assertEqual(milestone["unlocked_items"], [{"name": "Sample Seeds", "itemId": 123}])
             self.assertEqual(answer["fertilizers_at_reported_skill"], [])
             self.assertEqual(answer["crop"]["listed_target_variants"][0]["ref"], "forage.5")
             earlier = await farming.plan(None, "plump", 1, True, False, "eng")
             self.assertEqual((earlier["target"]["skill_status"], earlier["care_now"]), ("higher_level_needed", []))
             fresh = await farming.plan("private plot name", "stunted", 3, False, True, "eng")
             self.assertEqual(fresh["crop"]["status"], "choose_crop")
+            self.assertEqual(fresh["next_listed_skill_level"]["unlocked_items"], [])
             self.assertEqual(fresh["care_now"], [])
             self.assertEqual([row["required_skill"] for row in fresh["fertilizers_at_reported_skill"]], [3])
 
