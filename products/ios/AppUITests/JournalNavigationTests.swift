@@ -158,6 +158,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(find.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(heading.label, "Dear little planet,")
         XCTAssertEqual(find.label, "Find my planet")
+        XCTAssertTrue(app.staticTexts["Which little world is yours?"].isHittable)
         let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opening.name = "First evening on Orbit"
         opening.lifetime = .keepAlways
@@ -5459,7 +5460,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["HoYoLAB Planet Card"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Review this card"].exists)
         app.navigationBars["HoYoLAB Planet Card"].buttons["Close"].tap()
-        XCTAssertTrue(app.staticTexts["No planet readings yet."].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Which little world is yours?"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.buttons["Open saved Planet Card"].exists)
         // Clear only the simulator app’s website data. This never requires a live account.
         app.buttons["Connection"].firstMatch.tap()

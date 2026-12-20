@@ -1237,7 +1237,8 @@ struct PlanetJournalView: View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
-                       loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening, landscapeHeight: landscapeHeight,
+                       loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening,
+                       landscapeHeight: firstEvening && !bookNavigation ? landscapeHeight - 28 : landscapeHeight,
                        landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
                        planetGeometry: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
@@ -1268,8 +1269,12 @@ struct PlanetJournalView: View {
                     .padding(12)
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
                 } else if firstEvening {
-                    VStack(spacing: 4) {
-                        Text("No planet readings yet.").font(.subheadline)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Which little world is yours?")
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Sign in on the game’s own page and open your Planet Card. Review the reading before keeping it on this device.")
+                            .font(.subheadline)
                         Button(action: openPlanetCard) {
                             OrbitHomeAction(title: "Find my planet", symbol: "link", prominent: true)
                         }
@@ -1284,7 +1289,10 @@ struct PlanetJournalView: View {
                         }
                         .buttonStyle(.borderless)
                         .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
                     }
+                    .padding(12)
+                    .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
                 } else if let initial {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
