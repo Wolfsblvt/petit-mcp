@@ -50,13 +50,16 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 ## Add a game screenshot
 
-You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. In the design preview, **Add screenshots to this journal** starts in the book you already have open. Check the name at the top of the importer before you continue.
+You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Choose where the batch belongs before picking pictures.
+
+- **Update a planet’s backpack.** Open **Journal** for your saved planet and use **Add screenshots to this journal**. If you start from Photos or from **Add screenshots** on the opening screen, choose the saved planet when the app asks. Check that the importer names your planet before reviewing counts.
+- **Keep a picture before signing in.** Choose **Personal journal**. That journal can keep memories and references, including backpack pictures. Bag counts belong to a saved planet.
 
 On iPad in the design preview, the journal’s own import button opens the review inside the book. When the window has room, the screenshot sits beside your notes and the reading controls. A smaller window stacks them. Use **Close** at the top of the book to go back. A review opened from Orbit’s shared inbox returns to the batch list. A review started in the journal returns to that journal, where you can resume an unfinished note.
 
 Tap **View full screenshot** to read small text or inspect a slot in a wide capture. Pinch or use **Zoom in**, then tap **Done** to return to the same picture and continue your review.
 
-Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
+If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
 
 - From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. In the design preview, Orbit shows how many screenshots are waiting. Tap that button and pick a batch to choose its destination. You can also reach the inbox from **Journal → Review shared screenshots**. In build 70, open **Shared screenshots** from the opening screen. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
 - In Shortcuts, use **Take Screenshot**, then **Queue Planet Screenshot** with that image as its input. This keeps the original in the same private inbox without opening the app or changing your bag. Use the same review route when you return to Dear Planet. Shortcuts itself still needs a physical-device test.
