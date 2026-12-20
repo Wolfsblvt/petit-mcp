@@ -1457,9 +1457,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12))
         let orbit = app.staticTexts["orbit-planet-name"]
         let reviewHeading = app.staticTexts["Add screenshots"]
+        let close = app.buttons["close-screenshot-import"]
         func expectBookBesideOrbit(_ beside: Bool) {
             let arranged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                guard orbit.exists && reviewHeading.exists else { return false }
+                guard orbit.exists, reviewHeading.exists, close.isHittable,
+                      window.frame.contains(close.frame) else { return false }
                 return (reviewHeading.frame.midX > orbit.frame.midX) == beside
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [arranged], timeout: 10), .completed, app.debugDescription)
@@ -1472,7 +1474,6 @@ final class JournalNavigationTests: XCTestCase {
             expectBookBesideOrbit(orientation == .landscapeLeft)
             XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(input.value as? String, words)
-            XCTAssertTrue(app.buttons["close-screenshot-import"].exists, app.debugDescription)
             let importActions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add screenshots"))
             XCTAssertLessThanOrEqual(importActions.count, 1, app.debugDescription)
             if orientation == .landscapeLeft {
@@ -1483,7 +1484,7 @@ final class JournalNavigationTests: XCTestCase {
                 XCTAssertGreaterThan(input.frame.minX, picture.frame.minX, app.debugDescription)
             }
             XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             screenshot.name = orientation == .landscapeLeft ? "Draft in landscape" : "Draft in portrait"
             screenshot.lifetime = .keepAlways
             add(screenshot)
