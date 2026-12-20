@@ -723,11 +723,20 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSavingAnInventoryReferenceKeepsCropReviewAvailable() {
         continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
         let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
-        openJournalRow("Open my journal", in: app)
-        let add = app.buttons["Add screenshots"].firstMatch
+        if isPad {
+            let journal = app.buttons["Journal"].firstMatch
+            XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+            journal.tap()
+        } else {
+            openJournalRow("Open my journal", in: app)
+        }
+        let add = app.buttons[isPad ? "Add screenshots to this journal" : "Add screenshots"].firstMatch
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
         app.buttons["Use sample screenshot"].tap()
@@ -745,7 +754,16 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         save.tap()
         XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(review.exists, app.debugDescription)
+        for _ in 0..<4 where !review.isHittable { app.swipeUp() }
+        XCTAssertTrue(review.isHittable, app.debugDescription)
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Crop screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
+            XCTAssertLessThan(app.navigationBars["Crop screenshot"].frame.width, app.windows.firstMatch.frame.width)
+        }
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testManuallyClassifiedSettingsScreenshotStartsPrivate() {
