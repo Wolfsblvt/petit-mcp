@@ -765,7 +765,7 @@ final class JournalNavigationTests: XCTestCase {
         } else {
             openJournalRow("Open my journal", in: app)
         }
-        let add = app.buttons[isPad ? "Add screenshots to this journal" : "Add screenshots"].firstMatch
+        let add = app.buttons["Add screenshots to this journal"].firstMatch
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
         app.buttons["Use sample screenshot"].tap()
