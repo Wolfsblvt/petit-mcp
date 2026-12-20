@@ -2082,15 +2082,15 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
-        let list = app.collectionViews.firstMatch
-        guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        // A wide Orbit cover is adjacent to the collection rather than inside its first row.
+        // The first-evening cover can expose its actions before there is a collection in the book.
         let coverRow = app.buttons[name].firstMatch
         if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card"].contains(name),
            coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
             coverRow.tap()
             return
         }
+        let list = app.collectionViews.firstMatch
+        guard list.waitForExistence(timeout: 5) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         let row = list.buttons[name]
         func canTap() -> Bool {
             guard row.isHittable else { return false }
