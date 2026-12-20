@@ -355,7 +355,10 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
             move = plan["recommendations"][0]
             self.assertIn("3 Test crop", move["action"])
             self.assertIn(reason, move["reason"])
-            self.assertNotIn("unit_bid", move)
+            if settings.get("visit") == "earlier":
+                self.assertEqual((move["sell_at"], move["unit_bid"], move["proceeds"]), ("home", 10, 30))
+            else:
+                self.assertNotIn("unit_bid", move)
             self.assertNotIn("visit_code", move)
             self.assertFalse(plan["suggest_task_search"])
         Journal(self.root / "companion.sqlite3").finish_refresh("market", "sign_in_required")
@@ -386,6 +389,10 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(offer["action"], action)
         move = (await what_should_i_do_next(crop="Test crop"))["recommendations"][0]
         self.assertIn(action, move["action"])
+        self.assertEqual(move["sell_at"], "home")
+        self.assertEqual(move["proceeds"], offer["home_estimate"]["proceeds"])
+        self.assertEqual(move["expires_unix"], offer["home_estimate"]["period_ends_unix"])
+        self.assertNotIn("visit_code", move)
 
     async def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
         self.market()

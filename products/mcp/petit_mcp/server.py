@@ -1103,7 +1103,8 @@ async def assess_home_crop_bids(language: Language = "eng") -> dict:
 @mcp.tool(annotations=READ_LOCAL)
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Compare your own current-period Starmigo crop bid with the matching displayed board listings."""
+    """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
+    home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip."""
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
     return with_market_warning(buyer_comparison(shop, board, crop, quantity, limit), shop, board)
@@ -1119,7 +1120,18 @@ def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: i
             action = "Refresh the expired crop board and shop together."
         else:
             action = "Refresh the shop and crop board together."
-        return {"status": status, "crop": crop, "quantity": quantity, "reason": reason, "action": action, **evidence}
+        answer = {"status": status, "crop": crop, "quantity": quantity, "reason": reason, "action": action, **evidence}
+        home_period = period(shop, "crops")
+        if shop.get("crop_period_expired") is False and home_period.get("period_expired") is False:
+            home = crop_quotes(shop, {}, crop, SaleTravel(home_only=True))
+            if (price := home.get("home_unit_bid")) is not None:
+                answer["home_estimate"] = {"crop": home["crop"], "item_id": home["item_id"], "quantity": quantity,
+                                           "unit_bid": price, "proceeds": price * quantity, "currency": "Dough",
+                                           "source": "Starmigo home shop", "observed_at": shop["observed_at"],
+                                           "period_ends_unix": home_period["period_ends_unix"]}
+            elif home["status"] == "choose_crop_id":
+                answer["home_crop_choices"] = home["choices"]
+        return answer
 
     if not shop.get("visit") or shop.get("visit") != board.get("visit"):
         return refresh_needed("needs_joint_refresh", "There is no matching shop and crop board from one visit.")
@@ -1423,6 +1435,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
             "expires_unix": comparison["period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
         })
+    elif home := comparison.get("home_estimate"):
+        suggestions.insert(0, {**comparison, "source": home["source"], "sell_at": "home",
+                               "action": f"Check the home bid for {quantity} {home['crop']}. {comparison['action']}",
+                               "reason": f"The home shop would pay {home['proceeds']} Dough. {comparison['reason']}",
+                               "unit_bid": home["unit_bid"], "proceeds": home["proceeds"],
+                               "observed_at": home["observed_at"], "expires_unix": home["period_ends_unix"]})
     elif comparison.get("status") in {"needs_joint_refresh", "needs_fresh_prices"}:
         suggestions.insert(0, {**comparison, "source": "Starmigo Greenmarket",
                                "action": f"{comparison['action']} Then compare bids for {quantity} {crop}."})

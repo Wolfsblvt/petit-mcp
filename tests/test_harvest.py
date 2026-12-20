@@ -40,9 +40,31 @@ class HarvestSales(unittest.TestCase):
         self.assertEqual(watch["location"], "home")
         self.assertFalse(watch["board_compared"])
         with patch("petit_mcp.server.get_market_observation", side_effect=[self.shop, self.board]):
-            self.assertEqual(server.find_crop_buyers("Wheat")["status"], "needs_fresh_prices")
+            comparison = server.find_crop_buyers("Wheat", 2)
+        self.assertEqual(comparison["status"], "needs_fresh_prices")
+        self.assertEqual(comparison["home_estimate"], {
+            "crop": "Wheat", "item_id": "1", "quantity": 2, "unit_bid": 5, "proceeds": 10,
+            "currency": "Dough", "source": "Starmigo home shop", "observed_at": self.shop["observed_at"],
+            "period_ends_unix": 4102444800,
+        })
+        self.assertNotIn("alternatives", comparison)
         alone = harvest_sale(self.shop, self.board, [HarvestStack(crop="Wheat", quantity=2)], 1, travel=SaleTravel(home_only=True))
         self.assertEqual(alone["home"]["total_proceeds"], 10)
+
+    def test_unmatched_board_preserves_only_a_current_unambiguous_home_price(self):
+        self.shop["facts"]["crop_refresh_end_unix"] = 4102444800
+        self.board["visit"] = "earlier"
+        self.shop["facts"]["crops"][0]["unit_price"] = 0
+        result = server.buyer_comparison(self.shop, self.board, "Wheat", 2, 5)
+        self.assertEqual(result["status"], "needs_joint_refresh")
+        self.assertEqual(result["home_estimate"]["proceeds"], 0)
+        self.shop["facts"]["crops"].append({"id": 7, "name": "Wheat", "unit_price": 25})
+        result = server.buyer_comparison(self.shop, self.board, "Wheat", 2, 5)
+        self.assertEqual([row["id"] for row in result["home_crop_choices"]], ["1", "7"])
+        self.assertNotIn("home_estimate", result)
+        self.shop["facts"]["crop_refresh_end_unix"] = 1
+        result = server.buyer_comparison(self.shop, self.board, "1", 2, 5)
+        self.assertNotIn("home_estimate", result)
 
     def test_filtered_board_preserves_home_quotes_and_explains_unchecked_crops(self):
         self.board["facts"]["filter_item_id"] = "2"
