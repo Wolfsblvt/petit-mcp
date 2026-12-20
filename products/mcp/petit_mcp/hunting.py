@@ -17,6 +17,7 @@ Habitat = Literal["InlandRiver", "Sea", "IntertidalZone", "Highlake", "Lowlake",
 Shadow = Literal["Small", "Medium", "Large"]
 Biome = Literal["planetoid.hexia", "planetoid.tafa", "planetoid.starsea"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
+DonationReports = Annotated[dict[Name, Literal["donated", "not_donated"]], Field(min_length=1, max_length=500)]
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
@@ -354,20 +355,68 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
         return source, {row["id"]: row for row in rows if isinstance(row, dict) and row.get("kind") == "critter"
                         and isinstance(row.get("id"), str) and PUBLIC_ID.fullmatch(row["id"])}
 
-    if names:
+    # A full museum report can include every catalogue ID. Keep the requested URL bounded.
+    if names or len(ids) > 50:
         source, refs = await read("/critter")
         if source["status"] == "ok":
             for key, ref in refs.items():
                 for label in catalogue.title_keys(ref.get("name"), language) & names.keys():
                     names[label].add(key)
             return source, refs, names
-        if not ids:
+        if not ids or len(ids) > 50:
             return source, {}, {}
     # A missing directory must not break lookups for explicitly selected creatures.
     direct, refs = await read("/entities", ids=",".join(ids))
     if names:
         direct["name_lookup"] = source
     return direct, refs, {}
+
+
+async def museum_donations(reports: DonationReports, language: str) -> dict:
+    """Group explicit donation observations by exhibit using resolved creature IDs."""
+    entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in reports]
+    reference, refs, names = await creature_references(entries, language)
+    matched = {}
+    unresolved = []
+    for label, state in reports.items():
+        if PUBLIC_ID.fullmatch(label):
+            options = {label} if label in refs else set()
+            lookup = reference
+        else:
+            options = names.get(catalogue.name_key(label), set())
+            lookup = reference.get("name_lookup", reference)
+        if len(options) == 1:
+            key, = options
+            matched.setdefault(key, []).append({"label": label, "donation_status": state})
+        else:
+            reason = "ambiguous_name" if options else "unmatched" if lookup["status"] == "ok" else "catalogue_unavailable"
+            unresolved.append({"label": label, "donation_status": state, "reason": reason, "candidate_ids": sorted(options)})
+
+    exhibits = {}
+    for key, observations in matched.items():
+        states = {report["donation_status"] for report in observations}
+        ref = refs[key]
+        if len(states) != 1:
+            unresolved.append({"catalogue_id": key, "reason": "conflicting_status", "reports": observations})
+            continue
+        state, = states
+        clues = catch_clues(ref, language)
+        exhibit = clues.pop("exhibit", None)
+        name = catalogue.localized(ref.get("name"), language)
+        entry = {"catalogue_id": key, "name": name if isinstance(name, str) and name else key,
+                 "donation_status": state, "catalogue_slug": ref.get("slug")}
+        if state == "not_donated":
+            entry.update(habitat=catalogue.localized(ref.get("habitat"), language), catch_clues=clues,
+                         spawn=ref.get("spawn") if isinstance(ref.get("spawn"), list) else [])
+        exhibits.setdefault(exhibit, []).append(entry)
+
+    for entries in exhibits.values():
+        entries.sort(key=lambda entry: (entry["donation_status"] != "not_donated", entry["name"].casefold()))
+    by_exhibit = sorted(exhibits, key=lambda name: (name is None, name or ""))
+    return {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
+            "unresolved": unresolved,
+            "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
+                        "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
 
 
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,

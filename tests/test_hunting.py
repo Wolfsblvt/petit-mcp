@@ -5,6 +5,39 @@ from unittest.mock import patch
 from petit_mcp import hunting, server
 
 
+class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_only_confirmed_catalogue_matches_enter_the_exhibit_checklist(self):
+        exhibit = {"label": {"eng": "Exhibit"}, "value": {"eng": "Aquarium · Lake", "deu": "Aquarium · See"}}
+        activity = [{"seasons": ["summer"], "hours": [[8, 18]]}]
+        refs = [
+            {"id": "critter.1", "kind": "critter", "name": {"eng": "Silver fin", "deu": "Silberflosse"}, "extra": [exhibit]},
+            {"id": "critter.2", "kind": "critter", "name": {"eng": "Blue fin", "deu": "Blauflosse"},
+             "extra": [exhibit], "spawn": activity},
+            {"id": "critter.3", "kind": "critter", "name": {"eng": "River fin", "deu": "Flussflosse"}},
+            {"id": "critter.4", "kind": "critter", "name": {"eng": "Darter"}},
+            {"id": "critter.5", "kind": "critter", "name": {"eng": "Darter"}},
+        ]
+        request = {"reports": {"Silver fin": "donated", "critter.2": "not_donated", "critter.3": "donated",
+                               "Flussflosse": "not_donated", "Darter": "not_donated", "Private label": "donated"},
+                   "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z", "language": "deu"}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+            _, answer = await server.mcp.call_tool("plan_museum_donations", request)
+        fetch.assert_awaited_once_with("/critter", langs="deu,eng")
+        group, = answer["exhibits"]
+        self.assertEqual(group["exhibit"], "Aquarium · See")
+        needed, donated = group["creatures"]
+        self.assertEqual((needed["name"], needed["donation_status"], needed["spawn"]), ("Blauflosse", "not_donated", activity))
+        self.assertEqual((donated["name"], donated["donation_status"]), ("Silberflosse", "donated"))
+        self.assertEqual(answer["report_observed_at"], "2026-03-01T10:00:00+00:00")
+        self.assertCountEqual([row["reason"] for row in answer["unresolved"]], ["unmatched", "ambiguous_name", "conflicting_status"])
+
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "60"}):
+            _, unavailable = await server.mcp.call_tool("plan_museum_donations", {"reports": {"Silver fin": "donated"}})
+        self.assertEqual(unavailable["catalogue"]["retry_after"], "60")
+        self.assertEqual(unavailable["unresolved"][0]["reason"], "catalogue_unavailable")
+        self.assertEqual(unavailable["unresolved"][0]["donation_status"], "donated")
+
+
 class CreatureSighting(unittest.IsolatedAsyncioTestCase):
     async def test_offline_bookmark_round_trips_only_the_observation(self):
         clues = dict(habitat="IntertidalZone", shadow_size="Medium", weather="snow", planet_hour=0,
