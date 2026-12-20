@@ -182,7 +182,7 @@ async def list_planets() -> dict:
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
-def get_connection_status() -> dict:
+def get_connection_status() -> dict[str, Any]:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
     complete_planet_card_at separately for the complete Card. section_readings dates individual sections across saved sources.
@@ -230,7 +230,7 @@ def get_saved_planet(uid: str | None = None, server: str | None = None, complete
 
 
 @mcp.tool(title="Refresh now", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
-async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict:
+async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict[str, Any]:
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.

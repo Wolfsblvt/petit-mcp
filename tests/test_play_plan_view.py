@@ -5425,6 +5425,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
 
 async def connection_browser_specimen(preview: Path | None = None):
     from playwright.async_api import async_playwright
+    from petit_mcp.transfer import ingest_packet
 
     old = "2026-03-08T10:00:00Z"
     new = "2026-03-08T11:00:00Z"
@@ -5567,6 +5568,36 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Here are your last saved readings.").wait_for()
                     await check_in_row.get_by_text("Newer reading saved", exact=True).wait_for()
                     assert await frame.locator("#connection-reconnect").is_hidden()
+
+                    # Check the card with actual tool results while the fixture's shop and board advance separately.
+                    path = Path(state)
+                    ingest_packet({"format": "petit-readings-v1", "observations": [], "markets": {},
+                                   "collector_refresh": {"market": {"status": "sign_in_required", "finished_at": new}}},
+                                  path, from_pipe=True)
+                    shop_at = "2026-03-08T11:00:30Z"
+                    for kind, visit, stamp, heading in (
+                        ("crop_list", "board-only", "2026-03-08T11:00:15Z", "Starmigo market needs sign-in."),
+                        ("shop", "personal", shop_at, "Here are your last saved readings."),
+                    ):
+                        (path / f"{kind}.json").write_text(json.dumps({
+                            "kind": kind, "source": "Starmigo", "visit": visit, "observed_at": stamp, "facts": {}}),
+                            encoding="utf-8")
+                        await frame.get_by_role("button", name="Check saved readings").click()
+                        status = await client.call_tool("get_connection_status", {})
+                        assert not status.isError, status.content
+                        payload = status.structuredContent
+                        assert payload and "market" in payload.get("collector_refresh", {}), payload
+                        await reply("get_connection_status", {}, payload)
+                        await frame.get_by_text("Saved reading dates checked.").wait_for()
+                        assert await frame.locator("#connection-summary").text_content() == heading, payload
+                    await market.get_by_text("Newer reading saved", exact=True).wait_for()
+                    assert await market.locator("time").get_attribute("datetime") == shop_at
+                    assert await frame.locator("#connection-reconnect").is_hidden()
+                    await frame.get_by_text("Different visit from shop", exact=False).wait_for()
+                    refresh = await client.call_tool("refresh_player_data", {"source": "market"})
+                    assert not refresh.isError and refresh.structuredContent, refresh.content
+                    assert refresh.structuredContent["source"] == "market"
+                    assert refresh.structuredContent["status"] == "not_connected"
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()
