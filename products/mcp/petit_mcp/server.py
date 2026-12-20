@@ -386,6 +386,7 @@ async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0
     browser = saved_check_in(book)
     overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
     overview["last_browser_reading"] = browser
+    overview["web_check_in_refresh_available"] = collector_refresh_available(book.path.parent)
     if overview["today"] is None:
         overview.update(refresh_warnings(book, web_check_in=browser["observed_at"] if browser else None))
     if overview["next_reward"].get("estimate"):

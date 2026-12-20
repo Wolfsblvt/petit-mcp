@@ -3884,6 +3884,39 @@ async def browser_specimen():
                     await frame.get_by_text("Recent claims").click()
                     await frame.locator("#history li").get_by_text("1 × Tea").wait_for()
                     assert await page.evaluate("requests.length") == 0
+                    assert not await frame.get_by_role("button", name="Refresh check-in").count()
+
+                    # Check a delayed read without losing a player-supplied comparison.
+                    refreshed_at = "2026-03-02T10:00:00Z"
+                    refreshable = {**estimate, "web_check_in_refresh_available": True}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": refreshable})
+                    await count.fill("1")
+                    await wanted.select_option("Tea")
+                    await frame.get_by_role("button", name="Refresh check-in").click()
+                    await page.wait_for_function("requests.length === 1")
+                    refresh = await page.evaluate("requests.shift()")
+                    assert refresh["params"] == {"name": "refresh_player_data", "arguments": {"source": "web_check_in"}}
+                    await deliver(id=refresh["id"], result={"structuredContent": {"source": "web_check_in",
+                                  "status": "refresh_unconfirmed", "previous_attempt_at": None,
+                                  "observed_at": {"web_check_in": observed}}})
+                    await frame.get_by_role("button", name="Check for new readings").click()
+                    await page.wait_for_function("requests.length === 1")
+                    check = await page.evaluate("requests.shift()")
+                    assert check["params"] == {"name": "get_connection_status", "arguments": {}}
+                    await deliver(id=check["id"], result={"structuredContent": {"web_check_in_observed_at": refreshed_at}})
+                    await page.wait_for_function("requests.length === 1")
+                    read = await page.evaluate("requests.shift()")
+                    assert read["params"]["name"] == "get_web_check_in"
+                    updated = {**refreshable, "last_browser_reading": {"observed_at": refreshed_at,
+                               "days_claimed": 3, "checked_in": True}, "refresh_warnings": {},
+                               "next_reward": {**estimate["next_reward"], "days_claimed": 3}}
+                    await deliver(id=read["id"], result={"structuredContent": updated})
+                    await frame.get_by_text("New check-in reading saved.", exact=True).wait_for()
+                    await frame.get_by_text("Claim 3 · 2 more check-ins from your count").wait_for()
+                    await frame.get_by_text("3 claimed", exact=False).wait_for()
+                    assert await count.input_value() == "1"
+                    assert await wanted.input_value() == "Tea"
+                    assert await open_check_in.is_visible()
 
                     # Check an empty bag, then browse, filter and scale one dish without changing any records.
                     role = {"uid": "123", "server": "garden"}

@@ -24,6 +24,8 @@ Ask “How many web check-ins until I get more Stone?” The **Web check-in** ca
 
 Enter **Claims this month** and choose **Find a reward**. If the reward appears several times, the card finds the next occurrence after that count. Clear the count to see the first occurrence. Trying another number stays in the card and leaves your account status unchanged. Check HoYoLAB for availability today.
 
+Choose **Refresh check-in** when your private collector is available. If it is still working, choose **Check for new readings** to look for a newer saved reading without starting another refresh. Your typed count and reward choice stay in the card. Opening the HoYoLAB page lets you claim there.
+
 ## Compare gifts
 
 Ask “Compare these possible gifts for Heyu” and name the items. The assistant can open **Compare gifts for a Neighbor** with those catalogue choices. Each tile shows the individual published reaction and available item traits. The dated gift clues remain visible beside them. **Find item** lets you add another public catalogue item and **Remove** narrows the comparison. In a compatible host the updated selection is available to your assistant. An unlisted gift remains unknown, even when one of its traits matches a general clue. This comparison leaves the saved bag and visit records alone. Ask for a bag-based gift plan separately when you want to use the counts you recorded.

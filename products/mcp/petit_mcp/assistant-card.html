@@ -746,6 +746,9 @@
           !views[kind]?.same_visit_as_shop || !advanced(kind, views[kind].observed_at));
         return {status: missing.length ? "partial" : "refreshed", missing_boards: missing};
       }
+      if (source === "web_check_in") {
+        return advanced(source, status?.web_check_in_observed_at) ? {status: "refreshed"} : null;
+      }
       const cards = (status?.planet_cards ?? []).filter(card => !selected || samePlanet(card, selected));
       const updated = cards.map(card => [card.server + "/" + card.uid, card.complete_planet_card_at])
         .filter(([key, at]) => advanced(key, at)).map(([key]) => key);
