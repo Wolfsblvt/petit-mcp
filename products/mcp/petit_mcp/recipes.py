@@ -22,6 +22,34 @@ IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 
 
+async def chef_progress(level: int, language: str) -> dict:
+    """Return the published milestones immediately around the player's reported level."""
+    result = await catalogue.fetch("/datasets/cooking", langs=language)
+    if result["status"] != "ok":
+        return result
+    data = result.pop("data")
+    sections = data.get("sections") if isinstance(data, dict) else None
+    table = next((section for section in sections if isinstance(section, dict)
+                  and section.get("id") == "chef-levels"), None) if isinstance(sections, list) else None
+    rows = table.get("rows") if table else None
+    if not isinstance(rows, list) or not rows:
+        return {**result, "status": "source_schema_changed"}
+    milestones = {}
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("level")) is not int or row["level"] < 1:
+            continue
+        rank = row["level"]
+        milestones[rank] = {"level": rank, "title": localized(row.get("title"), language),
+                            "requirement": localized(row.get("requirement"), language),
+                            "unlocks": localized(row.get("unlocks"), language)}
+    if not milestones:
+        return {**result, "status": "source_schema_changed"}
+    return {**result, "reported_level": level, "current": milestones.get(level),
+            "next": milestones.get(level + 1), "highest_listed_level": max(milestones),
+            "coverage": "The level is player-reported. Requirements describe reaching the listed level. "
+                        "A missing row or requirement is unknown. Check your actual progress in game."}
+
+
 def journal_evidence(page: dict) -> dict:
     """Report the state and date of an exact recipe entry without including its notes."""
     entries = page["entries"]
@@ -305,6 +333,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                   **({"swap_to_check": row["swap_to_check"]} if "swap_to_check" in row else {}),
                   "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"]}
                  for row in comparison["slots"]]
+        if recipe_source := detail.get("recipe_source"):
+            candidate = {**candidate, "recipe_source": recipe_source}
         alternatives.append({**candidate, "stock_status": status, "check_grades_for": grades, "slots": slots,
                              "counts_used": comparison["records_used"]})
         if first_covered and status == "covered_by_recorded_counts":
