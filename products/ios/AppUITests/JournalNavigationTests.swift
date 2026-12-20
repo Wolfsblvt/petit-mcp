@@ -1232,6 +1232,37 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [openedAtWindowWidth], timeout: 12), .completed, app.debugDescription)
     }
 
+    @MainActor
+    func testWidgetLinkWaitsForFirstPageEditor() throws {
+        guard #available(iOS 27, *) else {
+            throw XCTSkip("This journey opens a system URL during first-page editing.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+
+        openJournalRow("Write a page", in: app)
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+        input.tap()
+        let words = "A quiet evening " + String(UUID().uuidString.prefix(6))
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["memory-draft-saved"].waitForExistence(timeout: 10), app.debugDescription)
+
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        let editor = app.navigationBars["New page"].firstMatch
+        let journal = app.navigationBars["My journal"].firstMatch
+        XCTAssertTrue(editor.isHittable, app.debugDescription)
+        XCTAssertFalse(journal.isHittable, app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+        app.buttons["Keep draft"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(journal.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testKeepsakeTitleSurvivesRelaunch() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
