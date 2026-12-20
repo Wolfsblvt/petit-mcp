@@ -5560,6 +5560,13 @@ async def connection_browser_specimen(preview: Path | None = None):
                     assert await check_in_row.get_by_text("No personal reward status returned", exact=True).is_visible()
                     assert await check_in_row.locator("[data-known='true']").is_visible()
                     assert await frame.get_by_text("Check for personal reward status on the rewards page.", exact=True).is_visible()
+                    newer = {**missing_check_in, "web_check_in_observed_at": "2026-03-08T11:03:00Z",
+                        "collector_refresh": {"web_check_in": {**missing_check_in["collector_refresh"]["web_check_in"],
+                                              "reading_after_attempt": True}}}
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": newer}})
+                    await frame.get_by_role("heading", name="Here are your last saved readings.").wait_for()
+                    await check_in_row.get_by_text("Newer reading saved", exact=True).wait_for()
+                    assert await frame.locator("#connection-reconnect").is_hidden()
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()

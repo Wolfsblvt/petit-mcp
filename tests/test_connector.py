@@ -457,6 +457,25 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("personal reward status", check_in["action"])
             self.assertNotIn("reconnect_actions", result)
 
+            # A separately imported reading can be newer than the last collector receipt.
+            with book.open() as db:
+                checkin.remember(db, {"observed_at": "2026-03-02T10:04:00Z", "checked_in": True, "days_claimed": 3})
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                recovered = get_connection_status()
+            attempt = recovered["collector_refresh"]["web_check_in"]
+            self.assertEqual(attempt["status"], "no_personal_reading")
+            self.assertTrue(attempt["reading_after_attempt"])
+            self.assertNotIn("action", attempt)
+            self.assertEqual(recovered["collector_refresh"]["market"]["status"], "sign_in_required")
+            self.assertIn("action", recovered["collector_refresh"]["market"])
+            packet["collector_refresh"]["web_check_in"] = {
+                "status": "sign_in_required", "finished_at": "2026-03-02T10:03:30Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                recovered = get_connection_status()
+            self.assertTrue(recovered["collector_refresh"]["web_check_in"]["reading_after_attempt"])
+            self.assertNotIn("reconnect_actions", recovered)
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)

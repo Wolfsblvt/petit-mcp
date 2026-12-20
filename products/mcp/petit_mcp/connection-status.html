@@ -30,7 +30,7 @@
     };
     function incompleteReading(source, attempt) {
       const reading = incompleteReadings[source];
-      return reading && reading.status === attempt?.status ? reading : undefined;
+      return reading && reading.status === attempt?.status && !attempt.reading_after_attempt ? reading : undefined;
     }
     function validStatus(data) {
       return ["has_observations", "no_saved_observations"].includes(data?.status) && Array.isArray(data.planet_cards) && data.market_views;
@@ -103,7 +103,8 @@
     function sourcePanel(data, source, attempt) {
       const panel = element("section", "", "connection-panel");
       const header = element("div", "", "setup-item-header");
-      const status = attempt?.status === "sign_in_required" ? "Last attempt needed sign-in"
+      const status = attempt?.reading_after_attempt ? "Newer reading saved"
+        : attempt?.status === "sign_in_required" ? "Last attempt needed sign-in"
         : incompleteReading(source, attempt)?.label
           ?? (attempt?.status === "refreshed" ? "Last attempt succeeded"
             : attempt ? "Check last attempt" : "No attempt recorded");
@@ -145,7 +146,7 @@
         }
       } else panel.append(record("Reward status", data.web_check_in_observed_at));
       if (attempt) panel.append(element("p", "Last attempt · " + seenAt(attempt.finished_at) + " · " + attempt.status.replaceAll("_", " "), "source"));
-      if (attempt?.action && attempt.status !== "sign_in_required" && !incompleteReading(source, attempt))
+      if (attempt?.action && !attempt.reading_after_attempt && attempt.status !== "sign_in_required" && !incompleteReading(source, attempt))
         panel.append(element("p", attempt.action, "source"));
       const refresh = data.refresh_options?.[source]?.some(option => option.tool === "refresh_player_data");
       if (refresh && hostCapabilities.serverTools) {
@@ -185,7 +186,8 @@
     function showConnection(data) {
       connectionReport = data;
       const attempts = Object.fromEntries(Object.keys(sourceLabels).map(source => [source, latestAttempt(data, source)]));
-      const signedOut = Object.keys(sourceLabels).filter(source => attempts[source]?.status === "sign_in_required");
+      const signedOut = Object.keys(sourceLabels).filter(source => attempts[source]?.status === "sign_in_required"
+        && !attempts[source].reading_after_attempt);
       const incomplete = Object.entries(attempts).map(([source, attempt]) => incompleteReading(source, attempt)).filter(Boolean);
       byId("connection-summary").textContent = signedOut.length === 1 ? sourceLabels[signedOut[0]] + " needs sign-in."
         : signedOut.length > 1 ? "Some sources need sign-in."
@@ -200,7 +202,8 @@
         const row = element("li");
         const words = element("div");
         words.append(element("strong", label));
-        if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
+        if (attempt?.reading_after_attempt) words.append(element("small", "Newer reading saved"));
+        else if (attempt?.status === "sign_in_required") words.append(element("small", "Last attempt needed sign-in"));
         const incompleteStatus = incompleteReading(source, attempt);
         if (incompleteStatus) words.append(element("small", incompleteStatus.label));
         if (source === "market") {

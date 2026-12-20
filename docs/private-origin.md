@@ -10,6 +10,8 @@ Ask “Are my planet and market readings current?” The **Reading status** card
 
 When the collector offers a refresh action, choose the source you need. The card checks saved reading dates afterward and reports whether new readings were actually confirmed. **Check saved readings** checks the dates without requesting another refresh. If sign-in is required, follow the collector's reconnect instructions and check again after signing in.
 
+If the journal has a newer reading than the last failed attempt, the card shows **Newer reading saved** for that source. You can still see the earlier attempt in its details.
+
 ## Remember an attached screenshot
 
 If your private connection exposes `remember_journal_attachment`, attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. The save receipt identifies the connected server's single-player journal and the saved page ID. In a fresh conversation with the same connection, ask why you moved the bench and request the original picture.

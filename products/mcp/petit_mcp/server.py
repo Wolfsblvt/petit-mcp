@@ -42,6 +42,7 @@ instructions = (
     "Use what_should_i_do_next for a first move with the player's time and priorities. "
     "For connection checks, call get_connection_status. A successful call confirms tool access. "
     "Report the saved reading dates and refresh options, including missing observations. "
+    "Call out sign-in failures only when the latest attempt has no newer saved reading for that source. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
@@ -186,8 +187,8 @@ def get_connection_status() -> dict:
     for SDK profile and Omnidex reads. snapshot_observed_at dates the reported source and sections. Use
     complete_planet_card_at separately for the complete Card. section_readings dates individual sections across saved sources.
     Check the home crop and crop board deadlines separately.
-    Check collector_refresh and local_refresh before retrying. When reconnect_actions is present, use its grouped
-    instructions for the affected sources on that collector. Verify saved timestamps after reconnecting."""
+    Check collector_refresh and local_refresh before retrying. A failed attempt with reading_after_attempt=true
+    describes earlier history. Use reconnect_actions for sources that still need sign-in and verify updated dates."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
     return connection_status(private_dir(), include_section_dates=True)
