@@ -20,6 +20,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
+from petit_mcp.saved_tasks import SavedBoard
+from petit_mcp.daily_tasks import Checklist
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -103,7 +105,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("plan_vignette", tools)
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
-                self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
+                self.assertIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
+                self.assertIn("get_saved_task_checklist", tools)
+                self.assertEqual("save_task_checklist" in tools, writable)
+                self.assertEqual("set_saved_task_done" in tools, writable)
                 self.assertIn("search_daily_tasks", tools)
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("edit_goal" in tools, writable)
@@ -405,6 +410,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             with patch.object(CommunityJournal, "planets", return_value=[]), \
                     patch.object(CommunityJournal, "shops", return_value=[]), \
                     patch.object(CommunityJournal, "planning_roles", return_value=[]), \
+                    patch.object(CommunityJournal, "task_board", return_value=None), \
                     patch.object(CommunityJournal, "list", return_value=[]), \
                     patch.object(CommunityJournal, "watch_results", return_value=[]):
                 plan = await self.call(reader, "what_should_i_do_next", {"use_saved_preferences": False})
@@ -473,6 +479,57 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     match, = answer.structuredContent["matches"]
                     self.assertEqual(match["budget"]["additional_archiboos_needed"], 3)
                     self.assertEqual(match["rewards"][0]["name"], "Snow pear")
+
+                    board = SavedBoard(revision=uuid4(), saved_at=datetime.now(UTC), checklist=Checklist(tasks=[]))
+                    with (patch.object(CommunityJournal, "task_board", return_value=board) as lookup,
+                          patch("petit_mcp.server.journal", side_effect=AssertionError("Private journal reached")),
+                          patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table})):
+                        saved = await session.call_tool("plan_snowfall_keepsake", {"neighbor": "Gale", "use_saved_checklist": True})
+                    self.assertFalse(saved.isError, saved.content)
+                    lookup.assert_awaited_once_with("guide-reader", None)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_saved_task_boards_are_isolated_and_included_in_workspace_clear(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        alice, bob = self.token(player, f"{READ} {WRITE}"), self.token(str(uuid4()), f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        planet = {"uid": "42", "server": "fixture"}
+        timestamp = "2026-03-02T18:00:00+01:00"
+        tasks = {"source": "screenshot", "observed_at": timestamp, "skip_guide": True, "tasks": [
+            {"board": "footprints", "title": "Wheel", "done": False}, {"board": "footprints", "title": "Pond"}]}
+
+        async def result(token, name, args=None):
+            response = await self.call(token, name, args)
+            self.assertFalse(response["isError"], response["content"])
+            return response.get("structuredContent") or json.loads(response["content"][0]["text"])
+
+        async with self.running():
+            request = {"planet": planet, "checklist": tasks}
+            self.assertTrue((await self.call(reader, "save_task_checklist", request))["isError"])
+            first = (await result(alice, "save_task_checklist", request))["board"]
+            other = {**request, "checklist": {**tasks, "tasks": [{"board": "mingle", "title": "Other task", "done": False}]}}
+            second = (await result(bob, "save_task_checklist", other))["board"]
+            self.assertNotEqual(first["revision"], second["revision"])
+            self.assertEqual((await result(reader, "get_saved_task_checklist", {"planet": planet}))["board"], first)
+            self.assertTrue((await self.call(bob, "set_saved_task_done", {"planet": planet, "revision": first["revision"], "index": 0, "done": True}))["isError"])
+            edit = {"planet": planet, "revision": first["revision"], "index": 0, "done": False}
+            self.assertTrue((await self.call(reader, "set_saved_task_done", edit))["isError"])
+            changed = (await result(alice, "set_saved_task_done", edit))["board"]
+            self.assertNotIn("done", changed["checklist"]["tasks"][1])
+            self.assertEqual(changed["checklist"]["observed_at"], timestamp)
+            self.assertTrue((await self.call(alice, "set_saved_task_done", edit))["isError"])
+            plan = await result(reader, "what_should_i_do_next", {**planet, "minutes": 15})
+            self.assertIn("Wheel", plan["recommendations"][0]["action"])
+            self.assertEqual(plan["daily_plan"]["saved_board"]["revision"], changed["revision"])
+            packet = await result(reader, "export_workspace_data")
+            self.assertEqual(packet["records"]["saved_task_boards"], [changed])
+            confirmation = {"expected_workspace": packet["workspace_id"], "reviewed_revision": packet["revision"]}
+            self.assertTrue((await self.call(bob, "clear_workspace_data", confirmation))["isError"])
+            cleared = await result(alice, "clear_workspace_data", confirmation)
+            self.assertEqual(cleared["removed"]["saved_task_boards"], 1)
+            self.assertEqual((await result(reader, "get_saved_task_checklist", {"planet": planet}))["status"], "missing")
+            self.assertEqual((await result(bob, "get_saved_task_checklist", {"planet": planet}))["board"], second)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_roster_upload_planning_freshness_and_removal_across_two_players(self):
@@ -640,6 +697,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
                         "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
                     await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
+                    task_board = await answer(writer, "save_task_checklist", {"planet": role, "checklist": {
+                        "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z",
+                        "tasks": [{"board": "mingle", "title": goal, "done": False}]}})
+                    await answer(writer, "set_saved_task_done", {"planet": role, "revision": task_board["board"]["revision"],
+                        "index": 0, "done": True, "confirmed_at": "2026-03-01T11:00:00Z"})
                     workspace = (await answer(reader, "get_workspace"))["workspace_id"]
                     await answer(writer, "share_neighbor_roster", {"expected_workspace": workspace,
                         "roster": {"role": role, "observed_at": "2026-03-01T10:00:00Z", "names": [player + "-neighbor"]}})
@@ -669,6 +731,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([row["name"] for row in itinerary["suggestions"]], ["Rue", "Vale"])
                 self.assertEqual(itinerary["suggestions"][1]["last_reported_visit"]["note"], goal)
                 self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
+                saved = (await answer(reader, "get_saved_task_checklist", {"planet": role}))["board"]
+                self.assertEqual(records["saved_task_boards"], [saved])
+                counter, = saved["checklist"]["tasks"]
+                self.assertEqual((counter["title"], counter["done"]), (goal, True))
                 self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
                 self.assertEqual(records["crop_boards"][0]["listings"][0]["visit_code"], player)
                 self.assertEqual(records["seed_boards"][0]["listings"][0]["visit_code"], player + "-seeds")
