@@ -113,8 +113,13 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
                                  "value": {"eng": "Aquarium · Sample Zone", "deu": "Aquarium · Beispielzone"}}]
             islets = [{"kind": "islet", "id": "islet.lake", "name": {"deu": "Seeinsel"},
                        "creatures": [{"id": "critter.1"}, {"id": "critter.2"}, {"id": "critter.3"}]}]
+            attractions = {"sections": [{"id": "garden", "rows": [
+                {"name": {"deu": "Blütenbeet"}, "attracts": [{"ref": "critter.1"}]},
+                {"name": {"deu": "Teichgarten"}, "attracts": [{"ref": "critter.2"}, {"ref": "critter.1"}, {"ref": "critter.3"}]},
+                {"name": {"deu": "Anderer Teich"}, "attracts": [{"ref": "critter.11"}, {"ref": "critter.4"}]},
+            ]}]}
             def public(path, **params):
-                return {"status": "ok", "data": {"/critter": data, "/islet": islets}[path]}
+                return {"status": "ok", "data": {"/critter": data, "/islet": islets, "/datasets/vignettes": attractions}[path]}
             with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
                 answer = await server.plan_creature_outing("42", "one", season="summer", planet_hour=22, language="deu")
             args, places = fetch.await_args_list
@@ -129,6 +134,16 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
                              {"shadow_size": "Groß", "exhibit": "Aquarium · Beispielzone"})
             stop, = answer["islet_stops"]["stops"]
             self.assertEqual((stop["name"], stop["targets"], stop["matching_conditions"]), ("Seeinsel", ["critter.1"], ["critter.1"]))
+            with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+                enriched = await server.plan_creature_outing("42", "one", season="summer", planet_hour=22,
+                                                             language="deu", include_vignettes=True)
+                self.assertEqual(fetch.await_args.args, ("/datasets/vignettes",))
+                self.assertEqual(fetch.await_args.kwargs, {"langs": "deu,eng"})
+            self.assertEqual(enriched["vignette_attractions"]["setups"], [
+                {"name": "Teichgarten", "section": "garden", "creature_ids": ["critter.1", "critter.2"]},
+                {"name": "Blütenbeet", "section": "garden", "creature_ids": ["critter.1"]},
+            ])
+            self.assertEqual(enriched["targets"], answer["targets"])
             with patch("petit_mcp.catalogue.fetch", side_effect=public):
                 open_trip = await server.plan_creature_outing("42", "one")
             self.assertEqual(open_trip["islet_stops"]["stops"][0]["targets"], ["critter.1", "critter.2"])

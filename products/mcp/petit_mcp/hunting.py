@@ -6,7 +6,7 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import catalogue
+from . import catalogue, vignettes
 from .collection import Name
 from .ingredients import ItemId
 
@@ -371,7 +371,7 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
 
 
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
-                 language: str, weather: Weather | None = None) -> dict:
+                 language: str, weather: Weather | None = None, *, include_vignettes: bool = False) -> dict:
     entries = page["entries"]
     source, refs, names = await creature_references(entries, language)
     # Keep every note visible, but count a catch only once per page. Prefer its explicit ID.
@@ -404,7 +404,7 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
     distinct = [row for row in targets if "duplicate_of" not in row]
     later = earliest_check(distinct)
     rank = {"matches": 0, "unconfirmed": 1, "outside": 2}
-    return {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
+    trip = {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
             "islet_stops": await islet_stops(distinct, biome, season, hour, language, weather, later),
             **({"next_check": later} if later else {}),
             "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
@@ -413,6 +413,11 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
                         "published spawn rules. A next check is an in-game hour inside a listed window if the other "
                         "reported conditions hold. Confirm access, local conditions and sightings in game."}
+    if include_vignettes:
+        ids = {row.get("catalogue_id", row["entry_id"]) for row in distinct}
+        ids = {item_id for item_id in ids if PUBLIC_ID.fullmatch(item_id)}
+        trip["vignette_attractions"] = await vignettes.attractions(ids, language) if ids else {"status": "no_matched_creatures"}
+    return trip
 
 
 def field_note(target: dict) -> str | None:
