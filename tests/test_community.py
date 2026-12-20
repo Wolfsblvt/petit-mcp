@@ -587,7 +587,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("Recount forage.1", after["recommendations"][0]["reason"])
                 self.assertEqual((await answer(reader, "plan_neighbor_gift_round", role))["suggestions"][0]["gift_status"],
                                  "recount_before_packing")
+                check = {**role, "gifted_since": "2026-03-01T09:00:00Z", "candidates": ["Guest", "Vale"]}
+                gifted = await answer(reader, "plan_neighbor_gift_round", check)
+                self.assertEqual([stop["name"] for stop in gifted["suggestions"]], ["Vale"])
+                self.assertEqual([stop["name"] for stop in gifted["already_gifted_since"]], ["Guest"])
+                self.assertEqual((await answer(other, "plan_neighbor_gift_round", check))["already_gifted_count"], 0)
                 await answer(writer, "forget_neighbor_visit", report)
+                self.assertEqual((await answer(reader, "plan_neighbor_gift_round", check))["already_gifted_count"], 0)
                 corrected = await answer(reader, "plan_resident_birthdays", week)
                 self.assertNotIn("recount", corrected["packing_list"][0])
                 await answer(writer, "record_neighbor_visit", {**role, "name": "Vale", "visited_at": visit["visits_since"]})

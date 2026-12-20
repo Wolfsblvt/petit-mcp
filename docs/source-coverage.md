@@ -115,6 +115,8 @@ A missing profile or empty list means unknown. For Heyu, versions of the wiki di
 
 The gift guides flag Frostia and Nerina as pre-launch profiles with an unverified current encounter. Miracle Parade returned both profiles with empty gift lists on 16 December 2026. Ask the game about an encounter before planning a visit or gift for either. [Launch roster](https://petitplanet.tools/neighbors) · [Earlier test profiles](https://gamenavi.net/petit-planet/guides/gift-guide/#frostia-and-nerina)
 
+For the in-game **Gifts for Neighbors** task, tell the assistant when your day or gift round started. `plan_neighbor_gift_round` can use `gifted_since` with that time and timezone to keep anyone you only chatted with on the list. A gift you previously reported still counts as a report if you log another chat later. Check your Footprints counter in-game for actual credit.
+
 ## Cooking and crafting
 
 Ask “What dish could I try discovering with my Cooking Pot at Chef Level 2?” `plan_dish_discoveries` compares the catalogue’s cooking table with the recipe IDs you have marked wanted or discovered on this planet. It lists wanted dishes first among confirmed matches and shows uncertain requirements separately on each suggestion. Unrecorded dishes can already be known in-game. Use the returned slug to check a dish’s ingredient slots against your bag with `plan_recipe_from_journal`. [Miracle Parade cooking data](https://api.miracleparade.com/v1/datasets/cooking?langs=eng)

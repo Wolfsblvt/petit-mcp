@@ -392,6 +392,14 @@ class CommunityJournal:
                 (self.settings.issuer, player, uid, server))
             return self.visit_rows(await result.fetchall())
 
+    async def gifted_neighbors_since(self, player, uid, server, since: datetime) -> dict[str, str]:
+        """Keep a reported gift even when a later visit was just a chat."""
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT name_key,MAX(visited_at) AS gifted_at FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>'' AND visited_at>=%s GROUP BY name_key""",
+                (self.settings.issuer, player, uid, server, since))
+            return {row["name_key"]: row["gifted_at"].isoformat() for row in await result.fetchall()}
+
     async def planning_roles(self, player):
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
@@ -1049,6 +1057,8 @@ def application(settings: CommunitySettings, keys=None):
             "Use get_event_calendar with the player's game date for published reward and event deadlines. "
             "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
+            "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
+            "Journaled gifts can guide the next stop. The game shows the task counter. "
             "Use plan_snowfall_keepsake to budget for a seasonal reward using the player's stage, balance and open Footprints. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
             "use the matching write tool when the player requests it and the connection offers it. "
@@ -1076,23 +1086,27 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                  keep_order: bool = False, lowest_favor_first: bool = False) -> dict:
-        """Plan from names, a shared roster or journaled Neighbors. Give since to skip visits. Use keep_order for a
-        supplied route or lowest_favor_first to prioritize low shared Card levels, unknown last."""
+                                  keep_order: bool = False, lowest_favor_first: bool = False,
+                                  gifted_since: AwareDatetime | None = None) -> dict:
+        """Plan from names, a shared roster or journaled Neighbors. Use since to skip visits or gifted_since for gifts.
+        Use keep_order for a supplied route or lowest_favor_first to prioritize low shared Card levels, unknown last."""
         player = player_subject()
         latest = await journal.latest_visits(player, uid, server)
         roster = await journal.roster(player, uid, server) if candidates is None or lowest_favor_first else {}
+        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
         return visits.plan(latest, roster, candidates, since, limit,
-                           keep_order=keep_order, lowest_favor_first=lowest_favor_first)
+                           keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                                        language: Language = "eng", keep_order: bool = False,
-                                       lowest_favor_first: bool = False) -> dict[str, Any]:
-        """Pack favorites from the recorded bag. Give since to skip visits. Use keep_order for a supplied route
+                                       lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None) -> dict[str, Any]:
+        """Pack favorites from the recorded bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
+        to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce."""
-        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first)
+        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first,
+                                             gifted_since=gifted_since)
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await neighbors.pack_round(itinerary, records, language, await journal.gift_times(player, uid, server))
