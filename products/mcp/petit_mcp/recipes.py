@@ -165,6 +165,77 @@ def quantity(value, crafts: int) -> int | None:
     return value * crafts if type(value) is int and value > 0 else None
 
 
+async def output_options(item_ids: set[str], language: str) -> dict:
+    """Find recipes whose published output is an exact requested item."""
+    source = await catalogue.fetch("/recipe", langs=language)
+    if source["status"] != "ok":
+        return source
+    data = source.pop("data")
+    if not isinstance(data, list):
+        return {**source, "status": "source_schema_changed"}
+    options = {key: {} for key in item_ids}
+    for row in data:
+        output = row.get("output") if isinstance(row, dict) else None
+        key = output.get("id") if isinstance(output, dict) else None
+        if not isinstance(key, str) or key not in options:
+            continue
+        slug, count = row.get("slug"), row.get("outputQty")
+        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
+            continue
+        per_craft = quantity(count, 1)
+        choice = {"slug": slug, "name": localized(row.get("name"), language), "output_per_craft": per_craft}
+        prior = options[key].setdefault(slug, choice)
+        if prior["output_per_craft"] != per_craft:
+            prior["output_per_craft"] = None
+    return {**source, "outputs": {key: list(choices.values()) for key, choices in options.items()}}
+
+
+async def furniture_acquisition(item: str, units: int, language: str) -> dict:
+    """Resolve one furniture piece and return published purchase or crafting information."""
+    if re.fullmatch(r"furniture\.[0-9]{1,24}", item):
+        key = item
+    else:
+        match = await catalogue.match_names([item], language, kind="furniture", inventory_only=True)
+        if match["status"] != "ok":
+            return match
+        if item not in match["matched"]:
+            return {**match, "status": "choose_furniture"}
+        key = match["matched"][item]["id"]
+
+    langs = f"{language},eng" if language != "eng" else language
+    reference = await catalogue.fetch("/entities", ids=key, langs=langs)
+    if reference["status"] != "ok":
+        return reference
+    rows = reference.pop("data")
+    if not isinstance(rows, list):
+        return {**reference, "status": "source_schema_changed"}
+    entity = next((row for row in rows if isinstance(row, dict) and row.get("id") == key
+                   and row.get("kind") == "furniture"), None)
+    if entity is None:
+        return {**reference, "status": "furniture_not_found"}
+    details = []
+    for row in entity.get("extra") or []:
+        if not isinstance(row, dict) or localized(row.get("label"), "eng") not in {"How to get", "Obtained from"}:
+            continue
+        if value := localized(row.get("value"), language):
+            details.append(value)
+    buy_price = entity.get("buyPrice")
+    listed_value = buy_price.get("value") if isinstance(buy_price, dict) else None
+    options = await output_options({key}, language)
+    choices = options.pop("outputs", {}).get(key, [])
+    for choice in choices:
+        if count := choice["output_per_craft"]:
+            choice["crafts_for_quantity"] = (units + count - 1) // count
+    result = {**reference, "furniture": catalogue.item_summary(entity, language), "quantity": units,
+              "acquisition_clues": details, "listed_buy_value": listed_value, "recipe_catalogue": options,
+              "crafting_options": choices,
+              "coverage": "Acquisition clues and values come from the public catalogue. Check the currency, "
+                          "price, availability and recipe unlock in game. An empty recipe list leaves other sources unknown."}
+    if len(choices) == 1 and (crafts := choices[0].get("crafts_for_quantity")):
+        result["materials"] = await plan(choices[0]["slug"], crafts, language)
+    return result
+
+
 async def plan(slug: str, crafts: int, language: str) -> dict:
     """Keep interchangeable dish ingredients in one slot and scale each slot once."""
     result = await catalogue.detail("recipe", slug, language)

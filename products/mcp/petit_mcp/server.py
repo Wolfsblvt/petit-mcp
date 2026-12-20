@@ -609,6 +609,15 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
+                         language: Language = "eng") -> dict[str, Any]:
+    """Find a furniture piece by exact catalogue name or public furniture ID. Show where the catalogue says to get it
+    and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
+    Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
+    return await recipes.furniture_acquisition(item, quantity, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
                       language: Language = "eng", counts: dict[ItemId, ItemCount] | None = None) -> dict:
     """Plan a recipe. With counts by catalogue item ID, also show how many crafts these stacks cover."""

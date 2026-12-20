@@ -126,38 +126,22 @@ async def _crafting(items: list[dict], records: list[dict], language: str, repor
                     planet: dict) -> dict:
     """Compare exact furniture outputs and allocate materials for unambiguous recorded shortages."""
     # Creature-outing lookups import Vignettes without needing the recipe planner.
-    from .recipes import MAX_RECIPES, plan_session
+    from .recipes import MAX_RECIPES, output_options, plan_session
 
     outstanding = {item["item_id"]: item for item in items
                    if item["needed"] != 0 and item["item_id"].startswith("furniture.")}
     if not outstanding:
         return {"status": "no_outstanding_specific_furniture", "items": []}
-    source = await catalogue.fetch("/recipe", langs=language)
+    source = await output_options(set(outstanding), language)
     if source["status"] != "ok":
         return source
-    data = source.pop("data")
-    if not isinstance(data, list):
-        return {**source, "status": "source_schema_changed"}
-    options = {key: {} for key in outstanding}
-    for row in data:
-        output = row.get("output") if isinstance(row, dict) else None
-        key = output.get("id") if isinstance(output, dict) else None
-        if not isinstance(key, str) or key not in options:
-            continue
-        slug, count = row.get("slug"), row.get("outputQty")
-        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
-            continue
-        quantity = count if type(count) is int and count > 0 else None
-        choice = {"slug": slug, "name": catalogue.localized(row.get("name"), language), "output_per_craft": quantity}
-        prior = options[key].setdefault(slug, choice)
-        if prior["output_per_craft"] != quantity:
-            prior["output_per_craft"] = None
+    options = source.pop("outputs")
 
     batches = {}
     choices = []
     for key, item in outstanding.items():
         known_need = item["needed"]
-        rows = list(options[key].values())
+        rows = options[key]
         for row in rows:
             if known_need is not None and (quantity := row["output_per_craft"]):
                 row["crafts_for_recorded_shortage"] = (known_need + quantity - 1) // quantity
