@@ -737,9 +737,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .accessibilityIdentifier("first-move-add-goal")
                         .disabled(updating)
                     if !sample && !inBook {
-                        ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName) {
+                        ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName, changed: {
                             attempt += 1
-                        }
+                        })
                     }
                 }
             }
@@ -882,7 +882,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             personalSteps(at: now, agenda: agenda, inline: false)
             if inBook, let saved {
                 ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName,
-                                 title: "Add screenshots to this visit") { attempt += 1 }
+                                 title: "Add screenshots to this visit", changed: { attempt += 1 })
                 bookReadings(at: now)
             }
         }
@@ -1067,7 +1067,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
                     .font(.footnote).foregroundStyle(.secondary)
                 ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
-                                 title: "Add a backpack screenshot") { attempt += 1 }
+                                 title: "Add a backpack screenshot", changed: { attempt += 1 })
             }
         }
     }

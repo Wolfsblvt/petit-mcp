@@ -243,12 +243,12 @@ struct RecipeBagView: View {
         .navigationTitle(primary?.recipe?.title ?? primary?.giftVisit?.giftName ?? "Packing")
         .toolbar {
             if !sample {
-                ScreenshotButton(scope: scope) {
+                ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { applyCounts(try await journal.read(scope)) }
                         catch { self.error = "Couldn’t reload this bag." }
                     }
-                }
+                })
             }
         }
         .onChange(of: crafts) { _ in showSale = false }

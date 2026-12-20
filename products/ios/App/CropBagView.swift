@@ -117,12 +117,12 @@ struct CropBagView: View {
         .navigationTitle("Crop bag")
         .toolbar {
             if !sample {
-                ScreenshotButton(scope: scope) {
+                ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { plan = try await journal.read(scope) }
                         catch { self.error = "Couldn’t reload this bag." }
                     }
-                }
+                })
             }
         }
         .task {

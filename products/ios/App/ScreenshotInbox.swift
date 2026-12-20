@@ -32,13 +32,14 @@ struct ScreenshotButton: View {
     var shared: SharedScreenshots.Batch?
     var place: String?
     var title: String?
+    var openInBook: ((FirstMoveView.Planet?) -> Void)?
     var changed: () -> Void = {}
     @State private var presenting = false
     @State private var target: FirstMoveView.Planet?
 
     var body: some View {
         if planets.isEmpty {
-            Button { presenting = true } label: { label }
+            Button { open(nil) } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
                     ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
                                     shared: shared, place: place) { presenting = false }
@@ -46,9 +47,9 @@ struct ScreenshotButton: View {
         } else {
             Menu {
                 ForEach(planets, id: \.self) { planet in
-                    Button(planet.title) { target = planet; presenting = true }
+                    Button(planet.title) { open(planet) }
                 }
-                Button("Personal journal") { target = nil; presenting = true }
+                Button("Personal journal") { open(nil) }
             } label: { label }
             .sheet(isPresented: $presenting, onDismiss: changed) {
                 if let target, let journal = target.origin == .planetCard ? cards : files {
@@ -57,6 +58,15 @@ struct ScreenshotButton: View {
                     ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
                 }
             }
+        }
+    }
+
+    private func open(_ planet: FirstMoveView.Planet?) {
+        if let openInBook {
+            openInBook(planet)
+        } else {
+            target = planet
+            presenting = true
         }
     }
 
@@ -80,19 +90,25 @@ struct ScreenshotButton: View {
     }
 }
 
-private struct PlanetInbox: View {
+struct PlanetInbox: View {
     let planet: FirstMoveView.Planet
     let journal: DeviceJournal
     let shared: SharedScreenshots.Batch?
+    var inBook = false
     let close: () -> Void
     @State private var scope: PlayGoalScope?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared, close: close) }
+            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared, inBook: inBook, close: close) }
             else if failed { Text("Couldn’t open this planet. Close and try again.") }
             else { ProgressView() }
+        }
+        .toolbar {
+            if inBook && scope == nil {
+                ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
+            }
         }
         .task {
             do {

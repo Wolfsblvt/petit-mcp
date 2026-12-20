@@ -135,12 +135,12 @@ struct PlayPlanView: View {
         .searchable(text: $search, prompt: "Goal, ingredient, note or bookmark")
         .toolbar {
             if !sample {
-                ScreenshotButton(scope: scope) {
+                ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { plan = try await journal.read(scope) }
                         catch { self.error = "Couldn’t reload this plan." }
                     }
-                }
+                })
             }
             Button("Add goal") { editing = PlayGoal(title: "") }.disabled(plan == nil)
         }

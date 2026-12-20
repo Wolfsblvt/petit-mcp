@@ -281,7 +281,7 @@ struct DatedPages: View {
                         .labelStyle(.iconOnly)
                 }
             } else {
-                ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } }
+                ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
                     .accessibilityLabel("Add screenshots to this journal")
             }
         }

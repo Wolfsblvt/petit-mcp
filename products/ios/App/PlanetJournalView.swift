@@ -72,6 +72,7 @@ struct PlanetJournalView: View {
     private enum BookScreenshotReview {
         case inbox
         case picture(scope: PlayGoalScope, name: String, place: String?)
+        case shared(SharedScreenshots.Batch, FirstMoveView.Planet?, returnToInbox: Bool)
     }
     @State private var bookScreenshotReview: BookScreenshotReview?
     @State private var phoneRoom: BookRoom?
@@ -465,7 +466,9 @@ struct PlanetJournalView: View {
                                                       planets: [FirstMoveView.Planet]) -> some View {
         switch review {
         case .inbox:
-            sharedScreenshotList(planets: planets)
+            sharedScreenshotList(planets: planets) { batch, planet in
+                bookScreenshotReview = .shared(batch, planet, returnToInbox: true)
+            }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -476,6 +479,17 @@ struct PlanetJournalView: View {
         case .picture(let scope, let name, let place):
             ScreenshotInbox(scope: scope, name: name, shared: nil, place: place, inBook: true) {
                 bookScreenshotReview = nil
+            }
+        case .shared(let batch, let planet, let returnToInbox):
+            let close = {
+                reloadPictures()
+                bookScreenshotReview = returnToInbox ? .inbox : nil
+            }
+            if let planet {
+                PlanetInbox(planet: planet, journal: planet.origin == .planetCard ? cardJournal : journal,
+                            shared: batch, inBook: true, close: close)
+            } else {
+                ScreenshotInbox(scope: .personal, name: "Personal journal", shared: batch, inBook: true, close: close)
             }
         }
     }
@@ -607,7 +621,8 @@ struct PlanetJournalView: View {
         .scrollContentBackground(cover ? .hidden : .automatic)
     }
 
-    @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet]) -> some View {
+    @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet],
+        openInBook: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = nil) -> some View {
         if !loading && (!batches.isEmpty || sharedPicturesUnavailable) {
             Section {
                 if sharedPicturesUnavailable {
@@ -615,8 +630,9 @@ struct PlanetJournalView: View {
                     Button("Try shared screenshots again", action: reloadPictures)
                 }
                 ForEach(batches.reversed()) { batch in
+                    let open = openInBook.map { handler in { (planet: FirstMoveView.Planet?) in handler(batch, planet) } }
                     ScreenshotButton(planets: planets, files: journal, cards: cardJournal,
-                                     shared: batch, changed: reloadPictures)
+                                     shared: batch, openInBook: open, changed: reloadPictures)
                         .disabled(sharedPicturesUnavailable)
                         .swipeActions {
                             if !sharedPicturesUnavailable {
@@ -638,10 +654,13 @@ struct PlanetJournalView: View {
 
     private func journalRoom(planets: [FirstMoveView.Planet],
                              openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil) -> some View {
-        JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
+        let openShared: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = openScreenshotReview.map { _ in
+            { batch, planet in bookScreenshotReview = .shared(batch, planet, returnToInbox: false) }
+        }
+        return JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
                     pendingScreenshots: sharedScreenshotCount,
                     screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
-            sharedScreenshotList(planets: planets)
+            sharedScreenshotList(planets: planets, openInBook: openShared)
         }
     }
 
@@ -664,9 +683,10 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func sharedScreenshotList(planets: [FirstMoveView.Planet]) -> some View {
+    private func sharedScreenshotList(planets: [FirstMoveView.Planet],
+        openInBook: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = nil) -> some View {
         List {
-            sharedScreenshotRows(planets: planets)
+            sharedScreenshotRows(planets: planets, openInBook: openInBook)
             if !loading && batches.isEmpty && !sharedPicturesUnavailable {
                 Text("No shared pictures to review.").foregroundStyle(.secondary)
             }

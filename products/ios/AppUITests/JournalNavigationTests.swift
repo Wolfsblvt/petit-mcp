@@ -3973,6 +3973,14 @@ final class JournalNavigationTests: XCTestCase {
         guard review.waitForExistence(timeout: 10), review.isHittable else { return XCTFail(app.debugDescription) }
         review.tap()
         XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
+            let close = app.buttons["close-screenshot-import"]
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in close.isEnabled }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
+            close.tap()
+            XCTAssertTrue(screenshots.waitForExistence(timeout: 10), app.debugDescription)
+        }
     }
 
     func testPutAnIdeaAwayAndBringBackItsBookmark() {
