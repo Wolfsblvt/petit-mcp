@@ -1283,15 +1283,19 @@ struct PlanetJournalView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("Open HoYoLAB Planet Card")
                         .disabled(importing || clearingSignIn)
-                        HStack(spacing: 18) {
-                            Button("Sample planet") { orbitDestination = .sample }
-                                .accessibilityIdentifier("Explore a sample planet")
-                                .accessibilityHint("Try it offline without signing in.")
-                            Button("Write a page") { writingFirstPage = true }
+                        let alternatives = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                        alternatives {
+                            Button { orbitDestination = .sample } label: {
+                                OrbitHomeAction(title: "Sample planet")
+                            }
+                            .accessibilityIdentifier("Explore a sample planet")
+                            .accessibilityHint("Try it offline without signing in.")
+                            Button { writingFirstPage = true } label: {
+                                OrbitHomeAction(title: "Write a page")
+                            }
                         }
-                        .buttonStyle(.borderless)
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                        .buttonStyle(.plain)
                     }
                     .padding(12)
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))

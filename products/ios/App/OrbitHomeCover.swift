@@ -3,14 +3,28 @@ import PlanetCore
 
 struct OrbitHomeAction: View {
     let title: String
-    let symbol: String
-    var prominent = false
+    let symbol: String?
+    let prominent: Bool
+
+    init(title: String, symbol: String? = nil, prominent: Bool = false) {
+        self.title = title
+        self.symbol = symbol
+        self.prominent = prominent
+    }
+
+    @ViewBuilder private var content: some View {
+        if let symbol { Label(title, systemImage: symbol) }
+        else { Text(title) }
+    }
 
     var body: some View {
-        let label = Label(title, systemImage: symbol)
+        let label = content
             .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
             .foregroundStyle(prominent ? OrbitPalette.honeyInk : .white)
         if prominent {
             label.background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 18))

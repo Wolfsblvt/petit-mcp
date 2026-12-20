@@ -171,6 +171,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(heading.label, "Dear little planet,")
         XCTAssertEqual(find.label, "Find my planet")
         XCTAssertTrue(app.staticTexts["Which little world is yours?"].isHittable)
+        for button in [find, app.buttons["Explore a sample planet"].firstMatch, app.buttons["Write a page"].firstMatch] {
+            XCTAssertTrue(button.isHittable, app.debugDescription)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.label)
+        }
         let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opening.name = "First evening on Orbit"
         opening.lifetime = .keepAlways
