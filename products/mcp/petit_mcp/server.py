@@ -725,6 +725,16 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_museum_donations(reports: hunting.DonationReports, source: Literal["player_report", "screenshot"] = "player_report",
+                                observed_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
+    """Group visible Omni-Gallery donations by exhibit and find catch clues for creatures marked not donated.
+    Map each readable creature name or exact catalogue ID to donated or not_donated. For a screenshot, give its capture
+    time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation. Nothing is saved."""
+    return {**await hunting.museum_donations(reports, language), "report_source": source,
+            "report_observed_at": observed_at.isoformat() if observed_at else None}
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:
     """Forget one collection record on the chosen planet. Its discovery status returns to unknown."""
