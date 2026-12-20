@@ -150,13 +150,32 @@ struct PlanetJournalView: View {
         let marketScreenshots = ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
         NavigationStack {
             GeometryReader { geometry in
+                let showsBook = geometry.size.width >= 600
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                 Group {
-                    if geometry.size.width >= 600 {
+                    if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
                                    initial: initial, marketScreenshots: marketScreenshots)
                     } else {
                         compactOpening(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                            .accessibilityHidden(bookScreenshotReview != nil)
+                            .allowsHitTesting(bookScreenshotReview == nil)
+                            .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
+                    }
+                }
+                .overlayPreferenceValue(ScreenshotReviewBounds.self) { bounds in
+                    if let review = bookScreenshotReview {
+                        GeometryReader { overlay in
+                            // Keep the editor mounted while the window moves between the book pane and the outer screen.
+                            let frame = bounds.map { overlay[$0] } ?? overlay.frame(in: .local)
+                            screenshotReview(review, planets: planets)
+                                .frame(width: frame.width, height: frame.height)
+                                .background {
+                                    if !showsBook { OrbitPalette.night }
+                                }
+                                .position(x: frame.midX, y: frame.midY)
+                        }
+                        .environment(\.colorScheme, .dark)
                     }
                 }
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
@@ -165,7 +184,7 @@ struct PlanetJournalView: View {
                 .sheet(isPresented: Binding(get: { showingPlanetOverview && !cardInBook }, set: { showingPlanetOverview = $0 })) {
                     planetOverview(planets: planets, initial: initial, inBook: false)
                 }
-                .onChange(of: geometry.size.width >= 600) { showsBook in
+                .onChange(of: showsBook) { showsBook in
                     if showsBook {
                         bookRoomWasOpened = phoneRoom != nil
                         if let phoneRoom {
@@ -456,23 +475,18 @@ struct PlanetJournalView: View {
             } else if cardInBook && showingPlanetOverview {
                 planetOverview(planets: planets, initial: initial, inBook: true)
             } else {
-                ZStack {
-                    NavigationStack {
-                        bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
-                            .scrollContentBackground(.hidden)
-                            .navigationBarTitleDisplayMode(.inline)
-                            .accessibilityHidden(bookScreenshotReview != nil)
-                            // Keep the journal mounted for its draft and scroll position, but let the review own its bar.
-                            .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
-                    }
-                    .id(bookRoom)
-                    .opacity(bookScreenshotReview == nil ? 1 : 0)
-                    .accessibilityHidden(bookScreenshotReview != nil)
-                    .allowsHitTesting(bookScreenshotReview == nil)
-                    if let review = bookScreenshotReview {
-                        tabletScreenshotReview(review, planets: planets)
-                    }
+                NavigationStack {
+                    bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
+                        .scrollContentBackground(.hidden)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .accessibilityHidden(bookScreenshotReview != nil)
+                        .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
                 }
+                .id(bookRoom)
+                .opacity(bookScreenshotReview == nil ? 1 : 0)
+                .accessibilityHidden(bookScreenshotReview != nil)
+                .allowsHitTesting(bookScreenshotReview == nil)
+                .anchorPreference(key: ScreenshotReviewBounds.self, value: .bounds) { $0 }
             }
         }
         .padding(8)
@@ -482,8 +496,15 @@ struct PlanetJournalView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    @ViewBuilder private func tabletScreenshotReview(_ review: BookScreenshotReview,
-                                                      planets: [FirstMoveView.Planet]) -> some View {
+    private struct ScreenshotReviewBounds: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+            value = nextValue() ?? value
+        }
+    }
+
+    @ViewBuilder private func screenshotReview(_ review: BookScreenshotReview,
+                                                planets: [FirstMoveView.Planet]) -> some View {
         switch review {
         case .inbox:
             VStack(spacing: 0) {
