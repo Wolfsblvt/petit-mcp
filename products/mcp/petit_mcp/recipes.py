@@ -33,7 +33,8 @@ def journal_evidence(page: dict) -> dict:
 
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
-                      ingredient_id: IngredientId | None = None, category: DishCategory | None = None) -> dict:
+                      ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
+                      recipe_ids: set[str] | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
@@ -80,6 +81,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             key = ref.get("ref") if isinstance(ref, dict) else None
             if not isinstance(key, str) or not re.fullmatch(r"recipe\.[0-9]+", key):
                 skipped += 1
+                continue
+            if recipe_ids is not None and key not in recipe_ids:
                 continue
             state = states.get(key, "unrecorded")
             if links is not None and key not in links:

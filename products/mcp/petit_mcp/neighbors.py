@@ -5,7 +5,7 @@ from datetime import date, datetime
 import json
 from pathlib import Path
 
-from . import catalogue, sample, visits
+from . import catalogue, recipes, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
@@ -163,6 +163,26 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
+
+
+async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records: list[dict],
+                        gift_times: dict[str, datetime], language: str, offset: int) -> dict:
+    """Check only unambiguous listed favorites that also appear in the cooking table."""
+    reactions = {item["id"]: item["reaction"] for field in ("recorded_choices", "check_bag_for", "recorded_zero")
+                 for item in gifts[field] if item["id"].startswith("recipe.")}
+    if not reactions:
+        return {"status": "no_listed_recipe_gifts", "dishes": []}
+    page = await recipes.discoveries(states, None, None, language, 8, offset,
+                                     include_discovered=True, recipe_ids=set(reactions))
+    if page["status"] != "ok":
+        return page
+    candidates = [{**dish, "reaction": reactions[dish["recipe_id"]]} for dish in page["dishes"]]
+    candidates.sort(key=lambda dish: dish["reaction"] != "loved")
+    page["dishes"] = await recipes.compare_dishes(candidates, records, role["uid"], role["server"], language,
+                                                  reports=visits.GiftReports(gift_times))
+    page["coverage"] = ("Dishes are individually listed as loved or liked and compared separately against dated counts. "
+                        "Check ingredient grades, cookware and recipe unlocks in game.")
+    return page
 
 
 async def pack_round(itinerary: dict, records: list[dict], language: str, gift_times: dict[str, datetime]) -> dict:

@@ -1298,14 +1298,22 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict[str, Any]:
+    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
+                                              include_cooking: bool = False,
+                                              cooking_offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
         this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
-        For a listed recipe gift the player wants to cook, pass its recipe slug to plan_recipe_from_journal for the same
-        planet. Use find_stops for missing ingredients. Confirm recipe unlock and cookware separately from ingredient counts."""
+        Set include_cooking for dishes the Neighbor likes. Use cooking_offset with the returned next_offset for more options.
+        Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients."""
         player = player_subject()
-        return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
-                                                await journal.gift_times(player, uid, server))
+        records = await journal.ingredient_counts(player, uid, server)
+        gift_times = await journal.gift_times(player, uid, server)
+        result = await neighbors.gift_from_records(slug, language, records, gift_times)
+        if include_cooking and result["status"] == "ok":
+            states = await journal.recipe_collection_states(player, uid, server)
+            result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
+                states, records, gift_times, language, cooking_offset)
+        return result
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
