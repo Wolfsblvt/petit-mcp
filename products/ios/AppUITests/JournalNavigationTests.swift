@@ -388,6 +388,9 @@ final class JournalNavigationTests: XCTestCase {
         let journalBar = app.navigationBars["My journal"]
         XCTAssertTrue(journalBar.buttons["Add screenshots to this journal"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(journalBar.buttons["Add screenshots"].exists, app.debugDescription)
+        let search = app.searchFields["Search page words and places"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertLessThan(search.frame.midY, today.frame.midY, "Search should sit above the room dock")
         let journal = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         journal.name = "Phone book - Journal"
         journal.lifetime = .keepAlways

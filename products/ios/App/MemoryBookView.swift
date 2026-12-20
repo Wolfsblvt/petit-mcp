@@ -115,6 +115,7 @@ struct DatedPages: View {
     private let moveDestinations: [PageMoveDestination]
     private let didMove: ((PageMoveDestination) -> Void)?
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
+    @Environment(\.horizontalSizeClass) private var journalWidth
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -268,7 +269,9 @@ struct DatedPages: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .searchable(text: $query, prompt: "Search page words and places")
+        .searchable(text: $query,
+                    placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
+                    prompt: "Search page words and places")
         .toolbar {
             if let openScreenshotReview {
                 Button { openScreenshotReview(scope, name, place) } label: {
