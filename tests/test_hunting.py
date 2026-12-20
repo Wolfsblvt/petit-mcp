@@ -1,6 +1,7 @@
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 from petit_mcp import hunting, server
 
@@ -36,6 +37,29 @@ class MuseumDonations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(unavailable["catalogue"]["retry_after"], "60")
         self.assertEqual(unavailable["unresolved"][0]["reason"], "catalogue_unavailable")
         self.assertEqual(unavailable["unresolved"][0]["donation_status"], "donated")
+        self.assertNotIn("journal_draft", unavailable)
+
+    async def test_report_draft_saves_only_on_request_and_recalls_by_planet(self):
+        planet = {"uid": "42", "server": "garden"}
+        ref = {"id": "critter.2", "kind": "critter", "name": "Fixture fin"}
+        args = {"reports": {"Fixture fin": "not_donated", "Unclear label": "donated"},
+                "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [ref]}):
+            _, answer = await server.mcp.call_tool("plan_museum_donations", args)
+            query = {"planet": planet, "query": "Omni-Gallery donation report"}
+            _, before = await server.mcp.call_tool("search_journal_pages", query)
+            self.assertEqual(before["pages"], [])
+            draft = answer["journal_draft"]
+            await server.mcp.call_tool("remember_journal_page", {**draft, "entry_id": str(uuid4()), "planet": planet})
+            _, recalled = await server.mcp.call_tool("search_journal_pages", query)
+            _, other = await server.mcp.call_tool("search_journal_pages", {**query, "planet": {**planet, "server": "hill"}})
+        page, = recalled["pages"]
+        self.assertEqual(page["happened_at"], "2026-03-01T10:00:00+00:00")
+        self.assertIn("Screenshot transcription", page["agent_note"])
+        self.assertIn("Fixture fin [critter.2] — not donated", page["agent_note"])
+        self.assertNotIn("Unclear label", page["agent_note"])
+        self.assertEqual(other["pages"], [])
 
 
 class CreatureSighting(unittest.IsolatedAsyncioTestCase):
