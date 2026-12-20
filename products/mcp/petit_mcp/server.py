@@ -796,15 +796,16 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
 
 
 @mcp.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
-async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
+                        include_crafting: bool = False) -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
-    For a missing furniture item, use its acquisition clue. To check for a craft recipe, use find_item_uses with its exact
-    ID and relation craftedFrom, then plan_recipe_from_journal with the listed recipe slug for this planet.
+    For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+    materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
     Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
     For a screenshot checklist use plan_setup_requirements instead."""
     book = journal()
     result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
-                                  planet={"uid": uid, "server": server})
+                                  planet={"uid": uid, "server": server}, include_crafting=include_crafting)
     return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
 

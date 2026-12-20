@@ -9,6 +9,40 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_vignette_crafting_uses_exact_outputs_and_one_bag_for_all_known_shortages(self):
+        role = {"uid": "42", "server": "one"}
+        items = [{"ref": f"furniture.{i}", "name": f"Furniture {i}", "qty": 3} for i in range(1, 5)]
+        table = {"sections": [{"id": "story", "rows": [{"name": "Sample Garden", "items": items}]}]}
+        index = [
+            {"slug": slug, "output": {"id": f"furniture.{i}"}, "outputQty": 2}
+            for i, slug in ((1, "bench"), (2, "planter"), (3, "uncounted"), (4, "arch"), (4, "other-arch"), (5, "lookalike"))
+        ]
+
+        def fetch(path, **params):
+            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index}
+            return {"status": "ok", "source": "fixture", "data": payload[path]}
+
+        def detail(kind, slug, language):
+            self.assertIn(slug, ("bench", "planter"))
+            return {"status": "ok", "data": {"kind": "recipe", "outputQty": 2,
+                    "materials": [{"qty": 2, "item": {"id": "forage.10", "name": "Wood"}}]}}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch), \
+                patch("petit_mcp.catalogue.detail", side_effect=detail):
+            server.record_bag_counts(**role, counts={"furniture.1": 0, "furniture.2": 1, "furniture.4": 0, "forage.10": 5})
+            _, answer = await server.mcp.call_tool("plan_vignette", {**role, "name": "Sample Garden", "include_crafting": True})
+
+        crafting = answer["crafting"]
+        self.assertEqual([[r["slug"] for r in i["recipes"]] for i in crafting["items"]],
+                         [["bench"], ["planter"], ["uncounted"], ["arch", "other-arch"]])
+        self.assertIsNone(crafting["items"][2]["needed"])
+        self.assertNotIn("crafts_for_recorded_shortage", crafting["items"][2]["recipes"][0])
+        plan = crafting["material_plan"]
+        self.assertEqual([(r["slug"], r["crafts"]) for r in plan["recipes"]], [("bench", 2), ("planter", 1)])
+        self.assertEqual(plan["stock_comparison"]["allocated_counts"], {"forage.10": 5})
+        self.assertEqual(sum(r["requirements"][0]["stock"]["unfilled"] for r in plan["recipes"]), 1)
+
     async def test_vignette_compares_only_exact_published_items_against_selected_bag(self):
         stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
         row = {"name": {"eng": "Sample Garden"}, "size": {"eng": "4 x 4"}, "stars": 2,
