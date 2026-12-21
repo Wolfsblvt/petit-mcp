@@ -48,10 +48,10 @@ async function readStarmigo(page, api) {
     }
 
     const result = {status: "ok", shop};
-    for (const type of ["Crop", "Seed"]) {
+    await Promise.all(["Crop", "Seed"].map(async type => {
         try {
             const board = await read("/market/list?type=" + type + "&filter_item_id=0&game_biz=hyg_global&lang=en-us");
-            if (board.status !== "ok" || !Array.isArray(board.data.entries)) continue;
+            if (board.status !== "ok" || !Array.isArray(board.data.entries)) return;
             result[type.toLowerCase() + "_list"] = {
                 entries: board.data.entries.filter(row => row?.item && typeof row.item === "object").map(row => ({
                     item: item(row.item),
@@ -64,6 +64,6 @@ async function readStarmigo(page, api) {
         } catch {
             // A failed board has no bearing on the home display or the other board.
         }
-    }
+    }));
     return result;
 }
