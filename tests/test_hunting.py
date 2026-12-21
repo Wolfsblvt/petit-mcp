@@ -7,6 +7,24 @@ from petit_mcp import hunting, server
 
 
 class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_islet_outing_uses_only_resolved_undonated_creatures_and_game_conditions(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}",
+                 "spawn": [{"biomes": [{"id": hunting.STARSEA_ISLETS}], "seasons": [season], "hours": [[8, 18]]}]}
+                for i, season in enumerate(("summer", "summer", "winter", "summer"), 1)]
+        islets = [{"id": "islet.1", "kind": "islet", "name": "Fixture Islet", "creatures": refs}]
+        reports = [{"reports": {"Fixture 1": "not_donated", "Fixture 2": "donated", "Fixture 3": "not_donated"}}]
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": refs},
+                                                           {"status": "ok", "data": islets}]) as fetch:
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {
+                "reports": reports, "islet_outing": {"season": "summer", "planet_hour": 12}})
+        outing = answer["islet_outing"]
+        self.assertEqual(outing["targets_checked"], 2)
+        stop, = outing["stops"]
+        self.assertEqual(stop["targets"], ["critter.1"])
+        self.assertEqual(stop["matching_conditions"], ["critter.1"])
+        self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/islet",)])
+        self.assertNotIn("journal_draft", answer)
+
     async def test_report_comparison_uses_capture_time_and_keeps_unordered_conflicts_unknown(self):
         refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 5)]
         reports = [

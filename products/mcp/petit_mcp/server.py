@@ -751,13 +751,16 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_museum_donations(reports: hunting.DonationReports, source: hunting.DonationSource = "player_report",
-                                observed_at: AwareDatetime | None = None, language: Language = "eng") -> dict[str, Any]:
+                                observed_at: AwareDatetime | None = None, language: Language = "eng",
+                                islet_outing: hunting.MuseumOuting | None = None) -> dict[str, Any]:
     """Group visible Omni-Gallery donations by exhibit and find catch clues for creatures marked not donated.
     Map each readable creature name or exact catalogue ID to donated or not_donated. For a screenshot, give its capture
     time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation.
+    When asked where to find undonated creatures together, pass islet_outing with any known in-game conditions, or {}.
     Only on request, save journal_draft with remember_journal_page in the selected planet's journal. In a later chat,
     search the same journal for Omni-Gallery donation report and use compare_museum_reports for multiple observations."""
-    plan = await hunting.museum_donations([hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)], language)
+    plan = await hunting.museum_donations([hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)],
+                                           language, islet_outing=islet_outing)
     captured = observed_at.isoformat() if observed_at else None
     result = {**plan, "report_source": source, "report_observed_at": captured}
     if plan["exhibits"]:
@@ -772,12 +775,14 @@ async def plan_museum_donations(reports: hunting.DonationReports, source: huntin
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng") -> dict[str, Any]:
+async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng",
+                                 islet_outing: hunting.MuseumOuting | None = None) -> dict[str, Any]:
     """Combine Omni-Gallery observations for one planet and find creatures still reported as not donated.
     Search that planet's journal for Omni-Gallery donation report and include any player corrections.
     Use capture time with timezone when known. Leave unknown times empty. Equally dated and undated conflicts need checking.
+    Pass islet_outing with any known in-game conditions, or {}, to group reported undonated creatures into Starsea stops.
     Send only reports for the same planet. Omitted creatures are unknown. This comparison does not save anything."""
-    return {**await hunting.museum_donations(reports, language), "reports_compared": len(reports)}
+    return {**await hunting.museum_donations(reports, language, islet_outing=islet_outing), "reports_compared": len(reports)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
