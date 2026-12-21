@@ -2671,9 +2671,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan an outing with this clue"].exists)
 
         // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
+        let importedReadings = app.buttons["Open imported readings"]
+        let emptyReadings = app.staticTexts["No readings saved on this device."]
         app.terminate()
         app.launch()
-        XCTAssertTrue(planet.waitForExistence(timeout: 10))
+        XCTAssertTrue(importedReadings.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Connection"].firstMatch.tap()
         app.buttons["Manage saved data"].tap()
         let imported = app.buttons["Planet 1 · fixture"]
@@ -2691,12 +2693,15 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["local-data-result"].waitForExistence(timeout: 5))
         XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
         app.navigationBars["Saved data"].buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
-        XCTAssertFalse(saved.exists)
+        XCTAssertTrue(importedReadings.waitForNonExistence(timeout: 5), app.debugDescription)
+        openJournalRow("Almanac", in: app)
+        XCTAssertTrue(emptyReadings.waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
-        XCTAssertFalse(planet.exists)
+        openJournalRow("Almanac", in: app)
+        XCTAssertTrue(emptyReadings.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        XCTAssertFalse(importedReadings.exists)
         openJournalRow("Find goals and clues", in: app)
         let field = searchField()
         field.tap()
