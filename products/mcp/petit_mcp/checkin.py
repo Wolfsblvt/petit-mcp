@@ -169,7 +169,14 @@ class MonthlyCalendar(BaseModel):
 async def monthly_calendar() -> MonthlyCalendar:
     """Read the same public event as the SDK helper while retaining its month."""
     client = genshin.Client(game=genshin.Game.PETIT_PLANET)
-    return MonthlyCalendar.model_validate(await client.request_daily_reward("home"))
+    # A stalled connection can succeed on the next request. Leave time within
+    # account.read's deadline for one retry of this public, read-only request.
+    try:
+        async with asyncio.timeout(8):
+            data = await client.request_daily_reward("home")
+    except TimeoutError:
+        data = await client.request_daily_reward("home")
+    return MonthlyCalendar.model_validate(data)
 
 
 def matches_month(saved_at: str, calendar_at: str, month: int | None) -> bool:

@@ -53,6 +53,17 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["history_status"], "not_connected")
         self.assertEqual(result["next_reward"]["status"], "needs_count")
 
+    async def test_signed_out_calendar_recovers_after_one_timeout(self):
+        public = SimpleNamespace(request_daily_reward=AsyncMock(side_effect=[
+            TimeoutError(), {"month": 12, "awards": [{"name": "Tea", "cnt": 2}]},
+        ]))
+        with patch("petit_mcp.checkin.genshin.Client", return_value=public):
+            result = await overview(None, 0, days_claimed=0)
+        self.assertEqual(public.request_daily_reward.await_count, 2)
+        self.assertEqual(result["calendar_month"], 12)
+        self.assertEqual(result["next_reward"]["reward"], {"claim_number": 1, "name": "Tea", "amount": 2})
+        self.assertIsNone(result["today"])
+
     async def test_next_reward_uses_the_sequence_without_inventing_a_claim_today(self):
         tea = {"name": "Tea", "cnt": 2}
         public = SimpleNamespace(request_daily_reward=AsyncMock(return_value={"awards": [tea, {"name": "Stone", "cnt": 5}, tea]}))
@@ -102,6 +113,7 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
             claimed_rewards=AsyncMock(return_value=[SimpleNamespace(name="Tea", amount=1, time=when)]))
         with patch("petit_mcp.checkin.genshin.Client", return_value=public):
             result = await overview(private, 1)
+        self.assertEqual(public.request_daily_reward.await_count, 2)
         self.assertEqual(result["status"], "partial")
         self.assertEqual(result["today"], {"checked_in": False, "days_claimed": 2})
         self.assertEqual(result["history"][0]["claimed_at"], when.isoformat())
