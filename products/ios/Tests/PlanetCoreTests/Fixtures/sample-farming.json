@@ -14,7 +14,15 @@
     ]},
     {"id":"levels","rows":[
       {"level":6,"goal":{"eng":"Visit the nursery."}},
-      {"level":3,"goal":{"eng":"Grow twelve sprouts."},"perk":{"eng":"Make garden mix."},"reward":[{"name":{"eng":"Sun seeds"},"qty":3}]}
+      {"level":3,"goal":{"eng":"Grow twelve sprouts."},"perk":{"eng":"Make garden mix."},"reward":[{"name":{"eng":"Sun seeds"},"qty":3}],"unlockedItems":[{"name":{"eng":"Sunbean trellis"}}]}
+    ]},
+    {"id":"yield","rows":[
+      {"crops":{"eng":"Sunbean, Moonbean"},"points":50,"effect":{"eng":"More chance of an extra harvest."}},
+      {"crops":{"eng":"Brookbean"},"points":100,"effect":{"eng":"A different crop's yield step."}}
+    ]},
+    {"id":"pests","rows":[
+      {"crops":{"eng":"Sunbean, Moonbean"},"points":15,"chance":10.0},
+      {"crops":{"eng":"Brookbean"},"points":15,"chance":0.0}
     ]},
     {"id":"fertilizers","rows":[
       {"level":2,"fertilizer":[{"name":{"eng":"Pear compost"}}],"mix":{"eng":"Use fallen leaves."},"limits":{"eng":"Only before flowering."},"effect":{"eng":"Helps seedlings."}},
