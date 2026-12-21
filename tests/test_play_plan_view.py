@@ -5319,7 +5319,7 @@ async def setup_browser_specimen(preview: Path | None = None):
 async def gift_browser_specimen(preview: Path | None = None):
     from playwright.async_api import async_playwright
 
-    request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
+    request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"], "bond_level": 2}
     loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
     unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"},
                "catalogue_category_matches": {"likes": [{"hint": "Wood", "trait": "material"}], "avoids": []},
@@ -5329,7 +5329,9 @@ async def gift_browser_specimen(preview: Path | None = None):
     result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-01T10:00:00Z",
               "neighbor": {"id": "sample.neighbor", "slug": request["slug"], "name": "Cove"}, "suggestion": loved,
               "gifts": {"loved": [loved], "liked": [], "disliked": [], "unlisted": [unknown], "conflicting": []},
-              "category_hints": {"likes": ["Desserts", "White"], "avoids": ["Fish"], "checked": "2026-02-28"}}
+              "category_hints": {"likes": ["Desserts", "White"], "avoids": ["Fish"], "checked": "2026-02-28"},
+              "next_bond": {"status": "listed", "reported_bond_level": 2, "target_bond_level": 3,
+                            "requirements": ["Help with the Orchard Fair"]}}
     compared = {**result, "gifts": {**result["gifts"], "unlisted": [unknown, lantern]}}
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
@@ -5340,6 +5342,7 @@ async def gift_browser_specimen(preview: Path | None = None):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             tool = tools["show_neighbor_gift_comparison"]
             assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/neighbor-gifts-v1.html"
+            assert "bond_level" in tool.inputSchema["properties"]
             assert not tools["plan_neighbor_visit"].meta
             source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
             async with async_playwright() as pw:
@@ -5381,6 +5384,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("May like white", exact=False).count() == 1
                     assert await frame.get_by_text("May avoid wood", exact=False).count() == 1
                     assert await frame.get_by_text("Catalogue category · May like Wood", exact=True).count() == 1
+                    assert await frame.get_by_text("To reach Bond Level 3 · Help with the Orchard Fair", exact=True).is_visible()
                     assert not await frame.get_by_role("searchbox").count()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
@@ -5400,6 +5404,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Blue Lantern").wait_for()
                     await frame.get_by_text("Comparison updated.").wait_for()
                     assert await frame.get_by_text("how they’ll react", exact=False).count() == 2
+                    assert await frame.locator("#gift-bond").is_visible()
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()
@@ -5411,7 +5416,9 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("Previous comparison restored.").wait_for()
                     await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("calls.length") == 0
-                    assert await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison.candidates") == request["candidates"]
+                    previous = await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison")
+                    assert previous["candidates"] == request["candidates"]
+                    assert previous["next_bond"] == result["next_bond"]
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
                         "status": "source_unavailable", "category_hints": result["category_hints"]}}})
                     await frame.get_by_text("Individual gift reactions are unavailable.").wait_for()
@@ -5429,6 +5436,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     }}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": board}})
                     await frame.get_by_role("heading", name="Sample Ribbon").wait_for()
+                    assert not await frame.locator("#gift-bond").is_visible()
                     assert await frame.get_by_role("heading", name="Blue Lantern").count() == 0
                     assert await frame.locator("#gift-list > li").count() == 3
                     assert await frame.get_by_text("1 more in this comparison.", exact=False).is_visible()

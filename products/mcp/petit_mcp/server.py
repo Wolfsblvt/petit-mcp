@@ -537,12 +537,14 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
 
 @mcp.tool(title="Compare gifts for a Neighbor", annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
 async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | None = None,
-                                        language: Language = "eng") -> dict[str, Any]:
+                                        language: Language = "eng",
+                                        bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
     """Open an interactive gift comparison for a named Neighbor. Use catalogue slugs and public item IDs.
     The reference reactions and dated hints are the same as plan_neighbor_visit. Unknown reactions stay unknown;
     the comparison does not read or change the player's bag or record a visit. Keep the chat acknowledgement brief.
-    For a follow-up that changes the candidate list, call this card again with the same Neighbor and the updated IDs."""
-    return await plan_neighbor_visit(slug, candidates, language)
+    If the player supplied their Bond level, include it to show the next listed requirement on the card.
+    For a follow-up that changes the candidate list, keep the same Neighbor and reported Bond level unless corrected."""
+    return await plan_neighbor_visit(slug, candidates, language, bond_level)
 
 
 @mcp.tool(annotations=READ_LOCAL)
