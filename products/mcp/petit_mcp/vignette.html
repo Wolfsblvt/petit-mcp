@@ -7,6 +7,7 @@
       <p id="vignette-source" class="source"></p>
       <div id="vignette-choices" class="inline-check-actions" aria-label="Choose a Vignette" hidden></div>
       <ol id="vignette-checklist" class="inline-check-list" aria-label="Setup requirements"></ol>
+      <p id="vignette-shopping" class="source" hidden></p>
       <p id="vignette-rules" class="source" hidden></p>
       <p id="vignette-materials" class="inline-check-reason" hidden></p>
       <p id="vignette-feedback" class="source" role="status" hidden></p>
@@ -95,7 +96,10 @@
             tile.append(vignetteEvidence(row.count.count_source === "screenshot" ? "Seen in your picture" : "You said",
               `${row.count.recorded} counted · ${seenAt(row.count.observed_at)} · ${result}`));
           } else tile.append(vignetteEvidence("Not known", "whether it’s in your bag"));
-          if (row.short !== 0 && row.count?.clue) tile.append(vignetteEvidence("From the almanac", row.count.clue));
+          if (row.short !== 0) {
+            const clues = row.count?.acquisition_clues ?? (row.count?.clue ? [row.count.clue] : []);
+            for (const clue of clues.slice(0, 2)) tile.append(vignetteEvidence("From the almanac", clue));
+          }
           const options = recipes.get(row.item.ref) ?? [];
           if (options.length === 1) {
             const recipe = options[0];
@@ -106,6 +110,13 @@
         } else tile.append(vignetteEvidence("From the almanac", "Confirm which items qualify in game."));
         list.append(tile);
       }
+
+      const estimate = report.gathering?.shopping_estimate;
+      const shopping = byId("vignette-shopping");
+      const subtotal = estimate?.subtotal_dough;
+      shopping.textContent = Number.isSafeInteger(subtotal) && subtotal > 0
+        ? `${estimate.shop} · ${subtotal} Dough for the priced shortages. Check price and stock in game.` : "";
+      shopping.hidden = !shopping.textContent;
 
       const rules = byId("vignette-rules");
       rules.textContent = [data?.placement_rules, ...(data?.rewards ?? []).map(row => `Reward · ${row.qty} ${row.name}`),
