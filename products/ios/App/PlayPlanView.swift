@@ -503,9 +503,9 @@ struct PlayGoalEditor: View {
                             Text("Choose each exact item only once before saving.")
                                 .foregroundStyle(.secondary)
                         }
-                        if !setup.gatheringTargets.isEmpty, scope.role != nil, !sample {
+                        if !setup.gatheringTargets.isEmpty, !sample {
                             NavigationLink("Find stops for selected items") {
-                                SetupGatheringReport(scope: scope, targets: setup.gatheringTargets)
+                                SetupGatheringReport(journal: journal, scope: scope, targets: setup.gatheringTargets)
                             }
                         }
                         Button("Remove setup checklist") { goal.setup = nil }

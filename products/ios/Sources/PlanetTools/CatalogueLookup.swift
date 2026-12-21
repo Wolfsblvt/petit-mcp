@@ -80,7 +80,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let vignette = Tool(name: "plan_vignette", title: "Plan a Vignette from the public checklist",
-        description: "Look up a named Vignette in Miracle Parade and compare its published specific items against the open planet's dated counts. Flexible categories, actual setup state and placement eligibility need in-game confirmation. Compare visible screenshot requirements separately when available.",
+        description: "Look up a named Vignette in Miracle Parade and compare its specific items with dated counts from the open journal. Includes public Giftarium prices and conditional Glenn's Goods prices when listed, including in the personal journal before connecting a planet. Confirm flexible categories, placement and open shop offers in game. Use visible screenshot requirements when they differ.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
                       "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -149,7 +149,7 @@ enum CatalogueLookup {
             guard !sum.overflow else { throw MCPError.invalidParams("The published item count is too large to compare.") }
             targets[ref] = sum.partialValue
         }
-        if !targets.isEmpty, scope.role != nil {
+        if !targets.isEmpty, scope.role != nil || !sample {
             let plan = try await goals.read(scope)
             lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
         }

@@ -91,6 +91,18 @@ private struct PlaceEntry: Decodable, Sendable {
             return label + " " + value
         }
     }
+
+    func lists(_ shop: ReferenceTable.FurnitureShop) -> Bool {
+        guard id.hasPrefix("furniture.") else { return false }
+        return (extra ?? []).contains { fact in
+            guard ["How to get", "Obtained from"].contains(fact.label.eng ?? ""),
+                  let value = fact.value.eng else { return false }
+            switch shop {
+            case .giftarium: return value.localizedCaseInsensitiveContains("Giftarium")
+            case .glenn: return value == "Glenn's Goods" || value.hasPrefix("Glenn's Goods: ")
+            }
+        }
+    }
 }
 
 extension RecipeGuide {
@@ -213,6 +225,11 @@ extension RecipeGuide {
         }
         var lines = [sample ? "Sample gathering trip" : "Gathering trip · saved ingredient counts"]
         var stops: [String: (needed: [String], check: [String])] = [:]
+        let catalogueItems = items
+        async let giftariumRead = furnitureOffers(.giftarium, items: catalogueItems)
+        async let glennRead = furnitureOffers(.glenn, items: catalogueItems)
+        let (giftarium, glenn) = try await (giftariumRead, glennRead)
+        var voucherPieces: [(price: Int, quantity: Int, unchecked: Bool)] = []
         for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
             let item = items[id]
             let count = counts[id]
@@ -234,6 +251,16 @@ extension RecipeGuide {
             guard pending.contains(id) else { continue }
             let methods = item?.methods ?? []
             if !methods.isEmpty { lines.append("  " + methods.joined(separator: " · ")) }
+            if let offer = giftarium?[id] {
+                voucherPieces.append((price: offer.unitPrice, quantity: shortage ?? target, unchecked: shortage == nil))
+                lines.append("  Giftarium · \(offer.unitPrice) Omni-Vouchers each")
+            }
+            if let offer = glenn?[id] {
+                var price = "  Glenn’s Goods · \(offer.unitPrice) Dough each if the offer is open"
+                if let level = offer.level, level > 0 { price += " · Shop level \(level)" }
+                if let limit = offer.limit, limit > 0 { price += " · \(limit) per purchase" }
+                lines.append(price)
+            }
             let locations = Set((item?.locations ?? []).map(\.id)).subtracting([""])
             if locations.isEmpty && methods.isEmpty && !catalogueUnavailable {
                 lines.append("  The catalogue has no recorded acquisition clue for this item.")
@@ -246,6 +273,20 @@ extension RecipeGuide {
                 }
             }
         }
+        if !voucherPieces.isEmpty {
+            lines.append("Giftarium prices · \(ReferenceTable.source("neighbor-services").absoluteString)")
+        }
+        if let total = voucherTotal(voucherPieces) {
+            if total.known > 0 { lines.append("Giftarium · \(total.known) Omni-Vouchers for recorded shortages.") }
+            if total.checkedAndUnchecked > total.known {
+                lines.append("Giftarium · \(total.checkedAndUnchecked) Omni-Vouchers if the unchecked pieces are missing.")
+            }
+        }
+        if glenn?.isEmpty == false {
+            lines.append("Glenn’s Goods offers · \(ReferenceTable.source("shops").absoluteString)")
+            lines.append("Check temporary Glenn’s Goods offers in game before finishing a Vignette.")
+        }
+        if giftarium == nil || glenn == nil { lines.append("Some published shop prices could not be read.") }
         if catalogueUnavailable { lines.append("Miracle Parade is unavailable. The saved bag comparison still applies.") }
         if !stops.isEmpty {
             let names = try await placeNames(Set(stops.keys), sample: sample)
@@ -264,6 +305,32 @@ extension RecipeGuide {
         }
         lines.append("Check access and availability in game. Counts describe what was saved at the time shown.")
         return lines.joined(separator: "\n")
+    }
+
+    private func furnitureOffers(_ shop: ReferenceTable.FurnitureShop,
+                                 items: [String: PlaceEntry]) async throws -> [String: ReferenceTable.FurnitureOffer]? {
+        let ids = Set(items.values.filter { $0.lists(shop) }.map(\.id))
+        guard !ids.isEmpty else { return [:] }
+        do {
+            let table = try await reader.referenceTable(shop.dataset)
+            return table.furnitureOffers(at: shop, ids: ids)
+        } catch {
+            try Task.checkCancellation()
+            return nil
+        }
+    }
+
+    private func voucherTotal(_ pieces: [(price: Int, quantity: Int, unchecked: Bool)]) -> (known: Int, checkedAndUnchecked: Int)? {
+        var known = 0
+        var combined = 0
+        for piece in pieces {
+            let (amount, overflow) = piece.price.multipliedReportingOverflow(by: piece.quantity)
+            let (total, totalOverflow) = combined.addingReportingOverflow(amount)
+            guard !overflow, !totalOverflow else { return nil }
+            combined = total
+            if !piece.unchecked { known += amount }
+        }
+        return (known, combined)
     }
 
     private func placeNames(_ ids: Set<String>, sample: Bool) async throws -> [String: String] {
