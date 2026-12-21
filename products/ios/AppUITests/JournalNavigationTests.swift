@@ -877,7 +877,6 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments += ["-JournalInvitationExportTrace"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Traveling invitations", in: app)
