@@ -2387,6 +2387,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCheckAPlotAndPlanAnotherVisit() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)
         let water = app.segmentedControls.element(boundBy: 0)
@@ -2401,8 +2402,14 @@ final class JournalNavigationTests: XCTestCase {
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, "Check the plot for Regular growth")
+        let editor = app.navigationBars["Play goal"]
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["In your plan · Check the plot for Regular growth"].waitForExistence(timeout: 5))
+        guard editor.waitForNonExistence(timeout: 12) else {
+            return XCTFail("The plot goal editor stayed open after saving.\n" + app.debugDescription)
+        }
+        let saved = app.staticTexts["In your plan · Check the plot for Regular growth"]
+        for _ in 0..<4 where !saved.exists { list.swipeUp() }
+        XCTAssertTrue(saved.exists, app.debugDescription)
     }
 
     func testTryASmallerMixWithoutSpendingTheTripBudget() {
@@ -3603,6 +3610,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testScheduleChangeAndCancelHomeBidReminder() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
         let now = Date()
         let end = Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down) + 7200)
@@ -3619,7 +3627,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         try openShop()
         let initial = app.buttons["Remind me before bids expire"]
-        XCTAssertTrue(initial.waitForExistence(timeout: 10), app.debugDescription)
+        revealHomeMarketRow(initial, in: app)
         initial.tap()
         app.buttons["15 minutes before"].tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -3654,7 +3662,7 @@ final class JournalNavigationTests: XCTestCase {
         reading["endsAt"] = end.addingTimeInterval(600).timeIntervalSinceReferenceDate
         try openShop()
         let cancel = app.buttons["Cancel reminder"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        revealHomeMarketRow(cancel, in: app)
         XCTAssertEqual(scheduled.value as? String, newTime)
         XCTAssertTrue(app.staticTexts["For the previously saved period ending " + end.formatted() + "."].exists, app.debugDescription)
         cancel.tap()
@@ -3662,7 +3670,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Reminder canceled."].waitForExistence(timeout: 5))
         app.terminate()
         try openShop()
-        XCTAssertTrue(initial.waitForExistence(timeout: 10))
+        revealHomeMarketRow(initial, in: app)
         XCTAssertFalse(cancel.exists)
     }
 
