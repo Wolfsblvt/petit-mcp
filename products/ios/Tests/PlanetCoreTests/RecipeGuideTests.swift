@@ -94,7 +94,37 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"{"title":{"eng":"Bond Levels"},"sections":[{"id":"bond-memos","columns":[{"key":"neighbor","label":{"eng":"Neighbor"}},{"key":"level","label":{"eng":"Reaches Bond level"}},{"key":"memo","label":{"eng":"What to complete"}}],"rows":[{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":3,"memo":{"eng":"Sample Memo"}},{"neighbor":[{"ref":"neighbor.2","name":{"eng":"Other Friend"}}],"level":4,"memo":{"eng":"Other Memo"}},{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":5,"memo":{"eng":"Next Memo"}}]}]}"#
             status = 200
         } else if url.path == "/v1/datasets/vignettes", fields == ["langs": "eng"] {
-            body = #"{"title":{"eng":"Vignettes"},"sections":[{"id":"more","columns":[{"key":"name","label":{"eng":"Vignette"}},{"key":"size","label":{"eng":"Setup area"}},{"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Other"}}],"rows":[{"name":{"eng":"Sample Garden"},"size":{"eng":"4 x 4"},"items":[{"ref":"crop.001","name":{"eng":"Pear"},"qty":5},{"ref":"forage.77","name":{"eng":"Pear"},"qty":4}],"other":{"eng":"Flower Plant x4"}}]}]}"#
+            body = #"""
+            {"title":{"eng":"Vignettes"},"sections":[{"id":"more","columns":[
+              {"key":"name","label":{"eng":"Vignette"}},{"key":"size","label":{"eng":"Setup area"}},
+              {"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Other"}}],"rows":[
+              {"name":{"eng":"Sample Garden"},"size":{"eng":"4 x 4"},"items":[{"ref":"crop.001","name":{"eng":"Pear"},"qty":5},
+                {"ref":"forage.77","name":{"eng":"Pear"},"qty":4}],"other":{"eng":"Flower Plant x4"}},
+              {"name":{"eng":"Sample Courtyard"},"items":[{"ref":"furniture.1","name":{"eng":"Sample Gate"},"qty":3},
+                {"ref":"furniture.2","name":{"eng":"Sample Planter"},"qty":1},
+                {"ref":"furniture.3","name":{"eng":"Sample Bench"},"qty":2}]}]}]}
+            """#
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "furniture.1,furniture.2,furniture.3"] {
+            body = #"""
+            [{"id":"furniture.1","name":{"eng":"Sample Gate"},"extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]},
+             {"id":"furniture.2","name":{"eng":"Sample Planter"},"extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]},
+             {"id":"furniture.3","name":{"eng":"Sample Bench"},"extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Glenn's Goods"}}]}]
+            """#
+            status = 200
+        } else if url.path == "/v1/datasets/neighbor-services", fields == ["langs": "eng"] {
+            body = #"""
+            {"sections":[{"id":"giftarium","columns":[],"rows":[
+              {"item":[{"ref":"furniture.1"}],"price":[{"qty":12,"name":{"eng":"Omni-Voucher"}}]},
+              {"item":[{"ref":"furniture.2"}],"price":[{"qty":15,"name":{"eng":"Omni-Voucher"}}]},
+              {"item":[{"ref":"furniture.4"}],"price":[{"qty":1,"name":{"eng":"Omni-Voucher"}}]}]}]}
+            """#
+            status = 200
+        } else if url.path == "/v1/datasets/shops", fields == ["langs": "eng"] {
+            body = #"""
+            {"sections":[{"id":"glenn-offers","columns":[],"rows":[
+              {"item":[{"ref":"furniture.3"}],"price":25,"currency":{"eng":"Dough"},"level":2,"limit":10}]}]}
+            """#
             status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
@@ -166,6 +196,27 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
 }
 
 final class RecipeGuideTests: XCTestCase {
+    func testNativeVignetteUsesShopOffersWithOnePlanetsDatedCounts() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide, gradeReader: guide.reader)
+        let tools = try await session.catalogue()
+        let arguments = #"{"name":"Sample Courtyard"}"#
+        let match = try JSONDecoder().decode(CatalogueReader.SearchMatch.self,
+            from: Data(#"{"id":"furniture.1","kind":"furniture","slug":"sample-gate","name":"Sample Gate"}"#.utf8))
+        let identified = try await guide.reader.backpackItem(match)
+        let slot = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 1, confident: true)
+        _ = try await journal.identifySlot(slot, name: "", grade: nil, catalogueItem: identified,
+                                           quantity: 1, replacing: nil, in: scope, takenAt: Date(timeIntervalSince1970: 3600))
+        let report = try await tools.perform("plan_vignette", argumentsJSON: arguments)
+        XCTAssertTrue(report.contains("24 Omni-Vouchers for recorded shortages"), report)
+        XCTAssertTrue(report.contains("39 Omni-Vouchers if the unchecked pieces are missing"), report)
+        XCTAssertTrue(report.contains("25 Dough each if the offer is open · Shop level 2 · 10 per purchase"), report)
+        XCTAssertFalse(report.contains("furniture.4"), report)
+        await session.close()
+    }
+
     func testShoppingCombinesOnlyExactGapsAfterSavingAndPacking() async throws {
         let egg = #"{"id":"forage.31","name":{"eng":"Egg"}}"#
         let milk = #"{"id":"forage.32","name":{"eng":"Milk"}}"#

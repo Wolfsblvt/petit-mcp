@@ -75,7 +75,7 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     private enum Cell: Decodable, Sendable {
-        case text(String), items([ItemReference]), empty, unrecognized
+        case text(String), number(Double), items([ItemReference]), empty, unrecognized
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
@@ -83,7 +83,7 @@ public struct ReferenceTable: Decodable, Sendable {
             else if let string = try? value.decode(String.self) { self = .text(string) }
             else if let flag = try? value.decode(Bool.self) { self = .text(flag ? "Yes" : "No") }
             else if let number = try? value.decode(Double.self) {
-                self = .text(number.formatted(.number.grouping(.never)))
+                self = .number(number)
             } else if let words = try? value.decode([String: String].self), let english = words["eng"] {
                 self = .text(english)
             } else if let items = try? value.decode([ItemReference].self) { self = .items(items) }
@@ -93,6 +93,7 @@ public struct ReferenceTable: Decodable, Sendable {
         var report: String? {
             switch self {
             case .text(let text): return text.isEmpty ? nil : text
+            case .number(let number): return number.formatted(.number.grouping(.never))
             case .items(let items): return items.isEmpty ? nil : items.map(\.report).joined(separator: ", ")
             case .empty: return nil
             case .unrecognized: return "Unrecognized source value"
@@ -102,6 +103,11 @@ public struct ReferenceTable: Decodable, Sendable {
         var itemReferences: [ItemReference] {
             if case .items(let items) = self { return items }
             return []
+        }
+
+        var integer: Int? {
+            if case .number(let number) = self { return Int(exactly: number) }
+            return nil
         }
     }
 
@@ -141,6 +147,46 @@ public struct ReferenceTable: Decodable, Sendable {
 
     public static func validKey(_ key: String) -> Bool {
         key.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil
+    }
+
+    /// An exact public shop offer. Availability on a particular planet remains unknown.
+    enum FurnitureShop: Equatable, Sendable {
+        case giftarium, glenn
+
+        var dataset: String { self == .giftarium ? "neighbor-services" : "shops" }
+        var section: String { self == .giftarium ? "giftarium" : "glenn-offers" }
+    }
+
+    struct FurnitureOffer: Sendable {
+        let unitPrice: Int
+        let limit: Int?
+        let level: Int?
+    }
+
+    func furnitureOffers(at shop: FurnitureShop, ids: Set<String>) -> [String: FurnitureOffer] {
+        var offers: [String: FurnitureOffer] = [:]
+        var duplicates = Set<String>()
+        for section in sections where section.id == shop.section {
+            for row in section.rows {
+                guard let items = row["item"]?.itemReferences, items.count == 1,
+                      let id = items.first?.ref, ids.contains(id) else { continue }
+                if offers[id] != nil { duplicates.insert(id) }
+                let unitPrice: Int
+                switch shop {
+                case .giftarium:
+                    guard let price = row["price"]?.itemReferences, price.count == 1,
+                          let entry = price.first, entry.title == "Omni-Voucher",
+                          let value = entry.qty.flatMap({ Int(exactly: $0) }), value > 0 else { continue }
+                    unitPrice = value
+                case .glenn:
+                    guard row["currency"]?.report == "Dough",
+                          let value = row["price"]?.integer, value > 0 else { continue }
+                    unitPrice = value
+                }
+                offers[id] = .init(unitPrice: unitPrice, limit: row["limit"]?.integer, level: row["level"]?.integer)
+            }
+        }
+        return offers.filter { !duplicates.contains($0.key) }
     }
 }
 
