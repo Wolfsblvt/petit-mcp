@@ -150,8 +150,8 @@ def journal_evidence(page: dict) -> dict:
     return {"source": page["source"], "state": entry["state"], "observed_at": entry["observed_at"]}
 
 
-def _meal_effects_by_recipe(data: dict, language: str, query: str | None) -> dict[str, list[dict]]:
-    """Join named effects to their dish IDs. Cooking and gift chances have different fields."""
+def _meal_effects_by_recipe(data: dict, language: str, query: str | None, *, gifted_only: bool) -> dict[str, list[dict]]:
+    """Join named effects to their dish IDs. Eating and gift chances have different fields."""
     descriptions = {
         catalogue.name_key(localized(row.get("effect"), "eng")): row for row in rows(data, "meal-effects")
     }
@@ -161,6 +161,8 @@ def _meal_effects_by_recipe(data: dict, language: str, query: str | None) -> dic
         if not isinstance(row.get("dish"), list):
             continue
         for field, chance_field, trigger in (("effect", "chance", "eaten"), ("gift", "gift_chance", "gifted")):
+            if gifted_only and trigger != "gifted":
+                continue
             title = localized(row.get(field), language)
             if not title or (key and not any(key in alias for alias in catalogue.title_keys(row.get(field), language))):
                 continue
@@ -181,7 +183,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
                       recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None,
-                      meal_effect: Name | None = None) -> dict:
+                      meal_effect: Name | None = None, gifted_effects_only: bool = False) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
@@ -194,7 +196,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
     if meal_effect and not rows(data, "dish-effects"):
         return {**result, "status": "meal_effects_unavailable",
                 "action": "The catalogue did not supply meal effects. Try your effect again later or compare all dishes."}
-    effects = _meal_effects_by_recipe(data, language, meal_effect)
+    effects = _meal_effects_by_recipe(data, language, meal_effect, gifted_only=gifted_effects_only)
     links = None
     if ingredient_id is not None:
         cooking = await catalogue.cooking_uses(ingredient_id, language)
