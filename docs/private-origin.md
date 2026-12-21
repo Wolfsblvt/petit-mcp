@@ -32,6 +32,14 @@ Choose **Refresh check-in** when your private collector is available. If it is s
 
 Ask “Compare these possible gifts for Heyu” and name the items. The assistant can open **Compare gifts for a Neighbor** with those catalogue choices. Each tile shows the individual published reaction and available item traits. The dated gift clues remain visible beside them. **Find item** lets you add another public catalogue item and **Remove** narrows the comparison. In a compatible host the updated selection is available to your assistant. An unlisted gift remains unknown, even when one of its traits matches a general clue. This comparison leaves the saved bag and visit records alone. Ask for a bag-based gift plan separately when you want to use the counts you recorded.
 
+### Plan today's Neighbor round
+
+Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts a dated visit with a named gift as a reported gift. A chat or visit without a recorded gift still leaves that Neighbor on the gift round. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
+
+To keep the round useful in the next conversation, ask the assistant to record whom you visited, when, and what you gave. Confirm the task and reward in the game. Web check-in is a separate activity on [HoYoLAB](#find-a-web-reward).
+
+If you're working toward a secret recipe, ask “I’m at Bond Level 2 with this Neighbor. Which Memo should I check next?” Use the level on the in-game Bond screen. The companion can name the published requirement for the next level. Check the active Memo stage in the game before you set out.
+
 ## Plan a Vignette
 
 Ask “What do I need to build Omni Garden?” The Vignette card shows the published area and reward, exact required items, dated bag comparisons and gathering clues. Flexible categories stay open until you confirm suitable items in game. **Add to my play plan** sends a save request to your assistant in a compatible host. Check the actual setup screen for current requirements, which can differ from the community reference.
@@ -50,6 +58,8 @@ Choose **Browse dish ideas** on a Dishes suggestion to check recipes without lea
 To keep a picnic in mind as you browse, choose **Include saved goals** in the cooking list on either the dish guide or the play plan. Pick the picnic and tap **Check one bag for all**. The list adds to the saved quantities. With two tarts saved and two on the list, the card checks four. You can try fewer extras without changing the picnic. [Check, pack or undo the combined list](community-origin.md#check-a-cooking-list-with-saved-goals).
 
 Open a dish, enter how many times you want to make it and choose **Check my bag**. A recipe that names fruit might allow several substitutes. The result shows the stacks used in this estimate, their dates and any unfilled quantities. An uncounted stack could still cover a gap. Choose **Find gathering stops** to see where substitutes might be available. If two places offer fruit for the same tart, you only need to fill that gap once. The comparison leaves your counts and discoveries alone.
+
+For a recipe you haven’t learned, attach its cooking book page and ask “Read the visible locked dishes and group the next unlock steps by cookware and Neighbor.” Tell the assistant what the locked marker looks like if the screenshot is unclear. The comparison can show a listed Chef Level, a named secret recipe teacher, or the Memo for getting the Oven or Blender. A single recipe card shows the appliance Memo when it is available. The [recipe source guide](source-coverage.md#cooking-and-crafting) explains what the comparison can establish.
 
 ## Read a play plan
 
