@@ -3,7 +3,7 @@
   "name": "Dear Little Planet Collector",
   "version": "0.1.0",
   "description": "Saves selected Planet Card, web check-in and Starmigo readings to the local companion.",
-  "permissions": ["alarms", "nativeMessaging", "scripting"],
+  "permissions": ["alarms", "nativeMessaging", "scripting", "storage"],
   "host_permissions": ["https://act.hoyolab.com/*", "https://act.hoyoverse.com/*"],
   "background": {"service_worker": "collector.js"},
   "action": {"default_title": "Read game data"}
