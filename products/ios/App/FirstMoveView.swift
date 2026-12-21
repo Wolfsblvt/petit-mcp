@@ -580,6 +580,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 Button("Read current Starmigo prices") { readingShop = true }
             }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -600,6 +602,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     applyCardReadings(cards, scope: saved.scope, role: role)
                 }
             }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -1052,9 +1056,6 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             routeList(at: now, visit: visit, agenda: currentAgenda, wide: true)
                             .frame(width: book.size.width * 0.55)
                             List {
-                                if let openReadingStatus {
-                                    readingStatusButton(openReadingStatus)
-                                }
                                 bookReadings(at: now)
                             }
                             .listStyle(.plain)
@@ -1254,7 +1255,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14))
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 moodDetails.listRowBackground(Color.clear).listRowSeparator(.hidden)
-                compactVisitSources(at: now, showStatus: !wide)
+                compactVisitSources(at: now)
                 Text("This visit").font(.system(.title3, design: .rounded, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                     .id("today-route")
@@ -1274,7 +1275,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
     }
 
-    @ViewBuilder private func compactVisitSources(at now: Date, showStatus: Bool) -> some View {
+    @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
         if let saved {
             glassPanel {
                 VStack(alignment: .leading, spacing: 4) {
@@ -1300,7 +1301,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("compact-visit-sources")
-                if showStatus, let openReadingStatus {
+                if let openReadingStatus {
                     readingStatusButton(openReadingStatus)
                 }
                 if checkingCard { Text("Asking the game…").font(.footnote) }
@@ -1429,40 +1430,51 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private func collectionReading(_ reading: CollectionVisit, focus: CollectionFocus, leading: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Open \(reading.category.capitalized) in your Omnidex")
-                .font(leading ? .title3.weight(.semibold) : .headline)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("today-collection-action")
-            Text("\(reading.collected) of \(reading.total) discoveries")
-                .font(.subheadline)
-                .accessibilityIdentifier("today-collection-count")
-            if reading.total > 0 {
-                ProgressView(value: Double(reading.collected), total: Double(reading.total))
-                    .tint(OrbitPalette.honey)
+        HStack(alignment: .top, spacing: 12) {
+            if leading {
+                Text("1").font(.system(.headline, design: .rounded)).frame(minWidth: 40, minHeight: 40)
+                    .foregroundStyle(OrbitPalette.honeyInk).background(OrbitPalette.honey, in: Circle())
                     .accessibilityHidden(true)
             }
-            Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                .font(.footnote).foregroundStyle(.secondary)
-                .accessibilityIdentifier("today-collection-source")
-            Text("\(focus.title) · Time needed is unknown")
-                .font(.footnote).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Open \(reading.category.capitalized) in your Omnidex")
+                    .font(leading ? .title3.weight(.semibold) : .headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("today-collection-action")
+                Text("\(reading.collected) of \(reading.total) discoveries")
+                    .font(.subheadline)
+                    .accessibilityIdentifier("today-collection-count")
+                if reading.total > 0 {
+                    ProgressView(value: Double(reading.collected), total: Double(reading.total))
+                        .tint(OrbitPalette.honey)
+                        .accessibilityHidden(true)
+                }
+                Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("today-collection-source")
+                Text("\(focus.title) · Time needed is unknown")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 7)
         .textSelection(.enabled)
-        .listRowBackground(Color.white.opacity(0.10))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder private func bookReadings(at now: Date) -> some View {
         if let saved {
             if cardJournal == nil || saved.readings.isEmpty {
                 Section("Planet readings") {
-                    if let date = saved.readings.first?.observedAt {
-                        LabeledContent("Imported", value: date.formatted())
+                    if let reading = saved.readings.first {
+                        Text(reading.source).font(.subheadline.weight(.semibold))
+                        Text(reading.observedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Text("No Planet Card for this visit.").foregroundStyle(.secondary)
                     }
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } else {
                 planetReading
             }
@@ -1480,13 +1492,15 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
            !visit.plan.ingredientBag.contains(where: { $0.itemID != doughID }) {
             Section("Backpack") {
                 Text("No backpack counts saved for this planet.")
-                Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
-                    .font(.footnote).foregroundStyle(.secondary)
                 if !sample {
+                    Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
                                      title: "Add a backpack screenshot", changed: { attempt += 1 })
                 }
             }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -1519,8 +1533,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                     }
                 }
+                .padding(10)
+                .background(glassFill, in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityElement(children: .combine)
-                .listRowBackground(Color.white.opacity(0.10))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         } header: {
             Text(hasOpenTasks ? "Still open today" : "Your checklist")
