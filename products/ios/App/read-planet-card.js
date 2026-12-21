@@ -1,6 +1,6 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
 // Only return the fields shown in the review.
-async function readDisplayedCard(expected) {
+async function readDisplayedCard(expected, requireCurrentRoster = false) {
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
     function displayedUID() {
@@ -69,6 +69,11 @@ async function readDisplayedCard(expected) {
             const key = portrait(npc?.icon);
             if (key) levels.set(key, levels.has(key) ? null : npc.favor_level);
         }
+        // A pre-existing browser tab can have an old visible roster. Publish it only if the fresh index matches it.
+        if (requireCurrentRoster && (visible.length !== npcs.length || visible.some(({name, key}) =>
+            !key || !levels.has(key) || levels.get(key) === null ||
+            visible.filter(row => row.key === key).length !== 1 ||
+            visible.filter(row => row.name.toLowerCase() === name.toLowerCase()).length !== 1))) return;
         const entries = visible.map(({name, key}) => {
             const level = levels.get(key);
             if (Number.isSafeInteger(level) && level >= 0 &&

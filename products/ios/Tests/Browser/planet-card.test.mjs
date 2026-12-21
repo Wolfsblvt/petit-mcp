@@ -5,11 +5,13 @@ import test from "node:test";
 const source = await readFile(new URL("../../App/read-planet-card.js", import.meta.url), "utf8");
 const AsyncFunction = (async () => {}).constructor;
 const read = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", source);
+const readExisting = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole",
+    source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true)"));
 const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
-async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {},
+async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {}, reused = false,
                       residents = [], npcs, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
@@ -37,7 +39,7 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
             : {main_land_name: "  Pebble  ", galaxy_name: "Little Dipper", nickname: "private name", level: "24", ...profile};
         return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
     }
-    const result = await read(origin, document, {getEntriesByType: () => resources}, fetch, expectedRole);
+    const result = await (reused ? readExisting : read)(origin, document, {getEntriesByType: () => resources}, fetch, expectedRole);
     return {result: JSON.parse(result), calls};
 }
 
@@ -64,6 +66,17 @@ test("ambiguous portraits and invalid levels keep names only, unfinished lists s
     const {result} = await visit({residents: [["A", icon], ["B", icon]], npcs: [npc]});
     assert.deepEqual(result.reading.facts.neighbors.entries, [{name: "A"}, {name: "B"}]);
     assert.equal((await visit({residents: [["A", icon], [""]]})).result.reading.facts.neighbors, undefined);
+});
+
+test("an already-open page only contributes its roster when the fresh index matches", async () => {
+    const a = "https://example.test/a", b = "https://example.test/b";
+    const residents = [["A", a]];
+    const matched = await visit({residents, npcs: [{icon: a, favor_level: 3}], reused: true});
+    assert.deepEqual(matched.result.reading.facts.neighbors.entries, [{name: "A", favor_level: 3}]);
+    const changed = await visit({residents, npcs: [{icon: b, favor_level: 3}], reused: true});
+    assert.equal(changed.result.reading.facts.neighbors, undefined);
+    assert.equal(changed.result.reading.facts.profile.level, 24);
+    assert.equal(changed.result.reading.facts.omnidex.collected, 7);
 });
 
 test("the reviewed card contains the displayed role and only supported progress", async () => {

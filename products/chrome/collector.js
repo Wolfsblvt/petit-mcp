@@ -40,6 +40,25 @@ async function injectBefore(deadline, request, waitMs = injectionWaitMs) {
     }
 }
 
+async function readOpenCard(page, role) {
+    // Reuse only one already-loaded official Card. It belongs to the player, so never activate, navigate or close it.
+    try {
+        const tabs = await chrome.tabs.query({url: page + "*"});
+        const cards = tabs.filter(tab => tab.status === "complete" && isPage(tab.url, page));
+        if (cards.length !== 1) return null;
+        const tab = cards[0];
+        const [injection] = await injectBefore(Date.now() + cardInjectionWaitMs, {
+            target: {tabId: tab.id}, func: readDisplayedCard, args: [role, true]
+        }, cardInjectionWaitMs);
+        const result = injection?.result;
+        if (result?.status !== "ok" || !result.reading?.facts?.profile || !result.reading?.facts?.omnidex) return null;
+        return isPage((await chrome.tabs.get(tab.id)).url, page) ? result : null;
+    } catch {
+        // A tab may have closed or changed since discovery. Fall back to an owned visit.
+        return null;
+    }
+}
+
 async function readTab(page, reader, args, retry, findLogin) {
     const tab = await chrome.tabs.create({url: page, active: false});
     let loadWait = tabWaitMs;
@@ -129,7 +148,8 @@ async function readCheckIn(page, info, event) {
 async function observe(operation, page, reader, args, retry = [], findLogin = false) {
     let result;
     try {
-        result = await readTab(page, reader, args, retry, findLogin);
+        if (operation === "record") result = await readOpenCard(page, args[0]);
+        result ??= await readTab(page, reader, args, retry, findLogin);
     } catch {
         result = {status: "browser_unavailable"};
     }

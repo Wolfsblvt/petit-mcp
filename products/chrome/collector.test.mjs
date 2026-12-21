@@ -19,10 +19,12 @@ const market = {
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
                         cardStatus = "refreshed", cardStatuses = [], cardDelay = 0, cardReadyAfter = 0, stallCard = false,
-                        waitForBothBoards = false, marketLatencyMs = 0, requested = []} = {}) {
+                        waitForBothBoards = false, marketLatencyMs = 0, openCards = [], requested = []} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
+    openCards.forEach((card, index) => tabs.set(index + 1, {id: index + 1, active: true, url: cardPage,
+        status: "complete", readStatus: card}));
     const activated = new Set();
     let nextTab = 7;
     let elapsed = 0;
@@ -39,6 +41,10 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
             onActivated: {
                 addListener(callback) { activated.add(callback); },
                 removeListener(callback) { activated.delete(callback); }
+            },
+            async query(options) {
+                assert.equal(options.url, cardPage + "*");
+                return [...tabs.values()].filter(tab => tab.url === cardPage);
             },
             async create(options) {
                 calls.push(["open", options.url, options.active]);
@@ -58,6 +64,10 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                     return [{result: await options.func(...options.args)}];
                 }
                 if (!options.args) return [{result: false}];
+                if (tab.readStatus) {
+                    calls.push(["read_existing", tab.id, options.args[0].uid, options.args[1]]);
+                    return [{result: {status: tab.readStatus, reading: {role, facts: {profile: {}, omnidex: {}}}}}];
+                }
                 calls.push(["read", options.target.tabId, options.args[0].uid]);
                 if (elapsed < cardReadyAfter) return [{result: {status: "no_card"}}];
                 if (adopt) {
@@ -154,6 +164,22 @@ test("the configured Card is read in an inactive tab and sent to the local host"
         ["role", undefined], ["schedule", "read-planet-card", 15], ["open", cardPage, false],
         ["read", 7, "42"], ["close", 7], ["record", "ok"]
     ]);
+});
+
+test("one already-open selected Card is read without taking custody of its tab", async () => {
+    const calls = await fixture({openCards: ["ok"], requested: ["planet_card"]});
+    assert.deepEqual(calls.filter(([operation]) => ["open", "close", "read_existing"].includes(operation)),
+        [["read_existing", 1, "42", true]]);
+    assert.deepEqual(calls.at(-1), ["record", "ok"]);
+});
+
+test("a mismatched or ambiguous open Card falls back to an owned visit", async () => {
+    for (const openCards of [["different_planet"], ["ok", "ok"]]) {
+        const calls = await fixture({openCards, requested: ["planet_card"]});
+        assert.deepEqual(calls.filter(([operation]) => operation === "close"), [["close", 7]]);
+        assert.deepEqual(calls.at(-1), ["record", "ok"]);
+        assert.equal(calls.filter(([operation]) => operation === "read_existing").length, openCards.length === 1 ? 1 : 0);
+    }
 });
 
 test("the socket request refreshes only the requested source and shares simultaneous requests", async () => {
