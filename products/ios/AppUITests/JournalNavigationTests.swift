@@ -4647,13 +4647,13 @@ final class JournalNavigationTests: XCTestCase {
         dialog.buttons["Try estimate"].tap()
         let applied = app.buttons["This visit only · 8 min"]
         guard applied.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        let finish = app.buttons["finish-first-goal"]
-        XCTAssertTrue(finish.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertEqual(finish.label, "Finish and plan for 7 min", app.debugDescription)
+        let estimatedFinish = app.buttons["finish-first-goal"]
+        XCTAssertTrue(estimatedFinish.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(estimatedFinish.label, "Finish and plan for 7 min", app.debugDescription)
 
-        let visit = app.collectionViews.firstMatch
-        let remaining = visit.staticTexts["7 min left after planned goals."]
-        for _ in 0..<4 where !remaining.isHittable { visit.swipeUp() }
+        let visitList = app.collectionViews.firstMatch
+        let remaining = visitList.staticTexts["7 min left after planned goals."]
+        for _ in 0..<4 where !remaining.isHittable { visitList.swipeUp() }
         XCTAssertTrue(remaining.isHittable, app.debugDescription)
         openJournalRow("Ask about this visit", in: app)
         let ask = app.buttons["Ask the journal"]
