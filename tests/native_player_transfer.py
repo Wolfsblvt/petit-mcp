@@ -35,7 +35,12 @@ def prepare(directory: Path) -> None:
             {**ROLE, "uid": "124", "recipe_id": "recipe.22", "name": "Another planet", "mark": "learned",
              "observed_at": STAMP}]}
     (directory / "seed.json").write_text(json.dumps(packet), encoding="utf-8")
-    restore_player(directory / "seed.json", directory / "python-state")
+    restore_player(directory / "seed.json", directory / "v20-restored")
+    current = {**packet, "format": "petit-player-v21", "museum_donations": [
+        {**ROLE, "creature_id": "critter.1", "name": "Sample moth", "mark": "donated",
+         "source": "player_report", "observed_at": STAMP}]}
+    (directory / "seed-v21.json").write_text(json.dumps(current), encoding="utf-8")
+    restore_player(directory / "seed-v21.json", directory / "python-state")
     export_player(directory / "python-state", directory / "python.json")
 
 
@@ -45,7 +50,9 @@ def verify(directory: Path) -> None:
     restored = json.loads((directory / "roundtrip.json").read_text(encoding="utf-8"))
     source = json.loads((directory / "python.json").read_text(encoding="utf-8"))
     prior = json.loads((directory / "prior.json").read_text(encoding="utf-8"))
-    assert restored["format"] == "petit-player-v20"
+    assert json.loads((directory / "native.json").read_text(encoding="utf-8"))["format"] == "petit-player-v20"
+    assert restored["format"] == source["format"] == "petit-player-v21"
+    assert source["museum_donations"] and not restored["museum_donations"]
     for field in ("recipe_book_entries", "collection_entries", "neighbor_visits"):
         expected = [row for row in source[field] if row["uid"] == ROLE["uid"] and not row.get("gift")]
         assert restored[field] == expected, (field, restored[field], expected)
