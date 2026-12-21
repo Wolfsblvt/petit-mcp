@@ -23,6 +23,25 @@ IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 RecipeMarks = Annotated[dict[Name, Literal["learned", "locked", "unknown"]], Field(min_length=1, max_length=200)]
 
+# These Memos name the appliance explicitly. Dish discovery levels are separate.
+COOKWARE_MEMOS = {
+    "oven": "Try Out New Kitchen Appliances",
+    "blender": "More New Kitchen Appliances",
+}
+
+
+def _cookware_guidance(cookware) -> dict:
+    """Provide an in-game next step for cookware with a named Memo."""
+    memo = COOKWARE_MEMOS.get(catalogue.name_key(localized(cookware, "eng")))
+    if memo is None:
+        return {}
+    return {"cookware_unlock": {
+        "memo_query": memo,
+        "talk_to": "Mobai",
+        "reference_url": f"{catalogue.SOURCE}/data/quests",
+        "coverage": "The Memo describes where to get the appliance. Check your Memo in game for its current stage.",
+    }}
+
 
 async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bool = False) -> dict:
     """Resolve visible recipe labels and retain conflicting marks without writing collection state."""
@@ -49,6 +68,8 @@ async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bo
                                       recipe_ids=set(locked), known_items=locked)
         for dish in reference.pop("dishes", []):
             locked[dish["recipe_id"]]["listed_cooking"] = {key: dish[key] for key in ("chef_level", "cookware", "category")}
+            if unlock := dish.get("cookware_unlock"):
+                locked[dish["recipe_id"]]["cookware_unlock"] = unlock
         result["cooking_reference"] = reference
     return {**result, "recipes": list(by_id.values()), "learned_entries_to_review": discovered,
             "coverage": "Only the supplied marks are compared. An unshown or unclear recipe may already be learned. "
@@ -97,7 +118,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
                       recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
-    result = await catalogue.fetch("/datasets/cooking", langs=language)
+    result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
         return result
     data = result.pop("data")
@@ -152,7 +173,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
                             "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
-                            "journal_state": state, "unconfirmed_conditions": unknown})
+                            "journal_state": state, "unconfirmed_conditions": unknown,
+                            **_cookware_guidance(row.get("cookware"))})
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
@@ -291,7 +313,7 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
 
 async def plan(slug: str, crafts: int, language: str) -> dict:
     """Keep interchangeable dish ingredients in one slot and scale each slot once."""
-    result = await catalogue.detail("recipe", slug, language)
+    result = await catalogue.detail("recipe", slug, language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
         return result
     recipe = result.pop("data")
@@ -326,6 +348,7 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
             "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),
             "requirements": requirements, "has_listed_requirements": bool(requirements),
             "station": localized(dish.get("cookware"), language), "recipe_source": dish.get("source"),
+            **_cookware_guidance(dish.get("cookware")),
             "reference_details": [{"label": localized(row.get("label"), language),
                                    "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}

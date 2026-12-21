@@ -9,6 +9,18 @@ from petit_mcp import recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_recipe_plan_finds_a_localized_appliance_without_guessing_an_unlock_level(self):
+        dish = {"kind": "recipe", "name": {"deu": "Beispielgericht"},
+                "dish": {"cookware": {"deu": "Entsafter", "eng": "Blender"}}}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": dish}) as fetch:
+            answer = await server.plan_recipe("sample-dish", language="deu")
+        fetch.assert_awaited_once_with("/recipe/sample-dish", langs="deu,eng")
+        self.assertEqual(answer["station"], "Entsafter")
+        unlock = answer["cookware_unlock"]
+        self.assertEqual(unlock["memo_query"], "More New Kitchen Appliances")
+        self.assertEqual(unlock["talk_to"], "Mobai")
+        self.assertNotIn("chef_level", unlock)
+
     async def test_recipe_book_keeps_locked_unknown_and_conflicting_marks_out_of_learned_entries(self):
         index = [
             {"id": "recipe.1", "kind": "recipe", "name": "Pear Tart", "slug": "pear-tart"},
@@ -31,7 +43,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(answer["report_observed_at"])
 
         table = {"sections": [{"id": "dishes", "rows": [
-            {"dish": [{"ref": "recipe.2", "name": "Toast"}], "chef": 3, "cookware": "Pan", "category": "Simple"},
+            {"dish": [{"ref": "recipe.2", "name": "Toast"}], "chef": 3, "cookware": "Oven", "category": "Simple"},
             {"dish": [{"ref": "recipe.3", "name": "Stew"}], "chef": 5, "cookware": "Pot"},
         ]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
@@ -39,7 +51,10 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             _, answer = await server.mcp.call_tool("compare_recipe_book", {"marks": marks, "include_unlocks": True})
         self.assertEqual([call.args for call in fetch.await_args_list], [("/search-index",), ("/datasets/cooking",)])
         cooking = {row["name"]: row["listed_cooking"] for row in answer["recipes"] if "listed_cooking" in row}
-        self.assertEqual(cooking, {"Toast": {"chef_level": 3, "cookware": "Pan", "category": "Simple"}})
+        self.assertEqual(cooking, {"Toast": {"chef_level": 3, "cookware": "Oven", "category": "Simple"}})
+        cookware_memos = {row["name"]: row["cookware_unlock"]["memo_query"]
+                          for row in answer["recipes"] if "cookware_unlock" in row}
+        self.assertEqual(cookware_memos, {"Toast": "Try Out New Kitchen Appliances"})
         self.assertEqual(answer["learned_entries_to_review"], {"recipe.1": "Pear Tart"})
 
     async def test_furniture_acquisition_resolves_exact_pieces_and_keeps_buy_value_separate_from_crafting(self):
@@ -68,7 +83,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         recipe, = answer["crafting_options"]
         self.assertEqual((recipe["slug"], recipe["crafts_for_quantity"]), ("bench", 2))
         self.assertEqual(answer["materials"]["requirements"][0]["quantity"], 6)
-        detail.assert_awaited_once_with("recipe", "bench", "deu")
+        detail.assert_awaited_once_with("recipe", "bench", "deu,eng")
         self.assertEqual(ambiguous["status"], "choose_furniture")
         self.assertEqual([call.args[0] for call in lookup.await_args_list],
                          ["/search-index", "/entities", "/recipe", "/entities", "/search-index"])
