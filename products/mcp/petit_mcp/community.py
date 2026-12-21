@@ -28,7 +28,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import community_pages, recipe_book
+from . import community_pages, museum, recipe_book
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -45,7 +45,7 @@ from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
                      compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
-                     plan_museum_donations, plan_neighbor_visit,
+                     plan_neighbor_visit,
                      plan_recipe, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
@@ -238,6 +238,10 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 recipe_id text NOT NULL, name text NOT NULL, mark text NOT NULL, observed_at timestamptz NOT NULL,
                 PRIMARY KEY (issuer,player,uid,server,recipe_id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_museum_donations (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                creature_id text NOT NULL, name text NOT NULL, mark text NOT NULL, source text NOT NULL, observed_at timestamptz NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server,creature_id))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_neighbor_visits (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 name_key text NOT NULL, visited_at timestamptz NOT NULL, name text NOT NULL, gift text, note text NOT NULL,
@@ -369,6 +373,40 @@ class CommunityJournal:
                 (self.settings.issuer, player, uid, server, recipe_id))
             return {"recipe_id": recipe_id, "removed": bool(deleted.rowcount)}
 
+    async def record_museum_donations(self, player: str, entries: museum.Entries, confirm_conflicts: bool = False) -> dict:
+        museum.validate_batch(entries)
+        owner = (self.settings.issuer, player)
+        receipts = []
+        async with self.connect() as conn:
+            for entry in sorted(entries, key=lambda row: row.creature_id):
+                result = await conn.execute("""INSERT INTO petit_museum_donations VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(issuer,player,uid,server,creature_id) DO UPDATE SET name=excluded.name,mark=excluded.mark,source=excluded.source,
+                    observed_at=excluded.observed_at WHERE excluded.observed_at > petit_museum_donations.observed_at
+                    OR (excluded.observed_at = petit_museum_donations.observed_at
+                        AND (excluded.mark = petit_museum_donations.mark OR %s))""",
+                    (*owner, *entry.values(), confirm_conflicts))
+                previous = None
+                if not result.rowcount:
+                    row = await conn.execute("""SELECT uid,server,creature_id,name,mark,source,observed_at FROM petit_museum_donations
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND creature_id=%s""", (*owner, *entry.values()[:3]))
+                    previous = await row.fetchone()
+                receipts.append(museum.receipt(entry, bool(result.rowcount), previous))
+        return {"entries": receipts}
+
+    async def list_museum_donations(self, player: str, uid: str, server: str, mark: museum.Mark | None = None) -> dict:
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT uid,server,creature_id,name,mark,source,observed_at FROM petit_museum_donations
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR mark=%s)
+                ORDER BY creature_id""", (self.settings.issuer, player, uid, server, mark, mark))
+            return {"entries": museum.rows_for_transfer(await rows.fetchall())}
+
+    async def forget_museum_donation(self, player: str, uid: str, server: str, creature_id: str) -> dict:
+        async with self.connect() as conn:
+            deleted = await conn.execute("""DELETE FROM petit_museum_donations
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND creature_id=%s""",
+                (self.settings.issuer, player, uid, server, creature_id))
+            return {"creature_id": creature_id, "removed": bool(deleted.rowcount)}
+
     async def recipe_planning_evidence(self, player: str, uid: str, server: str) -> dict:
         scope = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
@@ -443,12 +481,13 @@ class CommunityJournal:
                 SELECT uid,server,observed_at AS card_at FROM petit_submitted_cards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_museum_donations WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner, *owner, *owner))
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner, *owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -993,6 +1032,9 @@ class CommunityJournal:
             book = await conn.execute("""SELECT uid,server,recipe_id,name,mark,observed_at FROM petit_recipe_book_entries
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,recipe_id""", owner)
             data["recipe_book_entries"] = recipe_book.rows_for_transfer(await book.fetchall())
+            donations = await conn.execute("""SELECT uid,server,creature_id,name,mark,source,observed_at FROM petit_museum_donations
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,creature_id""", owner)
+            data["museum_donations"] = museum.rows_for_transfer(await donations.fetchall())
             reports = await conn.execute("""SELECT uid,server,name,visited_at,gift,note FROM petit_neighbor_visits
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,name_key,visited_at""", owner)
             data["neighbor_visits"] = self.visit_rows(await reports.fetchall())
@@ -1029,6 +1071,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_museum_donations WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_journal_pages WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s", owner)
@@ -1056,7 +1099,7 @@ def application(settings: CommunitySettings, keys=None):
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
                  compare_recipe_book, plan_chef_progress, plan_crop_care, plan_memo,
-                 plan_museum_donations, search_daily_tasks,
+                 search_daily_tasks,
                  search_game_guides, get_game_calendar,
                  get_game_news, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
@@ -1098,6 +1141,8 @@ def application(settings: CommunitySettings, keys=None):
             "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
             "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
             "Use list_recipe_book for remembered marks and keep collection goals independent. "
+            "For donation screenshots or typed marks, use plan_museum_donations with the selected planet and observation time. "
+            "Save confirmed rows on request with record_museum_donations, and use plan_saved_museum_donations in later conversations. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
@@ -1186,6 +1231,23 @@ def application(settings: CommunitySettings, keys=None):
     async def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_book.RecipeId) -> dict[str, Any]:
         """Remove a particular recipe-book observation on request. Saved collection entries remain independent."""
         return await journal.forget_recipe_book_entry(player_subject(write=True), uid, server, recipe_id)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def record_museum_donations(entries: museum.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
+        """Save confirmed donated or not_donated marks for one selected planet at their observation time.
+        Use canonical IDs from plan_museum_donations. Never infer marks from omitted or unreadable entries.
+        Confirm a contradictory mark at the same time only after checking with the player."""
+        return await journal.record_museum_donations(player_subject(write=True), entries, confirm_conflicts)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_museum_donations(uid: PlanetUid, server: Region, mark: museum.Mark | None = None) -> dict[str, Any]:
+        """Read the selected planet's dated Omni-Gallery marks, optionally filtered by donated or not_donated."""
+        return await journal.list_museum_donations(player_subject(), uid, server, mark)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_museum_donation(uid: PlanetUid, server: Region, creature_id: museum.CreatureId) -> dict[str, Any]:
+        """Remove a particular Omni-Gallery observation on request. Saved collection entries remain independent."""
+        return await journal.forget_museum_donation(player_subject(write=True), uid, server, creature_id)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
@@ -1395,23 +1457,57 @@ def application(settings: CommunitySettings, keys=None):
                     states, records, gift_times, language, cooking_offset, learned_only=learned_only, gift_effect=gift_effect)
         return result
 
+    async def museum_plan(reports: list[hunting.MuseumReport], language: Language,
+                          planet: PlanetRole | None, islet_outing: hunting.MuseumOuting | None,
+                          *, use_saved: bool = False, include_vignettes: bool = False) -> dict:
+        player = player_subject() if planet is not None else None
+        saved = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"] if use_saved else None
+        plan = await hunting.museum_donations(reports, language, saved=saved)
+        if planet is not None:
+            records = await journal.ingredient_counts(player, planet.uid, planet.server)
+            gifts = visits.GiftReports(await journal.gift_times(player, planet.uid, planet.server))
+            plan["bag"] = hunting.museum_bag(plan, planet, records, gifts)
+            if not use_saved:
+                plan["museum_donations"] = hunting.museum_saveable(plan, planet)
+        if islet_outing is not None:
+            await hunting.include_museum_outing(plan, islet_outing, language)
+        if include_vignettes:
+            await hunting.include_museum_vignettes(plan, language)
+        return plan
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_museum_donations(reports: hunting.DonationReports, source: hunting.DonationSource = "player_report",
+                                    observed_at: AwareDatetime | None = None, language: Language = "eng",
+                                    islet_outing: hunting.MuseumOuting | None = None,
+                                    planet: PlanetRole | None = None) -> dict[str, Any]:
+        """Resolve visible donation marks and catch clues. Supply the selected planet and capture time for saveable
+        museum_donations. On request, record confirmed marks or save the journal_draft. This comparison writes nothing."""
+        observation = hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)
+        plan = await museum_plan([observation], language, planet, islet_outing)
+        return hunting.museum_report_result(plan, source, observed_at)
+
     @app.tool(annotations=READ_SOURCE)
     async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng",
                                      islet_outing: hunting.MuseumOuting | None = None,
                                      planet: PlanetRole | None = None) -> dict[str, Any]:
         """Combine Omni-Gallery reports for one planet. Keep unknown dates and conflicting reports unconfirmed.
         Pass planet to check its saved bag and bring saved positive counts first. Use islet_outing for in-game
-        catch conditions. Check unclear counts before hunting.
-        This comparison does not save anything."""
-        player = player_subject() if planet is not None else None
-        plan = await hunting.museum_donations(reports, language)
-        if planet is not None:
-            records = await journal.ingredient_counts(player, planet.uid, planet.server)
-            gifts = visits.GiftReports(await journal.gift_times(player, planet.uid, planet.server))
-            plan["bag"] = hunting.museum_bag(plan, planet, records, gifts)
-        if islet_outing is not None:
-            await hunting.include_museum_outing(plan, islet_outing, language)
+        catch conditions. Check unclear counts before hunting. This comparison does not save anything."""
+        plan = await museum_plan(reports, language, planet, islet_outing)
         return {**plan, "reports_compared": len(reports)}
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_saved_museum_donations(planet: PlanetRole, language: Language = "eng",
+                                          reports: hunting.MuseumReports | None = None,
+                                          islet_outing: hunting.MuseumOuting | None = None,
+                                          include_vignettes: bool = False) -> dict[str, Any]:
+        """Plan from the selected planet's remembered donations and dated bag, with optional additional reports.
+        Omitted creatures remain unknown. Equally dated and undated conflicts need checking.
+        Use islet_outing={} or known game conditions for Starsea stops and include_vignettes for attraction leads.
+        This comparison writes nothing."""
+        return await museum_plan(reports or [], language, planet, islet_outing, use_saved=True,
+                                 include_vignettes=include_vignettes)
+
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,

@@ -15,7 +15,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import Visit, compare_rosters
-from . import recipe_book
+from . import museum, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -136,6 +136,11 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, recipe_id TEXT NOT NULL,
                         name TEXT NOT NULL, mark TEXT NOT NULL, observed_at TEXT NOT NULL,
                         PRIMARY KEY(uid,server,recipe_id)
+                    );
+                    CREATE TABLE IF NOT EXISTS museum_donations (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, creature_id TEXT NOT NULL,
+                        name TEXT NOT NULL, mark TEXT NOT NULL, source TEXT NOT NULL, observed_at TEXT NOT NULL,
+                        PRIMARY KEY(uid,server,creature_id)
                     );
                     CREATE TABLE IF NOT EXISTS journal_pages (
                         scope TEXT NOT NULL, id TEXT NOT NULL, request_hash TEXT NOT NULL,
@@ -483,6 +488,35 @@ class Journal:
                                  (uid, server, recipe_id)).rowcount
         return {"recipe_id": recipe_id, "removed": bool(deleted)}
 
+    def record_museum_donations(self, entries: museum.Entries, confirm_conflicts: bool = False) -> dict:
+        museum.validate_batch(entries)
+        receipts = []
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for entry in entries:
+                changed = db.execute("""INSERT INTO museum_donations VALUES (?,?,?,?,?,?,?)
+                    ON CONFLICT(uid,server,creature_id) DO UPDATE SET name=excluded.name,mark=excluded.mark,source=excluded.source,
+                    observed_at=excluded.observed_at WHERE excluded.observed_at > museum_donations.observed_at
+                    OR (excluded.observed_at = museum_donations.observed_at
+                        AND (excluded.mark = museum_donations.mark OR ?))""",
+                    (*entry.values(), confirm_conflicts)).rowcount
+                previous = None if changed else db.execute("""SELECT * FROM museum_donations
+                    WHERE uid=? AND server=? AND creature_id=?""", entry.values()[:3]).fetchone()
+                receipts.append(museum.receipt(entry, bool(changed), previous))
+        return {"entries": receipts}
+
+    def list_museum_donations(self, uid: str, server: str, mark: museum.Mark | None = None) -> dict:
+        with self.open() as db:
+            rows = db.execute("""SELECT * FROM museum_donations WHERE uid=? AND server=?
+                AND (? IS NULL OR mark=?) ORDER BY creature_id""", (uid, server, mark, mark))
+            return {"entries": museum.rows_for_transfer(rows)}
+
+    def forget_museum_donation(self, uid: str, server: str, creature_id: str) -> dict:
+        with self.open() as db:
+            deleted = db.execute("DELETE FROM museum_donations WHERE uid=? AND server=? AND creature_id=?",
+                                 (uid, server, creature_id)).rowcount
+        return {"creature_id": creature_id, "removed": bool(deleted)}
+
     def recipe_planning_evidence(self, uid: str, server: str) -> dict:
         with self.open() as db:
             rows = db.execute("""SELECT entry_id AS recipe_id,name,state AS mark,observed_at,'collection' AS source
@@ -544,6 +578,7 @@ class Journal:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
                 UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits
                 UNION SELECT uid,server FROM recipe_book_entries
+                UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups
                 ORDER BY uid,server""")]

@@ -14,6 +14,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
 | `recipe_book.py` | Validate dated learned and locked marks for a selected planet, reconcile them with legacy discovery evidence and preserve both sources in recipe advice |
+| `museum.py` | Validate dated, sourced donation marks keyed by canonical creature ID and planet, independent of discovery and goals |
 | `arbor.py` | Match a dated tree level to its next reward and compare named milestones with a player's Luca budget |
 | `memos.py` | Find Memo instructions, match explicitly named prerequisites to their feature unlocks and filter by Neighbor |
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
