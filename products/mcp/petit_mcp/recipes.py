@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import catalogue
+from . import catalogue, giftarium
 from .catalogue import localized
 from .collection import Name
 from .planning import is_open_goal
@@ -249,11 +249,14 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
     if entity is None:
         return {**reference, "status": "furniture_not_found"}
     details = []
+    at_giftarium = False
     for row in entity.get("extra") or []:
         if not isinstance(row, dict) or localized(row.get("label"), "eng") not in {"How to get", "Obtained from"}:
             continue
         if value := localized(row.get("value"), language):
             details.append(value)
+        if giftarium.is_redemption_clue(localized(row.get("label"), "eng"), localized(row.get("value"), "eng")):
+            at_giftarium = True
     buy_price = entity.get("buyPrice")
     listed_value = buy_price.get("value") if isinstance(buy_price, dict) else None
     options = await output_options({key}, language)
@@ -268,6 +271,8 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
                           "price, availability and recipe unlock in game. An empty recipe list leaves other sources unknown."}
     if len(choices) == 1 and (crafts := choices[0].get("crafts_for_quantity")):
         result["materials"] = await plan(choices[0]["slug"], crafts, language)
+    if at_giftarium and (offer := (await giftarium.offers({key}, language)).get(key)):
+        result["giftarium_offer"] = {**offer, "total_omni_vouchers": units * offer["unit_omni_vouchers"]}
     return result
 
 

@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from . import catalogue
+from . import catalogue, giftarium
 from .collection import Name
 from .ingredients import ItemId, PlanetRole
 from .visits import GiftReports
@@ -161,6 +161,7 @@ async def plan(targets: dict[str, int], records: list[dict], language: str, *, r
     return {"status": "planned" if reference["status"] == "ok" else "locations_unavailable",
             "items": list(items.values()), "places": stops, "catalogue": reference,
             **_shopping_estimate(shortages, details),
+            **_giftarium_estimate(items),
             "coverage": "Locations are published possibilities. A missing location is unknown. Check uncounted stacks "
                         "before travelling, and confirm planet access and availability in game."}
 
@@ -178,6 +179,7 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
     entries = {row["id"]: row for row in raw if isinstance(row, dict) and row.get("id") in keys}
     places = {}
     details = {}
+    giftarium_ids = set()
     for key in keys:
         entry = entries.get(key, {})
         facts = []
@@ -193,6 +195,9 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
             field = catalogue.localized(row.get("label"), "eng")
             if field in {"How to get", "Obtained from"} and isinstance(value, str) and value.strip():
                 acquisition.append(value)
+            if key.startswith("furniture.") and giftarium.is_redemption_clue(
+                    field, catalogue.localized(row.get("value"), "eng")):
+                giftarium_ids.add(key)
             if field == "How to get":
                 # Only this acquisition clue names a supported shop and currency. Ignore sellPrice.
                 offer = catalogue.localized(row.get("value"), "eng") or ""
@@ -217,7 +222,33 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
             details[key]["acquisition_clues"] = list(dict.fromkeys(acquisition))
         if len(shop_prices) == 1:
             details[key]["glenn_unit_dough"] = shop_prices.pop()
+    for key, offer in (await giftarium.offers(giftarium_ids, language)).items():
+        details[key]["giftarium_offer"] = offer
     return reference, details, await catalogue.describe_items(list(places.values()), language)
+
+
+def _giftarium_estimate(items: dict[str, dict]) -> dict:
+    """Separate recorded shortages from a budget that assumes unchecked pieces are missing."""
+    lines = []
+    for key, item in items.items():
+        if not (offer := item.get("giftarium_offer")):
+            continue
+        needed = item["needed"]
+        unit = offer["unit_omni_vouchers"]
+        line = {"item_id": key, "name": item.get("name") or key, "needed": needed,
+                "target": item["target"], "unit_omni_vouchers": unit,
+                "subtotal_omni_vouchers": None if needed is None else needed * unit}
+        lines.append(line)
+    if not lines:
+        return {}
+    known = sum(line["subtotal_omni_vouchers"] or 0 for line in lines)
+    unchecked = sum(line["target"] * line["unit_omni_vouchers"] for line in lines if line["needed"] is None)
+    return {"giftarium_estimate": {
+        "shop": "Giftarium", "items": lines, "reference_url": giftarium.REFERENCE_URL,
+        "known_shortage_omni_vouchers": known,
+        "if_unchecked_items_missing_omni_vouchers": known + unchecked if unchecked else None,
+        "coverage": "Only priced Giftarium pieces are included. Check the bag, voucher balance and availability in game.",
+    }}
 
 
 def _shopping_estimate(quantities: dict[str, int], details: dict) -> dict:
