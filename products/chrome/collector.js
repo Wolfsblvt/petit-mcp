@@ -122,6 +122,9 @@ async function relinquishCard(id) {
 async function recoverDiscardedCard(tab, role, checkIn, deadline, activations) {
     let route = "retained_card";
     try {
+        // A takeover from before this visit may still be removing its marker.
+        // Latch that observation before awaiting a potentially stale readback.
+        if (relinquishingCards.has(tab.id)) return {result: {status: "browser_in_use"}, route};
         const {retainedCard} = await chrome.storage.session.get(retainedCardKey);
         const current = await chrome.tabs.get(tab.id);
         if (retainedCard !== tab.id || current.active || activations.has(tab.id) || relinquishingCards.has(tab.id)) {

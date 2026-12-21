@@ -23,7 +23,8 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                         cycles = 1, suspend = false, closeBetween = false, restart = false, login = false,
                         laterCards = [], discardAt = [], restartAt = [], discardOnRestart = false,
                         reloadFails = false, reloadStaysDiscarded = false, adoptBeforeReload = false,
-                        adoptAt, retainedStatusAfterFirst, candidateReadyAfter = 0, spendOnRead = 0} = {}) {
+                        adoptAt, retainedStatusAfterFirst, candidateReadyAfter = 0, spendOnRead = 0,
+                        adoptBeforeCycle = false} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
@@ -43,6 +44,7 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     const bothBoards = new Promise(resolve => { releaseBoards = resolve; });
     let sandbox;
     let adopted = false;
+    let releaseRemoval;
     const budgets = [];
     function switchAway(tab) {
         if (adopted) return;
@@ -62,7 +64,12 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                 Object.assign(storage, values);
                 if (adoptAt === "storage" && values.retainedCard !== undefined) switchAway(tabs.get(values.retainedCard));
             },
-            async remove(key) { delete storage[key]; }
+            async remove(key) {
+                if (adoptBeforeCycle && key === "retainedCard" && !releaseRemoval) {
+                    await new Promise(resolve => { releaseRemoval = resolve; });
+                }
+                delete storage[key];
+            }
         }},
         tabs: {
             onActivated: {
@@ -82,6 +89,12 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
             },
             async get(id) {
                 const tab = tabs.get(id);
+                if (adoptBeforeCycle && tab?.discarded && releaseRemoval) {
+                    releaseRemoval();
+                    // Complete the asynchronous handover while the tab read is
+                    // in flight, after the caller has fetched the old marker.
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
                 if (tab?.readStatus === "loading_card" && elapsed >= candidateReadyAfter) {
                     tab.status = "complete";
                     tab.readStatus = "ok";
@@ -246,8 +259,16 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
         }
         if (cycle === 1) laterCards.forEach(addCard);
         if (cycle === 1 && retainedStatusAfterFirst) tabs.get(storage.retainedCard).readStatus = retainedStatusAfterFirst;
+        if (cycle === 1 && adoptBeforeCycle) {
+            switchAway(tabs.get(storage.retainedCard));
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
         if (requested.length) await Promise.all(requested.map(source => actions.nativeMessage({source})));
         else await actions.alarm({name: "read-planet-card"});
+        if (releaseRemoval) {
+            releaseRemoval();
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
     }
     Object.defineProperty(calls, "evidence", {value: {...storage}});
     Object.defineProperty(calls, "tabs", {value: [...tabs.values()]});
@@ -375,6 +396,10 @@ test("takeover during creation, storage assignment or reading prevents the owned
         [["record", "ok"], ["record", "browser_in_use"], ["record", "ok"]]);
     assert.equal(reloaded.evidence.retainedCard, undefined);
     assert.deepEqual(reloaded.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    const pending = await fixture({cycles: 2, suspend: true, discardAt: [1], adoptBeforeCycle: true});
+    assert.equal(pending.some(([operation]) => operation === "reload"), false);
+    assert.deepEqual(pending.at(-1), ["record", "browser_in_use"]);
+    assert.equal(pending.evidence.retainedCard, undefined);
 });
 
 test("a retained wrong role or denial does not mask an undecided or loading existing Card", async () => {
