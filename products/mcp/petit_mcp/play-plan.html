@@ -205,7 +205,24 @@
       }
       const check = stop.check_bag_for?.[0];
       const alternative = check ? "Check your bag for " + (check.name || check.id) + "." : "";
-      const clues = categoryClues(stop.category_hints);
+      const candidates = (stop.category_candidates || []).map(item => {
+        const evidence = [["Catalogue", item.catalogue_category_matches], ["Community guide", item.category_hint_matches]];
+        const matches = evidence.flatMap(([label, match]) => [
+          match?.likes?.length ? label + " may like: " + match.likes.map(row => row.hint).join(", ") + "." : "",
+          match?.avoids?.length ? label + " may avoid: " + match.avoids.map(row => row.hint).join(", ") + "." : ""
+        ]);
+        return `${item.name || item.id}: ${item.quantity} counted ${seenAt(item.counted_at)}. ` +
+          [...matches,
+            item.planned_remaining_quantity !== undefined
+              ? `${item.planned_remaining_quantity} left after planned gifts (${item.planned_pack_quantity} assigned).` : "",
+            item.exact_reaction !== "unknown" ? "Listed reaction: " + item.exact_reaction + "." : "Reaction unknown.",
+            item.recount].filter(Boolean).join(" ");
+      });
+      const clues = [categoryClues(stop.category_hints), ...candidates,
+        candidates.length ? "Check these clues and remaining stock in game before choosing; they are not packed." : "",
+        stop.unsupported_category_hints?.length ? "No trait coverage for " + stop.unsupported_category_hints.join(", ") + "." : "",
+        stop.category_reference?.some(source => source.status !== "ok") ? "Some catalogue collections were unavailable." : ""
+      ].filter(Boolean).join(" ");
       if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
         return ["Other stops need the counted favorites.", alternative, clues].filter(Boolean).join(" ");
       }

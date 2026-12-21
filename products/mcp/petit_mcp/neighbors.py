@@ -89,6 +89,71 @@ def category_matches(traits: dict, hints: dict) -> dict:
             for direction in ("likes", "avoids")}
 
 
+def catalogue_hints(entry: dict) -> dict:
+    facts = neighbor_profile(entry, "eng").get("facts", {})
+    return {direction: [part.strip() for part in re.split(r"[,·;]", facts.get(label, "")) if part.strip()]
+            for direction, label in (("likes", "also likes"), ("avoids", "also dislikes"))}
+
+
+async def public_gift_corpus(language: str) -> tuple[dict, list]:
+    """Fetch fixed public collections, independently of any player's bag or roster."""
+    items, sources = {}, []
+    langs = language if language == "eng" else f"{language},eng"
+    for kind in ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter"):
+        result = await catalogue.fetch(f"/{kind}", langs=langs)
+        rows = result.get("data")
+        source = {key: result[key] for key in ("source", "status", "observed_at", "retry_after") if key in result}
+        source["kind"] = kind
+        if result["status"] == "ok":
+            if isinstance(rows, list) and all(isinstance(row, dict) and isinstance(row.get("id"), str)
+                                              and row.get("kind") == kind for row in rows):
+                items.update((row["id"], row) for row in rows)
+                source["trait_fields"] = sorted({field for row in rows for field in catalogue.gift_traits(row, "eng")})
+            else:
+                source["status"] = "source_schema_changed"
+        sources.append(source)
+    return items, sources
+
+
+def bag_category_evidence(records, reports, corpus, language, hints, source_hints, reactions):
+    """Compare positive dated stock locally; never turn a clue into an allocation."""
+    items, sources = corpus
+    candidates = []
+    for count in records:
+        key = count["item_id"]
+        reaction = reactions.get(key, "unknown")
+        if count["quantity"] <= 0 or (key not in items and reaction not in {"disliked", "conflicting"}):
+            continue
+        item = items.get(key, {"id": key})
+        traits = catalogue.gift_traits(item, "eng")
+        guide = category_matches(traits, hints) if hints else {"likes": [], "avoids": []}
+        published = category_matches(traits, source_hints)
+        if not any((*guide.values(), *published.values())) and reaction not in {"disliked", "conflicting"}:
+            continue
+        choice = {**catalogue.item_summary(item, language), "quantity": count["quantity"],
+                  "counted_at": count["observed_at"], "count_source": count.get("source", "player_report"),
+                  "exact_reaction": reaction, "catalogue_traits": catalogue.gift_traits(item, language),
+                  "category_hint_matches": guide, "catalogue_category_matches": published}
+        choice["plausible"] = (reaction not in {"disliked", "conflicting"}
+                               and bool(guide["likes"] or published["likes"])
+                               and not (guide["avoids"] or published["avoids"]))
+        check_gift_count(choice, reports)
+        candidates.append(choice)
+    candidates.sort(key=lambda row: (not row["plausible"], "recount" in row, row.get("name") or row["id"]))
+    observed_fields = {field for source in sources for field in source.get("trait_fields", [])}
+    supported = set().union(*(categories for field, categories in HINT_CATEGORIES.items() if field in observed_fields))
+    if "ingredients" in observed_fields:
+        supported.update(INGREDIENT_HINTS.values())
+    uncovered = sorted({hint for group in (hints or {}, source_hints) for direction in ("likes", "avoids")
+                        for hint in group.get(direction, [])
+                        if HINT_ALIASES.get(catalogue.name_key(hint), catalogue.name_key(hint)) not in supported})
+    return {"category_candidates": candidates, "category_reference": sources,
+            "catalogue_category_hints": source_hints,
+            "unsupported_category_hints": uncovered,
+            "category_coverage": "Only documented color, material, style, type, dish type and required ingredient labels are compared. "
+                                 "Other categories and missing traits remain unknown. Clues do not confirm reactions or reserve stock."}
+
+
 def neighbor_profile(entry: dict, language: str) -> dict:
     """Project public encounter and profile facts from the already-fetched entry."""
     profile = {}
@@ -177,6 +242,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
             "neighbor_profile": profile,
+            "catalogue_category_hints": catalogue_hints(entry) if not practice else {"likes": [], "avoids": []},
             "category_hints": hints,
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
@@ -216,13 +282,20 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
                 counted_zero.append(gift)
     # Keep loved before liked within each group, but try a count clear of later gifts first.
     available.sort(key=lambda gift: "recount" in gift)
-    return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
+    result = {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
             "neighbor_profile": plan["neighbor_profile"],
             "category_hints": plan["category_hints"],
+            "exact_avoid_items": {key: plan["gifts"][key] for key in ("disliked", "conflicting")},
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
+    source_hints = plan["catalogue_category_hints"]
+    if records and (plan["category_hints"] or any(source_hints.values())):
+        reactions = {item["id"]: reaction for reaction, items in plan["gifts"].items() for item in items}
+        corpus = await public_gift_corpus(language)
+        result.update(bag_category_evidence(records, reports, corpus, language, plan["category_hints"], source_hints, reactions))
+    return result
 
 
 async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records: list[dict],
@@ -434,6 +507,9 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["check_bag_for"] = stop["check_bag_for"][:1]
         if stop.get("category_hints"):
             hint["category_hints"] = stop["category_hints"]
+        for field in ("category_candidates", "category_reference", "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items"):
+            if field in stop:
+                hint[field] = stop[field]
         hints.append(hint)
     route["gift_stops"] = hints
     route["packing_list"] = packed.get("packing_list", [])
@@ -491,15 +567,38 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
             continue
         eligible = {item: reaction for reaction in ("loved", "liked") for item, labels in parsed[1].items()
                     if labels == {reaction}}
+        planned["exact_avoid_items"] = {key: [descriptions.get(item, {"id": item}) for item, labels in parsed[1].items()
+                                              if (labels == {"disliked"} if key == "disliked" else len(labels) > 1)]
+                                        for key in ("disliked", "conflicting")}
         planned["check_bag_for"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction}
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
     packing = allocate_gifts(options, bag, descriptions, visits.GiftReports(gift_times))
     if not sample.sample_active.get():
-        for stop in stops:
-            slug = stop.get("catalogue_neighbor", {}).get("slug")
-            if isinstance(slug, str) and not stop.get("gift") and (hints := category_hints(slug)):
+        packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
+        corpus = None
+        for stop, _ in options:
+            if stop.get("gift"):
+                continue
+            entry, parsed = by_name[catalogue.name_key(stop["name"])][0]
+            slug = entry.get("slug")
+            hints = category_hints(slug) if isinstance(slug, str) else None
+            source_hints = catalogue_hints(entry)
+            if hints:
                 stop["category_hints"] = hints
+            if records and (hints or any(source_hints.values())):
+                if corpus is None:
+                    corpus = await public_gift_corpus(language)
+                reactions = {key: next(iter(labels)) if len(labels) == 1 else "conflicting"
+                             for key, labels in parsed[1].items()}
+                stop.update(bag_category_evidence(records, visits.GiftReports(gift_times), corpus, language,
+                                                  hints, source_hints, reactions))
+                for candidate in stop["category_candidates"]:
+                    packed_quantity = packed_quantities.get(candidate["id"], 0)
+                    candidate["planned_pack_quantity"] = packed_quantity
+                    candidate["planned_remaining_quantity"] = candidate["quantity"] - packed_quantity
+                stop["category_candidates"].sort(key=lambda row: (not row["plausible"],
+                                                                  row["planned_remaining_quantity"] == 0))
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
                              "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}

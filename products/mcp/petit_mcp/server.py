@@ -632,7 +632,8 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
     Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
     Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
-    If only dated category hints are available, do not treat them as confirmation of any exact gift or bag choice."""
+    Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
+    They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
     book = journal()
     records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
     result = await neighbors.gift_from_records(slug, language, records, gift_times)
