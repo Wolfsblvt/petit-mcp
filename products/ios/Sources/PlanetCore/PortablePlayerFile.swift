@@ -16,11 +16,12 @@ public struct PortablePlayerExport: Sendable {
 }
 
 public enum PortablePlayerError: LocalizedError {
-    case invalidFile, missingPlanet
+    case invalidFile, invalidExportDate, missingPlanet
 
     public var errorDescription: String? {
         switch self {
         case .invalidFile: "Choose a valid Petit player export (versions 1–20)."
+        case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
     }
@@ -233,9 +234,18 @@ private struct PortablePlayerPacket {
     init(_ data: Data) throws {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...20).first(where: { format == "petit-player-v\($0)" }),
-              let timestamp = object["exported_at"] as? String, let date = PlanetReading.instant(timestamp) else {
+              let version = (1...20).first(where: { format == "petit-player-v\($0)" }) else {
             throw PortablePlayerError.invalidFile
+        }
+        guard let timestamp = object["exported_at"] as? String,
+              timestamp.hasSuffix("Z") || timestamp.range(of: #"[+-][0-9]{2}:[0-9]{2}$"#, options: .regularExpression) != nil else {
+            throw PortablePlayerError.invalidExportDate
+        }
+        // The export header is a display date. Use Foundation's ISO style independently of
+        // the observation parser, which retains the source's fractional-second identity.
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: timestamp.contains("."))
+        guard let date = (try? style.parse(timestamp)) ?? PlanetReading.instant(timestamp) else {
+            throw PortablePlayerError.invalidExportDate
         }
         let arrays = [(1, "goals"), (1, "observations"), (2, "crop_watches"), (3, "ingredient_counts"),
                       (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),

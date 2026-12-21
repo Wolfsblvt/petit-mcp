@@ -14,7 +14,11 @@ final class PortablePlayerTests: XCTestCase {
         let journal = PlayGoalJournal(file: file)
         _ = try await journal.change(.save, title: "Native-only goal", in: scope)
         let initial = try await journal.read(scope)
-        let preview = try await journal.previewPortablePlayer(from: directory.appendingPathComponent("python.json"), in: scope)
+        let pythonURL = directory.appendingPathComponent("python.json")
+        let pythonData = try Data(contentsOf: pythonURL)
+        let header = try XCTUnwrap(JSONSerialization.jsonObject(with: pythonData) as? [String: Any])
+        print("Synthetic Python header: format=\(header["format"] ?? "absent"), exported_at=\(header["exported_at"] ?? "absent")")
+        let preview = try await journal.previewPortablePlayer(from: pythonURL, in: scope)
         XCTAssertEqual(preview.added.count, 5)
         XCTAssertTrue(preview.skipped.contains { $0.contains("goals") })
         XCTAssertTrue(preview.skipped.contains { $0.contains("another planet") })
@@ -44,6 +48,18 @@ final class PortablePlayerTests: XCTestCase {
         let exported = try await reopened.exportPortablePlayer(in: scope)
         XCTAssertTrue(exported.omitted.contains { $0.contains("Goals") })
         try exported.data.write(to: directory.appendingPathComponent("native.json"), options: .withoutOverwriting)
+    }
+
+    func testPortableHeaderAcceptsPythonOffsetAndFractionalSeconds() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let expected = try XCTUnwrap(PlanetReading.instant("2026-12-21T20:13:47.123456Z"))
+        for timestamp in ["2026-12-21T20:13:47.123456+00:00", "2026-12-21T21:13:47.123456+01:00"] {
+            let packet: [String: Any] = ["format": "petit-player-v1", "exported_at": timestamp,
+                                        "goals": [], "observations": [], "markets": [:]]
+            let preview = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: packet), in: scope)
+            XCTAssertEqual(preview.plan.exportedAt.timeIntervalSince1970, expected.timeIntervalSince1970, accuracy: 0.000001)
+        }
     }
 
     func testPortablePreviewLeavesCurrentConflictsAndNewerPlanIntact() async throws {
