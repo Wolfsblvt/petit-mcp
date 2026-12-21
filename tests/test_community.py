@@ -72,6 +72,56 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_recipe_book_write_consent_isolation_and_reviewed_erase(self):
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        subject, other = str(uuid4()), str(uuid4())
+        player = self.token(subject, f"{READ} {WRITE}")
+        reader = self.token(subject, READ)
+        bob = self.token(other, f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        observed = {**role, "recipe_id": "recipe.1", "name": "Sample Pie", "mark": "learned",
+                    "observed_at": "2026-03-02T10:00:00+02:00"}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            data = json.loads(result["content"][0]["text"])
+            if name in {"record_recipe_book", "list_recipe_book", "forget_recipe_book_entry"}:
+                self.assertEqual(result["structuredContent"], data)
+            return data
+
+        async with self.running():
+            try:
+                before = await answer(reader, "export_workspace_data")
+                self.assertTrue((await self.call(reader, "record_recipe_book", {"entries": [observed]}))["isError"])
+                self.assertEqual((await answer(player, "record_recipe_book", {"entries": [observed]}))["entries"][0]["status"], "recorded")
+                conflict = {**observed, "mark": "locked", "observed_at": "2026-03-02T08:00:00Z"}
+                self.assertEqual((await answer(player, "record_recipe_book", {"entries": [conflict]}))["entries"][0]["status"],
+                                 "confirmation_required")
+                await answer(player, "record_recipe_book", {"entries": [conflict], "confirm_conflicts": True})
+                await answer(bob, "record_recipe_book", {"entries": [observed]})
+                self.assertEqual((await answer(reader, "list_recipe_book", {**role, "mark": "learned"}))["entries"], [])
+                self.assertEqual((await answer(bob, "list_recipe_book", role))["entries"][0]["mark"], "learned")
+                self.assertEqual((await answer(player, "list_recipe_book", {**role, "server": "other"}))["entries"], [])
+                self.assertTrue((await self.call(reader, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"}))["isError"])
+                self.assertEqual((await answer(player, "clear_workspace_data", {"expected_workspace": before["workspace_id"],
+                    "reviewed_revision": before["revision"]}))["status"], "workspace_changed")
+                export = await answer(reader, "export_workspace_data")
+                self.assertEqual(export["counts"]["recipe_book_entries"], 1)
+                self.assertEqual(export["records"]["recipe_book_entries"], (await answer(reader, "list_recipe_book", role))["entries"])
+                self.assertEqual((await journal.recipe_planning_evidence(subject, **role))["recipe.1"]["state"], "locked")
+                self.assertEqual(await journal.planning_roles(subject), [{**role, "last_seen": None}])
+                cleared = await answer(player, "clear_workspace_data", {"expected_workspace": export["workspace_id"],
+                    "reviewed_revision": export["revision"]})
+                self.assertEqual(cleared["removed"]["recipe_book_entries"], 1)
+                self.assertEqual((await answer(reader, "list_recipe_book", role))["entries"], [])
+                self.assertEqual(len((await answer(bob, "list_recipe_book", role))["entries"]), 1)
+            finally:
+                for token in (player, bob):
+                    await answer(token, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"})
+
     async def test_discovery_and_optional_write_consent(self):
         async with self.running():
             page = await self.http.get("/", headers={"Host": "localhost:8187"})
@@ -112,6 +162,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("remember_journal_page" in tools, writable)
                 self.assertEqual("remember_journal_attachment" in tools, writable)
                 self.assertEqual("forget_journal_page" in tools, writable)
+                self.assertEqual("record_recipe_book" in tools, writable)
+                self.assertEqual("forget_recipe_book_entry" in tools, writable)
+                self.assertIn("list_recipe_book", tools)
                 self.assertIn("open_journal_picture", tools)
                 self.assertEqual(tools["what_should_i_do_next"]["title"], "Plan my next play session")
                 self.assertIn("action", tools["what_should_i_do_next"]["outputSchema"]["required"])
@@ -177,6 +230,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 ("record_collection_entry", {**dated, "entry_id": "fish.1", "name": "Fish", "state": "wanted"}),
                 ("set_collection_state", {**dated, "entry_id": "fish.1", "state": "discovered"}),
                 ("record_collection_page", {**dated, "category": "creatures", "state": "wanted", "entries": {"fish.1": "Fish"}}),
+                ("record_recipe_book", {"entries": [{**dated, "recipe_id": "recipe.1", "name": "Sample Pie", "mark": "locked"}]}),
                 ("add_collection_names", {**dated, "category": "creatures", "state": "wanted", "names": ["Fish"]}),
             ]
             with patch.object(CommunityJournal, "connect") as database, patch("petit_mcp.bag_names.resolve") as catalogue:
@@ -200,7 +254,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await self.call(token, "export_workspace_data")
                 records = json.loads(export["content"][0]["text"])["records"]
                 for key in ("shared_planet_observations", "home_shop_readings", "seed_boards", "crop_boards",
-                            "ingredient_counts", "neighbor_visits", "collection_entries"):
+                            "ingredient_counts", "neighbor_visits", "collection_entries", "recipe_book_entries"):
                     self.assertEqual(len(records[key]), 1, key)
                 self.assertEqual(datetime.fromisoformat(records["crop_boards"][0]["board_observed_at"]),
                                  datetime.fromisoformat(fresh))
@@ -651,6 +705,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         "visited_at": "2026-03-01T10:00:00Z", "note": goal})
                     await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
                         "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
+                    await answer(writer, "record_recipe_book", {"entries": [{**role, "recipe_id": "recipe.1",
+                        "name": "Sample Soup", "mark": "learned" if quantity else "locked",
+                        "observed_at": "2026-03-01T10:00:00Z"}]})
                     await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
                     workspace = (await answer(reader, "get_workspace"))["workspace_id"]
                     await answer(writer, "share_neighbor_roster", {"expected_workspace": workspace,
@@ -673,6 +730,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
                 self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")
                 self.assertEqual(records["collection_entries"][0]["note"], goal)
+                self.assertEqual([row["mark"] for row in records["recipe_book_entries"]], ["learned" if quantity else "locked"])
+                self.assertEqual(records["recipe_book_entries"], (await answer(reader, "list_recipe_book", role))["entries"])
                 self.assertEqual([row["note"] for row in records["neighbor_visits"]], [goal])
                 self.assertEqual(records["neighbor_rosters"][0]["names"], [player + "-neighbor"])
                 roster_plan = await answer(reader, "plan_neighbor_round", role)
@@ -835,7 +894,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
-                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
+                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1, "recipe_book_entries": 0,
                                                     "play_preferences": 2, "crop_boards": 0, "seed_boards": 1,
                                                     "neighbor_visits": 1, "crop_watches": 0, "neighbor_rosters": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})

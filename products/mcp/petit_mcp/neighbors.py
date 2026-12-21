@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from . import catalogue, recipes, sample, visits
+from . import catalogue, recipe_book, recipes, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
@@ -225,7 +225,7 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
 
 
-async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records: list[dict],
+async def cooking_gifts(gifts: dict, role: dict, states: recipes.PlanningStates, records: list[dict],
                         gift_times: dict[str, datetime], language: str, offset: int, *, learned_only: bool = False,
                         gift_effect: str | None = None) -> dict:
     """Check only unambiguous listed favorites that also appear in the cooking table."""
@@ -235,7 +235,7 @@ async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records
         return {"status": "no_listed_recipe_gifts", "dishes": []}
     recipe_ids = set(reactions)
     if learned_only:
-        recipe_ids = {key for key in recipe_ids if states.get(key) == "discovered"}
+        recipe_ids = {key for key in recipe_ids if recipe_book.state_of(states.get(key, "unrecorded")) == "discovered"}
         if not recipe_ids:
             return {"status": "no_learned_recipe_gifts_recorded", "dishes": [], "learned_only": True,
                     "action": "No listed favorite dishes are marked learned for this planet. "

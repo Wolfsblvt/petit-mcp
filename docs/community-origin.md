@@ -210,6 +210,8 @@ Remember the bridge but forgot the fish? Ask “Which wanted entries did I mark 
 
 To update known entries by ID, `record_collection_page` can change their names and states while preserving notes and newer reports. Listings you leave out keep their previous state.
 
+For a cooking book, use `compare_recipe_book` with the selected planet and the observed time, then ask to save the confirmed rows with `record_recipe_book`. `list_recipe_book` reads the planet's latest learned or locked marks. Saving and forgetting marks require `planet.write`. They belong to the authenticated workspace and the selected UID and server, participate in the workspace export and reviewed erase, and stay independent of collection goals.
+
 For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
 
 Ask “I want three White Daisies and two Pink Mooncycle Roses in my bag. Where could I gather both?” The companion compares the target quantities with your last counts, then groups the outstanding items by their catalogue locations. If a location covers several known shortages it appears first. An unchecked stack is a reminder to look in your bag before making the trip.

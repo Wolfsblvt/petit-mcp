@@ -11,7 +11,7 @@ import tempfile
 from pydantic import TypeAdapter
 
 from .account import now
-from . import checkin, pages, price_history, saved_tasks, shop_stock
+from . import checkin, pages, price_history, recipe_book, saved_tasks, shop_stock
 from .connect import save
 from .journal import Journal, utc_instant
 from .private_files import write_private
@@ -25,7 +25,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 20))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 21))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -50,6 +50,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     watches = []
     ingredients = []
     collection = []
+    book_entries = []
     visits = []
     memories = []
     task_boards = []
@@ -65,6 +66,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             if not readings_only:
                 memories = pages.export_pages(db)
                 task_boards = saved_tasks.export_rows(db)
+                book_entries = recipe_book.rows_for_transfer(db.execute("SELECT * FROM recipe_book_entries ORDER BY uid,server,recipe_id"))
                 preferences = Journal.read_preferences(db)
                 goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
@@ -92,63 +94,19 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     backup = {"format": "petit-readings-v1" if readings_only else "petit-player-v1", "exported_at": now(),
               "observations": observations, "markets": markets}
     if not readings_only:
-        backup["goals"] = goals
-        if watches:
-            backup.update(format="petit-player-v2", crop_watches=watches)
-        if ingredients:
-            backup.update(format="petit-player-v3", crop_watches=watches, ingredient_counts=ingredients)
-    if history and history != [price_history.reading(markets.get("shop"))]:
-        backup.update(format="petit-readings-v2" if readings_only else "petit-player-v4", home_price_history=history)
-        if not readings_only:
-            backup.update(crop_watches=watches, ingredient_counts=ingredients)
-    if collection:
-        backup.update(format="petit-player-v5", crop_watches=watches, ingredient_counts=ingredients,
-                      home_price_history=history, collection_entries=collection)
-    if preferences:
-        backup.update(format="petit-player-v6", crop_watches=watches, ingredient_counts=ingredients,
-                      home_price_history=history, collection_entries=collection, play_preferences=preferences)
+        backup.update(format="petit-player-v20", goals=goals, crop_watches=watches,
+                      ingredient_counts=ingredients, collection_entries=collection, play_preferences=preferences,
+                      home_price_history=history, home_stock_history=stock, neighbor_visits=visits,
+                      journal_pages=memories, saved_task_boards=task_boards, recipe_book_entries=book_entries)
+    else:
+        if history and history != [price_history.reading(markets.get("shop"))]:
+            backup.update(format="petit-readings-v2", home_price_history=history)
+        if web_status:
+            backup.update(format="petit-readings-v3", home_price_history=history)
+        if stock != shop_stock.combine([], markets.get("shop")):
+            backup.update(format="petit-readings-v4", home_price_history=history, home_stock_history=stock)
     if web_status:
-        backup.update(format="petit-readings-v3" if readings_only else "petit-player-v7",
-                      home_price_history=history, web_check_in=web_status)
-        if not readings_only:
-            backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection, play_preferences=preferences)
-    if stock != shop_stock.combine([], markets.get("shop")):
-        backup.update(format="petit-readings-v4" if readings_only else "petit-player-v8",
-                      home_price_history=history, home_stock_history=stock)
-        if not readings_only:
-            backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection,
-                          play_preferences=preferences)
-    has_screenshots = any(row.get("source") == "screenshot" for row in ingredients)
-    has_goal_notes = any("note" in goal for goal in goals)
-    has_bookmarks = any("bookmark" in goal for goal in goals)
-    has_crafts = any("crafts" in goal for goal in goals)
-    has_pauses = any(goal.get("paused") for goal in goals)
-    has_stories = any("story_entries" in goal for goal in goals)
-    has_setups = any("setup" in goal for goal in goals)
-    if (memories or visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes
-            or has_bookmarks or has_crafts or has_pauses or has_stories or task_boards or has_setups):
-        backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
-                      crop_watches=watches, ingredient_counts=ingredients,
-                      collection_entries=collection, play_preferences=preferences, home_price_history=history,
-                      home_stock_history=stock, neighbor_visits=visits)
-        if has_screenshots:
-            backup["format"] = "petit-player-v11"
-        if has_goal_notes:
-            backup["format"] = "petit-player-v12"
-        if has_bookmarks:
-            backup["format"] = "petit-player-v13"
-        if has_crafts:
-            backup["format"] = "petit-player-v14"
-        if has_pauses:
-            backup["format"] = "petit-player-v15"
-        if memories:
-            backup.update(format="petit-player-v16", journal_pages=memories)
-        if has_stories:
-            backup.update(format="petit-player-v17", journal_pages=memories)
-        if task_boards:
-            backup.update(format="petit-player-v18", journal_pages=memories, saved_task_boards=task_boards)
-        if has_setups:
-            backup.update(format="petit-player-v19", journal_pages=memories, saved_task_boards=task_boards)
+        backup["web_check_in"] = web_status
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -156,11 +114,11 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["collection_entries"] = len(collection)
     if preferences:
         result["play_preferences"] = len(preferences)
-    if "home_price_history" in backup:
+    if "home_price_history" in backup and (history or readings_only):
         result["home_price_readings"] = len(history)
     if web_status:
         result["web_check_in"] = 1
-    if "home_stock_history" in backup:
+    if "home_stock_history" in backup and (stock or readings_only):
         result["home_stock_readings"] = len(stock)
     if visits:
         result["neighbor_visits"] = len(visits)
@@ -168,6 +126,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["journal_pages"] = len(memories)
     if task_boards:
         result["saved_task_boards"] = len(task_boards)
+    if book_entries:
+        result["recipe_book_entries"] = len(book_entries)
     return backup, result
 
 
@@ -305,6 +265,9 @@ def restore_player(source: Path, directory: Path) -> dict:
     visits = backup["neighbor_visits"] if version >= 9 else []
     memories = backup["journal_pages"] if version >= 16 else []
     task_boards = backup["saved_task_boards"] if version >= 18 else []
+    book_entries = backup["recipe_book_entries"] if version >= 20 else []
+    if not isinstance(book_entries, list):
+        raise ValueError("Invalid recipe-book entries.")
     if not isinstance(memories, list):
         raise ValueError("Invalid journal pages.")
     preferences = PlayPreferences.model_validate(backup["play_preferences"]).model_dump(exclude_none=True) if version >= 6 else {}
@@ -317,6 +280,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         with book.open() as db:
             pages.restore_pages(db, memories)
             saved_tasks.restore_rows(db, task_boards)
+            db.executemany("INSERT INTO recipe_book_entries VALUES (?,?,?,?,?,?)",
+                           [recipe_book.RecipeBookEntry.model_validate(row).values() for row in book_entries])
             history_count = restore_price_history(db, backup)
             stock_count = restore_stock_history(db, backup)
             db.executemany("INSERT INTO neighbor_visits VALUES (?,?,?,?,?,?,?)", [Visit.model_validate(v).values() for v in visits])
@@ -392,11 +357,11 @@ def restore_player(source: Path, directory: Path) -> dict:
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
-    if "home_price_history" in backup:
+    if "home_price_history" in backup and (version < 20 or history_count):
         result["home_price_readings"] = history_count
     if version == 7 or (version >= 8 and "web_check_in" in backup):
         result["web_check_in"] = 1
-    if "home_stock_history" in backup:
+    if "home_stock_history" in backup and (version < 20 or stock_count):
         result["home_stock_readings"] = stock_count
     if visits:
         result["neighbor_visits"] = len(visits)
@@ -404,6 +369,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["journal_pages"] = len(memories)
     if task_boards:
         result["saved_task_boards"] = len(task_boards)
+    if book_entries:
+        result["recipe_book_entries"] = len(book_entries)
     if collection:
         result["collection_entries"] = len(collection)
     if preferences:
