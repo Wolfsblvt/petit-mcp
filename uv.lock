@@ -899,6 +899,7 @@ dependencies = [
 [package.optional-dependencies]
 browser = [
     { name = "playwright" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
 ]
 community = [
     { name = "psycopg", extra = ["binary"] },
@@ -916,6 +917,7 @@ requires-dist = [
     { name = "playwright", marker = "extra == 'browser'", specifier = "==1.66.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'community'", specifier = "==3.3.10" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "pywin32", marker = "sys_platform == 'win32' and extra == 'browser'", specifier = "==312" },
     { name = "uvicorn", specifier = ">=0.31,<1" },
 ]
 provides-extras = ["browser", "community", "sharing"]

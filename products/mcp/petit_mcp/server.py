@@ -21,7 +21,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
-from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress,
+from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
@@ -251,7 +251,7 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     key = directory, source
     task = _pending_collections.get(key)
     if task is None:
-        collect = request_collection if (directory / REFRESH_SOCKET).is_socket() else _refresh_in_browser
+        collect = request_collection if regular_collector_configured(directory) else _refresh_in_browser
         task = asyncio.create_task(collect(directory, source))
         _pending_collections[key] = task
         task.add_done_callback(lambda _: _pending_collections.pop(key, None))
@@ -1281,7 +1281,7 @@ async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: s
 def collector_refresh_available(directory: Path) -> bool:
     """Whether this private companion can ask its collector to read again."""
     return not sample_active.get() and (
-        (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
+        regular_collector_configured(directory) or (directory / "browser").is_dir())
 
 
 def with_market_warning(result: dict, *views: dict) -> dict:

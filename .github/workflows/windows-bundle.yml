@@ -8,6 +8,13 @@ on:
       - 'distribution/windows/**'
       - 'tools/build_windows_bundle.py'
       - 'tools/test_windows_bundle.py'
+      - 'tools/test_windows_chrome.py'
+      - 'products/chrome/**'
+      - 'products/mcp/petit_mcp/chrome_collector.py'
+      - 'products/mcp/petit_mcp/windows_chrome.py'
+      - 'products/mcp/petit_mcp/connection_status.py'
+      - 'products/mcp/petit_mcp/server.py'
+      - 'products/ios/App/read-planet-card.js'
       - 'products/ios/Sources/PlanetCore/gift-hints.json'
       - 'tests/test_connector.py'
       - 'tests/test_play_plan_view.py'
@@ -21,6 +28,13 @@ on:
       - 'distribution/windows/**'
       - 'tools/build_windows_bundle.py'
       - 'tools/test_windows_bundle.py'
+      - 'tools/test_windows_chrome.py'
+      - 'products/chrome/**'
+      - 'products/mcp/petit_mcp/chrome_collector.py'
+      - 'products/mcp/petit_mcp/windows_chrome.py'
+      - 'products/mcp/petit_mcp/connection_status.py'
+      - 'products/mcp/petit_mcp/server.py'
+      - 'products/ios/App/read-planet-card.js'
       - 'products/ios/Sources/PlanetCore/gift-hints.json'
       - 'tests/test_connector.py'
       - 'tests/test_play_plan_view.py'
@@ -50,3 +64,12 @@ jobs:
       - name: Restart the packaged MCP and read synthetic views in Edge
         run: |
           & 'artifacts/Portable player/Runtime/python.exe' tools/test_windows_bundle.py
+      - name: Test the packaged regular Chrome collector on an isolated runner
+        run: |
+          $stable = (Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json').channels.Stable
+          $download = $stable.downloads.chrome | Where-Object platform -eq 'win64'
+          Write-Host "Chrome for Testing $($stable.version)"
+          Invoke-WebRequest $download.url -OutFile artifacts/chrome-test.zip
+          python -m zipfile -e artifacts/chrome-test.zip artifacts/chrome-test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & 'artifacts/Portable player/Runtime/python.exe' tools/test_windows_chrome.py --isolated-chrome artifacts/chrome-test/chrome-win64/chrome.exe

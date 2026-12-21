@@ -269,6 +269,10 @@ def bind_refresh_socket(receiver: socket.socket, path: Path) -> None:
 
 def forward_refreshes(directory: Path, incoming, outgoing) -> None:
     """Forward only fixed source names while Chrome keeps the native messaging pipe open."""
+    if sys.platform == "win32":
+        from .windows_chrome import serve_refreshes as serve_windows
+        serve_windows(directory, incoming, outgoing)
+        return
     import fcntl  # Chrome native messaging is registered on Linux only.
 
     descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -319,6 +323,26 @@ def stop_listener(_number, _frame):
     raise SystemExit(0)
 
 
+def native_session(state: Path, role: dict, expected_origin: str, caller: str,
+                   refresh_state: Path | None = None) -> None:
+    """Serve exactly the selected origin, role and journal over Chrome's binary streams."""
+    try:
+        if caller != expected_origin:
+            raise ValueError("Unexpected caller.")
+        message = read_message(sys.stdin.buffer)
+        if message.get("operation") == "listen":
+            signal.signal(signal.SIGTERM, stop_listener)
+            forward_refreshes(refresh_state or state, sys.stdin.buffer, sys.stdout.buffer)
+            return
+        journal = Journal(state / "companion.sqlite3")
+        response = record(message, role, journal)
+        if message.get("operation") != "role" and refresh_state is not None and refresh_state != state:
+            publish_readings(journal, refresh_state)
+    except (ValueError, OSError, sqlite3.Error):
+        response = {"status": "browser_unavailable"}
+    write_message(sys.stdout.buffer, response)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -345,21 +369,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "native":
         try:
-            if args.caller != args.expected_origin:
-                raise ValueError("Unexpected caller.")
             role = read_role(args.uid, args.server)
-            message = read_message(sys.stdin.buffer)
-            if message.get("operation") == "listen":
-                signal.signal(signal.SIGTERM, stop_listener)
-                forward_refreshes(args.refresh_state or args.state, sys.stdin.buffer, sys.stdout.buffer)
-                return
-            journal = Journal(args.state / "companion.sqlite3")
-            response = record(message, role, journal)
-            if message.get("operation") != "role" and args.refresh_state is not None and args.refresh_state != args.state:
-                publish_readings(journal, args.refresh_state)
-        except (ValueError, OSError, sqlite3.Error):
-            response = {"status": "browser_unavailable"}
-        write_message(sys.stdout.buffer, response)
+        except ValueError:
+            write_message(sys.stdout.buffer, {"status": "browser_unavailable"})
+            return
+        native_session(args.state, role, args.expected_origin, args.caller, args.refresh_state)
         return
     try:
         if args.command == "stage":

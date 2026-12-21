@@ -5,6 +5,7 @@ from datetime import datetime
 import os
 from pathlib import Path
 import socket
+import sys
 
 from . import checkin
 from .connect import CARD_LOGIN_ACTION, MARKET_LOGIN_ACTION
@@ -12,6 +13,12 @@ from .journal import Journal
 from .market import period, saved_market
 
 REFRESH_SOCKET = "refresh.sock"
+
+
+def regular_collector_configured(directory: Path) -> bool:
+    if sys.platform == "win32":
+        return (directory / "chrome-native-host.json").is_file()
+    return (directory / REFRESH_SOCKET).is_socket()
 
 LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION, "web_check_in": checkin.LOGIN_ACTION}
 COLLECTOR_PAGES = {"planet_card": "HoYoLAB Planet Card", "market": "Starmigo market", "web_check_in": "HoYoLAB web check-in"}
@@ -127,7 +134,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False, i
     if sdk:
         refresh["web_check_in"].append({"tool": "get_web_check_in"})
     for source, options in refresh.items():
-        if browser or (directory / REFRESH_SOCKET).is_socket():
+        if browser or regular_collector_configured(directory):
             options.append({"tool": "refresh_player_data", "arguments": {"source": source}})
         if not options:
             options.append({"action": "Collect this reading on the player's collector. If the journal is on "
@@ -177,6 +184,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False, i
             "collector_refresh": upstream, **observations, "local_refresh": local,
             **({"web_check_in_reading": web} if include_web_status and web is not None else {}),
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
+            **({"regular_chrome_configured": regular_collector_configured(directory)} if sys.platform == "win32" else {}),
             "refresh_options": refresh,
             **({"reconnect_actions": reconnect} if reconnect else {}),
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
@@ -230,12 +238,20 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
     lanes = ("local_refresh", "collector_refresh")
     previous = {lane: initial.get(lane, {}).get(source) for lane in lanes}
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
-            sender.setblocking(False)
-            sender.sendto((source + "\n").encode("ascii"), str(directory / REFRESH_SOCKET))
+        message = (source + "\n").encode("ascii")
+        if sys.platform == "win32":
+            from .windows_chrome import send_refresh
+            send_refresh(directory, message)
+        else:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+                sender.setblocking(False)
+                sender.sendto(message, str(directory / REFRESH_SOCKET))
     except OSError:
+        action = ("Open regular Chrome with the Dear Little Planet Collector enabled, then click its icon. "
+                  "Use dated readings until a fresh read arrives." if sys.platform == "win32" else
+                  "The collector did not receive this request. Check the collector and use dated readings.")
         return {"source": source, "status": "collector_unavailable", "observed_at": before,
-                "action": "The collector did not receive this request. Check the collector and use dated readings."}
+                "action": action}
     deadline = asyncio.get_running_loop().time() + wait_seconds
     while True:
         status = connection_status(directory, include_web_status=source == "web_check_in")
