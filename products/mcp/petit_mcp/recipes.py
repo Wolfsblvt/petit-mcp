@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import catalogue, giftarium, reference_tables
+from . import catalogue, giftarium, recipe_book, reference_tables
 from .catalogue import localized
 from .collection import Name
 from .farming import rows
@@ -23,6 +23,7 @@ DishCategory = Literal["Simple", "Signature", "Banquet", "Secret", "Miracle Feas
 IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 RecipeMarks = Annotated[dict[Name, Literal["learned", "locked", "unknown"]], Field(min_length=1, max_length=200)]
+PlanningStates = dict[str, str | dict]
 
 # These Memos name the appliance explicitly. Dish discovery levels are separate.
 COOKWARE_MEMOS = {
@@ -85,6 +86,9 @@ async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bo
     matched = result.pop("matched")
     by_id = {}
     for label, item in matched.items():
+        if not re.fullmatch(r"recipe\.[0-9]+", item["id"]):
+            result["unresolved"].append({"name": label, "reason": "noncanonical_recipe_id"})
+            continue
         row = by_id.setdefault(item["id"], {"recipe_id": item["id"], "name": item["name"],
                                            "slug": item.get("slug"), "marks": {}})
         row["marks"][label] = marks[label]
@@ -179,11 +183,12 @@ def _meal_effects_by_recipe(data: dict, language: str, query: str | None, *, gif
     return effects
 
 
-async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
+async def discoveries(states: PlanningStates, chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
                       recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None,
-                      meal_effect: Name | None = None, gifted_effects_only: bool = False) -> dict:
+                      meal_effect: Name | None = None, gifted_effects_only: bool = False,
+                      recipe_priority: dict[str, int] | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
@@ -204,6 +209,14 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             return cooking
         links = cooking.pop("recipes")
         result["ingredient"] = cooking
+    names = links if links is not None else known_items
+    if names is None:
+        # A page selected using learned marks must never choose the public entity IDs.
+        public_refs = [{"id": ref["ref"]} for row in table["rows"] if isinstance(row, dict)
+                       and isinstance(row.get("dish"), list) for ref in row["dish"]
+                       if isinstance(ref, dict) and isinstance(ref.get("ref"), str)
+                       and re.fullmatch(r"recipe\.[0-9]+", ref["ref"])]
+        names = await catalogue.describe_items(public_refs, language)
     choices = []
     skipped = 0
     for row in table["rows"]:
@@ -239,7 +252,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                 continue
             if meal_effect and key not in effects:
                 continue
-            state = states.get(key, "unrecorded")
+            evidence = states.get(key, "unrecorded")
+            state = recipe_book.state_of(evidence)
             if links is not None and key not in links:
                 continue
             if state == "discovered" and not include_discovered:
@@ -247,14 +261,14 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
                             "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
                             "journal_state": state, "unconfirmed_conditions": unknown,
+                            **({"recipe_evidence": evidence} if isinstance(evidence, dict) and "recipe_book" in evidence else {}),
                             **({"meal_effects": effects[key]} if key in effects else {}),
                             **_cookware_guidance(row.get("cookware"))})
-    choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
+    choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0),
+                                bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and
+                                c.get("recipe_evidence", {}).get("collection", {}).get("state") != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
-    names = links if links is not None else known_items
-    if names is None:
-        names = await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
     for choice in page:
         detail = names[choice["recipe_id"]]
         if links is not None:
@@ -267,7 +281,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                         "A listed discovery level does not confirm recipe unlocks, ingredient stock or cookware ownership."}
 
 
-async def reward_dish(states: dict[str, str], language: str, records: list[dict], uid: str, server: str,
+async def reward_dish(states: PlanningStates, language: str, records: list[dict], uid: str, server: str,
                       *, reports: GiftReports | None = None) -> dict:
     """Choose one dish to check in game when cooking is the nearest reward track."""
     options = await discoveries(states, None, None, language, 6 if records else 1, 0)
@@ -490,7 +504,7 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
                         "Pass the matching goal_ids to plan_crafting_session to check all their saved batches together."}
 
 
-async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
+async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str, server: str, chef_level: int | None,
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
                     *, category: DishCategory | None = None, reports: GiftReports | None = None,
                     learned_only: bool = False, meal_effect: Name | None = None) -> dict:
@@ -509,7 +523,7 @@ async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str
                      **({"learned_only": True} if learned_only else {})}}
 
 
-async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
+async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
                         ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
                         reports: GiftReports | None = None, learned_only: bool = False,
@@ -517,10 +531,10 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
     """Compare alternative dishes separately against one planet's recorded bag."""
     recipe_ids = None
     if learned_only:
-        recipe_ids = {key for key, state in states.items() if state == "discovered"}
+        recipe_ids = {key for key, state in states.items() if recipe_book.state_of(state) == "discovered"}
         if not recipe_ids:
             return {"status": "needs_learned_recipes",
-                    "action": "Mark recipes you have learned as discovered in this planet’s journal, "
+                    "action": "Save learned recipe-book marks for this planet, "
                               "or compare all recipes."}
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
@@ -535,7 +549,7 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "
                         "unlocks in game. Continue at next_offset for more dishes.",
-            **({"recipe_coverage": "Only recipes recorded as discovered in this planet’s journal. "
+            **({"recipe_coverage": "Only recipes with learned book marks or earlier discovery evidence that remains current. "
                                    "The game may have additional learned recipes."} if learned_only else {})}
 
 

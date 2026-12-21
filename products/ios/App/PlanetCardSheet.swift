@@ -218,11 +218,18 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
                                      allowed: @escaping @Sendable () -> Bool = { true }) async throws -> [PlanetReading]? {
+        try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed,
+                               readCard: checkAutomatically)
+    }
+
+    private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
+                                     allowed: @escaping @Sendable () -> Bool,
+                                     readCard: @MainActor (PlanetReading.Role, @escaping @Sendable () async -> Bool) async throws -> PlanetReading) async throws -> [PlanetReading]? {
         let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: allowed)
         do {
             try Task.checkCancellation()
             guard await permit() else { throw CancellationError() }
-            let card = try await checkAutomatically(for: role, allowed: permit)
+            let card = try await readCard(role, permit)
             let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation, allowed: allowed)
             if updated == nil { throw CancellationError() }
             await journal.finishAutomaticCardCheck(for: role, generation: generation)
@@ -245,6 +252,65 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     #if targetEnvironment(simulator)
+    /// Cancel the same task that owns the actual automatic check while its first response is suspended.
+    static func qualifyCancelledCardCheck(in journal: DeviceJournal) async throws -> String {
+        guard let role = try await journal.roles().first,
+              let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { return "Missing fixture Card" }
+        let before = try await journal.readings(for: role)
+        let unrelatedRole = PlanetReading.Role(uid: "100000199", server: "test_region")
+        let unrelated = try JSONDecoder().decode(PlanetReading.self, from: Data("""
+            {"role":{"uid":"100000199","server":"test_region"},"source":"HoYoLAB Planet Card",
+             "observed_at":"2026-01-01T00:00:00Z","facts":{"profile":{"planet":"Second garden"}}}
+            """.utf8))
+        _ = try await journal.save(unrelated)
+        guard let unrelatedGeneration = try await journal.beginAutomaticCardCheck(for: unrelatedRole, interval: 900, force: true),
+              let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true) else {
+            return "Could not admit both fixture checks"
+        }
+        let retirement = CardRetirementFixture()
+        let browser = try await fixtureBrowser(for: role, retirement: retirement)
+        let reader = try String(contentsOf: file, encoding: .utf8)
+        let script = fixtureProvider(for: role) + "\n" + reader
+        let expected = ["uid": role.uid, "server": role.server]
+        var status = "missing response"
+        @MainActor func readCard(_ role: PlanetReading.Role, _ permit: @escaping @Sendable () async -> Bool) async throws -> PlanetReading {
+            struct Reply: Decodable { let status: String; let reading: PlanetReading? }
+            let result = try await ReadingScript.run(script, in: browser, arguments: ["expectedRole": expected], allowed: permit)
+            guard let json = result as? String else { throw CardError.unavailable }
+            let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
+            status = reply.status
+            if reply.status == "interrupted" { throw CancellationError() }
+            guard reply.status == "ok", let reading = reply.reading else { throw CardError.unavailable }
+            return reading
+        }
+        let owner = Task { @MainActor in
+            try await checkAndSave(for: role, journal: journal, generation: generation, allowed: { true }, readCard: readCard)
+        }
+        retirement.onFirstResponse = { owner.cancel() }
+        do {
+            _ = try await owner.value
+            return "Cancelled owner unexpectedly saved"
+        } catch is CancellationError {
+            // The final save must be refused even if the script finishes before cancellation is observed.
+        }
+        let requests = retirement.requests
+        let cancelledStatus = status
+        let after = try await journal.readings(for: role)
+        let otherStillAdmitted = await journal.permitsAutomaticCardRequest(for: unrelatedRole, generation: unrelatedGeneration)
+        let cancelledStillAdmitted = await journal.permitsAutomaticCardRequest(for: role, generation: generation)
+        guard requests == 1, cancelledStatus == "interrupted", before == after, otherStillAdmitted, !cancelledStillAdmitted else {
+            return "Cancelled Card: \(requests) GETs, \(cancelledStatus), history unchanged \(before == after), other admitted \(otherStillAdmitted), old admitted \(cancelledStillAdmitted)"
+        }
+        guard let later = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true) else { return "Later check refused" }
+        let resumed = try await checkAndSave(for: role, journal: journal, generation: later, allowed: { true }, readCard: readCard)
+        let otherSurvived = await journal.permitsAutomaticCardRequest(for: unrelatedRole, generation: unrelatedGeneration)
+        await journal.finishAutomaticCardCheck(for: unrelatedRole, generation: unrelatedGeneration)
+        guard retirement.requests == 3, status == "ok", let resumed, resumed.count > before.count, otherSurvived else {
+            return "Later check failed: \(retirement.requests) GETs, \(status), other admitted \(otherSurvived)"
+        }
+        return "Cancelled Card denied the second GET; saved history intact; later check worked; unrelated check survived."
+    }
+
     /// Exercise the connected journal and bundled reader together, with only the provider transport simulated.
     static func qualifyRetiredCardCheck(in journal: DeviceJournal) async throws -> Bool {
         guard let role = try await journal.roles().first,
@@ -257,28 +323,10 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let completedSave = try await journal.saveAutomaticCard(saved, for: role, generation: completed)
         guard completedSave == nil else { return false }
         let before = try await journal.readings(for: role)
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        let retirement = CardRetirementFixture(journal: journal)
-        configuration.userContentController.addScriptMessageHandler(retirement, contentWorld: .defaultClient, name: "fixtureResponse")
-        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
-        browser.loadSimulatedRequest(URLRequest(url: page), responseHTML: """
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
-            <main class="record-page"><span class="uid-value">UID：\(role.uid)</span></main>
-            """)
-        for _ in 0..<200 {
-            if browser.url == page && !browser.isLoading { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        guard browser.url == page, !browser.isLoading else { return false }
-        let provider = """
-            const performance = {getEntriesByType: () => ['index', 'role/basicInfo'].map(section => ({name:
-              'https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/' + section + '?uid=\(role.uid)&region=\(role.server)'}))};
-            const fetch = async url => {
-                await window.webkit.messageHandlers.fixtureResponse.postMessage(null);
-                return {ok: true, json: async () => ({retcode: 0, data: {codex: {list: [{codex_type: 3, cur: 7, total: 8}]}}})};
-            };
-            """
+        let retirement = CardRetirementFixture()
+        retirement.onFirstResponse = { await journal.stopAutomaticCardChecks() }
+        let browser = try await fixtureBrowser(for: role, retirement: retirement)
+        let provider = fixtureProvider(for: role)
         let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: { true })
         let result = try await ReadingScript.run(provider + "\n" + String(contentsOf: file, encoding: .utf8), in: browser,
                                                  arguments: ["expectedRole": ["uid": role.uid, "server": role.server]], allowed: permit)
@@ -293,18 +341,48 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             && refused == nil && !stillPermitted && before == after
     }
 
-    @MainActor private final class CardRetirementFixture: NSObject, WKScriptMessageHandlerWithReply {
-        let journal: DeviceJournal
-        private(set) var requests = 0
+    private static func fixtureBrowser(for role: PlanetReading.Role, retirement: CardRetirementFixture) async throws -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addScriptMessageHandler(retirement, contentWorld: .defaultClient, name: "fixtureResponse")
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        browser.loadSimulatedRequest(URLRequest(url: page), responseHTML: """
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
+            <main class="record-page"><span class="uid-value">UID：\(role.uid)</span></main>
+            """)
+        for _ in 0..<200 {
+            if browser.url == page && !browser.isLoading { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard browser.url == page, !browser.isLoading else { throw CardError.noCard }
+        return browser
+    }
 
-        init(journal: DeviceJournal) { self.journal = journal }
+    private static func fixtureProvider(for role: PlanetReading.Role) -> String {
+        """
+        const performance = {getEntriesByType: () => ['index', 'role/basicInfo'].map(section => ({name:
+          'https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/' + section + '?uid=\(role.uid)&region=\(role.server)'}))};
+        const fetch = async url => {
+            await window.webkit.messageHandlers.fixtureResponse.postMessage(null);
+            return {ok: true, json: async () => ({retcode: 0, data: url.pathname.endsWith('/index')
+                ? {codex: {list: [{codex_type: 3, cur: 7, total: 8}]}}
+                : {main_land_name: 'Fixture garden', galaxy_name: 'Fixture galaxy'}})};
+        };
+        """
+    }
+
+    @MainActor private final class CardRetirementFixture: NSObject, WKScriptMessageHandlerWithReply {
+        var onFirstResponse: (@MainActor () async -> Void)?
+        private(set) var requests = 0
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                    replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
             requests += 1
+            let action = onFirstResponse
+            onFirstResponse = nil
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(150))
-                await journal.stopAutomaticCardChecks()
+                await action?()
                 replyHandler(true, nil)
             }
         }

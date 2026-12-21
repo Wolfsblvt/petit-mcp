@@ -25,6 +25,7 @@ from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from test_share import FixtureVault
+from test_neighbors import CookingCatalogue
 
 
 class WatchEvidence(unittest.TestCase):
@@ -72,6 +73,294 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_neighbor_cooking_pages_follow_the_authenticated_workspace(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        other = self.token(str(uuid4()), READ)
+        fixture = CookingCatalogue()
+        async def answer(token, name, args):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return result["structuredContent"]
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                    patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
+                await fixture.seed(lambda name, args: answer(writer, name, args))
+                first, second = await fixture.pages(lambda name, args: answer(reader, name, args))
+                named = first["cooking"]
+                self.assertEqual(named["matching_or_unconfirmed"], 3)
+                self.assertEqual({dish["recipe_id"] for dish in named["dishes"]}, {"recipe.10", "recipe.11", "recipe.12"})
+                a, b = [result["cooking"]["category_cooking"] for result in (first, second)]
+                self.assertEqual((a["matching_or_unconfirmed"], a["next_offset"], b["matching_or_unconfirmed"], b["next_offset"]), (11, 8, 11, None))
+                self.assertTrue(all(dish["reaction"] == "unknown" and dish["plausible"] for dish in a["dishes"]))
+                self.assertEqual((b["dishes"][-1]["recipe_id"], b["dishes"][-1]["plausible"]), ("recipe.22", False))
+                self.assertEqual(a["dishes"][0]["stock_status"], "covered_by_recorded_counts")
+                empty = await answer(other, "plan_neighbor_gift_from_journal", fixture.request)
+                self.assertEqual(empty["cooking"]["matching_or_unconfirmed"], 0)
+                self.assertEqual(empty["cooking"]["category_cooking"]["matching_or_unconfirmed"], 0)
+
+    async def test_authenticated_museum_reports_keep_recalled_selection_local(self):
+        reader = self.token(str(uuid4()), READ)
+        stamp = "2026-03-01T10:00:00Z"
+        report = {"reports": {"critter.1": "not_donated", "critter.2": "donated"},
+                  "observed_at": stamp, "source": "screenshot"}
+        mixed = {"reports": {"Fixture fin": "not_donated", "critter.2": "donated", "Private label": "donated"},
+                 "observed_at": stamp, "source": "screenshot"}
+        refs = [{"id": "critter.1", "kind": "critter", "name": "Fixture fin"}]
+
+        async def answer(tool, arguments):
+            result = await self.call(reader, tool, arguments)
+            self.assertFalse(result["isError"], result["content"])
+            return result["structuredContent"]
+
+        async with self.running():
+            for reports in ([report], [report, mixed]):
+                with self.subTest(reports=reports), patch("petit_mcp.catalogue.fetch",
+                        return_value={"status": "ok", "data": refs}) as fetch:
+                    result = await answer("compare_museum_reports", {"reports": reports})
+                    fetch.assert_awaited_once_with("/critter", langs="eng")
+                    creature, = result["exhibits"][0]["creatures"]
+                    self.assertEqual(creature["catalogue_id"], "critter.1")
+                    missing = next(row for row in result["unresolved"] if row["label"] == "critter.2")
+                    self.assertEqual((missing["reported_id"], missing["reason"], missing["donation_status"]),
+                                     ("critter.2", "unmatched", "donated"))
+                    self.assertEqual(datetime.fromisoformat(missing["observed_at"]), datetime.fromisoformat(stamp))
+                with self.subTest(outage=reports), patch("petit_mcp.catalogue.fetch",
+                        return_value={"status": "rate_limited"}) as fetch:
+                    result = await answer("compare_museum_reports", {"reports": reports})
+                    fetch.assert_awaited_once_with("/critter", langs="eng")
+                    self.assertEqual(result["exhibits"], [])
+                    self.assertEqual(len(result["unresolved"]), sum(len(row["reports"]) for row in reports))
+                    for row in result["unresolved"]:
+                        self.assertEqual(row["reason"], "catalogue_unavailable")
+                        self.assertEqual(row["source"], "screenshot")
+                        self.assertEqual(datetime.fromisoformat(row["observed_at"]), datetime.fromisoformat(stamp))
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+                draft = await answer("plan_museum_donations", report)
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertIn("critter.1", draft["journal_draft"]["agent_note"])
+
+    async def test_vignette_discovery_uses_authenticated_workspace_and_public_directory_only(self):
+        role = {"uid": "42", "server": "test"}
+        stamp = "2026-12-17T09:00:00+00:00"
+        table = {"sections": [{"id": "story", "rows": [{"name": "Sample Park", "stars": 2,
+            "items": [{"ref": "furniture.1", "name": "Sample Bench", "qty": 2}],
+            "attracts": [{"ref": "critter.1", "name": "Sample Beetle"}]}]}]}
+
+        def counts(player, uid, server):
+            self.assertEqual((uid, server), (role["uid"], role["server"]))
+            if player == "alice":
+                return [{"item_id": "furniture.1", "quantity": 0, "observed_at": stamp}]
+            self.assertEqual(player, "bob")
+            return []
+
+        async with self.running():
+            with patch.object(CommunityJournal, "ingredient_counts", side_effect=counts) as bag, \
+                    patch.object(CommunityJournal, "gift_times", return_value={}) as gifts, \
+                    patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
+                        "status": "ok", "data": table, "observed_at": stamp}) as source:
+                args = {**role, "creature": "Sample Beetle"}
+                unauthenticated = await self.http.post("/mcp", json={"jsonrpc": "2.0", "id": 1,
+                    "method": "tools/call", "params": {"name": "discover_vignettes", "arguments": args}})
+                self.assertEqual(unauthenticated.status_code, 401)
+                bag.assert_not_awaited()
+                source.assert_not_awaited()
+
+                for player, needed in (("alice", 2), ("bob", None)):
+                    result = await self.call(self.token(player, READ), "discover_vignettes", args)
+                    self.assertFalse(result["isError"], result["content"])
+                    row, = result["structuredContent"]["candidates"]
+                    self.assertEqual(row["specific_items"][0]["needed"], needed)
+                    self.assertEqual(row["plan_arguments"]["section"], "story")
+                    bag.assert_awaited_with(player, role["uid"], role["server"])
+                    gifts.assert_awaited_with(player, role["uid"], role["server"])
+                self.assertEqual(source.await_count, 2)
+                for call in source.await_args_list:
+                    self.assertEqual(call.args, ("/datasets/vignettes",))
+                    self.assertEqual(call.kwargs, {"langs": "eng"})
+
+    async def test_vignette_gift_aliases_and_partial_named_plan_in_authenticated_workspace(self):
+        role = {"uid": "42", "server": "test"}
+        stamp = "2026-12-17T09:00:00+00:00"
+        gift_time = datetime.fromisoformat("2026-12-17T10:00:00+00:00")
+        table = {"sections": [{"id": "story", "rows": [
+            {"name": {"eng": "Gift Park", "deu": "Geschenkpark"}, "items": [
+                {"ref": "furniture.1", "name": {"eng": "Sample Bench", "deu": "Beispielbank"}, "qty": 2}]},
+            {"name": "Incomplete Park", "items": [{"ref": "furniture.2", "name": "Sample Chair", "qty": 1}, None]},
+        ]}]}
+        records = [{"item_id": "furniture.1", "quantity": 2, "observed_at": stamp},
+                   {"item_id": "furniture.2", "quantity": 1, "observed_at": stamp}]
+        async with self.running():
+            reader = self.token("alice", READ)
+            async def answer(tool, arguments):
+                result = await self.call(reader, tool, arguments)
+                self.assertFalse(result["isError"], result["content"])
+                return result["structuredContent"]
+
+            with patch.object(CommunityJournal, "ingredient_counts", return_value=records) as bag, \
+                    patch.object(CommunityJournal, "gift_times", return_value={"Sample Bench": gift_time}) as gifts, \
+                    patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
+                        "status": "ok", "data": table if path == "/datasets/vignettes" else [], "observed_at": stamp}) as source:
+                for language, name in (("eng", "Gift Park"), ("deu", "Geschenkpark")):
+                    with self.subTest(language=language):
+                        source.reset_mock()
+                        report = await answer("discover_vignettes", {**role, "language": language})
+                        source.assert_awaited_once_with("/datasets/vignettes", langs="eng" if language == "eng" else "deu,eng")
+                        candidate = next(row for row in report["candidates"] if row["name"] == name)
+                        item, = candidate["specific_items"]
+                        self.assertIsNone(item["needed"])
+                        self.assertEqual((candidate["recorded_available_quantity"], candidate["unknown_count_quantity"]), (0, 2))
+                        plan = await answer("plan_vignette", candidate["plan_arguments"])
+                        compared, = plan["gathering"]["items"]
+                        self.assertIsNone(compared["needed"])
+                        self.assertEqual(compared["recount"], item["recount"])
+                        self.assertEqual(datetime.fromisoformat(compared["recount"]["gifted_at"]), gift_time)
+                        self.assertEqual([call.args for call in source.await_args_list], [
+                            ("/datasets/vignettes",), ("/datasets/vignettes",), ("/entities",)])
+                        bag.assert_awaited_with("alice", role["uid"], role["server"])
+                        gifts.assert_awaited_with("alice", role["uid"], role["server"])
+
+                candidate = next(row for row in report["candidates"] if row["name"] == "Incomplete Park")
+                plan = await answer("plan_vignette", candidate["plan_arguments"])
+                self.assertEqual(plan["status"], "partial")
+                self.assertEqual(plan["unresolved_specific_items"], candidate["unresolved_specific_items"])
+                self.assertEqual(plan["gathering"]["items"][0]["needed"], 0)
+                self.assertEqual(plan["gathering"]["status"], "partial")
+                self.assertNotIn("setup_draft", plan)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_recipe_book_write_consent_isolation_and_reviewed_erase(self):
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        subject, other = str(uuid4()), str(uuid4())
+        player = self.token(subject, f"{READ} {WRITE}")
+        reader = self.token(subject, READ)
+        bob = self.token(other, f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        observed = {**role, "recipe_id": "recipe.1", "name": "Sample Pie", "mark": "learned",
+                    "observed_at": "2026-03-02T10:00:00+02:00"}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            data = json.loads(result["content"][0]["text"])
+            if name in {"record_recipe_book", "list_recipe_book", "forget_recipe_book_entry"}:
+                self.assertEqual(result["structuredContent"], data)
+            return data
+
+        async with self.running():
+            try:
+                before = await answer(reader, "export_workspace_data")
+                self.assertTrue((await self.call(reader, "record_recipe_book", {"entries": [observed]}))["isError"])
+                self.assertEqual((await answer(player, "record_recipe_book", {"entries": [observed]}))["entries"][0]["status"], "recorded")
+                conflict = {**observed, "mark": "locked", "observed_at": "2026-03-02T08:00:00Z"}
+                self.assertEqual((await answer(player, "record_recipe_book", {"entries": [conflict]}))["entries"][0]["status"],
+                                 "confirmation_required")
+                await answer(player, "record_recipe_book", {"entries": [conflict], "confirm_conflicts": True})
+                await answer(bob, "record_recipe_book", {"entries": [observed]})
+                self.assertEqual((await answer(reader, "list_recipe_book", {**role, "mark": "learned"}))["entries"], [])
+                self.assertEqual((await answer(bob, "list_recipe_book", role))["entries"][0]["mark"], "learned")
+                self.assertEqual((await answer(player, "list_recipe_book", {**role, "server": "other"}))["entries"], [])
+                self.assertTrue((await self.call(reader, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"}))["isError"])
+                self.assertEqual((await answer(player, "clear_workspace_data", {"expected_workspace": before["workspace_id"],
+                    "reviewed_revision": before["revision"]}))["status"], "workspace_changed")
+                export = await answer(reader, "export_workspace_data")
+                self.assertEqual(export["counts"]["recipe_book_entries"], 1)
+                self.assertEqual(export["records"]["recipe_book_entries"], (await answer(reader, "list_recipe_book", role))["entries"])
+                self.assertEqual((await journal.recipe_planning_evidence(subject, **role))["recipe.1"]["state"], "locked")
+                self.assertEqual(await journal.planning_roles(subject), [{**role, "last_seen": None}])
+                cleared = await answer(player, "clear_workspace_data", {"expected_workspace": export["workspace_id"],
+                    "reviewed_revision": export["revision"]})
+                self.assertEqual(cleared["removed"]["recipe_book_entries"], 1)
+                self.assertEqual((await answer(reader, "list_recipe_book", role))["entries"], [])
+                self.assertEqual(len((await answer(bob, "list_recipe_book", role))["entries"]), 1)
+            finally:
+                for token in (player, bob):
+                    await answer(token, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"})
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_museum_donation_write_consent_isolation_and_reviewed_erase(self):
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        subject, other = str(uuid4()), str(uuid4())
+        player = self.token(subject, f"{READ} {WRITE}")
+        reader = self.token(subject, READ)
+        bob = self.token(other, f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        observed = {**role, "creature_id": "critter.1", "name": "Sample Fin", "mark": "donated", "source": "screenshot",
+                    "observed_at": "2026-03-02T10:00:00+02:00"}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            data = json.loads(result["content"][0]["text"])
+            if name in {"record_museum_donations", "list_museum_donations", "forget_museum_donation"}:
+                self.assertEqual(result["structuredContent"], data)
+            return data
+
+        async with self.running():
+            try:
+                before = await answer(reader, "export_workspace_data")
+                self.assertTrue((await self.call(reader, "record_museum_donations", {"entries": [observed]}))["isError"])
+                future = {**observed, "observed_at": (datetime.now(UTC) + timedelta(days=1)).isoformat()}
+                self.assertTrue((await self.call(player, "record_museum_donations", {"entries": [future]}))["isError"])
+                self.assertEqual((await answer(reader, "list_museum_donations", role))["entries"], [])
+                self.assertEqual((await answer(player, "record_museum_donations", {"entries": [observed]}))["entries"][0]["status"], "recorded")
+                conflict = {**observed, "mark": "not_donated", "observed_at": "2026-03-02T08:00:00Z"}
+                self.assertEqual((await answer(player, "record_museum_donations", {"entries": [conflict]}))["entries"][0]["status"],
+                                 "confirmation_required")
+                await answer(player, "record_museum_donations", {"entries": [conflict], "confirm_conflicts": True})
+                await answer(bob, "record_museum_donations", {"entries": [observed]})
+                refs = [{"id": "critter.1", "kind": "critter", "name": "Sample Fin"}]
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "ok", "data": refs}) as fetch:
+                    mine = await answer(reader, "plan_saved_museum_donations", {"planet": role})
+                    theirs = await answer(bob, "plan_saved_museum_donations", {"planet": role})
+                self.assertEqual(mine["exhibits"][0]["creatures"][0]["donation_status"], "not_donated")
+                self.assertEqual(theirs["exhibits"][0]["creatures"][0]["donation_status"], "donated")
+                self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/critter",)])
+                self.assertTrue(all("ids" not in call.kwargs for call in fetch.await_args_list))
+                # The same report path is private even when the authenticated caller selects a planet.
+                report = {"reports": {"critter.1": "not_donated", "Sample Fin": "not_donated", "critter.2": "donated"},
+                          "observed_at": observed["observed_at"], "source": "screenshot"}
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+                    comparison = await answer(reader, "compare_museum_reports", {"planet": role, "reports": [report]})
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertEqual(comparison["museum_donations"][0]["creature_id"], "critter.1")
+                self.assertEqual(comparison["unresolved"][0]["reported_id"], "critter.2")
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}) as fetch:
+                    comparison = await answer(reader, "compare_museum_reports", {"planet": role, "reports": [report]})
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertEqual(comparison["museum_donations"], [])
+                self.assertEqual(len(comparison["unresolved"]), 3)
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "source_unavailable"}) as fetch:
+                    mine = await answer(reader, "plan_saved_museum_donations", {"planet": role})
+                    theirs = await answer(bob, "plan_saved_museum_donations", {"planet": role})
+                self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/critter",)])
+                for plan, mark in ((mine, "not_donated"), (theirs, "donated")):
+                    creature, = plan["exhibits"][0]["creatures"]
+                    self.assertEqual((creature["donation_status"], creature["reference_status"]), (mark, "catalogue_unavailable"))
+                self.assertEqual((await answer(reader, "list_museum_donations", {**role, "mark": "donated"}))["entries"], [])
+                self.assertEqual((await answer(bob, "list_museum_donations", role))["entries"][0]["mark"], "donated")
+                self.assertEqual((await answer(player, "list_museum_donations", {**role, "server": "other"}))["entries"], [])
+                self.assertTrue((await self.call(reader, "forget_museum_donation", {**role, "creature_id": "critter.1"}))["isError"])
+                self.assertEqual((await answer(player, "clear_workspace_data", {"expected_workspace": before["workspace_id"],
+                    "reviewed_revision": before["revision"]}))["status"], "workspace_changed")
+                export = await answer(reader, "export_workspace_data")
+                self.assertEqual(export["counts"]["museum_donations"], 1)
+                self.assertEqual(export["records"]["museum_donations"], (await answer(reader, "list_museum_donations", role))["entries"])
+                self.assertEqual(await journal.planning_roles(subject), [{**role, "last_seen": None}])
+                cleared = await answer(player, "clear_workspace_data", {"expected_workspace": export["workspace_id"],
+                    "reviewed_revision": export["revision"]})
+                self.assertEqual(cleared["removed"]["museum_donations"], 1)
+                self.assertEqual((await answer(reader, "list_museum_donations", role))["entries"], [])
+                self.assertEqual(len((await answer(bob, "list_museum_donations", role))["entries"]), 1)
+            finally:
+                for token in (player, bob):
+                    await answer(token, "forget_museum_donation", {**role, "creature_id": "critter.1"})
+
     async def test_discovery_and_optional_write_consent(self):
         async with self.running():
             page = await self.http.get("/", headers={"Host": "localhost:8187"})
@@ -101,6 +390,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("get_game_news", tools)
                 self.assertIn("lookup_game_reference", tools)
                 self.assertIn("plan_vignette", tools)
+                self.assertTrue(tools["discover_vignettes"]["annotations"]["readOnlyHint"])
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
                 self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
@@ -112,6 +402,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("remember_journal_page" in tools, writable)
                 self.assertEqual("remember_journal_attachment" in tools, writable)
                 self.assertEqual("forget_journal_page" in tools, writable)
+                self.assertEqual("record_recipe_book" in tools, writable)
+                self.assertEqual("record_museum_donations" in tools, writable)
+                self.assertEqual("forget_museum_donation" in tools, writable)
+                self.assertIn("list_museum_donations", tools)
+                self.assertIn("plan_saved_museum_donations", tools)
+                self.assertEqual("forget_recipe_book_entry" in tools, writable)
+                self.assertIn("list_recipe_book", tools)
                 self.assertIn("open_journal_picture", tools)
                 self.assertEqual(tools["what_should_i_do_next"]["title"], "Plan my next play session")
                 self.assertIn("action", tools["what_should_i_do_next"]["outputSchema"]["required"])
@@ -177,6 +474,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 ("record_collection_entry", {**dated, "entry_id": "fish.1", "name": "Fish", "state": "wanted"}),
                 ("set_collection_state", {**dated, "entry_id": "fish.1", "state": "discovered"}),
                 ("record_collection_page", {**dated, "category": "creatures", "state": "wanted", "entries": {"fish.1": "Fish"}}),
+                ("record_recipe_book", {"entries": [{**dated, "recipe_id": "recipe.1", "name": "Sample Pie", "mark": "locked"}]}),
                 ("add_collection_names", {**dated, "category": "creatures", "state": "wanted", "names": ["Fish"]}),
             ]
             with patch.object(CommunityJournal, "connect") as database, patch("petit_mcp.bag_names.resolve") as catalogue:
@@ -200,7 +498,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await self.call(token, "export_workspace_data")
                 records = json.loads(export["content"][0]["text"])["records"]
                 for key in ("shared_planet_observations", "home_shop_readings", "seed_boards", "crop_boards",
-                            "ingredient_counts", "neighbor_visits", "collection_entries"):
+                            "ingredient_counts", "neighbor_visits", "collection_entries", "recipe_book_entries"):
                     self.assertEqual(len(records[key]), 1, key)
                 self.assertEqual(datetime.fromisoformat(records["crop_boards"][0]["board_observed_at"]),
                                  datetime.fromisoformat(fresh))
@@ -651,6 +949,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         "visited_at": "2026-03-01T10:00:00Z", "note": goal})
                     await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
                         "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
+                    await answer(writer, "record_recipe_book", {"entries": [{**role, "recipe_id": "recipe.1",
+                        "name": "Sample Soup", "mark": "learned" if quantity else "locked",
+                        "observed_at": "2026-03-01T10:00:00Z"}]})
                     await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
                     workspace = (await answer(reader, "get_workspace"))["workspace_id"]
                     await answer(writer, "share_neighbor_roster", {"expected_workspace": workspace,
@@ -673,6 +974,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
                 self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")
                 self.assertEqual(records["collection_entries"][0]["note"], goal)
+                self.assertEqual([row["mark"] for row in records["recipe_book_entries"]], ["learned" if quantity else "locked"])
+                self.assertEqual(records["recipe_book_entries"], (await answer(reader, "list_recipe_book", role))["entries"])
                 self.assertEqual([row["note"] for row in records["neighbor_visits"]], [goal])
                 self.assertEqual(records["neighbor_rosters"][0]["names"], [player + "-neighbor"])
                 roster_plan = await answer(reader, "plan_neighbor_round", role)
@@ -835,7 +1138,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
-                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
+                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1, "recipe_book_entries": 0, "museum_donations": 0,
                                                     "play_preferences": 2, "crop_boards": 0, "seed_boards": 1,
                                                     "neighbor_visits": 1, "crop_watches": 0, "neighbor_rosters": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
@@ -1613,7 +1916,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("dish_to_check", shorter["recommendations"][0])
                     for call in fetch.await_args_list:
                         if call.args == ("/entities",):
-                            self.assertIn(call.kwargs, [{"langs": "eng", "ids": item} for item in ("recipe.1", "recipe.2")])
+                            self.assertEqual(call.kwargs, {"langs": "eng", "ids": "recipe.1,recipe.2"})
                         else:
                             self.assertIn(call.args, [("/datasets/omnidex",), ("/datasets/cooking",)])
                             self.assertEqual(call.kwargs, {"langs": "eng"})

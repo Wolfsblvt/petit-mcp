@@ -22,6 +22,26 @@ final class JournalNavigationTests: XCTestCase {
                       app.debugDescription)
     }
 
+    func testConnectedCardOwnerCancellationDeniesSecondRequest() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000196", region: "test_region", name: "Cancellation Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_CANCEL_CARD_CHECK"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.staticTexts["Cancelled Card denied the second GET; saved history intact; later check worked; unrelated check survived."]
+            .waitForExistence(timeout: 30), app.debugDescription)
+    }
+
     func testIPadCountBatchKeepsReceiptAndUndoDuringRoomNavigation() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         continueAfterFailure = false

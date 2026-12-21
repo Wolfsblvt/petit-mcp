@@ -464,7 +464,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(result["dishes"][1]["strength"])
             self.assertEqual(result["matching_or_unconfirmed"], 3)
             self.assertEqual(calls, [("/datasets/cooking", {"langs": "deu,eng"}),
-                                     ("/entities", {"ids": "recipe.3,recipe.2", "langs": "deu"})])
+                                     ("/entities", {"ids": "recipe.1,recipe.2,recipe.3,recipe.4,recipe.5,recipe.6", "langs": "deu"})])
             page = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", offset=result["next_offset"])
             self.assertEqual(page["dishes"][0]["unconfirmed_conditions"], ["chef_level"])
             self.assertIsNone(page["next_offset"])

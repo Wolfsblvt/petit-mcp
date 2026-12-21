@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from . import catalogue, recipes, sample, visits
+from . import catalogue, recipe_book, recipes, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
@@ -87,6 +87,71 @@ def category_matches(traits: dict, hints: dict) -> dict:
     return {direction: [{"hint": hint, "trait": matches[key]} for hint in hints[direction]
                         if (key := category_key(hint)) in matches]
             for direction in ("likes", "avoids")}
+
+
+def catalogue_hints(entry: dict) -> dict:
+    facts = neighbor_profile(entry, "eng").get("facts", {})
+    return {direction: [part.strip() for part in re.split(r"[,·;]", facts.get(label, "")) if part.strip()]
+            for direction, label in (("likes", "also likes"), ("avoids", "also dislikes"))}
+
+
+async def public_gift_corpus(language: str) -> tuple[dict, list]:
+    """Fetch fixed public collections, independently of any player's bag or roster."""
+    items, sources = {}, []
+    langs = language if language == "eng" else f"{language},eng"
+    for kind in ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter"):
+        result = await catalogue.fetch(f"/{kind}", langs=langs)
+        rows = result.get("data")
+        source = {key: result[key] for key in ("source", "status", "observed_at", "retry_after") if key in result}
+        source["kind"] = kind
+        if result["status"] == "ok":
+            if isinstance(rows, list) and all(isinstance(row, dict) and isinstance(row.get("id"), str)
+                                              and row.get("kind") == kind for row in rows):
+                items.update((row["id"], row) for row in rows)
+                source["trait_fields"] = sorted({field for row in rows for field in catalogue.gift_traits(row, "eng")})
+            else:
+                source["status"] = "source_schema_changed"
+        sources.append(source)
+    return items, sources
+
+
+def bag_category_evidence(records, reports, corpus, language, hints, source_hints, reactions):
+    """Compare positive dated stock locally; never turn a clue into an allocation."""
+    items, sources = corpus
+    candidates = []
+    for count in records:
+        key = count["item_id"]
+        reaction = reactions.get(key, "unknown")
+        if count["quantity"] <= 0 or (key not in items and reaction not in {"disliked", "conflicting"}):
+            continue
+        item = items.get(key, {"id": key})
+        traits = catalogue.gift_traits(item, "eng")
+        guide = category_matches(traits, hints) if hints else {"likes": [], "avoids": []}
+        published = category_matches(traits, source_hints)
+        if not any((*guide.values(), *published.values())) and reaction not in {"disliked", "conflicting"}:
+            continue
+        choice = {**catalogue.item_summary(item, language), "quantity": count["quantity"],
+                  "counted_at": count["observed_at"], "count_source": count.get("source", "player_report"),
+                  "exact_reaction": reaction, "catalogue_traits": catalogue.gift_traits(item, language),
+                  "category_hint_matches": guide, "catalogue_category_matches": published}
+        choice["plausible"] = (reaction not in {"disliked", "conflicting"}
+                               and bool(guide["likes"] or published["likes"])
+                               and not (guide["avoids"] or published["avoids"]))
+        check_gift_count(choice, reports)
+        candidates.append(choice)
+    candidates.sort(key=lambda row: (not row["plausible"], "recount" in row, row.get("name") or row["id"]))
+    observed_fields = {field for source in sources for field in source.get("trait_fields", [])}
+    supported = set().union(*(categories for field, categories in HINT_CATEGORIES.items() if field in observed_fields))
+    if "ingredients" in observed_fields:
+        supported.update(INGREDIENT_HINTS.values())
+    uncovered = sorted({hint for group in (hints or {}, source_hints) for direction in ("likes", "avoids")
+                        for hint in group.get(direction, [])
+                        if HINT_ALIASES.get(catalogue.name_key(hint), catalogue.name_key(hint)) not in supported})
+    return {"category_candidates": candidates, "category_reference": sources,
+            "catalogue_category_hints": source_hints,
+            "unsupported_category_hints": uncovered,
+            "category_coverage": "Only documented color, material, style, type, dish type and required ingredient labels are compared. "
+                                 "Other categories and missing traits remain unknown. Clues do not confirm reactions or reserve stock."}
 
 
 def neighbor_profile(entry: dict, language: str) -> dict:
@@ -177,6 +242,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
             "neighbor_profile": profile,
+            "catalogue_category_hints": catalogue_hints(entry) if not practice else {"likes": [], "avoids": []},
             "category_hints": hints,
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
@@ -216,49 +282,110 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
                 counted_zero.append(gift)
     # Keep loved before liked within each group, but try a count clear of later gifts first.
     available.sort(key=lambda gift: "recount" in gift)
-    return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
+    result = {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
             "neighbor_profile": plan["neighbor_profile"],
             "category_hints": plan["category_hints"],
+            "catalogue_category_hints": plan["catalogue_category_hints"],
+            "exact_avoid_items": {key: plan["gifts"][key] for key in ("disliked", "conflicting")},
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
+    source_hints = plan["catalogue_category_hints"]
+    if records and (plan["category_hints"] or any(source_hints.values())):
+        reactions = {item["id"]: reaction for reaction, items in plan["gifts"].items() for item in items}
+        corpus = await public_gift_corpus(language)
+        result.update(bag_category_evidence(records, reports, corpus, language, plan["category_hints"], source_hints, reactions))
+    return result
 
 
-async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records: list[dict],
+async def cooking_gifts(gifts: dict, role: dict, states: recipes.PlanningStates, records: list[dict],
                         gift_times: dict[str, datetime], language: str, offset: int, *, learned_only: bool = False,
-                        gift_effect: str | None = None) -> dict:
-    """Check only unambiguous listed favorites that also appear in the cooking table."""
+                        gift_effect: str | None = None, category_offset: int | None = None) -> dict:
+    """Compare listed favorites first, then offer qualified category alternatives separately."""
     reactions = {item["id"]: item["reaction"] for field in ("recorded_choices", "check_bag_for", "recorded_zero")
                  for item in gifts[field] if item["id"].startswith("recipe.")}
-    if not reactions:
-        return {"status": "no_listed_recipe_gifts", "dishes": []}
     recipe_ids = set(reactions)
     if learned_only:
-        recipe_ids = {key for key in recipe_ids if states.get(key) == "discovered"}
-        if not recipe_ids:
-            return {"status": "no_learned_recipe_gifts_recorded", "dishes": [], "learned_only": True,
-                    "action": "No listed favorite dishes are marked learned for this planet. "
-                              "Review a cooking book screenshot or compare all listed dishes."}
-    page = await recipes.discoveries(states, None, None, language, 8, offset,
+        recipe_ids = {key for key in recipe_ids if recipe_book.state_of(states.get(key, "unrecorded")) == "discovered"}
+    if not recipe_ids:
+        page = {"status": "no_learned_recipe_gifts_recorded" if learned_only else "no_listed_recipe_gifts",
+                "dishes": [], "matching_or_unconfirmed": 0, "next_offset": None,
+                "action": "No listed favorite dishes are marked learned for this planet. "
+                          "Review a cooking book screenshot or compare all listed dishes." if learned_only
+                          else "No individually listed favorite dishes are available."}
+    else:
+        page = await recipes.discoveries(states, None, None, language, 8, offset,
                                      include_discovered=True, recipe_ids=recipe_ids,
-                                     meal_effect=gift_effect, gifted_effects_only=gift_effect is not None)
+                                     meal_effect=gift_effect, gifted_effects_only=gift_effect is not None,
+                                     recipe_priority={key: 0 if reactions[key] == "loved" else 1 for key in recipe_ids})
     if gift_effect:
         page["gift_effect"] = gift_effect
-    if page["status"] != "ok":
+    page["learned_only"] = learned_only
+    page["offset"] = offset
+    if page["status"] not in {"ok", "no_listed_recipe_gifts", "no_learned_recipe_gifts_recorded"}:
         return page
     candidates = [{**dish, "reaction": reactions[dish["recipe_id"]]} for dish in page["dishes"]]
-    candidates.sort(key=lambda dish: dish["reaction"] != "loved")
     page["dishes"] = await recipes.compare_dishes(candidates, records, role["uid"], role["server"], language,
                                                   reports=visits.GiftReports(gift_times))
-    page["learned_only"] = learned_only
     page["suggested_recipe_id"] = next((dish["recipe_id"] for dish in page["dishes"]
         if dish["journal_state"] == "discovered" and dish["stock_status"] == "covered_by_recorded_counts"), None)
     page["coverage"] = ("Dishes are individually listed as loved or liked and compared separately against dated counts. "
                         "A suggested recipe is marked learned and its counted ingredients cover one batch. "
                         "A listed gift effect is separate from the Neighbor's reaction. "
                         "Verify current quantities, cookware and gift eligibility in game.")
+    guide = gifts.get("category_hints") or {"likes": [], "avoids": []}
+    published = gifts.get("catalogue_category_hints") or {"likes": [], "avoids": []}
+    if (not page["suggested_recipe_id"] or category_offset is not None) and (guide["likes"] or published["likes"]):
+        page["category_cooking"] = await category_cooking_gifts(
+                gifts, reactions, states, records, role, gift_times, language,
+                category_offset if category_offset is not None else 0,
+                guide, published, learned_only=learned_only, gift_effect=gift_effect)
     return page
+
+
+async def category_cooking_gifts(gifts, reactions, states, records, role, gift_times, language, offset,
+                                 guide, published, *, learned_only, gift_effect):
+    """Select public recipe clues locally, then compare their actual requirements against records."""
+    langs = language if language == "eng" else f"{language},eng"
+    source = await catalogue.fetch("/recipe", langs=langs)
+    result = {"offset": offset, **{key: source[key] for key in ("status", "source", "observed_at", "retry_after") if key in source}}
+    rows = source.get("data")
+    if source["status"] != "ok":
+        return result
+    if not isinstance(rows, list):
+        return {**result, "status": "source_schema_changed"}
+    excluded = set(reactions) | {item["id"] for items in gifts["exact_avoid_items"].values() for item in items}
+    clues = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("kind") != "recipe" or not isinstance(row.get("id"), str):
+            continue
+        key = row["id"]
+        if key in excluded:
+            continue
+        traits = catalogue.gift_traits(row, "eng")
+        guide_matches = category_matches(traits, guide)
+        published_matches = category_matches(traits, published)
+        if guide_matches["likes"] or published_matches["likes"]:
+            clues[key] = {"reaction": "unknown", "category_hint_matches": guide_matches,
+                          "catalogue_category_matches": published_matches,
+                          "plausible": not (guide_matches["avoids"] or published_matches["avoids"])}
+    recipe_ids = {key for key in clues if not learned_only or recipe_book.state_of(states.get(key, "unrecorded")) == "discovered"}
+    # Prefer plausible clues, then known unlocks within each group, before choosing a page.
+    priority = {key: (0 if clues[key]["plausible"] else 2) +
+                (0 if recipe_book.state_of(states.get(key, "unrecorded")) == "discovered" else 1) for key in recipe_ids}
+    page = await recipes.discoveries(states, None, None, language, 8, offset, include_discovered=True,
+                                     recipe_ids=recipe_ids, meal_effect=gift_effect, gifted_effects_only=gift_effect is not None,
+                                     recipe_priority=priority)
+    if page["status"] != "ok":
+        return {**page, "offset": offset, "category_reference": result}
+    dishes = [{**dish, **clues[dish["recipe_id"]]} for dish in page["dishes"]]
+    dishes = await recipes.compare_dishes(dishes, records, role["uid"], role["server"], language,
+                                         reports=visits.GiftReports(gift_times))
+    dishes.sort(key=lambda dish: (not dish["plausible"], dish["journal_state"] != "discovered"))
+    return {**page, "dishes": dishes, "offset": offset, "category_reference": result,
+            "coverage": "Category clues suggest gifts to try. Individual reactions, current stock and cookware ownership remain unconfirmed. "
+                        "Avoid clues remain visible. Each dish is compared independently; no allocation is made."}
 
 
 async def pack_round(itinerary: dict, records: list[dict], language: str, gift_times: dict[str, datetime]) -> dict:
@@ -434,6 +561,9 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["check_bag_for"] = stop["check_bag_for"][:1]
         if stop.get("category_hints"):
             hint["category_hints"] = stop["category_hints"]
+        for field in ("category_candidates", "category_reference", "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items"):
+            if field in stop:
+                hint[field] = stop[field]
         hints.append(hint)
     route["gift_stops"] = hints
     route["packing_list"] = packed.get("packing_list", [])
@@ -491,15 +621,38 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
             continue
         eligible = {item: reaction for reaction in ("loved", "liked") for item, labels in parsed[1].items()
                     if labels == {reaction}}
+        planned["exact_avoid_items"] = {key: [descriptions.get(item, {"id": item}) for item, labels in parsed[1].items()
+                                              if (labels == {"disliked"} if key == "disliked" else len(labels) > 1)]
+                                        for key in ("disliked", "conflicting")}
         planned["check_bag_for"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction}
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
     packing = allocate_gifts(options, bag, descriptions, visits.GiftReports(gift_times))
     if not sample.sample_active.get():
-        for stop in stops:
-            slug = stop.get("catalogue_neighbor", {}).get("slug")
-            if isinstance(slug, str) and not stop.get("gift") and (hints := category_hints(slug)):
+        packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
+        corpus = None
+        for stop, _ in options:
+            if stop.get("gift"):
+                continue
+            entry, parsed = by_name[catalogue.name_key(stop["name"])][0]
+            slug = entry.get("slug")
+            hints = category_hints(slug) if isinstance(slug, str) else None
+            source_hints = catalogue_hints(entry)
+            if hints:
                 stop["category_hints"] = hints
+            if records and (hints or any(source_hints.values())):
+                if corpus is None:
+                    corpus = await public_gift_corpus(language)
+                reactions = {key: next(iter(labels)) if len(labels) == 1 else "conflicting"
+                             for key, labels in parsed[1].items()}
+                stop.update(bag_category_evidence(records, visits.GiftReports(gift_times), corpus, language,
+                                                  hints, source_hints, reactions))
+                for candidate in stop["category_candidates"]:
+                    packed_quantity = packed_quantities.get(candidate["id"], 0)
+                    candidate["planned_pack_quantity"] = packed_quantity
+                    candidate["planned_remaining_quantity"] = candidate["quantity"] - packed_quantity
+                stop["category_candidates"].sort(key=lambda row: (not row["plausible"],
+                                                                  row["planned_remaining_quantity"] == 0))
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
                              "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}

@@ -193,7 +193,7 @@ class PlayerCollection(unittest.IsolatedAsyncioTestCase):
             full = root / "full.json"
             reads = root / "readings.json"
             expected = export_player(local, full)
-            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v5")
+            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v21")
             self.assertEqual(restore_player(full, root / "restored"), expected)
             with patch.dict("os.environ", {"PETIT_STATE_DIR": str(root / "restored")}):
                 self.assertEqual(server.list_collection_entries("1", "sky")["entries"][0]["note"], "Private note")

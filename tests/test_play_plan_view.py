@@ -5365,6 +5365,44 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert "Pocket Park" in message["params"]["content"][0]["text"]
                     await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": message["id"], "result": {"isError": False}})
                     await frame.get_by_text("Your chat accepted the save request.", exact=True).wait_for()
+
+                    # The directory omitted a row even though the one readable exact requirement is covered.
+                    await page.set_viewport_size({"width": 390, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'light'}},'*')")
+                    incomplete = {**vignette_report, "status": "partial",
+                                  "vignette": {**vignette, "other_requirement": None},
+                                  "unresolved_specific_items": [{"reason": "unreadable_specific_row", "row_index": 1}],
+                                  "gathering": {"status": "partial", "items": [
+                                      {"item_id": "furniture.1", "target": 2, "recorded": 2, "needed": 0, "observed_at": stamp}]}}
+                    incomplete.pop("setup_draft")
+                    await deliver(incomplete)
+                    await frame.get_by_role("heading", name="Check the incomplete checklist.").wait_for()
+                    assert await frame.locator("#vignette-incomplete").is_visible()
+                    assert await frame.get_by_text("Covered by recorded counts", exact=False).is_visible()
+                    assert await frame.get_by_text("Your recorded bag covers the listed pieces.", exact=True).count() == 0
+                    assert await frame.get_by_role("button", name="Add to my play plan").is_hidden()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("vignette-incomplete.png")))
+
+                    shortage = {**incomplete, "gathering": {"status": "planned", "items": [
+                        {"item_id": "furniture.1", "target": 2, "recorded": 1, "needed": 1, "observed_at": stamp}]}}
+                    await deliver(shortage)
+                    await page.evaluate("window.updates=[]")
+                    await frame.get_by_role("button", name="Check crafting").click()
+                    await page.wait_for_function("calls.length===1")
+                    craft_call = await page.evaluate("calls.shift()")
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": craft_call["id"],
+                        "result": {"structuredContent": {**shortage, "crafting": with_crafting["crafting"]}}})
+                    await frame.get_by_text("Crafting comparison updated.").wait_for()
+                    assert await frame.locator("#vignette-incomplete").is_visible()
+                    await page.wait_for_function("window.updates.length>0")
+                    updated = await page.evaluate("window.updates.at(-1).params.structuredContent")
+                    assert updated["status"] == "partial"
+                    assert updated["unresolved_specific_items"] == incomplete["unresolved_specific_items"]
+                    await frame.get_by_role("button", name="Undo crafting check").click()
+                    await frame.get_by_text("Previous checklist restored.").wait_for()
+                    assert await frame.locator("#vignette-incomplete").is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()
@@ -5495,6 +5533,61 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("#gift-list > li").count() == 3
                     assert await frame.get_by_text("1 more in this comparison.", exact=False).is_visible()
                     assert not failures, failures
+
+                    # Render actual journal tool results using the same synthetic catalogue as the transport tests.
+                    from petit_mcp.server import mcp
+                    from test_neighbors import CookingCatalogue
+                    fixture = CookingCatalogue()
+                    journal_tool = tools["plan_neighbor_gift_from_journal"]
+                    assert journal_tool.meta["ui"]["resourceUri"] == tool.meta["ui"]["resourceUri"]
+
+                    async def journal_call(name, args):
+                        _, answer = await mcp.call_tool(name, args)
+                        return answer
+
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
+                            patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                            patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
+                        await fixture.seed(journal_call)
+                        first = await journal_call("plan_neighbor_gift_from_journal", fixture.request)
+                        await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": fixture.request}})
+                        # A late result from another planet must never paint the current card.
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                            **first, "role": {**fixture.role, "uid": "43"}}}})
+                        await frame.get_by_text("Couldn’t confirm the gift choices", exact=False).wait_for()
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": first}})
+                        await frame.get_by_role("heading", name="From your recorded bag and recipes").wait_for()
+                        named = frame.get_by_role("list", name="Named favorites to cook")
+                        category = frame.get_by_role("list", name="Category clues to try")
+                        assert await named.get_by_role("heading", name="Gericht 10").is_visible()
+                        assert await category.get_by_role("heading", name="Gericht 23").is_visible()
+                        assert await category.get_by_text("Category clue · reaction unknown", exact=False).count() == 8
+                        assert await category.get_by_text("Covered by dated counts", exact=False).count() == 8
+                        assert not await frame.get_by_role("button", name="Put this gift on today’s plan").is_visible()
+                        assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                        await frame.get_by_role("button", name="More category clues").click()
+                        next_args = {**fixture.request, "category_cooking_offset": 8}
+                        second = await journal_call("plan_neighbor_gift_from_journal", next_args)
+                        await reply("plan_neighbor_gift_from_journal", next_args, second)
+                        await frame.get_by_text("Cooking choices updated.").wait_for()
+                        await category.get_by_role("heading", name="Gericht 22").wait_for()
+                        assert await category.get_by_text("Conflicting category clues · reaction unknown", exact=False).is_visible()
+                        assert await category.get_by_text("May avoid Dishes containing fish", exact=False).is_visible()
+                        assert await category.locator("li").last.get_by_role("heading", name="Gericht 22").is_visible()
+                        assert not await frame.get_by_role("button", name="More category clues").count()
+                        # All-recipe mode displays recorded locks and unknown unlocks honestly.
+                        all_args = {**fixture.request, "learned_only": False, "include_cooking": True,
+                                    "category_cooking_offset": 16, "gift_effect": "Joy"}
+                        all_dishes = await journal_call("plan_neighbor_gift_from_journal", all_args)
+                        await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": all_args}})
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": all_dishes}})
+                        await category.get_by_role("heading", name="Gericht 33").wait_for()
+                        assert await category.get_by_text("Recorded locked", exact=False).is_visible()
+                        assert await category.get_by_text("Unlock unknown", exact=False).count() >= 1
+                        assert await category.get_by_text("When gifted · Joy · 50% chance", exact=True).count() >= 1
+                        await page.set_viewport_size({"width": 390, "height": 844})
+                        assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                        assert not failures, failures
                 finally:
                     await context.close()
 

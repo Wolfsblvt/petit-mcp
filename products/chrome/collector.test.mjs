@@ -18,25 +18,59 @@ const market = {
 };
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
-                        cardStatus = "refreshed", cardStatuses = [], cardDelay = 0, cardReadyAfter = 0, stallCard = false,
-                        waitForBothBoards = false, marketLatencyMs = 0, openCards = [], requested = []} = {}) {
+                        cardStatus, cardStatuses = [], cardDelay = 0, cardReadyAfter = 0, stallCard = false,
+                        waitForBothBoards = false, marketLatencyMs = 0, openCards = [], requested = [],
+                        cycles = 1, suspend = false, closeBetween = false, restart = false, login = false,
+                        laterCards = [], discardAt = [], restartAt = [], discardOnRestart = false,
+                        reloadFails = false, reloadStaysDiscarded = false, adoptBeforeReload = false,
+                        adoptAt, retainedStatusAfterFirst, candidateReadyAfter = 0, spendOnRead = 0,
+                        adoptBeforeCycle = false} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
-    openCards.forEach((card, index) => tabs.set(index + 1, {id: index + 1, active: true, url: cardPage,
-        status: "complete", readStatus: card}));
+    function addCard(card, index) {
+        const discarded = card === "discarded";
+        tabs.set(index + 1, {id: index + 1, active: !discarded, url: cardPage,
+            status: discarded ? "unloaded" : card === "loading_card" ? "loading" : "complete",
+            discarded, readStatus: card});
+    }
+    openCards.forEach(addCard);
     const activated = new Set();
+    const storage = {};
     let nextTab = 7;
     let elapsed = 0;
     let boardRequests = 0;
     let releaseBoards;
     const bothBoards = new Promise(resolve => { releaseBoards = resolve; });
     let sandbox;
+    let adopted = false;
+    let releaseRemoval;
+    const budgets = [];
+    function switchAway(tab) {
+        if (adopted) return;
+        adopted = true;
+        tab.active = true;
+        for (const listener of activated) listener({tabId: tab.id});
+        tab.active = false;
+    }
     const event = name => ({
         addListener(callback) { actions[name] = callback; },
         removeListener() { delete actions[name]; }
     });
     const chrome = {
+        storage: {session: {
+            async get(key) { return {[key]: storage[key]}; },
+            async set(values) {
+                Object.assign(storage, values);
+                if (adoptAt === "storage" && values.retainedCard !== undefined) switchAway(tabs.get(values.retainedCard));
+            },
+            async remove(key) {
+                if (adoptBeforeCycle && key === "retainedCard" && !releaseRemoval) {
+                    await new Promise(resolve => { releaseRemoval = resolve; });
+                }
+                delete storage[key];
+            }
+        }},
         tabs: {
             onActivated: {
                 addListener(callback) { activated.add(callback); },
@@ -50,33 +84,79 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                 calls.push(["open", options.url, options.active]);
                 const tab = {id: nextTab++, active: false, url: options.url, status: "complete"};
                 tabs.set(tab.id, tab);
+                if (adoptAt === "creation" && tab.url === cardPage) switchAway(tab);
                 return tab;
             },
-            async get(id) { return tabs.get(id); },
+            async get(id) {
+                const tab = tabs.get(id);
+                if (adoptBeforeCycle && tab?.discarded && releaseRemoval) {
+                    releaseRemoval();
+                    // Complete the asynchronous handover while the tab read is
+                    // in flight, after the caller has fetched the old marker.
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                if (tab?.readStatus === "loading_card" && elapsed >= candidateReadyAfter) {
+                    tab.status = "complete";
+                    tab.readStatus = "ok";
+                }
+                if (adoptBeforeReload && tab?.discarded && id === storage.retainedCard) {
+                    // The player activates and switches away before the get returns.
+                    // A final active check alone would miss this transfer.
+                    for (const listener of activated) listener({tabId: id});
+                }
+                return tab;
+            },
+            async reload(id) {
+                const tab = tabs.get(id);
+                assert.equal(id, storage.retainedCard);
+                assert.equal(tab.discarded, true);
+                assert.equal(tab.active, false);
+                calls.push(["reload", id]);
+                if (reloadFails) throw new Error("Reload unavailable");
+                if (reloadStaysDiscarded) return;
+                tab.discarded = false;
+                tab.status = "complete";
+                if (adoptAt === "reload") switchAway(tab);
+            },
             async remove(id) { calls.push(["close", id]); tabs.delete(id); }
         },
         scripting: {
             async executeScript(options) {
                 const tab = tabs.get(options.target.tabId);
+                assert.notEqual(tab.discarded, true, "an unloaded document cannot be injected into");
                 const openedPage = tab.url;
                 if (openedPage === checkIn.page || openedPage === market.page) {
                     sandbox.location = new URL(openedPage);
                     return [{result: await options.func(...options.args)}];
                 }
-                if (!options.args) return [{result: false}];
+                if (!options.args) return [{result: login}];
+                budgets.push({id: tab.id, now: elapsed, deadline: options.args[3]});
+                elapsed += spendOnRead;
                 if (tab.readStatus) {
                     calls.push(["read_existing", tab.id, options.args[0].uid, options.args[1]]);
-                    return [{result: {status: tab.readStatus, reading: {role, facts: {profile: {}, omnidex: {}}}}}];
+                    if (tab.readStatus === "delayed_card") {
+                        if (elapsed < candidateReadyAfter) return [{result: {status: "no_card"}}];
+                        tab.readStatus = "ok";
+                    }
+                    if (tab.readStatus !== "ok") return [{result: {status: tab.readStatus}}];
                 }
-                calls.push(["read", options.target.tabId, options.args[0].uid]);
+                if (!tab.readStatus) calls.push(["read", options.target.tabId, options.args[0].uid]);
                 if (elapsed < cardReadyAfter) return [{result: {status: "no_card"}}];
                 if (adopt) {
                     tab.active = true;
                     for (const listener of activated) listener({tabId: tab.id});
                 }
+                if (adoptAt === "read") switchAway(tab);
                 if (stallCard) await new Promise(() => {});
                 if (cardDelay) await new Promise(resolve => setTimeout(resolve, cardDelay));
-                return [{result: {status: "ok", reading: {role}}}];
+                const result = {status: "ok", reading: {role, facts: {profile: {}, omnidex: {}}}};
+                if (options.args[2]) {
+                    const {info, event} = options.args[2];
+                    const response = await sandbox.fetch(info + "?act_id=" + event + "&lang=en-us", {method: "GET", redirect: "error"});
+                    const {data} = await response.json();
+                    result.checkIn = {status: "ok", checked_in: data.is_sign, days_claimed: data.total_sign_day};
+                }
+                return [{result}];
             }
         },
         alarms: {
@@ -109,17 +189,20 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                     return {status: "ready", role, check_in: includeCheckIn ? checkIn : null,
                             market: includeMarket ? market : null};
                 }
-                return {status: message.operation === "record" ? cardStatuses.shift() ?? cardStatus : "refreshed"};
+                const outcome = message.result.status;
+                const mapped = {sign_in_required: "regular_chrome_sign_in_required", ok: "refreshed",
+                    unavailable: "no_complete_observation"}[outcome] ?? outcome;
+                return {status: message.operation === "record" ? cardStatuses.shift() ?? cardStatus ?? mapped : mapped};
             }
         }
     };
     sandbox = {
-        chrome, URL, URLSearchParams, AbortSignal, clearTimeout, importScripts() {}, readDisplayedCard() {},
-        Date: cardReadyAfter ? {now: () => elapsed} : Date,
+        chrome, URL, URLSearchParams, AbortSignal, clearTimeout, console: {info() {}}, importScripts() {}, readDisplayedCard() {},
+        Date: cardReadyAfter || reloadStaysDiscarded || candidateReadyAfter || spendOnRead
+            ? class extends Date { static now() { return elapsed; } } : Date,
         setTimeout(callback, ms) {
-            if (cardReadyAfter && ms === 750) {
-                elapsed += ms;
-                return setTimeout(callback, 0);
+            if ((cardReadyAfter || reloadStaysDiscarded || candidateReadyAfter || spendOnRead) && ms === 750) {
+                return setTimeout(() => { elapsed += ms; callback(); }, 0);
             }
             if (marketLatencyMs) return setTimeout(callback, ms / 10);
             return setTimeout(callback, stallCard || waitForBothBoards ? Math.min(ms, 20) : ms);
@@ -148,13 +231,48 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
             }};
         }
     };
-    runInNewContext(marketReader, sandbox);
-    runInNewContext(source, sandbox);
-    if (requested.length) {
-        await Promise.all(requested.map(source => actions.nativeMessage({source})));
-    } else {
-        await actions.clicked();
+    for (let cycle = 0; cycle < cycles; cycle++) {
+        const restarting = restart || restartAt.includes(cycle);
+        if (cycle === 0 || suspend || restarting) {
+            if (cycle > 0) {
+                activated.clear();
+                if (restarting) {
+                    for (const key of Object.keys(storage)) delete storage[key];
+                    if (discardOnRestart) for (const tab of tabs.values()) {
+                        tab.discarded = true;
+                        tab.active = false;
+                        tab.status = "unloaded";
+                    }
+                }
+            }
+            // A new worker global shares Chrome tabs and session storage.
+            sandbox = {...sandbox};
+            runInNewContext(marketReader, sandbox);
+            runInNewContext(source, sandbox);
+        }
+        if (cycle > 0 && closeBetween) tabs.delete(storage.retainedCard);
+        if (discardAt.includes(cycle)) {
+            const tab = tabs.get(storage.retainedCard);
+            assert.ok(tab, "expected a retained Card to discard");
+            tab.discarded = true;
+            tab.status = "unloaded";
+        }
+        if (cycle === 1) laterCards.forEach(addCard);
+        if (cycle === 1 && retainedStatusAfterFirst) tabs.get(storage.retainedCard).readStatus = retainedStatusAfterFirst;
+        if (cycle === 1 && adoptBeforeCycle) {
+            switchAway(tabs.get(storage.retainedCard));
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        if (requested.length) await Promise.all(requested.map(source => actions.nativeMessage({source})));
+        else await actions.alarm({name: "read-planet-card"});
+        if (releaseRemoval) {
+            releaseRemoval();
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
     }
+    Object.defineProperty(calls, "evidence", {value: {...storage}});
+    Object.defineProperty(calls, "tabs", {value: [...tabs.values()]});
+    Object.defineProperty(calls, "budgets", {value: budgets});
     return calls;
 }
 
@@ -162,7 +280,7 @@ test("the configured Card is read in an inactive tab and sent to the local host"
     const calls = await fixture();
     assert.deepEqual(calls, [
         ["role", undefined], ["schedule", "read-planet-card", 15], ["open", cardPage, false],
-        ["read", 7, "42"], ["close", 7], ["record", "ok"]
+        ["read", 7, "42"], ["record", "ok"]
     ]);
 });
 
@@ -173,13 +291,146 @@ test("one already-open selected Card is read without taking custody of its tab",
     assert.deepEqual(calls.at(-1), ["record", "ok"]);
 });
 
-test("a mismatched or ambiguous open Card falls back to an owned visit", async () => {
-    for (const openCards of [["different_planet"], ["ok", "ok"]]) {
-        const calls = await fixture({openCards, requested: ["planet_card"]});
-        assert.deepEqual(calls.filter(([operation]) => operation === "close"), [["close", 7]]);
-        assert.deepEqual(calls.at(-1), ["record", "ok"]);
-        assert.equal(calls.filter(([operation]) => operation === "read_existing").length, openCards.length === 1 ? 1 : 0);
+test("multiple open Cards are tried until the selected role is verified without opening or closing tabs", async () => {
+    const calls = await fixture({openCards: ["different_planet", "ok"], cycles: 3, suspend: true});
+    assert.equal(calls.filter(([operation]) => operation === "read_existing").length, 6);
+    assert.equal(calls.filter(([operation]) => operation === "open" || operation === "close").length, 0);
+    assert.equal(calls.evidence.lastCardRead.route, "existing_card");
+    assert.equal(calls.evidence.lastCardRead.outcome, "refreshed");
+});
+
+test("one retained Card survives repeated automatic cycles and worker suspension", async () => {
+    const calls = await fixture({laterCards: ["different_planet", "different_planet"], cycles: 5, suspend: true,
+        includeCheckIn: true, includeMarket: true});
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 1);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === market.page).length, 5);
+    assert.equal(calls.filter(([operation]) => operation === "record_check_in").length, 5);
+    assert.equal(calls.evidence.lastCardRead.route, "retained_card");
+    assert.equal(calls.evidence.lastCheckInRead.outcome, "refreshed");
+});
+
+test("wrong-role Cards do not trigger document startups or a check-in read", async () => {
+    const calls = await fixture({openCards: ["different_planet", "different_planet"], cycles: 3,
+        restart: true, includeCheckIn: true});
+    assert.equal(calls.some(([operation]) => operation === "open" || operation === "fetch"), false);
+    assert.deepEqual(calls.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
+    assert.equal(calls.evidence.lastCardRead.outcome, "different_planet");
+});
+
+test("an explicit denial is retained across cycles while an incomplete read stays distinct", async () => {
+    for (const [status, outcome] of [["sign_in_required", "regular_chrome_sign_in_required"],
+                                      ["unavailable", "no_complete_observation"]]) {
+        const calls = await fixture({openCards: [status], includeCheckIn: true, cycles: 2});
+        assert.equal(calls.some(([operation]) => operation === "open" || operation === "fetch"), false);
+        assert.equal(calls.evidence.lastCardRead.outcome, outcome);
+        assert.deepEqual(calls.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
     }
+});
+
+test("a closed retained Card is replaced once, a restored Card after restart is reused", async () => {
+    const closed = await fixture({cycles: 3, suspend: true, closeBetween: true, laterCards: ["different_planet"]});
+    assert.equal(closed.filter(([operation]) => operation === "open").length, 3);
+    const restored = await fixture({cycles: 3, restart: true});
+    assert.equal(restored.filter(([operation]) => operation === "open").length, 1);
+    assert.equal(restored.evidence.lastCardRead.route, "existing_card");
+});
+
+test("a discarded owned Card is reloaded once across worker suspension and subsequent alarms reuse it", async () => {
+    const calls = await fixture({cycles: 5, suspend: true, discardAt: [1], includeCheckIn: true});
+    assert.deepEqual(calls.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 1);
+    assert.equal(calls.filter(([operation]) => operation === "record_check_in").length, 5);
+    assert.equal(calls.tabs.length, 1);
+    assert.equal(calls.evidence.lastCardRead.outcome, "refreshed");
+    const recovered = await fixture({cycles: 2, suspend: true, discardAt: [1]});
+    assert.equal(recovered.evidence.lastCardRead.route, "reload_card");
+});
+
+test("a loaded matching player Card takes precedence over reloading a discarded owned Card", async () => {
+    const calls = await fixture({cycles: 4, suspend: true, discardAt: [1], laterCards: ["ok"]});
+    assert.equal(calls.some(([operation]) => operation === "reload" || operation === "close"), false);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 1);
+    assert.equal(calls.evidence.lastCardRead.route, "existing_card");
+});
+
+test("unknown discarded Cards survive a restart and one new inactive Card serves later alarms", async () => {
+    const calls = await fixture({cycles: 5, suspend: true, restartAt: [1], discardOnRestart: true, includeCheckIn: true});
+    assert.equal(calls.some(([operation]) => operation === "reload" || operation === "close"), false);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 2);
+    assert.equal(calls.tabs.length, 2);
+    assert.equal(calls.tabs.find(tab => tab.id === 7).discarded, true);
+    assert.equal(calls.evidence.retainedCard, 8);
+    assert.equal(calls.evidence.lastCardRead.outcome, "refreshed");
+    const unknown = await fixture({openCards: ["discarded", "discarded", "ok"], cycles: 3, suspend: true});
+    assert.equal(unknown.some(([operation]) => ["open", "reload", "close"].includes(operation)), false);
+});
+
+test("discard recovery refuses player adoption and a failed reload does not launch a replacement", async () => {
+    const adopted = await fixture({cycles: 2, suspend: true, discardAt: [1], adoptBeforeReload: true});
+    assert.equal(adopted.some(([operation]) => operation === "reload" || operation === "close"), false);
+    assert.deepEqual(adopted.at(-1), ["record", "browser_in_use"]);
+    assert.equal(adopted.evidence.retainedCard, undefined);
+    const failed = await fixture({cycles: 2, suspend: true, discardAt: [1], reloadFails: true});
+    assert.deepEqual(failed.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    assert.equal(failed.filter(([operation]) => operation === "open").length, 1);
+    assert.deepEqual(failed.at(-1), ["record", "browser_unavailable"]);
+    assert.equal(failed.evidence.lastCardRead.route, "reload_card");
+    const stuck = await fixture({cycles: 2, suspend: true, discardAt: [1], reloadStaysDiscarded: true});
+    assert.deepEqual(stuck.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    assert.deepEqual(stuck.at(-1), ["record", "browser_unavailable"]);
+});
+
+test("takeover during creation, storage assignment or reading prevents the owned visit from publishing", async () => {
+    for (const adoptAt of ["creation", "storage", "read"]) {
+        const calls = await fixture({adoptAt, includeCheckIn: true, cycles: 2, suspend: true});
+        assert.deepEqual(calls.filter(([operation]) => operation === "record"),
+            [["record", "browser_in_use"], ["record", "ok"]]);
+        assert.deepEqual(calls.filter(([operation]) => operation === "record_check_in").map(([, result]) => result.status),
+            ["planet_card_unverified", "ok"]);
+        assert.equal(calls.evidence.retainedCard, undefined);
+        assert.equal(calls.some(([operation]) => operation === "reload" || operation === "close"), false);
+        assert.equal(calls.filter(([operation]) => operation === "open").length, 1);
+    }
+    const reloaded = await fixture({adoptAt: "reload", includeCheckIn: true, cycles: 3, suspend: true, discardAt: [1]});
+    assert.deepEqual(reloaded.filter(([operation]) => operation === "record"),
+        [["record", "ok"], ["record", "browser_in_use"], ["record", "ok"]]);
+    assert.equal(reloaded.evidence.retainedCard, undefined);
+    assert.deepEqual(reloaded.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    const pending = await fixture({cycles: 2, suspend: true, discardAt: [1], adoptBeforeCycle: true});
+    assert.equal(pending.some(([operation]) => operation === "reload"), false);
+    assert.deepEqual(pending.at(-1), ["record", "browser_in_use"]);
+    assert.equal(pending.evidence.retainedCard, undefined);
+});
+
+test("a retained wrong role or denial does not mask an undecided or loading existing Card", async () => {
+    for (const retainedStatusAfterFirst of ["different_planet", "sign_in_required"]) {
+        for (const card of ["delayed_card", "loading_card"]) {
+            const calls = await fixture({cycles: 2, laterCards: [card], retainedStatusAfterFirst, candidateReadyAfter: 1500});
+            assert.deepEqual(calls.filter(([operation]) => operation === "record"), [["record", "ok"], ["record", "ok"]]);
+            assert.equal(calls.evidence.lastCardRead.route, "existing_card");
+            assert.equal(calls.filter(([operation]) => operation === "open").length, 1);
+        }
+    }
+    const unresolved = await fixture({cycles: 2, laterCards: ["delayed_card"], retainedStatusAfterFirst: "sign_in_required",
+        candidateReadyAfter: 120000, requested: ["planet_card"]});
+    assert.deepEqual(unresolved.at(-1), ["record", "card_not_displayed"]);
+});
+
+test("a late existing candidate receives only the remaining shared injection deadline", async () => {
+    const calls = await fixture({openCards: ["different_planet", "different_planet", "different_planet", "ok"],
+        includeCheckIn: true, requested: ["web_check_in"], spendOnRead: 19500});
+    assert.equal(calls.budgets[3].now, 58500);
+    assert.equal(calls.budgets[3].deadline, 60000);
+    assert.equal(calls.some(([operation]) => operation === "open"), false);
+});
+
+test("simultaneous Card and check-in requests share one retained Card without blocking market", async () => {
+    const calls = await fixture({includeCheckIn: true, includeMarket: true,
+        requested: ["planet_card", "web_check_in", "market"]});
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 1);
+    assert.equal(calls.filter(([operation]) => operation === "record").length, 2);
+    assert.equal(calls.filter(([operation]) => operation === "record_check_in").length, 1);
+    assert.equal(calls.filter(([operation]) => operation === "record_market").length, 1);
 });
 
 test("the socket request refreshes only the requested source and shares simultaneous requests", async () => {
@@ -194,9 +445,10 @@ test("a slow Card cannot delay an independently requested market reading", async
     assert.deepEqual(records.map(([operation]) => operation), ["record_market", "record"]);
 });
 
-test("a stalled Card injection records a failure and closes its inactive tab", async () => {
+test("a stalled Card injection records a failure and keeps its inactive tab for recovery", async () => {
     const calls = await fixture({stallCard: true, requested: ["planet_card"]});
-    assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "reader_timed_out"]]);
+    assert.deepEqual(calls.at(-1), ["record", "reader_timed_out"]);
+    assert.equal(calls.some(([operation]) => operation === "close"), false);
 });
 
 test("the Card and dependent check-in succeed when the planet takes 45 seconds to appear", async () => {
@@ -207,7 +459,9 @@ test("the Card and dependent check-in succeed when the planet takes 45 seconds t
 
 test("a loaded page without a displayed Card is distinguished from a stalled reader", async () => {
     const calls = await fixture({cardReadyAfter: 120000, requested: ["planet_card"]});
-    assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "card_not_displayed"]]);
+    assert.deepEqual(calls.at(-1), ["record", "card_not_displayed"]);
+    const signedOut = await fixture({cardReadyAfter: 120000, requested: ["planet_card"], login: true});
+    assert.deepEqual(signedOut.at(-1), ["record", "sign_in_required"]);
 });
 
 test("Starmigo keeps the home quote and the available board when the other board fails", async () => {
@@ -243,10 +497,9 @@ test("Starmigo retains its readings when individually timely requests exceed the
 
 test("the verified Card gates a check-in status read and only the reward fields leave the page", async () => {
     const calls = await fixture({includeCheckIn: true});
-    assert.deepEqual(calls.slice(-4), [
-        ["open", checkIn.page, false],
+    assert.deepEqual(calls.slice(-3), [
         ["fetch", checkIn.info + "?act_id=fixture&lang=en-us", "GET", "error"],
-        ["close", 8],
+        ["record", "ok"],
         ["record_check_in", {status: "ok", checked_in: false, days_claimed: 0}]
     ]);
     const differentPlanet = await fixture({includeCheckIn: true, cardStatus: "different_planet"});
@@ -261,7 +514,7 @@ test("an automatic pass reads market first, then retries an incomplete Card once
     const calls = await fixture({includeMarket: true, includeCheckIn: true,
         cardStatuses: ["card_not_displayed", "refreshed"]});
     assert.deepEqual(calls.filter(([operation]) => operation === "open").map(([, page]) => page),
-        [market.page, cardPage, cardPage, checkIn.page]);
+        [market.page, cardPage]);
     assert.equal(calls.findLast(([operation]) => operation === "record_check_in")[1].status, "ok");
 });
 
@@ -275,7 +528,7 @@ test("a scheduled pass does not repeat a sign-in failure", async () => {
 test("a scheduled pass stops after one incomplete retry", async () => {
     const calls = await fixture({includeCheckIn: true, cardStatus: "no_complete_observation"});
     assert.deepEqual(calls.filter(([operation]) => operation === "open").map(([, page]) => page),
-        [cardPage, cardPage]);
+        [cardPage]);
     assert.deepEqual(calls.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
 });
 

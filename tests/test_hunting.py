@@ -8,6 +8,47 @@ from petit_mcp import hunting, server
 
 
 class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_recalled_ids_use_public_directory_and_keep_unresolved_evidence(self):
+        stamp = "2026-03-01T10:00:00Z"
+        report = {"reports": {"critter.1": "not_donated", "critter.2": "donated"},
+                  "observed_at": stamp, "source": "screenshot"}
+        mixed = {"reports": {"Fixture fin": "not_donated", "critter.2": "donated", "Private label": "donated"},
+                 "observed_at": stamp, "source": "screenshot"}
+        refs = [{"id": "critter.1", "kind": "critter", "name": "Fixture fin"}]
+        planet = {"uid": "42", "server": "garden"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            server.record_bag_counts(**planet, counts={"critter.1": 1}, observed_at=datetime.fromisoformat(stamp))
+            for reports in ([report], [report, mixed]):
+                with self.subTest(reports=reports), patch("petit_mcp.catalogue.fetch",
+                        return_value={"status": "ok", "data": refs}) as fetch:
+                    _, answer = await server.mcp.call_tool("compare_museum_reports", {"reports": reports, "planet": planet})
+                    fetch.assert_awaited_once_with("/critter", langs="eng")
+                    creature, = answer["exhibits"][0]["creatures"]
+                    self.assertEqual(creature["catalogue_id"], "critter.1")
+                    self.assertEqual(answer["bag"]["bring_from_saved_bag"], ["critter.1"])
+                    self.assertEqual(answer["museum_donations"][0]["creature_id"], "critter.1")
+                    missing = next(row for row in answer["unresolved"] if row["label"] == "critter.2")
+                    self.assertEqual((missing["reported_id"], missing["reason"], missing["donation_status"]),
+                                     ("critter.2", "unmatched", "donated"))
+                    self.assertEqual(datetime.fromisoformat(missing["observed_at"]), datetime.fromisoformat(stamp))
+
+                with self.subTest(outage=reports), patch("petit_mcp.catalogue.fetch",
+                        return_value={"status": "rate_limited"}) as fetch:
+                    _, answer = await server.mcp.call_tool("compare_museum_reports", {"reports": reports, "planet": planet})
+                    fetch.assert_awaited_once_with("/critter", langs="eng")
+                    self.assertEqual(answer["exhibits"], [])
+                    self.assertEqual(answer["museum_donations"], [])
+                    self.assertEqual(len(answer["unresolved"]), sum(len(row["reports"]) for row in reports))
+                    for row in answer["unresolved"]:
+                        self.assertEqual(row["reason"], "catalogue_unavailable")
+                        self.assertEqual(row["source"], "screenshot")
+                        self.assertEqual(datetime.fromisoformat(row["observed_at"]), datetime.fromisoformat(stamp))
+
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+                _, draft = await server.mcp.call_tool("plan_museum_donations", {**report, "planet": planet})
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertIn("critter.1", draft["journal_draft"]["agent_note"])
+
     async def test_museum_outing_subtracts_the_dated_bag_and_marks_counts_to_check(self):
         refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 5)]
         islets = [{"id": "islet.1", "kind": "islet", "name": "Fixture Islet", "creatures": refs}]

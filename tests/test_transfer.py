@@ -26,7 +26,7 @@ class PlayerTransfer(unittest.TestCase):
             book.save_goal("park", "Finish the park", 4, 10, False)
             file = root / "backup.json"
             export_player(book.path.parent, file)
-            self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["format"], "petit-player-v19")
+            self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["format"], "petit-player-v21")
             restore_player(file, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
             self.assertEqual(restored.list_goals(), book.list_goals())
@@ -55,7 +55,7 @@ class PlayerTransfer(unittest.TestCase):
             file = root / "story.json"
             export_player(book.path.parent, file)
             packet = json.loads(file.read_text(encoding="utf-8"))
-            self.assertEqual(packet["format"], "petit-player-v17")
+            self.assertEqual(packet["format"], "petit-player-v21")
             restore_player(file, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
             self.assertEqual(restored.list_goals(), book.list_goals())
@@ -114,7 +114,7 @@ class PlayerTransfer(unittest.TestCase):
             full = root / "player.json"
             export_player(book.path.parent, full)
             packet = json.loads(full.read_text())
-            self.assertEqual(packet["format"], "petit-player-v15")
+            self.assertEqual(packet["format"], "petit-player-v21")
             restore_player(full, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
             self.assertEqual(restored.list_goals(), book.list_goals())
@@ -144,7 +144,7 @@ class PlayerTransfer(unittest.TestCase):
             export_player(book.path.parent, full)
             export_player(book.path.parent, readings, readings_only=True)
             packet = json.loads(full.read_text())
-            self.assertEqual(packet["format"], "petit-player-v14")
+            self.assertEqual(packet["format"], "petit-player-v21")
             self.assertNotIn("garden-bench", readings.read_text())
             restore_player(full, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
@@ -173,7 +173,7 @@ class PlayerTransfer(unittest.TestCase):
             export_player(book.path.parent, full)
             export_player(book.path.parent, readings, readings_only=True)
             packet = json.loads(full.read_text())
-            self.assertEqual(packet["format"], "petit-player-v13")
+            self.assertEqual(packet["format"], "petit-player-v21")
             self.assertNotIn("Choose a lamp", readings.read_text())
             restore_player(full, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
@@ -195,7 +195,7 @@ class PlayerTransfer(unittest.TestCase):
             full, readings = root / "player.json", root / "readings.json"
             export_player(book.path.parent, full)
             export_player(book.path.parent, readings, readings_only=True)
-            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v12")
+            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v21")
             self.assertNotIn("East path", readings.read_text())
             restore_player(full, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
@@ -328,7 +328,7 @@ class PlayerTransfer(unittest.TestCase):
             ingest_readings(full, receiver)
             self.assertEqual(target.play_preferences(), {"default_minutes": 30})
             backup = json.loads(full.read_text())
-            self.assertEqual(backup["format"], "petit-player-v6")
+            self.assertEqual(backup["format"], "petit-player-v21")
             backup["play_preferences"]["default_minutes"] = -1
             full.write_text(json.dumps(backup))
             with self.assertRaises(ValueError):
@@ -338,7 +338,7 @@ class PlayerTransfer(unittest.TestCase):
             choices = original.update_preferences(PlayPreferences(prioritize_reward=False))
             new_full = root / "reward-preferences.json"
             counts = export_player(source, new_full)
-            self.assertEqual(json.loads(new_full.read_text())["format"], "petit-player-v10")
+            self.assertEqual(json.loads(new_full.read_text())["format"], "petit-player-v21")
             self.assertEqual(restore_player(new_full, root / "reward-restored"), counts)
             self.assertEqual(Journal(root / "reward-restored" / "companion.sqlite3").play_preferences(), choices)
             ingest_readings(new_full, receiver)
@@ -351,7 +351,7 @@ class PlayerTransfer(unittest.TestCase):
             book.record_bag_counts("1", "fixture", {"wood.8": 0}, datetime(2026, 12, 9, tzinfo=UTC), "screenshot")
             full = root / "player.json"
             receipt = export_player(book.path.parent, full)
-            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v11")
+            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v21")
             restored = root / "after"
             self.assertEqual(restore_player(full, restored), receipt)
             self.assertEqual(Journal(restored / "companion.sqlite3").ingredient_counts("1", "fixture"),

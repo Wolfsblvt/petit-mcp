@@ -20,7 +20,7 @@ Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward*
 
 Ask “What should I do first in 15 minutes?” or “What changed since Friday?” In assistants that support MCP Apps, the plan and visit summary open as cards. When a comparison needs a choice, pick a planet by UID and server and a shop by label. The card keeps your original time budget or comparison date. A market label alone cannot identify your planet. In a text-only client, tell the assistant which entries to use.
 
-For a named Vignette, ask what its setup needs. The published checklist card compares specific item requirements with the selected planet’s dated bag counts, shows the listed area and reward, and keeps flexible categories open for in-game confirmation. A write connection can save the source-linked checklist as a goal. See [Vignette planning](private-origin.md#plan-a-vignette) for the interaction.
+Ask which published Vignette to try next, optionally for a desired creature or reward. `discover_vignettes` ranks candidates using the selected planet’s dated bag counts in your authenticated workspace. For a named Vignette, ask what its setup needs. The published checklist card compares specific item requirements, shows the listed area and reward, and keeps flexible categories open for in-game confirmation. A write connection can save the source-linked checklist as a goal. See [Vignette planning](private-origin.md#plan-a-vignette) for the interaction.
 
 The visit summary compares shared planet counters, home crop bids and shelves on their own dates. Only the latest shared Neighbor list is available, so the workspace cannot compare past rosters.
 
@@ -209,6 +209,10 @@ In the play plan, open **Browse collection notes** even before choosing a planet
 Remember the bridge but forgot the fish? Ask “Which wanted entries did I mark near the bridge?” The assistant can use `list_collection_entries` with `query="bridge"` and `state="wanted"`. It checks names, categories and your clues on the selected planet before paging through matches.
 
 To update known entries by ID, `record_collection_page` can change their names and states while preserving notes and newer reports. Listings you leave out keep their previous state.
+
+For a cooking book, use `compare_recipe_book` with the selected planet and the observed time, then ask to save the confirmed rows with `record_recipe_book`. `list_recipe_book` reads the planet's latest learned or locked marks. Saving and forgetting marks require `planet.write`. They belong to the authenticated workspace and the selected UID and server, participate in the workspace export and reviewed erase, and stay independent of collection goals.
+
+For Omni-Gallery donations, use `plan_museum_donations` with a selected planet and observation time to resolve confirmed marks. `record_museum_donations` and `forget_museum_donation` require `planet.write`. `list_museum_donations` and `plan_saved_museum_donations` read the authenticated workspace's selected UID and server. Export and reviewed workspace erase include marks and provenance. All museum report and saved-mark planning reads the public creature and optional islet/Vignette directories and compares report labels and IDs locally, including on directory outage. Saved marks with missing catalogue references can still be compared with the dated bag. Unmatched report evidence remains unresolved, and planning leaves unknown donations unknown and does not change marks or collection goals.
 
 For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
 

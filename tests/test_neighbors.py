@@ -8,7 +8,135 @@ from petit_mcp import neighbors, server
 from petit_mcp.journal import Journal
 
 
+class CookingCatalogue:
+    """Synthetic public catalogue large enough to expose paging before eligibility."""
+
+    role = {"uid": "42", "server": "garden"}
+    request = {**role, "slug": "fixture", "language": "deu", "learned_only": True}
+    guide = {"likes": ["desserts"], "avoids": ["dishes containing seafood"], "checked": "2026-03-01"}
+
+    def __init__(self):
+        self.calls = []
+        self.neighbor = {"kind": "neighbor", "id": "neighbor.1", "slug": "fixture", "name": "Cove",
+                         "lovedGifts": [{"id": f"recipe.{i}"} for i in range(1, 12)],
+                         "likedGifts": [{"id": "recipe.12"}], "dislikedGifts": [{"id": "recipe.36"}],
+                         "extra": [{"label": "Also likes", "value": "Desserts"},
+                                   {"label": "Also dislikes", "value": "Dishes containing fish"}]}
+        self.dishes = [{"kind": "recipe", "id": f"recipe.{i}", "slug": f"dish-{i}",
+                        "name": {"eng": f"Dish {i:02}", "deu": f"Gericht {i:02}"},
+                        "extra": [{"label": "Dish type", "value": "Dessert"},
+                                  {"label": "Ingredients", "value": "Fish (Rare) + Wheat" if i == 22 else "Wheat"}],
+                        "dish": {"cookware": "Oven", "slots": [{"label": "Wheat", "qty": 2,
+                            "options": [{"fits": [{"id": "forage.1" if i >= 13 else f"forage.{i + 1}", "name": "Wheat"}]}]}]}}
+                       for i in range(1, 37)]
+        self.table = {"sections": [{"id": "dishes", "rows": [
+            {"chef": i, "cookware": "Oven", "dish": [{"ref": dish["id"], "name": dish["name"]}]}
+            for i, dish in enumerate(self.dishes, 1)]}, {"id": "dish-effects", "rows": [
+                {"dish": [{"ref": dish["id"]} for dish in self.dishes], "gift": "Joy", "gift_chance": 50}]}]}
+
+    async def fetch(self, path, **params):
+        self.calls.append((path, params))
+        if path == "/neighbor/fixture":
+            data = self.neighbor
+        elif path == "/recipe":
+            data = self.dishes
+        elif path == "/datasets/cooking":
+            data = self.table
+        elif path == "/entities":
+            ids = set(params["ids"].split(","))
+            data = [dish for dish in self.dishes if dish["id"] in ids]
+        elif path.startswith("/recipe/dish-"):
+            data = self.dishes[int(path.removeprefix("/recipe/dish-")) - 1]
+        elif path in ("/furniture", "/clothing", "/forage", "/item", "/crop", "/critter"):
+            data = []
+        else:
+            raise AssertionError(path)
+        return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": data}
+
+    async def seed(self, call):
+        await call("record_bag_counts", {**self.role, "counts": {"forage.1": 2, "forage.11": 0},
+                                       "observed_at": "2026-03-01T10:00:00Z"})
+        entries = [{**self.role, "recipe_id": f"recipe.{i}", "name": f"Dish {i}", "mark": "learned",
+                    "observed_at": "2026-03-01T10:00:00Z"} for i in (10, 11, 12, *range(22, 33))]
+        entries.append({**self.role, "recipe_id": "recipe.33", "name": "Dish 33", "mark": "locked",
+                        "observed_at": "2026-03-01T10:00:00Z"})
+        await call("record_recipe_book", {"entries": entries})
+
+    async def pages(self, call):
+        first = await call("plan_neighbor_gift_from_journal", self.request)
+        second = await call("plan_neighbor_gift_from_journal", {**self.request, "category_cooking_offset": 8})
+        return first, second
+
+
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_category_cooking_keeps_conflicts_and_unknown_reactions(self):
+        rows = [{"kind": "recipe", "id": f"recipe.{i}", "extra": [
+            {"label": "Dish type", "value": "Dessert"},
+            {"label": "Ingredients", "value": ingredient}]} for i, ingredient in
+            ((1, "Wheat"), (2, "Fish (Rare) + Wheat"), (3, "Wheat"))]
+        gifts = {"exact_avoid_items": {"disliked": [{"id": "recipe.3"}], "conflicting": []}}
+        guide = {"likes": ["desserts"], "avoids": []}
+        published = {"likes": [], "avoids": ["dishes containing fish"]}
+        async def dishes(*args, **kwargs):
+            self.assertEqual(args[0], {"recipe.1": "discovered"})
+            self.assertEqual(kwargs["recipe_ids"], {"recipe.1", "recipe.2"})
+            return {"status": "ok", "dishes": [{"recipe_id": key, "journal_state": args[0].get(key, "unrecorded")}
+                                              for key in sorted(kwargs["recipe_ids"])]}
+        async def compare(candidates, *args, **kwargs):
+            return [{**dish, "stock_status": "covered_by_recorded_counts"} for dish in candidates]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}) as fetch, \
+                patch("petit_mcp.recipes.discoveries", side_effect=dishes), \
+                patch("petit_mcp.recipes.compare_dishes", side_effect=compare):
+            result = await neighbors.category_cooking_gifts(gifts, {}, {"recipe.1": "discovered"}, [],
+                {"uid": "42", "server": "garden"}, {}, "deu", 0, guide, published, learned_only=False, gift_effect=None)
+        fetch.assert_awaited_once_with("/recipe", langs="deu,eng")
+        first, conflict = result["dishes"]
+        self.assertEqual((first["reaction"], first["plausible"], first["journal_state"]), ("unknown", True, "discovered"))
+        self.assertFalse(conflict["plausible"])
+        self.assertEqual(conflict["reaction"], "unknown")
+
+    async def test_cooking_pages_filter_before_pagination_at_the_private_tool(self):
+        fixture = CookingCatalogue()
+        async def call(name, args):
+            _, answer = await server.mcp.call_tool(name, args)
+            return answer
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
+            await fixture.seed(call)
+            first, second = await fixture.pages(call)
+            self.assertEqual(first["role"], fixture.role)
+            cooking = first["cooking"]
+            self.assertEqual(cooking["matching_or_unconfirmed"], 3)
+            self.assertIsNone(cooking["next_offset"])
+            self.assertEqual({dish["recipe_id"] for dish in cooking["dishes"]}, {"recipe.10", "recipe.11", "recipe.12"})
+            self.assertIsNone(cooking["suggested_recipe_id"])
+            a, b = [result["cooking"]["category_cooking"] for result in (first, second)]
+            self.assertEqual((a["matching_or_unconfirmed"], a["next_offset"], b["matching_or_unconfirmed"], b["next_offset"]), (11, 8, 11, None))
+            self.assertEqual(len(a["dishes"]), 8)
+            self.assertEqual({dish["recipe_id"] for dish in a["dishes"] + b["dishes"]}, {f"recipe.{i}" for i in range(22, 33)})
+            self.assertTrue(all(dish["plausible"] for dish in a["dishes"]))
+            conflict = b["dishes"][-1]
+            self.assertEqual((conflict["recipe_id"], conflict["reaction"], conflict["plausible"]), ("recipe.22", "unknown", False))
+            self.assertTrue(conflict["category_hint_matches"]["likes"])
+            self.assertTrue(conflict["catalogue_category_matches"]["avoids"])
+            self.assertTrue(all(dish["stock_status"] == "covered_by_recorded_counts" for dish in a["dishes"]))
+            all_dishes = await call("plan_neighbor_gift_from_journal", {**fixture.request, "learned_only": False,
+                "include_cooking": True, "category_cooking_offset": 16, "gift_effect": "Joy"})
+            choices = all_dishes["cooking"]["category_cooking"]["dishes"]
+            self.assertIn("locked", {dish["journal_state"] for dish in choices})
+            self.assertIn("unrecorded", {dish["journal_state"] for dish in choices})
+            self.assertTrue(all(dish["meal_effects"][0]["when"] == "gifted" for dish in choices))
+            await call("record_bag_counts", {**fixture.role, "counts": {"forage.11": 2}, "observed_at": "2026-03-02T10:00:00Z"})
+            fixture.calls.clear()
+            ready = await call("plan_neighbor_gift_from_journal", fixture.request)
+            self.assertEqual(ready["cooking"]["suggested_recipe_id"], "recipe.10")
+            self.assertNotIn("category_cooking", ready["cooking"])
+            self.assertEqual(sum(path == "/recipe" for path, _ in fixture.calls), 1)  # Existing bag clue corpus only.
+            self.assertEqual(sum(path == "/datasets/cooking" for path, _ in fixture.calls), 1)
+            self.assertEqual({path for path, _ in fixture.calls if path.startswith("/recipe/")},
+                             {"/recipe/dish-10", "/recipe/dish-11", "/recipe/dish-12"})
+
     async def test_gift_comparison_checks_required_fish_and_seafood_slots(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
         hints = {"likes": ["desserts"], "avoids": ["dishes containing fish", "dishes containing seafood"]}
@@ -146,6 +274,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             server.record_neighbor_visit(**role, name="Sample Neighbor", gift="forage.1",
                                          visited_at=datetime.fromisoformat("2026-03-01T12:00:00Z"))
             _, after_gift = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**role, "recipe_id": "recipe.2", "name": "Dish 2", "mark": "learned",
+                 "observed_at": "2026-03-02T10:00:00Z"}]})
+            _, with_book = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+            self.assertEqual({dish["recipe_id"] for dish in with_book["cooking"]["dishes"]}, {"recipe.1", "recipe.2"})
+            dish = next(row for row in with_book["cooking"]["dishes"] if row["recipe_id"] == "recipe.2")
+            self.assertEqual(dish["recipe_evidence"]["recipe_book"]["mark"], "learned")
         self.assertNotIn("cooking", basic)
         ready, short = included["cooking"]["dishes"]
         self.assertEqual((ready["recipe_id"], ready["reaction"], ready["journal_state"], ready["stock_status"]),
@@ -187,9 +322,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await server.show_neighbor_gift_comparison("heyu", ["furniture.2"]), result)
             lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
             lookup.reset_mock()
-            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3}], {})
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3,
+                "observed_at": "2026-03-01T10:00:00Z"}], {})
             self.assertIsNone(journal["suggestion"])
-            lookup.assert_awaited_once_with("/entities", ids="recipe.1", langs="eng")
+            self.assertTrue(journal["category_candidates"][0]["plausible"])
+            self.assertEqual(journal["category_candidates"][0]["exact_reaction"], "unknown")
+            self.assertEqual(lookup.await_args_list[0].kwargs["ids"], "recipe.1")
+            self.assertTrue(all(call.kwargs == {"langs": "eng"} for call in lookup.await_args_list[1:]))
 
     async def test_translated_candidate_keeps_positive_and_negative_category_evidence_without_promoting_a_gift(self):
         entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "harpeno", "name": "Sample Neighbor"}
@@ -213,6 +352,73 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result["suggestion"])
         fetch.assert_awaited_once_with("/entities", ids="furniture.1", langs="deu,eng")
 
+    async def test_saved_round_clues_share_public_corpus_and_never_reserve(self):
+        residents = [
+            {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster",
+             "dislikedGifts": [{"id": "furniture.2"}],
+             "extra": [{"label": "Also likes", "value": "White, Flowers"}]},
+            {"id": "neighbor.2", "kind": "neighbor", "slug": "brook", "name": "Brook",
+             "extra": [{"label": "Also likes", "value": "White"}, {"label": "Also dislikes", "value": "Metal"}]},
+        ]
+        items = [{"id": f"furniture.{i}", "kind": "furniture", "name": f"Fixture {i}",
+                  "extra": [{"label": "Color", "value": "White"}, {"label": "Material", "value": material}]}
+                 for i, material in ((1, "Wood"), (2, "Metal"), (3, "Wood"))]
+        at = "2026-03-01T10:00:00+00:00"
+        records = [{"item_id": key, "quantity": quantity, "observed_at": at}
+                   for key, quantity in (("furniture.1", 2), ("furniture.2", 1), ("furniture.3", 0), ("private.42", 7))]
+
+        async def public(path, **params):
+            return {"status": "ok", "source": "fixture", "observed_at": at,
+                    "data": residents if path == "/neighbor" else items if path == "/furniture" else []}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+            result = await neighbors.pack_round({"suggestions": [{"name": name} for name in ("Aster", "Brook", "Private alias")]},
+                records, "eng", {"furniture.1": datetime.fromisoformat("2026-03-01T11:00:00+00:00")})
+        aster, brook, private = result["suggestions"]
+        self.assertEqual(result["packing_list"], [])
+        self.assertEqual([row["id"] for row in aster["category_candidates"]], ["furniture.1", "furniture.2"])
+        self.assertTrue(aster["category_candidates"][0]["recount"])
+        self.assertEqual(aster["category_candidates"][1]["exact_reaction"], "disliked")
+        self.assertFalse(aster["category_candidates"][1]["plausible"])
+        self.assertEqual(aster["unsupported_category_hints"], ["Flowers"])
+        self.assertFalse(brook["category_candidates"][1]["plausible"])
+        self.assertEqual(private["gift_status"], "unmatched_name")
+        self.assertEqual(sum(call.args == ("/furniture",) for call in fetch.await_args_list), 1)
+        self.assertNotIn("private.42", str(fetch.await_args_list))
+        self.assertNotIn("Private alias", str(fetch.await_args_list))
+        self.assertNotIn("furniture.1", str(fetch.await_args_list))
+
+    async def test_round_clues_show_stock_already_packed_for_another_neighbor(self):
+        residents = [
+            {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster",
+             "lovedGifts": [{"id": "furniture.1"}]},
+            {"id": "neighbor.2", "kind": "neighbor", "slug": "brook", "name": "Brook",
+             "extra": [{"label": "Also likes", "value": "White"}]},
+        ]
+        items = [{"id": f"furniture.{i}", "kind": "furniture", "name": f"Fixture {i}",
+                  "extra": [{"label": "Color", "value": "White"}]} for i in (1, 2)]
+        at = "2026-03-01T10:00:00+00:00"
+        records = [{"item_id": f"furniture.{i}", "quantity": i, "observed_at": at} for i in (1, 2)]
+
+        async def public(path, **params):
+            return {"status": "ok", "source": "fixture", "observed_at": at,
+                    "data": residents if path == "/neighbor" else items if path == "/furniture" else []}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=public):
+            result = await neighbors.pack_round({"suggestions": [{"name": "Aster"}, {"name": "Brook"}]},
+                                               records, "eng", {})
+        aster, brook = result["suggestions"]
+        self.assertEqual(aster["gift"]["id"], "furniture.1")
+        self.assertNotIn("gift", brook)
+        spare, assigned = brook["category_candidates"]
+        self.assertEqual([spare["id"], assigned["id"]], ["furniture.2", "furniture.1"])
+        self.assertEqual((spare["planned_pack_quantity"], spare["planned_remaining_quantity"]), (0, 2))
+        self.assertEqual((assigned["quantity"], assigned["counted_at"]), (1, at))
+        self.assertEqual((assigned["planned_pack_quantity"], assigned["planned_remaining_quantity"]), (1, 0))
+        self.assertTrue(assigned["plausible"])
+        self.assertEqual([(row["id"], row["pack_quantity"]) for row in result["packing_list"]],
+                         [("furniture.1", 1)])
+
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
                  "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": [],
@@ -222,7 +428,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                            {"label": {"eng": "Voyage skills"}, "value": {"eng": "Expert: Harvesting"}}]}
         with patch("petit_mcp.catalogue.detail", side_effect=lambda *a: {
                 "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
-        }), patch("petit_mcp.catalogue.describe_items", return_value={}):
+        }), patch("petit_mcp.catalogue.describe_items", return_value={}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": []}):
             visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
             self.assertEqual(visit["category_hints"]["likes"], ["white", "black", "desserts"])
             self.assertEqual(visit["category_hints"]["avoids"], ["dishes containing fish", "dishes containing seafood"])

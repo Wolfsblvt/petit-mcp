@@ -372,6 +372,9 @@ struct PlanetJournalView: View {
             let passed = try await PlanetCardBrowser.qualifyRetiredCardCheck(in: cardJournal)
             errorMessage = passed ? "Card check retired after one request; saved reading unchanged." : "Card retirement fixture failed."
         }
+        if environment["JOURNAL_TEST_CANCEL_CARD_CHECK"] == "1" {
+            errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)
+        }
         if environment["JOURNAL_TEST_QUEUE_SCREENSHOT"] == "1",
            let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
             var intent = QueuePlanetScreenshotIntent()
