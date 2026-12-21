@@ -1264,9 +1264,35 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await page.evaluate("requests[2].params.structuredContent") == {
                         "selected_planet": planets[0], "visits_since": midnight}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
-                    assert not (await client.call_tool("forget_neighbor_visit", report)).isError
                     if opened_more:
                         await frame.locator("#rest-title").click()
+
+                    # The gift round excludes a reported gift but keeps a visit without one.
+                    linden = {**report, "name": "Linden"}
+                    assert not (await client.call_tool("record_neighbor_visit", {**linden, "gift": "Wheat"})).isError
+                    await page.evaluate("window.requests=[]")
+                    initial_args = {**planets[0], "minutes": 10}
+                    gift_task = {"action": "Give gifts to Neighbors",
+                                 "follow_up": {"tool": "plan_neighbor_gift_round"}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": initial_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "matching_planets": planets[:1], "recommendations": [gift_task]}})
+                    gift_button = frame.get_by_role("button", name="Plan gift round")
+                    await gift_button.click()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests[0].params.arguments") == {
+                        **initial_args, "visits_since": None, "gifted_since": midnight}
+                    await answer_visit()
+                    await panel.get_by_role("button", name="Check gifts for this round").wait_for()
+                    assert await panel.evaluate("e => e.open && document.activeElement === e.querySelector('summary')")
+                    assert await panel.get_by_role("button", name="Skip recorded gifts").is_visible()
+                    assert await panel.get_by_text("Rue", exact=True).is_visible()
+                    assert await panel.get_by_text("Gifts recorded · Linden", exact=True).is_visible()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-round.png"))
+                    for visit in (report, linden):
+                        assert not (await client.call_tool("forget_neighbor_visit", visit)).isError
 
                     # Check the literal game date and share the choice without copying roster or gift details.
                     await page.evaluate("window.requests=[]")
@@ -4010,6 +4036,34 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         assert message["params"]["name"] == name, message
                         return message["id"], message["params"]["arguments"]
 
+                    await frame.get_by_text("Dish filters", exact=True).click()
+                    await frame.get_by_label("Meal effect", exact=True).fill("Spreading Joy")
+                    await frame.get_by_role("button", name="Apply filters").click()
+                    request_id, args = await dish_request(1, "find_dishes_from_my_bag")
+                    assert args["meal_effect"] == "Spreading Joy"
+                    effect_menu = {**empty.structuredContent["menu"], "meal_effect": "Spreading Joy"}
+                    await deliver(id=request_id, result={"structuredContent": {
+                        "role": role, "menu": effect_menu, "status": "ok",
+                        "matching_or_unconfirmed": 7, "next_offset": 6,
+                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "meal_effects": [
+                            {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
+                             "duration_or_gain": "+30 Strength"}]}]}})
+                    await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
+                    await frame.get_by_text("Pear Tart", exact=True).click()
+                    await frame.get_by_text("+30 Strength", exact=True).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-effect.png"))
+                    await frame.get_by_role("button", name="Next dishes").click()
+                    request_id, args = await dish_request(2, "find_dishes_from_my_bag")
+                    assert args["meal_effect"] == "Spreading Joy" and args["offset"] == 6
+                    await deliver(id=request_id, result={"structuredContent": {
+                        **empty.structuredContent, "menu": {**effect_menu, "offset": 6}}})
+                    await frame.get_by_text("Record a positive count", exact=False).wait_for()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": empty.structuredContent})
+                    await frame.locator("#menu-summary").get_by_text("Compare each dish separately with your bag.", exact=True).wait_for()
+                    await page.evaluate("window.requests=[]")
+
                     await frame.get_by_role("button", name="Only learned recipes").click()
                     request_id, args = await dish_request(1, "find_dishes_from_my_bag")
                     assert args["learned_only"] is True
@@ -4077,7 +4131,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     apple = {"id": "forage.8", "name": "Apple"}
                     batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear, apple]}],
                              "recipe_journal": {"state": "discovered", "source": "player collection journal", "observed_at": observed},
-                             "station": "Oven", "recipe_source": {"type": "neighbor", "neighbor": {"name": {"eng": "Vale"}}}}
+                             "station": "Oven", "cookware_unlock": {
+                                 "talk_to": "Mobai", "memo_query": "Try Out New Kitchen Appliances"},
+                             "recipe_source": {"type": "neighbor", "neighbor": {"name": {"eng": "Vale"}}}}
                     await deliver(id=request_id, result={"structuredContent": {**batch,
                         "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
                     await frame.get_by_text("Couldn’t confirm the recipe", exact=False).wait_for()
@@ -4147,6 +4203,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await answer.get_by_text("2 × Pear Tart", exact=True).wait_for()
                     await answer.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     await answer.get_by_text("Listed cookware · Oven", exact=True).wait_for()
+                    await answer.get_by_text("Still need the Oven?", exact=False).wait_for()
+                    assert await answer.get_by_text("Talk to Mobai during “Try Out New Kitchen Appliances.”", exact=False).count() == 1
                     await answer.get_by_text("Catalogue recipe source · Vale", exact=True).wait_for()
                     await answer.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
@@ -5315,16 +5373,19 @@ async def setup_browser_specimen(preview: Path | None = None):
 async def gift_browser_specimen(preview: Path | None = None):
     from playwright.async_api import async_playwright
 
-    request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
+    request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"], "bond_level": 2}
     loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
     unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"},
+               "catalogue_category_matches": {"likes": [{"hint": "Wood", "trait": "material"}], "avoids": []},
                "category_hint_matches": {"likes": [{"hint": "white", "trait": "color"}],
                                          "avoids": [{"hint": "wood", "trait": "material"}]}}
     lantern = {"id": "furniture.3", "name": "Blue Lantern", "catalogue_traits": {"color": "Blue"}}
     result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-01T10:00:00Z",
               "neighbor": {"id": "sample.neighbor", "slug": request["slug"], "name": "Cove"}, "suggestion": loved,
               "gifts": {"loved": [loved], "liked": [], "disliked": [], "unlisted": [unknown], "conflicting": []},
-              "category_hints": {"likes": ["Desserts", "White"], "avoids": ["Fish"], "checked": "2026-02-28"}}
+              "category_hints": {"likes": ["Desserts", "White"], "avoids": ["Fish"], "checked": "2026-02-28"},
+              "next_bond": {"status": "listed", "reported_bond_level": 2, "target_bond_level": 3,
+                            "requirements": ["Help with the Orchard Fair"]}}
     compared = {**result, "gifts": {**result["gifts"], "unlisted": [unknown, lantern]}}
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
@@ -5335,6 +5396,7 @@ async def gift_browser_specimen(preview: Path | None = None):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             tool = tools["show_neighbor_gift_comparison"]
             assert tool.annotations.readOnlyHint and tool.meta["ui"]["resourceUri"] == "ui://petit-planet/neighbor-gifts-v1.html"
+            assert "bond_level" in tool.inputSchema["properties"]
             assert not tools["plan_neighbor_visit"].meta
             source = (await client.read_resource(tool.meta["ui"]["resourceUri"])).contents[0].text
             async with async_playwright() as pw:
@@ -5375,6 +5437,8 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("how they’ll react", exact=False).count() == 1
                     assert await frame.get_by_text("May like white", exact=False).count() == 1
                     assert await frame.get_by_text("May avoid wood", exact=False).count() == 1
+                    assert await frame.get_by_text("Catalogue category · May like Wood", exact=True).count() == 1
+                    assert await frame.get_by_text("To reach Bond Level 3 · Help with the Orchard Fair", exact=True).is_visible()
                     assert not await frame.get_by_role("searchbox").count()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
@@ -5394,6 +5458,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Blue Lantern").wait_for()
                     await frame.get_by_text("Comparison updated.").wait_for()
                     assert await frame.get_by_text("how they’ll react", exact=False).count() == 2
+                    assert await frame.locator("#gift-bond").is_visible()
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()
@@ -5405,7 +5470,9 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("Previous comparison restored.").wait_for()
                     await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("calls.length") == 0
-                    assert await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison.candidates") == request["candidates"]
+                    previous = await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison")
+                    assert previous["candidates"] == request["candidates"]
+                    assert previous["next_bond"] == result["next_bond"]
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
                         "status": "source_unavailable", "category_hints": result["category_hints"]}}})
                     await frame.get_by_text("Individual gift reactions are unavailable.").wait_for()
@@ -5423,6 +5490,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     }}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": board}})
                     await frame.get_by_role("heading", name="Sample Ribbon").wait_for()
+                    assert not await frame.locator("#gift-bond").is_visible()
                     assert await frame.get_by_role("heading", name="Blue Lantern").count() == 0
                     assert await frame.locator("#gift-list > li").count() == 3
                     assert await frame.get_by_text("1 more in this comparison.", exact=False).is_visible()

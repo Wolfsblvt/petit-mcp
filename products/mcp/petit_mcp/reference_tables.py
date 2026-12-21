@@ -22,6 +22,29 @@ def source_changed() -> dict:
     return {"status": "source_schema_changed", "source": catalogue.SOURCE}
 
 
+async def next_bond_requirement(neighbor_id: str, bond_level: int, language: str) -> dict:
+    """Find the published requirement for the very next level of one Neighbor."""
+    guide = await browse("bond-levels", neighbor_id, "bond-memos", language, 100, 0)
+    if guide["status"] != "ok":
+        return {**guide, "reported_bond_level": bond_level}
+    target = bond_level + 1
+    names = []
+    for row in guide["entries"]:
+        fields = row["fields"]
+        if type(fields.get("level")) is not int or fields["level"] != target:
+            continue
+        neighbors = fields.get("neighbor") or []
+        if any(neighbor.get("ref") == neighbor_id for neighbor in neighbors):
+            requirement = fields.get("memo")
+            if isinstance(requirement, str) and requirement.strip():
+                names.append(requirement.strip())
+    return {"status": "listed" if names else "no_listed_requirement", "reported_bond_level": bond_level,
+            "target_bond_level": target, "requirements": list(dict.fromkeys(names)),
+            "source": guide["source"], "observed_at": guide.get("observed_at"), "reference_url": guide["url"],
+            "coverage": "Based on the Bond level you supplied. Check the in-game Memo for its current stage. "
+                        "A missing row leaves the requirement unknown."}
+
+
 def is_glenn_furniture_source(label: str | None, value: str | None) -> bool:
     """Recognize the catalogue's acquisition fields that route furniture to Glenn's Goods."""
     return label in {"How to get", "Obtained from"} and (

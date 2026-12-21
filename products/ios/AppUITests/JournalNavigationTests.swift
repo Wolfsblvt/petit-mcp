@@ -19,9 +19,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -67,9 +65,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -374,9 +370,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -712,9 +706,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
 
         let journal = app.buttons["Open my journal"]
         for _ in 0..<4 where !journal.isHittable { app.collectionViews.firstMatch.swipeDown() }
@@ -899,13 +891,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Review invitation", in: app)
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-        // In the device root, select the app’s document folder before exporting.
-        let folder = journalFilesFolder(in: app)
-        if folder.isHittable {
-            folder.tap()
-            XCTAssertTrue(folder.waitForNonExistence(timeout: 8), app.debugDescription)
-        }
+        guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
         let exportPicker = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
@@ -1194,10 +1180,11 @@ final class JournalNavigationTests: XCTestCase {
         }
         let browse = app.buttons["Browse other locations…"]
         if browse.exists { browse.tap() }
-        // Files may show the saved card without its extension.
+        // Select the Files cell. Its filename text can be visible without accepting a tap.
         let baseName = (filename as NSString).deletingPathExtension
-        let file = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ OR label == %@", filename, baseName
+        let file = app.cells.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@ OR label == %@ OR label == %@",
+            filename + ",", filename + ",", filename, baseName
         )).firstMatch
         if file.waitForExistence(timeout: 5), file.isHittable {
             file.tap()
@@ -1206,10 +1193,18 @@ final class JournalNavigationTests: XCTestCase {
         // Files can leave a newly saved card out of Recents until its first open.
         let locations = app.buttons["Browse"].firstMatch
         if locations.isHittable && !locations.isSelected { locations.tap() }
+        // The importer can reopen inside Dear Planet even when the exporter used its parent.
+        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
+        let backInFiles = app.buttons["DOC.navBarButton.backInHistory"].firstMatch
+        if !file.isHittable && currentFolder.isHittable && backInFiles.isHittable {
+            backInFiles.tap()
+            if locations.isHittable && !locations.isSelected { locations.tap() }
+        }
         let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
         if !file.isHittable && onDevice.isHittable { onDevice.tap() }
         let appFolder = journalFilesFolder(in: app)
-        if !file.isHittable && appFolder.isHittable { appFolder.tap() }
+        if !file.waitForExistence(timeout: 5) && appFolder.isHittable { appFolder.tap() }
         let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
         guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
             return XCTFail("Could not find \(filename) in Files.\nSave picker:\n\(exportPicker)\nImport picker:\n\(app.debugDescription)")
