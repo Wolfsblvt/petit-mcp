@@ -237,6 +237,8 @@ Open **Gameplay reference tables** to browse the public tables for detailed prog
 
 On a Vignette entry, tap **Plan this setup** to add its published checklist to the open play plan. You can also ask Sprout to save a named Vignette as a goal in the current journal. Its source and read date stay with the goal. Specific public items keep their catalogue IDs; flexible categories ask you to choose an item that qualifies in game. If a newer screenshot shows different requirements, use the screenshot checklist for your plan.
 
+When planning a creature outing, choose **Check Vignettes for these creatures** to see published setups that may attract creatures on your wanted list. Open a match for the materials and placement rules, or use **Plan this setup** to keep it. The comparison stays on your device. Check the setup and catch conditions in game.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.

@@ -918,7 +918,8 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CreatureOutingTool.tool.name {
                 let plan = try await goals.read(scope)
-                let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan, reader: gradeReader)
+                let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan,
+                                                                 reader: gradeReader, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.addNames.name {
