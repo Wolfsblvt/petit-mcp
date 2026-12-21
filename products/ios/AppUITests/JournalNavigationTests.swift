@@ -1442,7 +1442,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testResumeScreenshotNoteAfterRelaunch() {
-        let app = XCUIApplication()
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -1475,11 +1476,13 @@ final class JournalNavigationTests: XCTestCase {
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(input.value as? String, words)
         XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
-        app.buttons["Done"].firstMatch.tap()
+        closeScreenshotImport(in: app)
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !resume.isHittable { app.swipeUp() }
+        XCTAssertTrue(resume.isHittable, app.debugDescription)
         resume.tap()
         let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
-        XCTAssertTrue(recovered.waitForExistence(timeout: 10))
+        XCTAssertTrue(recovered.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(recovered.value as? String, words)
         XCTAssertTrue(app.images["Selected picture 1"].waitForExistence(timeout: 10), app.debugDescription)
         let save = app.buttons["Save page"]
