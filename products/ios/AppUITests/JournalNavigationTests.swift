@@ -589,12 +589,19 @@ final class JournalNavigationTests: XCTestCase {
             let visit = app.collectionViews["visit-plan"].firstMatch
             return visit.exists ? visit : app.collectionViews.firstMatch
         }
-        func reveal(_ element: XCUIElement) {
+        func reveal(_ element: XCUIElement, towardStart: Bool = false) {
             // A full swipe on the tiny folded book can pass an entire action row.
             let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
             let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-            for _ in 0..<18 where !element.isHittable { top.press(forDuration: 0.05, thenDragTo: bottom) }
-            for _ in 0..<24 where !element.isHittable { bottom.press(forDuration: 0.05, thenDragTo: top) }
+            for _ in 0..<18 where !element.isHittable {
+                let above = element.exists && element.frame.midY < list.frame.minY
+                let below = element.exists && element.frame.midY > list.frame.maxY
+                if above || (!below && towardStart) {
+                    top.press(forDuration: 0.05, thenDragTo: bottom)
+                } else {
+                    bottom.press(forDuration: 0.05, thenDragTo: top)
+                }
+            }
             XCTAssertTrue(element.isHittable, app.debugDescription)
         }
         func shows(_ selection: String, in picker: XCUIElement) -> Bool {
@@ -609,26 +616,18 @@ final class JournalNavigationTests: XCTestCase {
         let editor = app.textFields["personal-step-title"]
         let stepTime = app.buttons["personal-step-time"]
         let repeatChoice = app.buttons["personal-step-repeat"]
-        func checkToday(wide: Bool, expectedStepTime: String = "10 min") {
+        func checkLayout(wide: Bool) {
             let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 window.exists && (window.frame.width >= 600) == wide
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 15), .completed, app.debugDescription)
             XCTAssertTrue(list.waitForExistence(timeout: 15), app.debugDescription)
-            reveal(picker)
-            XCTAssertTrue(shows("My device plan", in: picker), app.debugDescription)
-            reveal(budget)
-            XCTAssertEqual(budget.value as? String, "15")
-            reveal(first)
-            XCTAssertTrue(shows("First choice · Place the bench", in: first), app.debugDescription)
-            let finish = app.buttons["finish-first-goal"]
-            reveal(finish)
-            XCTAssertEqual(finish.label, "Finish and plan for 10 min", app.debugDescription)
-            reveal(skipped)
             XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
             XCTAssertFalse(app.searchFields["Search page words and places"].firstMatch.isHittable)
             XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.isHittable)
-            reveal(editor)
+        }
+        func checkEditor(wide: Bool, expectedStepTime: String, towardStart: Bool = false) {
+            reveal(editor, towardStart: towardStart)
             XCTAssertEqual(editor.value as? String, "Move the lantern", app.debugDescription)
             reveal(stepTime)
             XCTAssertTrue(shows(expectedStepTime, in: stepTime), app.debugDescription)
@@ -638,6 +637,20 @@ final class JournalNavigationTests: XCTestCase {
             screenshot.name = wide ? "Duo · Today unfolded" : "Duo · Today folded"
             screenshot.lifetime = .keepAlways
             add(screenshot)
+        }
+        func checkRouteAndPlan() {
+            // Work back up the page from the restored editor instead of scrolling
+            // to the beginning before each virtualized accessibility element.
+            reveal(skipped, towardStart: true)
+            reveal(first, towardStart: true)
+            XCTAssertTrue(shows("First choice · Place the bench", in: first), app.debugDescription)
+            let finish = app.buttons["finish-first-goal"]
+            reveal(finish, towardStart: true)
+            XCTAssertEqual(finish.label, "Finish and plan for 10 min", app.debugDescription)
+            reveal(budget, towardStart: true)
+            XCTAssertEqual(budget.value as? String, "15")
+            reveal(picker, towardStart: true)
+            XCTAssertTrue(shows("My device plan", in: picker), app.debugDescription)
         }
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
@@ -676,10 +689,10 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Save"].tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
         }
-        reveal(budget)
+        reveal(budget, towardStart: true)
         XCTAssertEqual(budget.value as? String, "15", app.debugDescription)
         let seeStep = app.buttons["See this step"]
-        reveal(seeStep)
+        reveal(seeStep, towardStart: true)
         seeStep.tap()
         reveal(first)
         first.tap()
@@ -702,20 +715,25 @@ final class JournalNavigationTests: XCTestCase {
         reveal(repeatChoice)
         repeatChoice.tap()
         app.buttons["Every week"].tap()
-        checkToday(wide: false)
+        checkLayout(wide: false)
+        checkEditor(wide: false, expectedStepTime: "10 min", towardStart: true)
         hinge.angle = .pi
-        checkToday(wide: true)
-        reveal(stepTime)
+        checkLayout(wide: true)
+        checkEditor(wide: true, expectedStepTime: "10 min")
+        reveal(stepTime, towardStart: true)
         stepTime.tap()
         app.buttons["3 min"].tap()
+        checkRouteAndPlan()
         hinge.angle = 0
-        checkToday(wide: false, expectedStepTime: "3 min")
+        checkLayout(wide: false)
+        checkEditor(wide: false, expectedStepTime: "3 min")
         let commit = app.buttons["Add to today"]
         reveal(commit)
         commit.tap()
         let completed = app.buttons["Complete Move the lantern"]
-        reveal(completed)
+        reveal(completed, towardStart: true)
         XCTAssertTrue(completed.exists, app.debugDescription)
+        checkRouteAndPlan()
     }
 
     @MainActor
