@@ -573,7 +573,18 @@ struct PlanetJournalView: View {
         }
         .coordinateSpace(name: phonePlanetGeometry)
         .clipped()
-        .background { OrbitPalette.sky.ignoresSafeArea(edges: .bottom) }
+        .background {
+            if phoneRoom == nil {
+                TimelineView(.everyMinute) { clock in
+                    let firstEvening = planets.isEmpty && !loading && errorMessage == nil
+                    let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
+                    late ? OrbitPalette.lateHorizon : OrbitPalette.dayHorizon
+                }
+                .ignoresSafeArea(edges: .bottom)
+            } else {
+                OrbitPalette.sky.ignoresSafeArea(edges: .bottom)
+            }
+        }
     }
 
     private func movingPhonePlanet(from orbit: CGRect, shaded: Bool) -> some View {

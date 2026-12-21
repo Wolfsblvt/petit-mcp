@@ -42,18 +42,25 @@ enum OrbitPalette {
     static let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
 
     static let night = Color(red: 0.10, green: 0.12, blue: 0.29)
+    static let dayHorizon = Color(red: 0.08, green: 0.34, blue: 0.39)
+    static let lateHorizon = Color(red: 16.0 / 255, green: 41.0 / 255, blue: 63.0 / 255)
 
     static var sky: LinearGradient {
         LinearGradient(colors: [night,
                                 Color(red: 0.16, green: 0.22, blue: 0.44),
-                                Color(red: 0.08, green: 0.34, blue: 0.39)], startPoint: .top, endPoint: .bottom)
+                                dayHorizon], startPoint: .top, endPoint: .bottom)
     }
 
     static var lateSky: LinearGradient {
         LinearGradient(colors: [Color(red: 8.0 / 255, green: 11.0 / 255, blue: 36.0 / 255),
                                 Color(red: 16.0 / 255, green: 26.0 / 255, blue: 68.0 / 255),
-                                Color(red: 16.0 / 255, green: 41.0 / 255, blue: 63.0 / 255)],
+                                lateHorizon],
                        startPoint: .top, endPoint: .bottom)
+    }
+
+    static func usesLateSky(at date: Date, firstEvening: Bool) -> Bool {
+        let hour = Calendar.current.component(.hour, from: date)
+        return firstEvening || hour >= 21 || hour < 5
     }
 }
 
@@ -196,8 +203,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
         .foregroundStyle(.white)
         .background {
             TimelineView(.everyMinute) { clock in
-                let hour = Calendar.current.component(.hour, from: clock.date)
-                let late = firstEvening || hour >= 21 || hour < 5
+                let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
                 let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
                     : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
                 (late ? OrbitPalette.lateSky : OrbitPalette.sky)
