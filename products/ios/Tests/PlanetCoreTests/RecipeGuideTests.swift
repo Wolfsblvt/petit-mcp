@@ -28,6 +28,11 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
                 {"chef":2,"cookware":{"eng":"Oven"},"dish":[{"ref":"recipe.11"}]},
                 {"chef":1,"cookware":{"eng":"Blender"},"dish":[{"ref":"recipe.12"}]},
                 {"dish":[{"ref":"recipe.20"},{"ref":"recipe.21"},{"ref":"recipe.22"},{"ref":"recipe.23"}]}
+            ]},{"id":"meal-effects","rows":[
+                {"effect":{"eng":"Sample Joy"},"what":{"eng":"Recovers Strength."},"length":{"eng":"+30 Strength"}}
+            ]},{"id":"dish-effects","rows":[
+                {"dish":[{"ref":"recipe.9"}],"gift":{"eng":"Sample Joy"},"gift_chance":50},
+                {"dish":[{"ref":"recipe.1"}],"effect":{"eng":"Sample Cast"},"chance":40}
             ]}]}
             """
             status = 200
@@ -410,6 +415,32 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(ideas.map(\.id), ["recipe.3", "recipe.1"])
         XCTAssertTrue(ideas[1].ambiguous)
         XCTAssertNil(ideas[1].entry)
+    }
+
+    func testMealEffectFiltersDiscoveryAndBagWithoutSendingTheQueryToTheCatalogue() async throws {
+        let recipeGuide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let plan = try await journal.read(scope)
+        let table = try await recipeGuide.dishGuide()
+        let matches = table.ideas(in: plan, chefLevel: nil, cookware: nil, mealEffect: "  sample joy  ")
+        XCTAssertEqual(matches.map(\.id), ["recipe.9"])
+        let gift = try XCTUnwrap(matches.first?.dish.mealEffects.first)
+        XCTAssertTrue(gift.whenGifted)
+        XCTAssertEqual(gift.chancePercent, 50)
+        XCTAssertEqual(gift.durationOrGain, "+30 Strength")
+
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipeGuide)
+        let tools = try await session.catalogue()
+        let discovery = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"meal_effect":"Sample Joy"}"#)
+        XCTAssertTrue(discovery.contains("Fruit Tart"), discovery)
+        XCTAssertTrue(discovery.contains("Sample Joy · When gifted · 50% chance"), discovery)
+        XCTAssertFalse(discovery.contains("Orchard Soup"), discovery)
+        let fromBag = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"meal_effect":"Sample Cast"}"#)
+        XCTAssertTrue(fromBag.contains("Orchard Soup"), fromBag)
+        XCTAssertTrue(fromBag.contains("Sample Cast · When eaten · 40% chance"), fromBag)
+        XCTAssertFalse(fromBag.contains("Fruit Tart"), fromBag)
+        await session.close()
     }
 
     func testIngredientLinksAndClassLabelsAreLeadsUntilTheExactChoiceIsListed() async throws {
