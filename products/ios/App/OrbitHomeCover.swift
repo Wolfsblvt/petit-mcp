@@ -365,6 +365,9 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             }
         }
         .frame(height: landscapeHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Planet illustration")
+        .accessibilityIdentifier("orbit-planet-illustration")
     }
 
     private func orbitRing(diameter: CGFloat, front: Bool) -> some View {

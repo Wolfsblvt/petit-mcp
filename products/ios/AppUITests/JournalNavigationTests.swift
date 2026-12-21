@@ -293,12 +293,21 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000091", region: "test_region", name: "Sprout Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
         app.launch()
 
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
         let greeting = app.staticTexts["orbit-planet-name"]
-        XCTAssertTrue(greeting.waitForExistence(timeout: 10), app.debugDescription)
-        let planet = greeting.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
-            .withOffset(CGVector(dx: 0, dy: 85))
+        expectation(for: NSPredicate(format: "label == %@", "Dear Sprout Garden,"), evaluatedWith: greeting)
+        waitForExpectations(timeout: 15)
+        let illustration = app.descendants(matching: .any)["orbit-planet-illustration"].firstMatch
+        XCTAssertTrue(illustration.waitForExistence(timeout: 10), app.debugDescription)
+        let planet = illustration.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         planet.press(forDuration: 0.05, thenDragTo: planet.withOffset(CGVector(dx: 0, dy: 125)))
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)

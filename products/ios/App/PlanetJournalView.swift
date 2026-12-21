@@ -61,7 +61,7 @@ struct PlanetJournalView: View {
     @State private var tookBackCard = false
     private enum OrbitDestination {
         case sample
-        case sprout(focusDraft: Bool)
+        case sprout(planet: FirstMoveView.Planet? = nil, focusDraft: Bool)
         case reading(FirstMoveView.Planet)
         case readingStatus
         case sharedScreenshots
@@ -864,8 +864,11 @@ struct PlanetJournalView: View {
     @ViewBuilder
     private func orbitPage(planets: [FirstMoveView.Planet]) -> some View {
         switch orbitDestination {
-        case .sprout(let focusDraft):
-            if planets.isEmpty {
+        case .sprout(let planet, let focusDraft):
+            if let planet, planets.contains(planet) {
+                SproutPlanetChat(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal,
+                                 entry: sproutEntry, focusDraftOnOpen: focusDraft)
+            } else if planets.isEmpty {
                 PlanetChat(scope: .personal, cards: [], goals: .device, entry: sproutEntry, focusDraftOnOpen: focusDraft)
             } else {
                 SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry, focusDraftOnOpen: focusDraft)
@@ -1447,7 +1450,9 @@ struct PlanetJournalView: View {
                            if bookNavigation { selectBookRoom(.market) }
                            else { setPhoneRoom(.market) }
                        },
-                       pullToAsk: !bookNavigation && canAskSprout ? { orbitDestination = .sprout(focusDraft: true) } : nil,
+                       pullToAsk: !bookNavigation && canAskSprout ? {
+                           orbitDestination = .sprout(planet: initial, focusDraft: true)
+                       } : nil,
                        openPlace: { scope, name, place in
                            orbitDestination = .place(scope, name, place)
                        }, sourceStatus: {
