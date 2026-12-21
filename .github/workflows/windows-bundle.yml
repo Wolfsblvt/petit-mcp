@@ -55,15 +55,13 @@ jobs:
         with:
           python-version: '3.14'
       - name: Build and extract into a path with spaces
+        id: build
         run: |
           python -m pip install uv==0.13.14
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tools/build_windows_bundle.py --output artifacts/portable.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m zipfile -e artifacts/portable.zip 'artifacts/Portable player'
-      - name: Restart the packaged MCP and read synthetic views in Edge
-        run: |
-          & 'artifacts/Portable player/Runtime/python.exe' tools/test_windows_bundle.py
       - name: Test the packaged regular Chrome collector on an isolated runner
         run: |
           $stable = (Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json').channels.Stable
@@ -73,3 +71,7 @@ jobs:
           python -m zipfile -e artifacts/chrome-test.zip artifacts/chrome-test
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & 'artifacts/Portable player/Runtime/python.exe' tools/test_windows_chrome.py --isolated-chrome artifacts/chrome-test/chrome-win64/chrome.exe
+      - name: Restart the packaged MCP and read synthetic views in Edge
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          & 'artifacts/Portable player/Runtime/python.exe' tools/test_windows_bundle.py

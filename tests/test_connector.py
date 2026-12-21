@@ -264,9 +264,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             with Journal(collector / "companion.sqlite3").open() as db:
                 checkin.remember(db, reading)
             packet, _ = player_packet(collector, readings_only=True)
-            with patch("petit_mcp.connection_status.socket") as transport:
-                sender = transport.socket.return_value.__enter__.return_value
-                sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.connection_status.signal_collection", side_effect=lambda *_: ingest_packet(packet, path, from_pipe=True)):
                 ready = await request_collection(path, "web_check_in", wait_seconds=0)
                 unchanged = await request_collection(path, "web_check_in", wait_seconds=0)
             self.assertEqual(ready["status"], "refreshed")
@@ -302,9 +300,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             attempt = {"finished_at": "2026-03-02T10:00:00Z", "status": "sign_in_required"}
             packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
                       "collector_refresh": {"planet_card": attempt}}
-            with patch("petit_mcp.connection_status.socket") as transport:
-                sender = transport.socket.return_value.__enter__.return_value
-                sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.connection_status.signal_collection", side_effect=lambda *_: ingest_packet(packet, path, from_pipe=True)):
                 failed = await request_collection(path, "planet_card", wait_seconds=0)
                 unchanged = await request_collection(path, "planet_card", wait_seconds=0)
                 packet["collector_refresh"] = {"planet_card": {
@@ -370,9 +366,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
             book = Journal(path / "companion.sqlite3")
-            with patch("petit_mcp.connection_status.socket") as transport:
-                sender = transport.socket.return_value.__enter__.return_value
-                sender.sendto.side_effect = lambda *_: book.finish_refresh("market", "regular_chrome_sign_in_required")
+            with patch("petit_mcp.connection_status.signal_collection", side_effect=lambda *_: book.finish_refresh("market", "regular_chrome_sign_in_required")):
                 attempt = await request_collection(path, "market", wait_seconds=0)
 
             self.assertEqual(attempt["status"], "regular_chrome_sign_in_required")
@@ -623,9 +617,7 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
                       "collector_refresh": {"planet_card": {"status": "profile_in_use",
                                                             "finished_at": "2026-03-02T10:00:00Z"}}}
-            with patch("petit_mcp.connection_status.socket") as transport:
-                sender = transport.socket.return_value.__enter__.return_value
-                sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.connection_status.signal_collection", side_effect=lambda *_: ingest_packet(packet, path, from_pipe=True)):
                 attempt = await request_collection(path, "planet_card", wait_seconds=0)
             self.assertEqual(attempt["status"], "profile_in_use")
             self.assertIn("active read or reconnect", attempt["action"])

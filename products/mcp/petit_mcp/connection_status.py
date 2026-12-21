@@ -13,19 +13,32 @@ from .journal import Journal
 from .market import period, saved_market
 
 REFRESH_SOCKET = "refresh.sock"
-
-
-def regular_collector_configured(directory: Path) -> bool:
-    if sys.platform == "win32":
-        return (directory / "chrome-native-host.json").is_file()
-    return (directory / REFRESH_SOCKET).is_socket()
-
+WINDOWS_MANIFEST = "chrome-native-host.json"
 LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION, "web_check_in": checkin.LOGIN_ACTION}
 COLLECTOR_PAGES = {"planet_card": "HoYoLAB Planet Card", "market": "Starmigo market", "web_check_in": "HoYoLAB web check-in"}
 COLLECTOR_RECONNECT = (
     "Use the sign-in route configured on that collector. It needs access to the browser session you sign in to. "
     "If the connection is unavailable, ask the collector operator to restore it. Use the saved dates until a new reading arrives."
 )
+
+
+def regular_collector_configured(directory: Path) -> bool:
+    """Use a selected regular Chrome route even when Windows Chrome is closed."""
+    if sys.platform == "win32":
+        return (directory / WINDOWS_MANIFEST).is_file()
+    return (directory / REFRESH_SOCKET).is_socket()
+
+
+def signal_collection(directory: Path, source: str) -> None:
+    """Signal one source on the local platform's collector transport."""
+    message = (source + "\n").encode("ascii")
+    if sys.platform == "win32":
+        from .windows_chrome import send_refresh
+        send_refresh(directory, message)
+    else:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.setblocking(False)
+            sender.sendto(message, str(directory / REFRESH_SOCKET))
 
 
 def refresh_recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
@@ -238,14 +251,7 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
     lanes = ("local_refresh", "collector_refresh")
     previous = {lane: initial.get(lane, {}).get(source) for lane in lanes}
     try:
-        message = (source + "\n").encode("ascii")
-        if sys.platform == "win32":
-            from .windows_chrome import send_refresh
-            send_refresh(directory, message)
-        else:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
-                sender.setblocking(False)
-                sender.sendto(message, str(directory / REFRESH_SOCKET))
+        signal_collection(directory, source)
     except OSError:
         action = ("Open regular Chrome with the Dear Little Planet Collector enabled, then click its icon. "
                   "Use dated readings until a fresh read arrives." if sys.platform == "win32" else

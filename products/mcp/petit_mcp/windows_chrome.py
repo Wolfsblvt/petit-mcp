@@ -20,8 +20,9 @@ import winerror
 import winreg
 
 from . import chrome_collector
+from .connection_status import WINDOWS_MANIFEST
 
-MANIFEST = "chrome-native-host.json"
+MANIFEST = WINDOWS_MANIFEST
 SETTINGS = "chrome-connection.json"
 KEY = r"Software\Google\Chrome\NativeMessagingHosts" + "\\" + chrome_collector.HOST
 VIEWS = (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY)
@@ -70,13 +71,25 @@ def register(root: Path, state: Path, uid: str, server: str, extension_id: str) 
             with path.open("x", encoding="utf-8") as handle:
                 created.append(path)
                 json.dump(data, handle)
-        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, KEY, 0, winreg.KEY_SET_VALUE | VIEWS[0]) as key:
-            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, str(manifest))
-    except OSError:
+        # CreateKeyEx's disposition distinguishes creation from opening an
+        # existing key, including a second installer racing the preflight.
+        key, disposition = win32api.RegCreateKeyEx(win32con.HKEY_CURRENT_USER, KEY,
+                                                   win32con.KEY_SET_VALUE | VIEWS[0])
+        with managed_handle(key):
+            if disposition != winreg.REG_CREATED_NEW_KEY:
+                raise ValueError("A regular Chrome connection already exists.")
+            try:
+                win32api.RegSetValueEx(key, "", 0, win32con.REG_SZ, str(manifest))
+            except pywintypes.error:
+                winreg.DeleteKeyEx(winreg.HKEY_CURRENT_USER, KEY, VIEWS[0])
+                raise
+    except (OSError, ValueError, pywintypes.error) as exc:
         # If registration took effect, leave the files so disconnect can recover the exact connection.
         if registered_path(VIEWS[0]) != str(manifest):
             for path in created:
                 path.unlink()
+        if isinstance(exc, pywintypes.error):
+            raise OSError("Could not register the current-user Chrome native host.") from exc
         raise
 
 
