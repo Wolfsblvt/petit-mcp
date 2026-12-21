@@ -2175,12 +2175,15 @@ final class JournalNavigationTests: XCTestCase {
         let almanac = app.buttons["Almanac"].firstMatch
         if almanac.isHittable && !almanac.isSelected { almanac.tap() }
 
-        let list = app.collectionViews.firstMatch
+        let phoneAlmanac = app.collectionViews["phone-almanac"]
+        let list = app.collectionViews["orbit-room-pages"].exists ? phoneAlmanac : app.collectionViews.firstMatch
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let plan = list.buttons["My play plan"]
         // Returning from another Almanac destination can retain a position below Plans.
         for _ in 0..<4 where !plan.isHittable { list.swipeDown() }
-        openJournalRow("My play plan", in: app)
+        for _ in 0..<4 where !plan.isHittable { list.swipeUp() }
+        guard plan.isHittable else { return XCTFail("Could not reach My play plan\n" + app.debugDescription) }
+        plan.tap()
     }
 
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
@@ -2206,6 +2209,12 @@ final class JournalNavigationTests: XCTestCase {
         let separateBack = app.buttons["BackButton"].firstMatch
         if separateBack.exists && separateBack.isHittable {
             separateBack.tap()
+            return
+        }
+        // A compact Orbit room has its own return control and no navigation Back button.
+        let orbit = app.buttons["Return to Orbit"].firstMatch
+        if orbit.isHittable {
+            orbit.tap()
             return
         }
         let back = app.navigationBars.buttons.firstMatch
