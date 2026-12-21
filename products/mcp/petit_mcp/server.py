@@ -485,12 +485,14 @@ async def match_catalogue_names(names: Annotated[list[Name], Field(min_length=1,
 
 @mcp.tool(annotations=READ_SOURCE)
 async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDatetime | None = None,
-                              language: Language = "eng") -> dict[str, Any]:
+                              language: Language = "eng", include_unlocks: bool = False) -> dict[str, Any]:
     """Compare a cooking book screenshot or a written list. Map each readable label to learned, locked or unknown.
     Give the screenshot capture time when known. Do not treat omitted cards, unreadable labels or unverified dimming
     as locked. Use returned recipe slugs with plan_recipe or plan_recipe_from_journal for published unlock and ingredient clues.
+    Set include_unlocks to show listed Chef Levels and cookware for the locked recipes. These are catalogue clues.
     Save confirmed learned entries only on request with record_collection_page, category dishes and state discovered."""
-    return {**await recipes.compare_book(marks, language), "report_observed_at": observed_at.isoformat() if observed_at else None}
+    return {**await recipes.compare_book(marks, language, include_unlocks=include_unlocks),
+            "report_observed_at": observed_at.isoformat() if observed_at else None}
 
 
 @mcp.tool(annotations=READ_SOURCE)
