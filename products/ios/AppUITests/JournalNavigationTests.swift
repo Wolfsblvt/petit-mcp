@@ -4481,8 +4481,11 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
         app.launch()
 
-        func reveal(_ element: XCUIElement) {
-            for _ in 0..<7 where !element.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        func reveal(_ element: XCUIElement, towardStart: Bool = false) {
+            for _ in 0..<7 where !element.isHittable {
+                if towardStart { app.collectionViews.firstMatch.swipeDown() }
+                else { app.collectionViews.firstMatch.swipeUp() }
+            }
             XCTAssertTrue(element.isHittable, app.debugDescription)
         }
 
@@ -4497,7 +4500,7 @@ final class JournalNavigationTests: XCTestCase {
         title.typeText("Rearrange the porch\n")
         app.buttons["Add to today"].tap()
         let finish = app.buttons["Complete Rearrange the porch"]
-        reveal(finish)
+        reveal(finish, towardStart: true)
         XCTAssertTrue(app.staticTexts["5 min set aside for your own steps."].exists)
         finish.tap()
         XCTAssertTrue(app.buttons["Undo completion of Rearrange the porch"].waitForExistence(timeout: 5))
@@ -4786,9 +4789,10 @@ final class JournalNavigationTests: XCTestCase {
         let exclusions = app.buttons["Choose farming steps to leave out"]
         revealVisitRow(exclusions, in: app)
         exclusions.tap()
-        let waterTrees = app.switches["Water the pear trees"]
+        let waterTrees = app.buttons["Leave out Water the pear trees"]
         revealVisitRow(waterTrees, in: app)
         waterTrees.tap()
+        XCTAssertTrue(app.buttons["Bring back Water the pear trees"].waitForExistence(timeout: 8), app.debugDescription)
         revealVisitRow(finish, in: app)
         XCTAssertEqual(finish.label, "Finish and plan for 5 min")
         revealVisitRow(mood, in: app, towardStart: true)

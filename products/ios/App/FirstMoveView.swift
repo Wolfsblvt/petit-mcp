@@ -345,6 +345,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @State private var changingSteps = false
     @State private var inlineStep: PersonalVisitStep?
     @State private var sheetStep: PersonalVisitStep?
+    @State private var revealedStepID: UUID?
     @State private var stepFailed = false
     @State private var visitClock = Date.now
     @State private var leavingSample: FirstMoveView.SampleExit?
@@ -471,10 +472,22 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("Choose from your open goals. The steps stay saved, and their time becomes available for this visit.")
                         .font(.footnote).foregroundStyle(.secondary)
                     ForEach(saved.plan.goals.filter(\.isOpen)) { goal in
-                        Toggle(goal.title, isOn: Binding(get: { draft.farmingSkipped.contains(goal.id) }, set: { skip in
-                            if skip { draft.farmingSkipped.insert(goal.id) }
-                            else { draft.farmingSkipped.remove(goal.id) }
-                        }))
+                        let excluded = draft.farmingSkipped.contains(goal.id)
+                        Button {
+                            if excluded { draft.farmingSkipped = draft.farmingSkipped.subtracting([goal.id]) }
+                            else { draft.farmingSkipped = draft.farmingSkipped.union([goal.id]) }
+                        } label: {
+                            HStack {
+                                Image(systemName: excluded ? "checkmark.circle.fill" : "circle")
+                                    .accessibilityHidden(true)
+                                Text(goal.title)
+                                Spacer()
+                                Text(excluded ? "Left out" : "Available").font(.caption.weight(.semibold))
+                            }
+                        }
+                        .buttonStyle(VisitTextButtonStyle())
+                        .accessibilityLabel(excluded ? "Bring back \(goal.title)" : "Leave out \(goal.title)")
+                        .accessibilityAddTraits(excluded ? .isSelected : [])
                     }
                 }
             }
@@ -1272,6 +1285,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("visit-plan")
+            .onChange(of: revealedStepID) { id in
+                if let id {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo(id, anchor: .center) }
+                }
+            }
         }
     }
 
@@ -1342,7 +1360,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     let due = step.occurs(on: date)
                     let done = step.isCompleted(on: date)
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        HStack(alignment: .center, spacing: 10) {
                             if due {
                                 Button {
                                     updatePersonalSteps { journal, scope in
@@ -1350,6 +1368,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     }
                                 } label: {
                                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.borderless)
                                 .accessibilityLabel(done ? "Undo completion of \(step.title)" : "Complete \(step.title)")
@@ -1371,6 +1391,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             .buttonStyle(.borderless)
                         }
                     }
+                    .id(step.id)
                 }
                 if let agenda, agenda.personalOverage > 0 {
                     Text("Your own steps stay in today’s plan. They need \(agenda.personalOverage) more minutes than you have.")
@@ -1409,7 +1430,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                                               repeats: edited.repeats)
             updatePersonalSteps({ journal, scope in
                 try await journal.savePersonalStep(entry, in: scope, editing: existing)
-            }, after: close)
+            }, after: {
+                close()
+                revealedStepID = entry.id
+            })
         }
         .disabled(updating)
     }
