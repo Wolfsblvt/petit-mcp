@@ -132,9 +132,17 @@ async function collect(source, settings) {
     settings ??= await chrome.runtime.sendNativeMessage(nativeHost, {operation: "role"});
     if (settings?.status !== "ready") return settings?.status ?? "browser_unavailable";
     if (source === "all") {
-        const sources = [settings.check_in ? "web_check_in" : "planet_card"];
-        if (settings.market) sources.push("market");
-        const statuses = await Promise.all(sources.map(name => readSource(name, settings)));
+        // Avoid competing background page loads on the scheduled pass. Source-specific requests remain independent.
+        const sources = settings.market ? ["market"] : [];
+        sources.push(settings.check_in ? "web_check_in" : "planet_card");
+        const statuses = [];
+        for (const name of sources) statuses.push(await readSource(name, settings));
+        // A transient incomplete read gets one fresh page after the other sources have had their turn.
+        for (let index = 0; index < sources.length; index++) {
+            if (statuses[index] === "no_complete_observation") {
+                statuses[index] = await readSource(sources[index], settings);
+            }
+        }
         return statuses.find(status => status !== "refreshed") ?? "refreshed";
     }
     if (source === "planet_card") {
