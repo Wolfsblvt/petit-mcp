@@ -543,14 +543,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])
             self.assertTrue((await self.call(reader, "forget_journal_page", key))["isError"])
             self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "not_found")
-            other_saved = await answer(other, "remember_journal_page", {**key, "player_text": "My orchard"})
+            other_page = {**key, "player_text": "My orchard", "image_base64": png}
+            other_saved = await answer(other, "remember_journal_page", other_page)
             undo = {**key, "expected_saved_at": saved["recorded_at"], "undo_id": saved["undo_id"]}
             self.assertTrue((await self.call(reader, "undo_journal_save", undo))["isError"])
             self.assertEqual((await answer(other, "undo_journal_save", undo))["status"], "not_undoable")
             self.assertEqual((await answer(writer, "undo_journal_save", {**undo, "planet": None}))["status"], "not_undoable")
             photos = {**key, "pictures_only": True, "since": saved["recorded_at"]}
             self.assertEqual(len((await answer(reader, "search_journal_pages", photos))["pages"]), 1)
-            self.assertEqual((await answer(other, "search_journal_pages", photos))["pages"], [])
+            other_photos = (await answer(other, "search_journal_pages", photos))["pages"]
+            self.assertEqual([row["player_text"] for row in other_photos], ["My orchard"])
             earlier = {**key, "before": saved["recorded_at"]}
             self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
@@ -571,11 +573,26 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             remaining, = (await answer(other, "search_journal_pages", key))["pages"]
             self.assertEqual(remaining["player_text"], "My orchard")
             exact = {**key, "expected_saved_at": other_saved["recorded_at"], "undo_id": other_saved["undo_id"]}
-            self.assertEqual((await answer(other, "undo_journal_save", exact))["status"], "removed")
-            await answer(other, "remember_journal_page", {**key, "player_text": "A later page"})
+            undone, overlapping = await asyncio.gather(answer(other, "undo_journal_save", exact),
+                answer(other, "remember_journal_page", other_page))
+            self.assertEqual(undone["status"], "removed")
+            self.assertIn(overlapping["status"], {"already_saved", "taken_back"})
+            replay = await answer(other, "remember_journal_page", other_page)
+            self.assertEqual(replay["status"], "taken_back")
+            self.assertIsNone(replay["undo_id"])
+            self.assertNotIn("player_text", replay)
+            self.assertEqual((await answer(other, "search_journal_pages", key))["pages"], [])
+            self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])
+            with patch("petit_mcp.community_pages.read_attachment") as download:
+                rejected = await answer(other, "remember_journal_attachment", {**key, "player_text": "My orchard",
+                    "picture": {"file_id": "fixture", "download_url": "https://files.oaiusercontent.com/fixture"}})
+                self.assertEqual(rejected["status"], "taken_back")
+                download.assert_not_called()
+            replacement = {**key, "entry_id": str(uuid4())}
+            self.assertEqual((await answer(other, "remember_journal_page", {**replacement, "player_text": "A later page"}))["status"], "saved")
             self.assertEqual((await answer(other, "undo_journal_save", exact))["status"], "not_undoable")
-            self.assertEqual((await answer(other, "search_journal_pages", key))["pages"][0]["player_text"], "A later page")
-            self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "removed")
+            self.assertEqual((await answer(other, "search_journal_pages", replacement))["pages"][0]["player_text"], "A later page")
+            self.assertEqual((await answer(other, "forget_journal_page", replacement))["status"], "removed")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_native_overview_and_settings_follow_the_signed_in_player(self):
@@ -925,8 +942,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async with self.running():
             for player, goal, quantity in (("recovery-alice", "Go fishing", 0), ("recovery-bob", "Cook soup", 7)):
                 reader = self.token(player, READ)
+                writer = self.token(player, f"{READ} {WRITE}")
+                page_key = {"entry_id": "bc8286c4-e255-442e-83c3-d188f5554ce2", "planet": role}
+                removed_page = {**page_key, "player_text": goal,
+                    "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}
                 if phase == "capture":
-                    writer = self.token(player, f"{READ} {WRITE}")
+                    saved = await answer(writer, "remember_journal_page", removed_page)
+                    self.assertEqual((await answer(writer, "undo_journal_save", {**page_key,
+                        "undo_id": saved["undo_id"], "expected_saved_at": saved["recorded_at"]}))["status"], "removed")
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
                     await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity},
                         "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"})
@@ -954,6 +977,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(writer, "share_seed_board", {"expected_workspace": workspace, "board": {
                         "label": "garden", "board_observed_at": "2026-03-01T10:02:00Z",
                         "listings": [{"name": "Wheat Seeds", "visit_code": player + "-seeds"}]}})
+                self.assertEqual((await answer(writer, "remember_journal_page", removed_page))["status"], "taken_back")
+                self.assertEqual((await answer(reader, "search_journal_pages", page_key))["pages"], [])
+                self.assertTrue((await self.call(reader, "open_journal_picture", page_key))["isError"])
                 exported = await answer(reader, "export_workspace_data")
                 records = exported["records"]
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])

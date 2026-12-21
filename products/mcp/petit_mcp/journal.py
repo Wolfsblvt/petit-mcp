@@ -150,6 +150,9 @@ class Journal:
                         correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL, undo_id TEXT,
                         PRIMARY KEY(scope,id)
                     );
+                    CREATE TABLE IF NOT EXISTS journal_taken_back (
+                        scope TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(scope,id)
+                    );
                 """)
                 # Existing pages predate save receipts. They remain readable and explicitly forgettable.
                 if "undo_id" not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:

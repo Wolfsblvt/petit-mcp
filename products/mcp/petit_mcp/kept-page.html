@@ -20,7 +20,7 @@
       .kept-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
       .kept-actions button { min-height: 44px; padding: .5rem .85rem; border: 1px solid var(--page-rule);
         border-radius: .6rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-      .kept-actions button:first-child { background: #ffc94a; border-color: #ffc94a; color: #3a2438; }
+      .kept-actions button:first-child, #kept-again { background: #ffc94a; border-color: #ffc94a; color: #3a2438; }
       .kept-actions button:disabled { opacity: .6; cursor: default; }
     </style>
     <section id="card" hidden>
@@ -36,6 +36,7 @@
           <div class="kept-actions">
             <button type="button" class="goal-choice" id="kept-open" hidden>Open saved page</button>
             <button type="button" class="goal-choice" id="kept-undo" hidden>Undo save</button>
+            <button type="button" class="goal-choice" id="kept-again" hidden>Keep it after all</button>
           </div>
         </footer>
       </article>
@@ -63,8 +64,51 @@
       }
     }
 
+    function showTakenBack({entry_id, scope, storage}, imageSaved) {
+      const article = byId("kept-page");
+      const feedback = byId("kept-message");
+      const open = byId("kept-open");
+      const undo = byId("kept-undo");
+      const again = byId("kept-again");
+      article.classList.add("taken-back");
+      byId("kept-title").textContent = "Save taken back.";
+      byId("kept-date").textContent = "";
+      showKeptVoices({});
+      feedback.textContent = "This page was removed from your journal. Your conversation stays here."
+        + (imageSaved ? " To keep the picture again, use the original from the chat or attach it again." : "");
+      toolArguments = null;
+      open.hidden = undo.hidden = true;
+      open.onclick = undo.onclick = null;
+      again.hidden = !hostCapabilities.message?.text;
+      again.onclick = () => {
+        const id = nextId++;
+        feedback.textContent = "Sending your new keep request to chat…";
+        setPending({id, onMessage(accepted) {
+          if (accepted) again.hidden = true;
+          feedback.textContent = accepted ? "Your chat accepted the request. Check the reply for the new save."
+            : "Couldn’t confirm delivery. Check your chat before trying again.";
+        }});
+        const picture = imageSaved === true
+          ? " Keep the original picture too. If it is unavailable, ask me to attach it again before saving."
+          : " If the page included an original picture, use that original or ask me to attach it again before saving.";
+        send({id, method: "ui/message", params: {role: "user", content: [{type: "text",
+          text: `Please keep the page I took back (previous page ID ${entry_id}, journal ${scope}, storage ${storage}) after all. Use a fresh page UUID for this new save in the same journal, preserving my original words and the separate companion note.${picture}`}]}});
+      };
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+      article.hidden = false;
+    }
+
     function render(result) {
       const receipt = result?.structuredContent;
+      if (!result?.isError && receipt?.status === "taken_back" && typeof receipt.scope === "string"
+          && typeof receipt.entry_id === "string") {
+        const place = receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope;
+        const storage = receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion";
+        byId("kept-book").textContent = place + " · " + storage;
+        showTakenBack(receipt);
+        return;
+      }
       if (result?.isError || !["saved", "already_saved"].includes(receipt?.status)
           || typeof receipt.scope !== "string" || typeof receipt.entry_id !== "string"
           || !Number.isFinite(Date.parse(receipt.recorded_at))) {
@@ -80,6 +124,8 @@
       const storage = receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion";
       const saved = receipt.status === "saved" ? "Kept in your journal." : "This page was already kept.";
       article.classList.remove("taken-back");
+      byId("kept-again").hidden = true;
+      byId("kept-again").onclick = null;
       byId("kept-book").textContent = place + " · " + storage;
       byId("kept-title").textContent = receipt.title?.trim() || "A page for your journal";
       byId("kept-date").textContent = (receipt.happened_at ? "Event " + seenAt(receipt.happened_at) + " · " : "")
@@ -117,13 +163,7 @@
             feedback.textContent = "Undo was not confirmed. Check your journal before trying again.";
             return;
           }
-          article.classList.add("taken-back");
-          byId("kept-title").textContent = "Save taken back.";
-          byId("kept-date").textContent = "";
-          showKeptVoices({});
-          feedback.textContent = "This page was removed from your journal. Your conversation stays here.";
-          open.hidden = true;
-          undo.hidden = true;
+          showTakenBack(receipt, receipt.image_saved);
         });
       };
     }

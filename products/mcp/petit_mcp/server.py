@@ -142,7 +142,8 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
     Keep any visible time remaining as written at capture. Use happened_at only when the capture time is known.
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
     Omit planet for the personal book. For a requested picture supply actual base64 PNG or JPEG bytes.
-    If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes."""
+    If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes.
+    A taken_back result honors Undo; use a fresh UUID only on a new explicit keep request."""
     return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64)
 
 

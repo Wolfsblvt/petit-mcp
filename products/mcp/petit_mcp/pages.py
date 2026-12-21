@@ -30,6 +30,16 @@ def fingerprint(title: str, player_text: str, agent_note: str, event: str | None
     return sha256(json.dumps([title, player_text, agent_note, event, digest]).encode()).hexdigest()
 
 
+def taken_back_receipt(scope: str, entry_id: str, storage: str) -> dict:
+    """Return the durable decision without replaying or disclosing the deleted content."""
+    return {"status": "taken_back", "scope": scope, "entry_id": entry_id,
+            "storage": storage, "undo_id": None}
+
+
+def is_taken_back(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+    return bool(db.execute("SELECT 1 FROM journal_taken_back WHERE scope=? AND id=?", key).fetchone())
+
+
 def picture(encoded: str | None) -> tuple[bytes | None, str | None, str | None]:
     """Keep the original bytes. Never resolve a supplied path or fetch a URL."""
     if encoded is None:
@@ -58,6 +68,10 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
     key = scope(planet), str(entry_id)
     undo_id = str(uuid4()) if recall else None
     with book.open() as db:
+        # Serialize this decision with the deletion and its replay record.
+        db.execute("BEGIN IMMEDIATE")
+        if is_taken_back(db, key):
+            return taken_back_receipt(*key, "single_player_journal")
         created = db.execute("""
             INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,
                                       player_text,agent_note,image,image_format,image_sha256,recall,undo_id)
@@ -182,6 +196,8 @@ def undo_save(book: Journal, planet: PlanetRole | None, entry_id: UUID, undo_id:
         changed = db.execute("""DELETE FROM journal_pages WHERE scope=? AND id=? AND recall=1
             AND undo_id=? AND utc_instant(recorded_at)=utc_instant(?) AND corrected_at IS NULL""",
             (*key, str(undo_id), expected_saved_at.isoformat())).rowcount
+        if changed:
+            db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
     return {"status": "removed" if changed else "not_undoable", "entry_id": key[1], "scope": key[0]}
 
 
@@ -214,6 +230,29 @@ def export_pages(db: sqlite3.Connection) -> list[dict]:
             record["image"] = base64.b64encode(row["image"]).decode()
         records.append(record)
     return records
+
+
+def export_taken_back(db: sqlite3.Connection) -> list[dict]:
+    """Preserve the take-back decision in a full backup without the deleted page."""
+    return [dict(row) for row in db.execute("SELECT scope,id FROM journal_taken_back ORDER BY scope,id")]
+
+
+class TakenBackPage(BaseModel):
+    scope: str
+    id: UUID
+
+
+def restore_taken_back(db: sqlite3.Connection, records: list[dict]) -> None:
+    """Restore only the replay identities from a full backup."""
+    for record in records:
+        page = TakenBackPage.model_validate(record)
+        if page.scope != "personal":
+            server, _, uid = page.scope.partition("/")
+            PlanetRole(uid=uid, server=server)
+        key = page.scope, str(page.id)
+        if db.execute("SELECT 1 FROM journal_pages WHERE scope=? AND id=?", key).fetchone():
+            raise ValueError("A backup cannot contain a page and its take-back decision.")
+        db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
 
 
 def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
@@ -334,7 +373,7 @@ def import_moments(book: Journal, planet: PlanetRole | None, selections: list[Pa
         except ValueError:
             receipts.append({"file": path.name, "status": "not_saved"})
     unreadable = sum(row["status"] == "unreadable" for row in receipts)
-    not_saved = sum(row["status"] == "not_saved" for row in receipts)
+    not_saved = sum(row["status"] in {"not_saved", "taken_back"} for row in receipts)
     status = "complete"
     if not receipts:
         status = "no_images"

@@ -64,6 +64,16 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(retry.structuredContent["status"], "already_saved")
             self.assertIsNone(retry.structuredContent["undo_id"])
             self.assertEqual(retry.structuredContent["storage"], "single_player_journal")
+            undone_key = {**key, "entry_id": str(uuid4())}
+            undone_page = {**page, **undone_key}
+            fresh = (await session.call_tool(tool.name, undone_page)).structuredContent
+            undo = {**undone_key, "undo_id": fresh["undo_id"], "expected_saved_at": fresh["recorded_at"]}
+            self.assertEqual((await session.call_tool("undo_journal_save", undo)).structuredContent["status"], "removed")
+            https.reset_mock()
+            replay = await session.call_tool(tool.name, undone_page)
+            self.assertEqual(replay.structuredContent["status"], "taken_back")
+            https.assert_not_called()
+            self.assertTrue((await session.call_tool("open_journal_picture", undone_key)).isError)
         original = await session.call_tool("open_journal_picture", key)
         self.assertEqual(original.content[0].data, png)
         return key, png
