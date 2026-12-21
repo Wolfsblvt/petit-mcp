@@ -1023,7 +1023,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportRecipeBook"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Add screenshots to this journal", in: app)
         openJournalSheetRow("Use sample cooking book", in: app)
         let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
