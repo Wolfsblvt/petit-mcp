@@ -575,6 +575,7 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
         options.append((planned, eligible))
     packing = allocate_gifts(options, bag, descriptions, visits.GiftReports(gift_times))
     if not sample.sample_active.get():
+        packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
         corpus = None
         for stop, _ in options:
             if stop.get("gift"):
@@ -592,6 +593,12 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                              for key, labels in parsed[1].items()}
                 stop.update(bag_category_evidence(records, visits.GiftReports(gift_times), corpus, language,
                                                   hints, source_hints, reactions))
+                for candidate in stop["category_candidates"]:
+                    packed_quantity = packed_quantities.get(candidate["id"], 0)
+                    candidate["planned_pack_quantity"] = packed_quantity
+                    candidate["planned_remaining_quantity"] = candidate["quantity"] - packed_quantity
+                stop["category_candidates"].sort(key=lambda row: (not row["plausible"],
+                                                                  row["planned_remaining_quantity"] == 0))
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
                              "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}

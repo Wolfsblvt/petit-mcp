@@ -253,6 +253,37 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Private alias", str(fetch.await_args_list))
         self.assertNotIn("furniture.1", str(fetch.await_args_list))
 
+    async def test_round_clues_show_stock_already_packed_for_another_neighbor(self):
+        residents = [
+            {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster",
+             "lovedGifts": [{"id": "furniture.1"}]},
+            {"id": "neighbor.2", "kind": "neighbor", "slug": "brook", "name": "Brook",
+             "extra": [{"label": "Also likes", "value": "White"}]},
+        ]
+        items = [{"id": f"furniture.{i}", "kind": "furniture", "name": f"Fixture {i}",
+                  "extra": [{"label": "Color", "value": "White"}]} for i in (1, 2)]
+        at = "2026-03-01T10:00:00+00:00"
+        records = [{"item_id": f"furniture.{i}", "quantity": i, "observed_at": at} for i in (1, 2)]
+
+        async def public(path, **params):
+            return {"status": "ok", "source": "fixture", "observed_at": at,
+                    "data": residents if path == "/neighbor" else items if path == "/furniture" else []}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=public):
+            result = await neighbors.pack_round({"suggestions": [{"name": "Aster"}, {"name": "Brook"}]},
+                                               records, "eng", {})
+        aster, brook = result["suggestions"]
+        self.assertEqual(aster["gift"]["id"], "furniture.1")
+        self.assertNotIn("gift", brook)
+        spare, assigned = brook["category_candidates"]
+        self.assertEqual([spare["id"], assigned["id"]], ["furniture.2", "furniture.1"])
+        self.assertEqual((spare["planned_pack_quantity"], spare["planned_remaining_quantity"]), (0, 2))
+        self.assertEqual((assigned["quantity"], assigned["counted_at"]), (1, at))
+        self.assertEqual((assigned["planned_pack_quantity"], assigned["planned_remaining_quantity"]), (1, 0))
+        self.assertTrue(assigned["plausible"])
+        self.assertEqual([(row["id"], row["pack_quantity"]) for row in result["packing_list"]],
+                         [("furniture.1", 1)])
+
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
                  "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": [],

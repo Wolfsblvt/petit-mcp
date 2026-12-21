@@ -213,6 +213,8 @@
         ]);
         return `${item.name || item.id}: ${item.quantity} counted ${seenAt(item.counted_at)}. ` +
           [...matches,
+            item.planned_remaining_quantity !== undefined
+              ? `${item.planned_remaining_quantity} left after planned gifts (${item.planned_pack_quantity} assigned).` : "",
             item.exact_reaction !== "unknown" ? "Listed reaction: " + item.exact_reaction + "." : "Reaction unknown.",
             item.recount].filter(Boolean).join(" ");
       });
