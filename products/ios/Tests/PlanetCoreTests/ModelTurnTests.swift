@@ -31,11 +31,13 @@ final class ModelTurnTests: XCTestCase {
             let request = try await body(turn)
             switch provider {
             case .responses:
+                XCTAssertTrue(try XCTUnwrap(request["instructions"] as? String).hasPrefix(SproutVoice.conversation))
                 let input = try XCTUnwrap(request["input"] as? [[String: Any]])
                 let output = try XCTUnwrap(input.last)
                 XCTAssertEqual(Set(output.keys), ["type", "call_id", "output"])
                 XCTAssertEqual(output["output"] as? String, result.text)
             case .claude:
+                XCTAssertTrue(try XCTUnwrap(request["system"] as? String).hasPrefix(SproutVoice.conversation))
                 let messages = try XCTUnwrap(request["messages"] as? [[String: Any]])
                 let content = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
                 let output = try XCTUnwrap(content.last)

@@ -1072,6 +1072,8 @@ private struct ApplePlanetChat: View {
             ? "For a mood-led outing, use suggest_journal_outing. Preserve hints until the player asks for the outing. Keep their mood and time if they ask for another idea. Leave market and task recommendations out of outings unless requested."
             : ""
         let instructions = """
+            \(SproutVoice.conversation)
+
             \(purpose)
             \(outings)
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
