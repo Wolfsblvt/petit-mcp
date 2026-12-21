@@ -166,6 +166,8 @@ When Miracle Parade lists a purchase price at Glenn’s Goods, the guide adds up
 
 After showing Mors’s donation screen, say “Save this donation report in my planet’s journal.” The assistant can use the checklist’s `journal_draft` as a dated note. It includes the resolved creature IDs and their visible statuses. In a new chat, ask “What do I still need to donate based on my saved reports?” The assistant can recall **Omni-Gallery donation report** pages from the same planet and pass their observations to `compare_museum_reports`. The newest dated evidence for each creature is shown unless an undated observation disagrees or equally recent reports conflict. Include player corrections and check disputed entries in game.
 
+Ask “What can I donate from my bag, and where should I catch the rest?” to compare those reports with that planet’s dated bag and request an islet outing. The outing omits creatures already counted in the bag while keeping them on the donation list. Check the bag before chasing creatures with an unknown count or a later reported gift.
+
 Ask “What can I bring to the gallery from my bag?” to compare those reports with this planet’s saved counts. A creature appears on the bring list only when a report shows it still needs donating and a dated count shows it in the bag. Zero, an uncounted stack, and a count to recheck after a later gift each have their own status. Confirm what is still in the bag before donating.
 
 Ask “Which Starsea islet could I visit for these missing donations?” to request `islet_outing` with a new or recalled report. Add the in-game season, hour or weather you know. The stops include only creatures the resolved report marks as undonated. Check your bag before travelling and confirm access in game.
