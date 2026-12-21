@@ -110,6 +110,8 @@ public actor ModelTurn {
             ? "Read the journal again for current facts. The player can edit it between questions. Change the journal only when the player asks. Never repeat a completed change."
             : "Public guides only. Use information the player types. You cannot read or change their saved journal."
         let instructions = Value.string("""
+            \(SproutVoice.conversation)
+
             Help the player decide what to do next in Petit Planet. Use the available tools for facts.
             \(access)
             Recheck bids before recommending a sale. Earlier buyer codes can go out of date.
