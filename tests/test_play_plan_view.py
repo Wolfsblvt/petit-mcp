@@ -5318,6 +5318,7 @@ async def gift_browser_specimen(preview: Path | None = None):
     request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
     loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
     unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"},
+               "catalogue_category_matches": {"likes": [{"hint": "Wood", "trait": "material"}], "avoids": []},
                "category_hint_matches": {"likes": [{"hint": "white", "trait": "color"}],
                                          "avoids": [{"hint": "wood", "trait": "material"}]}}
     lantern = {"id": "furniture.3", "name": "Blue Lantern", "catalogue_traits": {"color": "Blue"}}
@@ -5375,6 +5376,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("how they’ll react", exact=False).count() == 1
                     assert await frame.get_by_text("May like white", exact=False).count() == 1
                     assert await frame.get_by_text("May avoid wood", exact=False).count() == 1
+                    assert await frame.get_by_text("Catalogue category · May like Wood", exact=True).count() == 1
                     assert not await frame.get_by_role("searchbox").count()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:

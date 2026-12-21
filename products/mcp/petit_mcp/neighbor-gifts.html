@@ -65,6 +65,11 @@
         row.append(reaction === "unlisted" ? giftEvidence("Not known", "how they’ll react")
           : giftEvidence("From the almanac", label));
         if (reaction === "loved" || reaction === "liked") row.append(giftEvidence("Not known", "whether it’s in your bag"));
+        const catalogueClues = item.catalogue_category_matches;
+        if (catalogueClues?.likes?.length) row.append(giftEvidence("Catalogue category",
+          "May like " + catalogueClues.likes.map(match => match.hint).join(", ")));
+        if (catalogueClues?.avoids?.length) row.append(giftEvidence("Catalogue category",
+          "May avoid " + catalogueClues.avoids.map(match => match.hint).join(", ")));
         const matches = item.category_hint_matches;
         if (matches?.likes?.length) row.append(giftEvidence("From the guide",
           "May like " + matches.likes.map(match => match.hint).join(", ")));
