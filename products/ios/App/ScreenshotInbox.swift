@@ -1497,7 +1497,7 @@ struct SetupBagReviewButton: View {
                                     Section {
                                         if let targets = gatheringTargets(comparison.requirements) {
                                             NavigationLink("Find stops for selected items") {
-                                                SetupGatheringReport(scope: scope, targets: targets)
+                                                SetupGatheringReport(journal: .device, scope: scope, targets: targets)
                                             }
                                         } else {
                                             Text("Resolve repeated item choices before finding stops.")
@@ -1573,6 +1573,7 @@ struct SetupBagReviewButton: View {
 }
 
 struct SetupGatheringReport: View {
+    let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let targets: [String: Int]
     @State private var guide: String?
@@ -1594,7 +1595,7 @@ struct SetupGatheringReport: View {
         .task(id: attempt) {
             failed = false
             do {
-                let plan = try await PlayGoalJournal.device.read(scope)
+                let plan = try await journal.read(scope)
                 let report = try await RecipeGuide.shared.gathering(targets: targets, in: plan)
                 try Task.checkCancellation()
                 guide = report
