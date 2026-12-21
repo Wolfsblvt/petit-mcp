@@ -30,6 +30,30 @@ def task(board, title, **fields):
 
 
 class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_open_neighbor_tasks_offer_the_correct_planner_in_the_display_language(self):
+        labels = [
+            ("Gifts", "Give gifts to Neighbors", "Geschenke", "Nachbarn beschenken", "plan_neighbor_gift_round"),
+            ("Chat", "Chat with Neighbors", "Plaudern", "Mit Nachbarn plaudern", "plan_neighbor_round"),
+        ]
+        table = {"sections": [{"id": "footprints", "rows": [
+            {"set": 1, "task": {"eng": title, "deu": translated}, "goal": {"eng": action, "deu": localized}}
+            for title, action, translated, localized, _ in labels
+        ]}]}
+        with TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}):
+            for _, _, title, action, tool in labels:
+                checklist = daily_tasks.Checklist(tasks=[task("footprints", title, set_number=1, done=False)])
+                report = await server.what_should_i_do_next(checklist=checklist, language="deu")
+                first = report["recommendations"][0]
+                self.assertEqual(first["action"], action)
+                self.assertEqual(first["follow_up"]["tool"], tool)
+                self.assertEqual(first["follow_up"], report["daily_plan"]["activities"][0]["follow_up"])
+                self.assertEqual("gifted_since" in first["follow_up"]["guidance"], tool == "plan_neighbor_gift_round")
+
+            completed = daily_tasks.Checklist(tasks=[task("footprints", "Plaudern", done=True)])
+            report = await server.what_should_i_do_next(checklist=completed, language="deu")
+            self.assertNotIn("follow_up", report["daily_plan"]["reported_done"][0])
+
     async def test_saved_board_is_reused_and_restored_without_confirming_other_rows(self):
         board = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T18:00:00+01:00", tasks=[
             task("footprints", "Wheel", set_number=3, done=False), task("footprints", "Pond", set_number=1)])
