@@ -1126,6 +1126,19 @@ async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Langua
     return with_market_warning(result, shop, board)
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: seed_shopping.SeedCounts,
+                             language: Language = "eng", available_dough: ItemCount | None = None,
+                             planet: PlanetRole | None = None) -> dict[str, Any]:
+    """Plan seed purchases for planting targets. Give checked seed counts keyed by the same crop names as targets.
+    Use zero when the player counted none and omit an unchecked stack. The shopping estimate covers known shortages.
+    Give a trip budget or select a planet for its recorded Dough. Open plan_seed_shopping with the returned
+    purchase_quantities if the player wants an interactive estimate. This check saves nothing."""
+    review, purchases = seed_shopping.planting_review(targets, seed_counts)
+    shopping = await plan_seed_shopping(purchases, language, available_dough, planet) if purchases else None
+    return {**review, "purchase_quantities": purchases, "shopping": shopping}
+
+
 def collector_refresh_available(directory: Path) -> bool:
     """Whether this private companion can ask its collector to read again."""
     return not sample_active.get() and (

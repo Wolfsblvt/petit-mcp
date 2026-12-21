@@ -1656,6 +1656,16 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player, planet.uid, planet.server) if planet and available_dough is None else []
         return await seed_plan(player, shop_label, crops, language, available_dough, records)
 
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: seed_shopping.SeedCounts,
+                                 shop_label: ShopLabel | None = None, language: Language = "eng",
+                                 available_dough: ItemCount | None = None, planet: Role | None = None) -> dict[str, Any]:
+        """Subtract checked seed counts from planting targets before pricing. Use the same names in both inputs.
+        Zero is a reported count. Omit an unchecked stack. Only known shortages are priced, with optional shared shop sightings."""
+        review, purchases = seed_shopping.planting_review(targets, seed_counts)
+        shopping = await plan_seed_shopping(purchases, shop_label, language, available_dough, planet) if purchases else None
+        return {**review, "purchase_quantities": purchases, "shopping": shopping}
+
     async def seed_plan(player, shop_label, crops, language, available_dough, records):
         shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
         board = await journal.board(player, shop_label, "seed") if shop_label else None
