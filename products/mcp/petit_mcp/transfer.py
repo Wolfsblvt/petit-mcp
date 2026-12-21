@@ -25,7 +25,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 22))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 23))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -54,6 +54,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     donations = []
     visits = []
     memories = []
+    taken_back = []
     task_boards = []
     preferences = {}
     web_status = None
@@ -66,6 +67,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             web_status = checkin.saved(db)
             if not readings_only:
                 memories = pages.export_pages(db)
+                taken_back = pages.export_taken_back(db)
                 task_boards = saved_tasks.export_rows(db)
                 book_entries = recipe_book.rows_for_transfer(db.execute("SELECT * FROM recipe_book_entries ORDER BY uid,server,recipe_id"))
                 donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
@@ -101,6 +103,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                       home_price_history=history, home_stock_history=stock, neighbor_visits=visits,
                       journal_pages=memories, saved_task_boards=task_boards, recipe_book_entries=book_entries,
                       museum_donations=donations)
+        if taken_back:
+            backup.update(format="petit-player-v22", journal_taken_back=taken_back)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
             backup.update(format="petit-readings-v2", home_price_history=history)
@@ -269,6 +273,7 @@ def restore_player(source: Path, directory: Path) -> dict:
     collection = backup["collection_entries"] if version >= 5 else []
     visits = backup["neighbor_visits"] if version >= 9 else []
     memories = backup["journal_pages"] if version >= 16 else []
+    taken_back = backup["journal_taken_back"] if version >= 22 else []
     task_boards = backup["saved_task_boards"] if version >= 18 else []
     book_entries = backup["recipe_book_entries"] if version >= 20 else []
     donations = backup["museum_donations"] if version >= 21 else []
@@ -278,6 +283,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         raise ValueError("Invalid recipe-book entries.")
     if not isinstance(memories, list):
         raise ValueError("Invalid journal pages.")
+    if not isinstance(taken_back, list):
+        raise ValueError("Invalid journal take-back decisions.")
     preferences = PlayPreferences.model_validate(backup["play_preferences"]).model_dump(exclude_none=True) if version >= 6 else {}
     if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients, collection, visits)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")
@@ -287,6 +294,7 @@ def restore_player(source: Path, directory: Path) -> dict:
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
             pages.restore_pages(db, memories)
+            pages.restore_taken_back(db, taken_back)
             saved_tasks.restore_rows(db, task_boards)
             db.executemany("INSERT INTO recipe_book_entries VALUES (?,?,?,?,?,?)",
                            [recipe_book.RecipeBookEntry.model_validate(row).values() for row in book_entries])

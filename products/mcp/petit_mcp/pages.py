@@ -18,6 +18,8 @@ from .journal import Journal
 from .private_files import write_private
 
 Voice = Literal["all", "player", "agent"]
+KEPT_PAGE_VIEW = "ui://petit-planet/kept-page-v1.html"
+KEPT_PAGE_META = {"ui": {"resourceUri": KEPT_PAGE_VIEW}}
 
 
 def scope(planet: PlanetRole | None) -> str:
@@ -26,6 +28,16 @@ def scope(planet: PlanetRole | None) -> str:
 
 def fingerprint(title: str, player_text: str, agent_note: str, event: str | None, digest: str | None) -> str:
     return sha256(json.dumps([title, player_text, agent_note, event, digest]).encode()).hexdigest()
+
+
+def taken_back_receipt(scope: str, entry_id: str, storage: str) -> dict:
+    """Return the durable decision without replaying or disclosing the deleted content."""
+    return {"status": "taken_back", "scope": scope, "entry_id": entry_id,
+            "storage": storage, "undo_id": None}
+
+
+def is_taken_back(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+    return bool(db.execute("SELECT 1 FROM journal_taken_back WHERE scope=? AND id=?", key).fetchone())
 
 
 def picture(encoded: str | None) -> tuple[bytes | None, str | None, str | None]:
@@ -54,26 +66,35 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
     event = happened_at.isoformat() if happened_at else None
     request_hash = fingerprint(title, player_text, agent_note, event, digest)
     key = scope(planet), str(entry_id)
+    undo_id = str(uuid4()) if recall else None
     with book.open() as db:
+        # Serialize this decision with the deletion and its replay record.
+        db.execute("BEGIN IMMEDIATE")
+        if is_taken_back(db, key):
+            return taken_back_receipt(*key, "single_player_journal")
         created = db.execute("""
             INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,
-                                      player_text,agent_note,image,image_format,image_sha256,recall)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
+                                      player_text,agent_note,image,image_format,image_sha256,recall,undo_id)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
         """, (*key, request_hash, datetime.now(UTC).isoformat(), event, title, player_text, agent_note,
-              image, kind, digest, recall)).rowcount
-        row = db.execute("SELECT request_hash,recorded_at,recall FROM journal_pages WHERE scope=? AND id=?", key).fetchone()
+              image, kind, digest, recall, undo_id)).rowcount
+        row = db.execute("""SELECT request_hash,recorded_at,recall,player_text,agent_note,correction
+            FROM journal_pages WHERE scope=? AND id=?""", key).fetchone()
         if row["request_hash"] != request_hash or bool(row["recall"]) != recall:
             raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
     return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
             "recorded_at": row["recorded_at"], "happened_at": event, "image_sha256": digest,
-            "image_saved": image is not None, "title": title, "recall": recall, "storage": "single_player_journal"}
+            "image_saved": image is not None, "title": title, "recall": recall, "storage": "single_player_journal",
+            "player_text": row["player_text"], "agent_note": row["agent_note"], "correction": row["correction"],
+            "undo_id": undo_id if created else None}
 
 
 def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled: bool) -> dict:
     """Only the local player can make a withheld page visible again."""
     with book.open() as db:
-        changed = db.execute("UPDATE journal_pages SET recall=? WHERE scope=? AND id=?",
-                             (enabled, scope(planet), str(entry_id))).rowcount
+        changed = db.execute("""UPDATE journal_pages SET recall=?,
+            undo_id=CASE WHEN recall=? THEN undo_id ELSE NULL END WHERE scope=? AND id=?""",
+                             (enabled, enabled, scope(planet), str(entry_id))).rowcount
         if not changed:
             raise ValueError("No such page in this journal.")
     return {"entry_id": str(entry_id), "scope": scope(planet), "recall": enabled}
@@ -167,6 +188,19 @@ def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_pl
     return {"status": "removed" if changed else "not_found", "entry_id": str(entry_id), "scope": scope(planet)}
 
 
+def undo_save(book: Journal, planet: PlanetRole | None, entry_id: UUID, undo_id: UUID,
+              expected_saved_at: datetime) -> dict:
+    """Take back only the original, unchanged save in this journal."""
+    key = scope(planet), str(entry_id)
+    with book.open() as db:
+        changed = db.execute("""DELETE FROM journal_pages WHERE scope=? AND id=? AND recall=1
+            AND undo_id=? AND utc_instant(recorded_at)=utc_instant(?) AND corrected_at IS NULL""",
+            (*key, str(undo_id), expected_saved_at.isoformat())).rowcount
+        if changed:
+            db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
+    return {"status": "removed" if changed else "not_undoable", "entry_id": key[1], "scope": key[0]}
+
+
 class ArchivedPage(BaseModel):
     """Full private backups carry original bytes and the retry identity of each page."""
     scope: str
@@ -189,11 +223,36 @@ def export_pages(db: sqlite3.Connection) -> list[dict]:
     for row in db.execute("SELECT * FROM journal_pages ORDER BY scope,id"):
         record = dict(row)
         record.pop("image_format")
+        # A portable copy preserves the page, never the source journal's Undo receipt.
+        record.pop("undo_id")
         record["recall"] = bool(row["recall"])
         if row["image"]:
             record["image"] = base64.b64encode(row["image"]).decode()
         records.append(record)
     return records
+
+
+def export_taken_back(db: sqlite3.Connection) -> list[dict]:
+    """Preserve the take-back decision in a full backup without the deleted page."""
+    return [dict(row) for row in db.execute("SELECT scope,id FROM journal_taken_back ORDER BY scope,id")]
+
+
+class TakenBackPage(BaseModel):
+    scope: str
+    id: UUID
+
+
+def restore_taken_back(db: sqlite3.Connection, records: list[dict]) -> None:
+    """Restore only the replay identities from a full backup."""
+    for record in records:
+        page = TakenBackPage.model_validate(record)
+        if page.scope != "personal":
+            server, _, uid = page.scope.partition("/")
+            PlanetRole(uid=uid, server=server)
+        key = page.scope, str(page.id)
+        if db.execute("SELECT 1 FROM journal_pages WHERE scope=? AND id=?", key).fetchone():
+            raise ValueError("A backup cannot contain a page and its take-back decision.")
+        db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
 
 
 def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
@@ -314,7 +373,7 @@ def import_moments(book: Journal, planet: PlanetRole | None, selections: list[Pa
         except ValueError:
             receipts.append({"file": path.name, "status": "not_saved"})
     unreadable = sum(row["status"] == "unreadable" for row in receipts)
-    not_saved = sum(row["status"] == "not_saved" for row in receipts)
+    not_saved = sum(row["status"] in {"not_saved", "taken_back"} for row in receipts)
     status = "complete"
     if not receipts:
         status = "no_images"
