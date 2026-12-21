@@ -15,7 +15,8 @@ struct VisitQuestion {
     let summary: String
 
     init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int],
-         firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>, lowestFavorFirst: Bool) {
+         firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>, lowestFavorFirst: Bool,
+         notFarming: Bool = false) {
         self.lowestFavorFirst = lowestFavorFirst
         self.minutes = minutes ?? plan.minutes
         self.collectionFocus = collectionFocus
@@ -26,6 +27,7 @@ struct VisitQuestion {
         reserveGoalIDs = held.isEmpty ? nil : held.map { $0.id.uuidString }
         var times: [String: Int] = [:]
         var lines: [String] = []
+        if notFarming { lines.append("I am not farming during this visit.") }
         let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
         self.firstGoalID = preferred?.id.uuidString
         if let preferred { lines.append("Try “\(preferred.title)” first if it fits.") }
@@ -65,12 +67,21 @@ final class TodayVisitDraft: ObservableObject {
     @Published var estimates: [UUID: Int] = [:]
     @Published var finished: (goal: PlayGoal, before: String, after: String)?
     @Published var outingMood: JournalOuting.Mood?
+    @Published var notFarming = false
+    @Published var farmingSkipped: Set<UUID> = []
+    var allSkipped: Set<UUID> { skipped.union(farmingSkipped) }
     var scope: PlayGoalScope?
     var selectedPlanet: FirstMoveView.Planet?
     var selectionPlanets: [FirstMoveView.Planet]?
     var lastPlan: PlayGoals?
 
     init(minutes: String = "") { self.minutes = minutes }
+
+    func agenda(for plan: PlayGoals, at date: Date) -> PlayAgenda? {
+        guard validMinutes(minutes) else { return nil }
+        return plan.forVisit(estimates: estimates).agenda(availableMinutes: Int(minutes), skipping: allSkipped,
+                                                         firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs, on: date)
+    }
 
     func enter(_ scope: PlayGoalScope, plan: PlayGoals) {
         if self.scope == scope {
@@ -93,6 +104,8 @@ final class TodayVisitDraft: ObservableObject {
         estimates = [:]
         finished = nil
         outingMood = nil
+        notFarming = false
+        farmingSkipped = []
     }
 }
 
@@ -137,6 +150,7 @@ struct FirstMoveView: View {
     private let planChanged: (() -> Void)?
     private let openReadingStatus: (() -> Void)?
     private let exitSample: ((SampleExit) -> Void)?
+    private let adjacentOrbitPlanet: Planet?
     private let loadPlanetNames: @MainActor () async -> [Planet: String]
     @State private var planetNames: [Planet: String] = [:]
     @State private var planet: Planet?
@@ -147,7 +161,7 @@ struct FirstMoveView: View {
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
          inBook: Bool = false, planChanged: (() -> Void)? = nil, openReadingStatus: (() -> Void)? = nil,
-         sharedDraft: TodayVisitDraft? = nil) {
+         sharedDraft: TodayVisitDraft? = nil, adjacentOrbitPlanet: Planet? = nil) {
         goals = .device
         sample = false
         initialGoalID = nil
@@ -157,6 +171,7 @@ struct FirstMoveView: View {
         self.planChanged = planChanged
         self.openReadingStatus = openReadingStatus
         exitSample = nil
+        self.adjacentOrbitPlanet = adjacentOrbitPlanet
         loadPlanetNames = { await Planet.savedNames(for: planets, files: files, cards: cards) }
         readings = { choice in
             guard let choice else { return (.personal, []) }
@@ -183,6 +198,7 @@ struct FirstMoveView: View {
         planChanged = nil
         openReadingStatus = nil
         self.exitSample = exitSample
+        adjacentOrbitPlanet = nil
         loadPlanetNames = { [:] }
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
@@ -196,7 +212,8 @@ struct FirstMoveView: View {
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
                          inBook: inBook, planChanged: planChanged, openReadingStatus: openReadingStatus,
-                         exitSample: exitSample, draft: visitDraft) { savedMinutes in
+                         exitSample: exitSample, showVisitLead: adjacentOrbitPlanet == nil || planet != adjacentOrbitPlanet,
+                         draft: visitDraft) { savedMinutes in
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -292,6 +309,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     let planChanged: (() -> Void)?
     let openReadingStatus: (() -> Void)?
     let exitSample: ((FirstMoveView.SampleExit) -> Void)?
+    let showVisitLead: Bool
     @ObservedObject var draft: TodayVisitDraft
     @ViewBuilder let controls: (Int?) -> Controls
     private struct Visit {
@@ -349,7 +367,14 @@ private struct FirstMoveDetails<Controls: View>: View {
             glassPanel {
                 Text(sample ? "Sample planet · practice visit" : (saved.readings.first?.planetName ?? "Your visit"))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                if saved.scope == .personal, let agenda, let shop,
+                if draft.minutes == "0" {
+                    Text("That’s your visit").font(.system(.title2, design: .rounded, weight: .bold))
+                    Text("You used the time you planned. You can choose more time whenever you feel like it.").font(.subheadline)
+                } else if !validMinutes(draft.minutes) {
+                    Text("Choose your visit time").font(.system(.title2, design: .rounded, weight: .bold))
+                    Text("Enter whole minutes to see which steps fit.").font(.subheadline)
+                } else if saved.scope == .personal, let agenda, let shop,
+                   saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
                    let reason = shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
                                                agenda: agenda, watches: saved.plan.watches) {
                     Text("A price target is ready").font(.system(.title2, design: .rounded, weight: .bold))
@@ -384,20 +409,43 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+        } else {
+            glassPanel {
+                if failed {
+                    Text("Couldn’t open this plan").font(.headline)
+                    Button("Try again") { attempt += 1 }
+                        .buttonStyle(VisitOutlineButtonStyle())
+                } else {
+                    ProgressView("Opening your visit…").frame(minHeight: 76, alignment: .leading)
+                }
+            }
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
     }
 
     @ViewBuilder private var moodChoice: some View {
         if let saved {
             Menu {
-                Button("Plan my visit") { draft.outingMood = nil }
+                Button("Plan my visit") {
+                    draft.outingMood = nil
+                    draft.notFarming = false
+                    draft.farmingSkipped = []
+                }
+                Button("Not farming") {
+                    draft.outingMood = nil
+                    draft.notFarming = true
+                }
                 ForEach(JournalOuting.Mood.allCases, id: \.self) { mood in
-                    Button(mood.title) { draft.outingMood = mood }
+                    Button(mood.title) {
+                        draft.outingMood = mood
+                        draft.notFarming = false
+                        draft.farmingSkipped = []
+                    }
                 }
             } label: {
                 HStack {
                     Text("I feel like").font(.system(.headline, design: .rounded))
-                    Text(draft.outingMood?.title ?? "making a plan")
+                    Text(draft.outingMood?.title ?? (draft.notFarming ? "not farming" : "making a plan"))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(OrbitPalette.honeyInk)
                         .padding(.horizontal, 12).frame(minHeight: 44)
@@ -406,7 +454,19 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Visit mood")
-            .accessibilityValue(draft.outingMood?.title ?? "Making a plan")
+            .accessibilityValue(draft.outingMood?.title ?? (draft.notFarming ? "Not farming" : "Making a plan"))
+            if draft.notFarming {
+                DisclosureGroup("Choose farming steps to leave out") {
+                    Text("Choose from your open goals. The steps stay saved, and their time becomes available for this visit.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(saved.plan.goals.filter(\.isOpen)) { goal in
+                        Toggle(goal.title, isOn: Binding(get: { draft.farmingSkipped.contains(goal.id) }, set: { skip in
+                            if skip { draft.farmingSkipped.insert(goal.id) }
+                            else { draft.farmingSkipped.remove(goal.id) }
+                        }))
+                    }
+                }
+            }
             if let outingMood = draft.outingMood {
                 NavigationLink("Take me somewhere") {
                     JournalOutingView(scope: saved.scope, goals: goals, sample: sample,
@@ -421,9 +481,10 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     private func askVisit(_ saved: Visit) -> some View {
         PlanetChat(scope: saved.scope, cards: saved.readings, goals: goals, sample: sample,
-                   visit: VisitQuestion(plan: saved.plan, minutes: Int(draft.minutes), skipping: draft.skipped,
+                   visit: VisitQuestion(plan: saved.plan, minutes: Int(draft.minutes), skipping: draft.allSkipped,
                                         estimates: draft.estimates, firstGoalID: draft.firstGoalID, collectionFocus: draft.focus,
-                                        reserving: draft.reserveGoalIDs, lowestFavorFirst: draft.lowestFavorFirst))
+                                        reserving: draft.reserveGoalIDs, lowestFavorFirst: draft.lowestFavorFirst,
+                                        notFarming: draft.notFarming))
     }
 
     @ViewBuilder private var standaloneDock: some View {
@@ -592,7 +653,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                     .accessibilityLabel(label)
                     .accessibilityValue(preview ?? "")
-                    .disabled(draft.skipped.contains(goal.id))
+                    .disabled(draft.allSkipped.contains(goal.id))
                 }
             } label: {
                 Text(preferred.map { "First choice · " + $0.title } ?? "Choose a first goal")
@@ -681,7 +742,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
-    private func suggestions(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
+    private func suggestions(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?, wide: Bool) -> some View {
         Section {
             if let saved {
                 if let finished = draft.finished, saved.plan.goals.contains(where: { $0.id == finished.goal.id && $0.completed }) {
@@ -695,6 +756,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 }
                 if draft.minutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
+                    personalSteps(at: now, agenda: agenda, inline: wide)
                 } else if let visit, let agenda {
                     if agenda.selected.isEmpty {
                         firstChoice(in: visit, agenda: agenda, scope: saved.scope)
@@ -745,14 +807,19 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                     }
                     ForEach(agenda.skipped) { goal in
-                        Button("Bring back · \(goal.title)") { draft.skipped.remove(goal.id) }.disabled(updating)
+                        Button("Bring back · \(goal.title)") {
+                            draft.skipped.remove(goal.id)
+                            draft.farmingSkipped.remove(goal.id)
+                        }.disabled(updating)
                     }
                     if agenda.skipped.count > 1 {
                         Button("Bring back what I left out") {
                             draft.skipped.subtract(agenda.skipped.map(\.id))
+                            draft.farmingSkipped.subtract(agenda.skipped.map(\.id))
                         }
                         .disabled(updating)
                     }
+                    personalSteps(at: now, agenda: agenda, inline: wide)
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
                             self.saved?.plan = $0
@@ -840,7 +907,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         NavigationLink("Compare this visit’s surplus") {
                             BagSaleView(savedPlan: current.plan, journal: goals, scope: saved.scope, shop: $shop,
                                         sample: sample, estimates: draft.estimates, availableMinutes: Int(draft.minutes),
-                                        skipped: draft.skipped, firstGoalID: draft.firstGoalID, reserveGoalIDs: $draft.reserveGoalIDs)
+                                        skipped: draft.allSkipped, firstGoalID: draft.firstGoalID, reserveGoalIDs: $draft.reserveGoalIDs)
                         }
                     }
                     ForEach(agenda.needsEstimate) { goal in
@@ -860,6 +927,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
+                    personalSteps(at: now, agenda: nil, inline: wide)
                 }
                 NavigationLink("Edit this plan") {
                     PlayPlanView(journal: goals, scope: saved.scope, sample: sample, readings: saved.readings)
@@ -890,10 +958,10 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                     }
                 }
-            } else if failed {
+            } else if failed && !showVisitLead {
                 Text("Couldn’t open this plan.")
                 Button("Try again") { attempt += 1 }
-            } else {
+            } else if !showVisitLead {
                 ProgressView("Opening plan…")
             }
         }
@@ -932,7 +1000,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(step.text(position: position))
                 .accessibilityAddTraits(.isStaticText)
-                actions().buttonStyle(.borderless)
+                actions().buttonStyle(VisitTextButtonStyle())
             }
         }
         .padding(.vertical, 7)
@@ -949,7 +1017,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         let minutes = Int(draft.minutes) ?? saved?.plan.minutes
         let visit = saved?.plan.forVisit(estimates: draft.estimates)
         let now = max(Date.now, visitClock)
-        let currentAgenda = agenda(for: visit, at: now)
+        let currentAgenda = saved.flatMap { draft.agenda(for: $0.plan, at: now) }
         let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? currentAgenda : nil) ?? []
         let dayChange = saved != nil ? Calendar.current.dateInterval(of: .day, for: now)?.end : nil
         let oldestCount = saved.flatMap { ($0.plan.cropBag + $0.plan.ingredientBag).map(\.observedAt).min() }
@@ -1008,13 +1076,14 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
         .onChange(of: saved?.plan) { plan in
             if let plan {
-                draft.lastPlan = plan
+                if draft.scope == saved?.scope { draft.lastPlan = plan }
                 planChanged?()
             }
         }
         .onChange(of: saved?.plan.goals.filter(\.isPutAway).map(\.id)) { paused in
             guard let paused else { return }
             draft.skipped.subtract(paused)
+            draft.farmingSkipped.subtract(paused)
             for id in paused {
                 draft.estimates[id] = nil
                 if draft.firstGoalID == id { draft.firstGoalID = nil }
@@ -1145,8 +1214,10 @@ private struct FirstMoveDetails<Controls: View>: View {
     private func routeList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?, wide: Bool) -> some View {
         ScrollViewReader { scroll in
             List {
-                visitLead(at: now, agenda: agenda) {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
+                if showVisitLead {
+                    visitLead(at: now, agenda: agenda) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
+                    }
                 }
                 controls(saved?.plan.minutes)
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -1156,8 +1227,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     .accessibilityAddTraits(.isHeader)
                     .id("today-route")
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                suggestions(at: now, visit: visit, agenda: agenda)
-                personalSteps(at: now, agenda: agenda, inline: wide)
+                suggestions(at: now, visit: visit, agenda: agenda, wide: wide)
                 if !wide, let saved {
                     if inBook && !sample {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName,
@@ -1229,15 +1299,11 @@ private struct FirstMoveDetails<Controls: View>: View {
         .accessibilityIdentifier("today-reading-status")
     }
 
-    private func agenda(for visit: PlayGoals?, at date: Date) -> PlayAgenda? {
-        guard validMinutes(draft.minutes) else { return nil }
-        return visit?.agenda(availableMinutes: Int(draft.minutes), skipping: draft.skipped, firstGoalID: draft.firstGoalID,
-                             reserveGoalIDs: draft.reserveGoalIDs, on: date)
-    }
-
     @ViewBuilder private func personalSteps(at date: Date, agenda: PlayAgenda?, inline: Bool) -> some View {
         if let saved {
-            Section("A step of your own") {
+            Group {
+                Text("A step of your own").font(.system(.headline, design: .rounded))
+                    .accessibilityAddTraits(.isHeader)
                 let steps = changingSteps ? saved.plan.personalSteps : saved.plan.personalSteps(on: date)
                 ForEach(steps) { step in
                     let due = step.occurs(on: date)
@@ -1458,8 +1524,10 @@ private struct FirstMoveDetails<Controls: View>: View {
             do {
                 let plan = try await goals.setCompleted(completed, id: goal.id, in: saved.scope)
                 self.saved?.plan = plan
-                draft.finished = completed ? (goal, before, minutes) : nil
-                if draft.minutes == before { draft.minutes = minutes }
+                if draft.scope == saved.scope {
+                    draft.finished = completed ? (goal, before, minutes) : nil
+                    if draft.minutes == before { draft.minutes = minutes }
+                }
             } catch { changeFailed = true }
         }
     }
@@ -1467,6 +1535,7 @@ private struct FirstMoveDetails<Controls: View>: View {
 
 /// A secondary route action uses the outline grammar of the working glass.
 private struct VisitOutlineButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
@@ -1478,6 +1547,18 @@ private struct VisitOutlineButtonStyle: ButtonStyle {
             .background(.white.opacity(configuration.isPressed ? 0.18 : 0.04), in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.65)).allowsHitTesting(false) }
             .contentShape(RoundedRectangle(cornerRadius: 12))
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
+private struct VisitTextButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
     }
 }
 

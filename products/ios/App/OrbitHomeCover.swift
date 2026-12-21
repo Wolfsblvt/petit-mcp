@@ -73,6 +73,7 @@ private struct OrbitVisitCue: View {
     let prominent: Bool
     let openToday: () -> Void
     let openMarket: () -> Void
+    @ObservedObject var draft: TodayVisitDraft
     @Environment(\.scenePhase) private var phase
     @State private var plan: PlayGoals?
     @State private var watches: [PriceWatch] = []
@@ -85,21 +86,23 @@ private struct OrbitVisitCue: View {
 
     var body: some View {
         let now = Date.now
-        let agenda = plan?.agenda(on: now)
-        let deadlines = market?.priceChanges(minutes: plan?.minutes, agenda: agenda) ?? []
+        let activePlan = plan
+        let minutes = draft.scope == scope ? Int(draft.minutes) ?? activePlan?.minutes : activePlan?.minutes
+        let agenda = visitAgenda(activePlan, at: now)
+        let deadlines = market?.priceChanges(minutes: minutes, agenda: agenda) ?? []
         let nextDay = Calendar.current.dateInterval(of: .day, for: now)?.end
         let updates = (deadlines + [nextDay].compactMap { $0 }).filter { $0 > now }.sorted()
         TimelineView(.explicit([now] + updates)) { clock in
-            let current = plan?.agenda(on: clock.date)
+            let current = visitAgenda(activePlan, at: clock.date)
             if let market, let current,
                let watch = watches.first(where: { $0.evaluate(market, at: clock.date).reached }),
-               let reason = market.watchLead(at: clock.date, minutes: plan?.minutes, agenda: current, watches: [watch]) {
+               let reason = market.watchLead(at: clock.date, minutes: minutes, agenda: current, watches: [watch]) {
                 cue(title: "Price target met · " + watch.name, detail: reason,
                     action: "Check bids", symbol: "tag", open: openMarket)
             } else if let goal = current?.selected.first {
                 cue(title: goal.title, detail: goal.minutes.map { "\($0) min in your plan" },
                     action: "Open Today", symbol: "sun.max", open: openToday)
-            } else if plan != nil {
+            } else if activePlan != nil {
                 cue(title: "Plan your visit", detail: nil,
                     action: "Open Today", symbol: "sun.max", open: openToday)
             }
@@ -114,10 +117,15 @@ private struct OrbitVisitCue: View {
         }
     }
 
+    private func visitAgenda(_ plan: PlayGoals?, at date: Date) -> PlayAgenda? {
+        guard let plan else { return nil }
+        return draft.scope == scope ? draft.agenda(for: plan, at: date) : plan.agenda(on: date)
+    }
+
     private func cue(title: String, detail: String?, action: String, symbol: String,
                      open: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(.title3, design: .serif, weight: .semibold))
+            Text(title).font(.system(.title3, design: .rounded, weight: .bold))
             if let detail { Text(detail).font(.subheadline) }
             Button(action: open) {
                 OrbitHomeAction(title: action, symbol: symbol, prominent: prominent)
@@ -149,6 +157,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     var prominentVisitCue = true
     let openToday: () -> Void
     let openMarket: () -> Void
+    @ObservedObject var visitDraft: TodayVisitDraft
     var pullToAsk: (() -> Void)?
     let openPlace: (PlayGoalScope, String, String) -> Void
     @ViewBuilder let sourceStatus: () -> Status
@@ -253,7 +262,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     @ViewBuilder private var visitCue: some View {
         if showVisitCue, let initial, currentReading?.role == initial.role {
             OrbitVisitCue(scope: scope, readingRevision: readingRevision, market: market, prominent: prominentVisitCue,
-                          openToday: openToday, openMarket: openMarket)
+                          openToday: openToday, openMarket: openMarket, draft: visitDraft)
                 .id(scope)
         }
     }

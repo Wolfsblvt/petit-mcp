@@ -135,6 +135,8 @@ struct JournalOutingView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Take me somewhere")
+        .background { if fixedScope != nil { OrbitPalette.sky.ignoresSafeArea() } }
+        .tint(fixedScope == nil ? nil : OrbitPalette.paper)
         .alert("Minutes for this outing", isPresented: $editingMinutes) {
             TextField("Minutes", text: $customMinutes).keyboardType(.numberPad)
             Button("Cancel", role: .cancel) {}

@@ -329,7 +329,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(backpack.exists, app.debugDescription)
         XCTAssertLessThan(minutes.frame.midX, backpack.frame.midX)
         XCTAssertEqual(app.navigationBars.buttons.matching(identifier: "Add screenshots").count, 1)
-        XCTAssertTrue(app.staticTexts["today-collection-action"].waitForExistence(timeout: 10), app.debugDescription)
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "Today opening and readings on iPad"
+        opening.lifetime = .keepAlways
+        add(opening)
+        let collection = app.staticTexts["today-collection-action"]
+        revealVisitRow(collection, in: app)
+        XCTAssertTrue(collection.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.staticTexts["today-collection-count"].label, "1 of 8 discoveries")
         XCTAssertTrue(app.staticTexts["today-collection-source"].label.contains("HoYoLAB Planet Card"))
         let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -413,9 +419,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
 
         let sources = app.descendants(matching: .any)["compact-visit-sources"].firstMatch
+        revealVisitRow(sources, in: app)
         XCTAssertTrue(sources.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertGreaterThan(sources.frame.midY, budget.frame.midY)
         let quickTimes = app.buttons["Quick visit times"]
+        revealVisitRow(quickTimes, in: app, towardStart: true)
         XCTAssertTrue(quickTimes.waitForExistence(timeout: 10), app.debugDescription)
         quickTimes.tap()
         app.buttons["5 minutes"].tap()
@@ -587,7 +595,9 @@ final class JournalNavigationTests: XCTestCase {
             screenshot.lifetime = .keepAlways
             add(screenshot)
         }
-        app.buttons["Today"].firstMatch.tap()
+        let today = app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        today.tap()
         let time = app.buttons["Quick visit times"]
         XCTAssertTrue(time.waitForExistence(timeout: 10), app.debugDescription)
         time.tap()
@@ -4767,7 +4777,23 @@ final class JournalNavigationTests: XCTestCase {
         add(opening)
         practice.tap()
         let finish = app.buttons["finish-first-goal"]
+        let mood = app.buttons["Visit mood"]
+        revealVisitRow(mood, in: app)
+        mood.tap()
+        app.buttons["Not farming"].tap()
+        let exclusions = app.buttons["Choose farming steps to leave out"]
+        revealVisitRow(exclusions, in: app)
+        exclusions.tap()
+        let waterTrees = app.switches["Water the pear trees"]
+        revealVisitRow(waterTrees, in: app)
+        waterTrees.tap()
+        revealVisitRow(finish, in: app)
+        XCTAssertEqual(finish.label, "Finish and plan for 5 min")
+        revealVisitRow(mood, in: app, towardStart: true)
+        mood.tap()
+        app.buttons["Plan my visit"].tap()
         let step = app.buttons["See this step"]
+        revealVisitRow(step, in: app, towardStart: true)
         XCTAssertTrue(step.waitForExistence(timeout: 10), app.debugDescription)
         step.tap()
         revealVisitRow(finish, in: app)
@@ -4796,7 +4822,6 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(practice.waitForExistence(timeout: 10))
         XCTAssertFalse(finish.exists)
 
-        let mood = app.buttons["Visit mood"]
         revealVisitRow(mood, in: app)
         mood.tap()
         app.buttons["Unwind"].tap()

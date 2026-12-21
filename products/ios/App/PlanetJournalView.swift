@@ -653,8 +653,8 @@ struct PlanetJournalView: View {
             if !cover { sharedScreenshotRows(planets: planets) }
             if cover { outingLink(planets: planets, initial: initial) }
             if !cover && !loading && planets.isEmpty {
-                NavigationLink {
-                    SamplePlanetView()
+                Button {
+                    orbitDestination = .sample
                 } label: {
                     HStack(spacing: 12) {
                         if let sprout = Self.sprout {
@@ -720,7 +720,7 @@ struct PlanetJournalView: View {
             }
             if !planets.isEmpty {
                 Section {
-                    NavigationLink("Explore a sample planet") { SamplePlanetView() }
+                    Button("Explore a sample planet") { orbitDestination = .sample }
                 }
             }
             if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
@@ -1308,7 +1308,7 @@ struct PlanetJournalView: View {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, planChanged: { orbitReadingRevision += 1 },
                               openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
-                              sharedDraft: todayDraft)
+                              sharedDraft: todayDraft, adjacentOrbitPlanet: initial)
             }
         case .journal:
             journalRoom(planets: planets) { scope, name, place in
@@ -1504,6 +1504,7 @@ struct PlanetJournalView: View {
                            if bookNavigation { selectBookRoom(.market) }
                            else { setPhoneRoom(.market) }
                        },
+                       visitDraft: todayDraft,
                        pullToAsk: !bookNavigation && canAskSprout ? {
                            orbitDestination = .sprout(planet: initial, focusDraft: true)
                        } : nil,
