@@ -2531,18 +2531,13 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
-        // A separate imported journal keeps the restored fixture out of other simulator journeys.
-        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString,
+                               "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
         func openPlan() {
             let plan = app.buttons["Plan this planet visit"]
             for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
             plan.tap()
-        }
-        func chooseFile(_ name: String) {
-            let file = app.buttons[name]
-            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            file.tap()
         }
         openJournalRow("Explore a sample planet", in: app)
         openPlan()
@@ -2569,26 +2564,26 @@ final class JournalNavigationTests: XCTestCase {
         else { return XCTFail(receipt.label) }
         app.terminate()
         app.launch()
-        app.buttons["Import progress readings"].tap()
-        chooseFile(readingsFile)
-        let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "Today", "Saved · Planet 1 · fixture · Files")).firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
-        saved.tap()
+        let connection = app.buttons["Connection"]
+        guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        connection.tap()
+        openJournalSheetRow("open-planet-overview", in: app)
+        openJournalSheetRow("planet-overview-copies", in: app)
+        openJournalSheetRow("Import progress readings", in: app)
+        openJournalSheetRow(readingsFile, in: app)
+        openJournalSheetRow("Close", in: app)
+        openJournalRow("Today", in: app)
         let advice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
             "Open Dishes in your Omnidex. You have 7 of 8 discoveries.")).firstMatch
         XCTAssertTrue(advice.waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
-        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
-                                                      "Mooncake", "fixture", "Little Dipper")).firstMatch
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        openJournalRow("Open imported readings", in: app)
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
         openPlan()
         XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
         app.buttons["Transfer play plan"].tap()
         app.buttons["Import a plan from Files"].tap()
-        chooseFile(planFile)
+        openJournalSheetRow(planFile, in: app)
         XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
         app.buttons["Restore this plan"].tap()
         XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
@@ -2605,8 +2600,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(wanted.waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
         app.launch()
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
-        saved.tap()
+        openJournalRow("Today", in: app)
         let edit = app.buttons["Edit this plan"]
         for _ in 0..<3 where !edit.isHittable { app.swipeUp() }
         edit.tap()
