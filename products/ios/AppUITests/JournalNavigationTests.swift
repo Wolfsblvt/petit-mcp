@@ -590,6 +590,8 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(budget.value as? String, "15")
             XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
+            XCTAssertFalse(app.searchFields["Search page words and places"].firstMatch.isHittable)
+            XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.isHittable)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = wide ? "Duo · Today unfolded" : "Duo · Today folded"
             screenshot.lifetime = .keepAlways
@@ -4807,11 +4809,15 @@ final class JournalNavigationTests: XCTestCase {
         let undo = app.buttons["undo-first-goal"]
         revealVisitRow(undo, in: app, towardStart: true)
         guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        revealVisitRow(budget, in: app, towardStart: true)
         XCTAssertEqual(budget.value as? String, "10")
+        revealVisitRow(finish, in: app)
         XCTAssertEqual(finish.label, "Finish this goal and end the visit")
+        revealVisitRow(undo, in: app, towardStart: true)
         XCTAssertTrue(undo.isHittable)
         undo.tap()
         guard undo.waitForNonExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        revealVisitRow(budget, in: app, towardStart: true)
         XCTAssertEqual(budget.value as? String, "15")
         goBack(in: app)
         XCTAssertTrue(app.staticTexts["Water the pear trees"].waitForExistence(timeout: 10))
@@ -4834,6 +4840,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Show the outing"].waitForExistence(timeout: 8), app.debugDescription)
         app.buttons["Show the outing"].tap()
         XCTAssertTrue(app.buttons["Start this outing"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 8), app.debugDescription)
+        journal.tap()
+        app.buttons["Leave and open Journal"].tap()
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func isolatedPlayPlanApp() -> XCUIApplication {

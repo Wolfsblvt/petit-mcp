@@ -151,6 +151,7 @@ struct FirstMoveView: View {
     private let openReadingStatus: (() -> Void)?
     private let exitSample: ((SampleExit) -> Void)?
     private let adjacentOrbitPlanet: Planet?
+    private let showRoomChrome: Bool
     private let loadPlanetNames: @MainActor () async -> [Planet: String]
     @State private var planetNames: [Planet: String] = [:]
     @State private var planet: Planet?
@@ -161,7 +162,7 @@ struct FirstMoveView: View {
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "",
          inBook: Bool = false, planChanged: (() -> Void)? = nil, openReadingStatus: (() -> Void)? = nil,
-         sharedDraft: TodayVisitDraft? = nil, adjacentOrbitPlanet: Planet? = nil) {
+         sharedDraft: TodayVisitDraft? = nil, adjacentOrbitPlanet: Planet? = nil, showRoomChrome: Bool = true) {
         goals = .device
         sample = false
         initialGoalID = nil
@@ -172,6 +173,7 @@ struct FirstMoveView: View {
         self.openReadingStatus = openReadingStatus
         exitSample = nil
         self.adjacentOrbitPlanet = adjacentOrbitPlanet
+        self.showRoomChrome = showRoomChrome
         loadPlanetNames = { await Planet.savedNames(for: planets, files: files, cards: cards) }
         readings = { choice in
             guard let choice else { return (.personal, []) }
@@ -199,6 +201,7 @@ struct FirstMoveView: View {
         openReadingStatus = nil
         self.exitSample = exitSample
         adjacentOrbitPlanet = nil
+        showRoomChrome = true
         loadPlanetNames = { [:] }
         readings = { _ in
             guard let cardJournal, let role = scope.role else { return (scope, cards) }
@@ -213,8 +216,7 @@ struct FirstMoveView: View {
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
                          inBook: inBook, planChanged: planChanged, openReadingStatus: openReadingStatus,
                          exitSample: exitSample, showVisitLead: adjacentOrbitPlanet == nil || planet != adjacentOrbitPlanet,
-                         draft: visitDraft) { savedMinutes in
-            Section {
+                         showRoomChrome: showRoomChrome, draft: visitDraft, planControl: {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
                         Text("My device plan").tag(nil as Planet?)
@@ -224,12 +226,9 @@ struct FirstMoveView: View {
                     }
                     .accessibilityIdentifier("first-move-plan-picker")
                 }
+            }, timeControl: { savedMinutes in
                 bookTime(savedMinutes: savedMinutes)
-            } footer: {
-                Text(sample ? "Practice on the sample planet. Leaving the planet discards these changes."
-                            : "Leave the time empty to use this plan’s saved budget.")
-            }
-        }
+            })
         .id(planet)
         .task(id: planets) {
             visitDraft.selectionPlanets = planets
@@ -243,11 +242,13 @@ struct FirstMoveView: View {
         .toolbarBackground(OrbitPalette.night, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Button("Clear minutes") { visitDraft.minutes = "" }
-                    .disabled(visitDraft.minutes.isEmpty)
-                Spacer()
-                Button("Done") { editingMinutes = false }
+            if showRoomChrome {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Button("Clear minutes") { visitDraft.minutes = "" }
+                        .disabled(visitDraft.minutes.isEmpty)
+                    Spacer()
+                    Button("Done") { editingMinutes = false }
+                }
             }
         }
     }
@@ -257,7 +258,7 @@ struct FirstMoveView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Text("I have").font(.system(.title3, design: .rounded).weight(.semibold))
+            Text("I have").font(.system(.headline, design: .rounded).weight(.semibold))
             HStack(spacing: 5) {
                 TextField("Minutes for this visit", text: $visitDraft.minutes,
                           prompt: Text(savedMinutes.map(String.init) ?? "—").foregroundColor(OrbitPalette.honeyInk))
@@ -298,7 +299,7 @@ struct FirstMoveView: View {
     }
 }
 
-private struct FirstMoveDetails<Controls: View>: View {
+private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     let goals: PlayGoalJournal
     let sample: Bool
     let readings: @MainActor () async throws -> (PlayGoalScope, [PlanetReading])
@@ -310,8 +311,10 @@ private struct FirstMoveDetails<Controls: View>: View {
     let openReadingStatus: (() -> Void)?
     let exitSample: ((FirstMoveView.SampleExit) -> Void)?
     let showVisitLead: Bool
+    let showRoomChrome: Bool
     @ObservedObject var draft: TodayVisitDraft
-    @ViewBuilder let controls: (Int?) -> Controls
+    @ViewBuilder let planControl: () -> PlanControl
+    @ViewBuilder let timeControl: (Int?) -> TimeControl
     private struct Visit {
         let scope: PlayGoalScope
         let readings: [PlanetReading]
@@ -365,8 +368,12 @@ private struct FirstMoveDetails<Controls: View>: View {
     @ViewBuilder private func visitLead(at now: Date, agenda: PlayAgenda?, route: @escaping () -> Void) -> some View {
         if let saved {
             glassPanel {
-                Text(sample ? "Sample planet · practice visit" : (saved.readings.first?.planetName ?? "Your visit"))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                if sample {
+                    Text("Sample planet · changes discarded on leaving")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                } else if let name = saved.readings.first?.planetName {
+                    Text(name).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
                 if draft.minutes == "0" {
                     Text("That’s your visit").font(.system(.title2, design: .rounded, weight: .bold))
                     Text("You used the time you planned. You can choose more time whenever you feel like it.").font(.subheadline)
@@ -401,9 +408,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                     Button(action: route) { OrbitHomeAction(title: "See today’s route", prominent: true) }
                         .buttonStyle(.plain)
                 } else {
-                    Text("Make this visit your own").font(.system(.title2, design: .rounded, weight: .bold))
-                    Text("Choose a little time, then add a goal or look for something to do.").font(.subheadline)
-                    Button(action: route) { OrbitHomeAction(title: "See today’s route", prominent: true) }
+                    Text("Make this visit your own").font(.system(.title3, design: .rounded, weight: .bold))
+                    Text("No saved goal fits this visit yet.").font(.subheadline)
+                    Button { editing = PlayGoal(title: "") } label: { OrbitHomeAction(title: "Add a goal", prominent: true) }
                         .buttonStyle(.plain)
                 }
             }
@@ -423,38 +430,42 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
-    @ViewBuilder private var moodChoice: some View {
-        if let saved {
-            Menu {
-                Button("Plan my visit") {
-                    draft.outingMood = nil
+    private var moodMenu: some View {
+        Menu {
+            Button("Plan my visit") {
+                draft.outingMood = nil
+                draft.notFarming = false
+                draft.farmingSkipped = []
+            }
+            Button("Not farming") {
+                draft.outingMood = nil
+                draft.notFarming = true
+            }
+            ForEach(JournalOuting.Mood.allCases, id: \.self) { mood in
+                Button(mood.title) {
+                    draft.outingMood = mood
                     draft.notFarming = false
                     draft.farmingSkipped = []
                 }
-                Button("Not farming") {
-                    draft.outingMood = nil
-                    draft.notFarming = true
-                }
-                ForEach(JournalOuting.Mood.allCases, id: \.self) { mood in
-                    Button(mood.title) {
-                        draft.outingMood = mood
-                        draft.notFarming = false
-                        draft.farmingSkipped = []
-                    }
-                }
-            } label: {
-                HStack {
-                    Text("I feel like").font(.system(.headline, design: .rounded))
-                    Text(draft.outingMood?.title ?? (draft.notFarming ? "not farming" : "making a plan"))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(OrbitPalette.honeyInk)
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 12))
-                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Visit mood")
-            .accessibilityValue(draft.outingMood?.title ?? (draft.notFarming ? "Not farming" : "Making a plan"))
+        } label: {
+            HStack {
+                Text(draft.notFarming ? "and I am" : "and I feel like").font(.system(.headline, design: .rounded))
+                Text(draft.outingMood?.title ?? (draft.notFarming ? "not farming" : "making a plan"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(OrbitPalette.honeyInk)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Visit mood")
+        .accessibilityValue(draft.outingMood?.title ?? (draft.notFarming ? "Not farming" : "Making a plan"))
+        .disabled(saved == nil)
+    }
+
+    @ViewBuilder private var moodDetails: some View {
+        if let saved {
             if draft.notFarming {
                 DisclosureGroup("Choose farming steps to leave out") {
                     Text("Choose from your open goals. The steps stay saved, and their time becomes available for this visit.")
@@ -493,11 +504,20 @@ private struct FirstMoveDetails<Controls: View>: View {
                 ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
             layout {
                 if exitSample != nil {
-                    ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
-                        Button(room.rawValue) { leavingSample = room }
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .accessibilityHint("Leave the sample and open your \(room.rawValue.lowercased()).")
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Menu("Leave sample") {
+                            ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
+                                Button(room.rawValue) { leavingSample = room }
+                            }
+                        }
+                        .frame(minHeight: 44)
+                    } else {
+                        ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
+                            Button(room.rawValue) { leavingSample = room }
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .accessibilityHint("Leave the sample and open your \(room.rawValue.lowercased()).")
+                        }
                     }
                 }
                 NavigationLink { askVisit(saved) } label: {
@@ -1061,7 +1081,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             visitClock = Date.now
         }
         .toolbar {
-            if let saved {
+            if showRoomChrome, let saved {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Add goal") { editing = PlayGoal(title: "") }
                         .accessibilityIdentifier("first-move-add-goal")
@@ -1219,9 +1239,21 @@ private struct FirstMoveDetails<Controls: View>: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
                     }
                 }
-                controls(saved?.plan.minutes)
+                planControl()
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                moodChoice.listRowBackground(Color.clear).listRowSeparator(.hidden)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        timeControl(saved?.plan.minutes).fixedSize(horizontal: true, vertical: false)
+                        moodMenu.fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        timeControl(saved?.plan.minutes)
+                        moodMenu
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14))
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                moodDetails.listRowBackground(Color.clear).listRowSeparator(.hidden)
                 compactVisitSources(at: now, showStatus: !wide)
                 Text("This visit").font(.system(.title3, design: .rounded, weight: .bold))
                     .accessibilityAddTraits(.isHeader)

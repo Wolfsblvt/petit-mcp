@@ -88,7 +88,7 @@ struct PlanetJournalView: View {
         let id = UUID()
         let orbit: CGRect
     }
-    private let phoneDockHeight: CGFloat = 56
+    private let phoneDockHeight: CGFloat = 48
     private let phoneDockInset: CGFloat = 16
     private let phoneDockPlanetTarget: CGFloat = 48
     private let phoneDockPlanetSize: CGFloat = 40
@@ -474,6 +474,8 @@ struct PlanetJournalView: View {
                 if !showingCard && !showingPlanetOverview {
                     orbitSharedScreenshots { bookScreenshotReview = .inbox }
                 }
+                orbitSproutButton(enabled: !loading && !importing)
+                    .environment(\.colorScheme, .dark)
             }
             .frame(width: wide ? min(size.width * 0.43, 520) : nil, height: wide ? nil : stackHeight)
             tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
@@ -761,14 +763,14 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func journalRoom(planets: [FirstMoveView.Planet],
+    private func journalRoom(planets: [FirstMoveView.Planet], showChrome: Bool = true,
                              openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil) -> some View {
         let openShared: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = openScreenshotReview.map { _ in
             { batch, planet in bookScreenshotReview = .shared(batch, planet, returnToInbox: false) }
         }
         return JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
                     pendingScreenshots: sharedScreenshotCount,
-                    screenshotsUnavailable: !loading && sharedPicturesUnavailable) {
+                    screenshotsUnavailable: !loading && sharedPicturesUnavailable, showChrome: showChrome) {
             sharedScreenshotList(planets: planets, openInBook: openShared)
         }
     }
@@ -810,6 +812,7 @@ struct PlanetJournalView: View {
         let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
         let pendingScreenshots: Int
         let screenshotsUnavailable: Bool
+        let showChrome: Bool
         @ViewBuilder let review: () -> Review
         @State private var showingReview = false
 
@@ -834,7 +837,8 @@ struct PlanetJournalView: View {
                     .padding(.horizontal, 12)
                     .accessibilityIdentifier("open-shared-journal-screenshots")
                 }
-                MemoryBookView(files: files, cards: cards, planets: planets, openScreenshotReview: openScreenshotReview)
+                MemoryBookView(files: files, cards: cards, planets: planets, openScreenshotReview: openScreenshotReview,
+                               showRoomChrome: showChrome)
             }
             .navigationTitle("My journal")
             .navigationDestination(isPresented: $showingReview, destination: review)
@@ -1366,9 +1370,9 @@ struct PlanetJournalView: View {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
-                              sharedDraft: todayDraft)
+                              sharedDraft: todayDraft, showRoomChrome: room == .today)
                     .tag(BookRoom.today)
-                journalRoom(planets: planets)
+                journalRoom(planets: planets, showChrome: room == .journal)
                     .tag(BookRoom.journal)
                 // The phone book already provides an import action in its navigation bar.
                 HomeShopView(screenshots: nil, receivesReminders: false)
@@ -1467,7 +1471,7 @@ struct PlanetJournalView: View {
         }
         .padding(.horizontal, phoneDockInset)
         .frame(height: phoneDockHeight)
-        .background(.regularMaterial)
+        .background(OrbitPalette.night)
         .offset(y: reduceMotion ? 0 : min(todayClosePull * 0.25, 18))
     }
 
@@ -1575,9 +1579,6 @@ struct PlanetJournalView: View {
                 } else if tookBackCard {
                     Text("Planet Card taken back. Your game sign-in is still on this device.")
                         .font(.footnote)
-                }
-                if bookNavigation {
-                    orbitSproutButton(enabled: canAskSprout)
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: cardReceipt?.reading.observedAt)
