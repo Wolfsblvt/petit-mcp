@@ -1007,11 +1007,38 @@ public actor PlayGoalJournal {
         }
         let text = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? previous?.note ?? ""
         if let previous, state == previous.state && text == previous.note { return previous }
-        let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text, reportedAt: .now)
+        let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text,
+                                   reportedAt: .now,
+                                   screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil)
         _ = try update(scope) { plan in
             plan.namedEntries = [entry] + plan.collectionNotes.filter { $0.id != entry.id }
         }
         return entry
+    }
+
+    /// Save a reviewed batch in one transaction. Other entries and existing clues stay with the planet.
+    @discardableResult
+    public func confirmLearnedDishes(_ dishes: [DishGuide.Dish], capturedAt: Date?, in scope: PlayGoalScope) throws -> Int {
+        let now = Date.now
+        guard scope.role != nil, !dishes.isEmpty, capturedAt.map({ $0 <= now }) ?? true else {
+            throw InputError.invalidCollectionNote
+        }
+        var saved = 0
+        _ = try update(scope) { plan in
+            var seen = Set<String>()
+            let additions = try dishes.compactMap { dish -> CollectionNote? in
+                guard let title = dish.name, !title.isEmpty else { throw InputError.invalidCollectionNote }
+                guard seen.insert(title.lowercased()).inserted else { return nil }
+                let previous = plan.collectionEntry(named: title, category: .dishes)
+                guard previous?.state != .discovered else { return nil }
+                return CollectionNote(category: .dishes, name: previous?.name ?? title, state: .discovered,
+                                      note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt)
+            }
+            saved = additions.count
+            let ids = Set(additions.map(\.id))
+            plan.namedEntries = additions + plan.collectionNotes.filter { !ids.contains($0.id) }
+        }
+        return saved
     }
 
     /// Add only the reviewed new names in one write. Never change an existing report or its clue.

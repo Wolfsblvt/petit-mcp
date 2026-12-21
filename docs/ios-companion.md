@@ -110,6 +110,8 @@ Layouts should adapt to normal iPhones, larger/folding displays and iPad. A wide
 
 Screenshot and share-sheet import can fill gaps the sources do not expose. Local OCR and on-device vision can apply confident, newer counts with visible changes and undo. Ask for review when item, quantity or capture time is uncertain. Distinguish automatic readings from player-confirmed counts and official observations. Optional cloud image analysis follows the same explicit provider/data choice as chat.
 
+Cooking book screenshots use the same iPhone and iPad import as other references. In a planet journal, save the picture as **Cooking book** and choose **Review learned recipes**. The app matches visible names on device using the public cooking guide. Confirm each card you can read. Saving learned recipes adds the confirmed entries to this planet’s collection for Sprout and keeps the capture date when known. Locked recipes can show published cookware and Chef Level when available. They stay out of the learned list and the wanted list.
+
 Widgets and App Intents can expose selected cached facts, saved plans and useful actions. They use the same core and truthful freshness rules; they do not imply an always-running agent.
 
 ## Complete tools with model-directed selection

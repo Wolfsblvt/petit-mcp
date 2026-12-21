@@ -1767,6 +1767,7 @@ struct ReviewMemoryPage: View {
         Form {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
             DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
+            RecipeBookReviewButton(scope: scope, page: page).disabled(hasChanges)
             SetupBagReviewButton(scope: scope, page: page).disabled(hasChanges)
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
