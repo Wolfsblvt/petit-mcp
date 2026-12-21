@@ -63,6 +63,13 @@ public struct ReferenceTable: Decodable, Sendable {
         }
     }
 
+    public struct VignetteLead: Identifiable, Sendable {
+        public let match: Match
+        public let name: String
+        public let creatures: [CreatureGuide.Creature]
+        public var id: String { match.id }
+    }
+
     private struct Section: Decodable, Sendable {
         struct Column: Decodable, Sendable {
             let key: String
@@ -130,6 +137,23 @@ public struct ReferenceTable: Decodable, Sendable {
                 guard !fields.isEmpty, Self.contains(query, in: fields.map { "\($0.id) \($0.label) \($0.value)" }.joined(separator: " ")) else { return nil }
                 return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id, fields: fields)
             }
+        }
+    }
+
+    /// Join published attractions to already matched catalogue IDs, never the player's names or notes.
+    public func vignetteLeads(for targets: [CreatureGuide.Creature]) -> [VignetteLead] {
+        guard !targets.isEmpty else { return [] }
+        let leads = matches().compactMap { match -> VignetteLead? in
+            guard let name = match.fields.first(where: { $0.id == "name" })?.value,
+                  let attractions = match.fields.first(where: { $0.id == "attracts" })?.items else { return nil }
+            let ids = Set(attractions.compactMap(\.ref))
+            let creatures = targets.filter { ids.contains($0.id) }
+            guard !creatures.isEmpty else { return nil }
+            return VignetteLead(match: match, name: name, creatures: creatures)
+        }
+        return leads.sorted {
+            if $0.creatures.count != $1.creatures.count { return $0.creatures.count > $1.creatures.count }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
 

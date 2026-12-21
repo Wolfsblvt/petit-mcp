@@ -3389,7 +3389,8 @@ struct JournalAnswerLinks: View {
             ForEach(outings, id: \.self) { selection in
                 NavigationLink(outingTitle(selection)) {
                     CreatureOutingView(journal: goals, scope: scope, sample: sample,
-                                       clue: selection.query, conditions: selection.conditions)
+                                       clue: selection.query, conditions: selection.conditions,
+                                       includeVignettes: selection.includeVignettes)
                 }
             }
         }

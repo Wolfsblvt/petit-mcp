@@ -262,6 +262,8 @@ On a Vignette entry, tap **Plan this setup** to add its published checklist to t
 
 Ask Sprout what you need for that setup, or tap **Find stops for selected items** while reviewing a setup goal or screenshot. This also works in your personal plan before you connect a planet. The report shows published Giftarium and temporary Glenn’s Goods prices for exact items. Giftarium totals show recorded shortages and the cost if unchecked pieces are missing. Check temporary offers in game before finishing the setup.
 
+When planning a creature outing, choose **Check Vignettes for these creatures** to see published setups that may attract creatures on your wanted list. Open a match for the materials and placement rules, or use **Plan this setup** to keep it. The comparison stays on your device. Check the setup and catch conditions in game.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.
