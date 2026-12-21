@@ -3188,9 +3188,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **hill, "since": "2026-02-04T08:00:00Z", "until": "2026-03-02T08:00:00Z"}}
                     pair = (await client.call_tool(**interval["params"])).structuredContent
                     pair["record_card_omnidex_progress"] = {"from": "16/25", "to": None}
+                    pair["profile_label_changes"] = [{"field": "planet", "from": "Fixture Cove", "to": "Fixture Bay"}]
                     await deliver(id=interval["id"], result={"structuredContent": pair})
                     await frame.get_by_text("Profile / Level · 3 → 2", exact=True).wait_for()
                     await frame.get_by_text("Record card · Omnidex progress · 16/25 → Not reported", exact=True).wait_for()
+                    await frame.get_by_text("Planet name · Fixture Cove → Fixture Bay", exact=True).wait_for()
                     await start_date.select_option("2026-03-03T08:00:00Z")
                     await compare_selected.click()
                     await frame.get_by_text("Choose an end reading after the start.", exact=True).wait_for()
