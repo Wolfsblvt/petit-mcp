@@ -1,5 +1,6 @@
 import PlanetCore
 import PlanetTools
+import os
 import SwiftUI
 import WebKit
 
@@ -225,19 +226,29 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
                                      allowed: @escaping @Sendable () -> Bool,
                                      readCard: @MainActor (PlanetReading.Role, @escaping @Sendable () async -> Bool) async throws -> PlanetReading) async throws -> [PlanetReading]? {
-        let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: allowed)
-        do {
-            try Task.checkCancellation()
-            guard await permit() else { throw CancellationError() }
-            let card = try await readCard(role, permit)
-            let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation, allowed: allowed)
-            if updated == nil { throw CancellationError() }
-            await journal.finishAutomaticCardCheck(for: role, generation: generation)
-            return updated
-        } catch {
-            await journal.finishAutomaticCardCheck(for: role, generation: generation,
-                                                   interrupted: Task.isCancelled || error is CancellationError)
-            throw error
+        // The WebKit reply runs in its own task, so it cannot observe the owning
+        // view/chat task's cancellation through Task.isCancelled.
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        let operationAllowed: @Sendable () -> Bool = {
+            allowed() && !cancelled.withLock { $0 }
+        }
+        let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: operationAllowed)
+        return try await withTaskCancellationHandler {
+            do {
+                try Task.checkCancellation()
+                guard await permit() else { throw CancellationError() }
+                let card = try await readCard(role, permit)
+                let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation, allowed: operationAllowed)
+                if updated == nil { throw CancellationError() }
+                await journal.finishAutomaticCardCheck(for: role, generation: generation)
+                return updated
+            } catch {
+                await journal.finishAutomaticCardCheck(for: role, generation: generation,
+                                                       interrupted: Task.isCancelled || error is CancellationError)
+                throw error
+            }
+        } onCancel: {
+            cancelled.withLock { $0 = true }
         }
     }
 
