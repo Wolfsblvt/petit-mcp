@@ -18,12 +18,13 @@ const market = {
 };
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
-                        cardStatus = "refreshed", cardDelay = 0, stallCard = false, requested = []} = {}) {
+                        cardStatus = "refreshed", cardDelay = 0, cardReadyAfter = 0, stallCard = false, requested = []} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
     const activated = new Set();
     let nextTab = 7;
+    let elapsed = 0;
     let sandbox;
     const event = name => ({
         addListener(callback) { actions[name] = callback; },
@@ -52,7 +53,9 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                     sandbox.location = new URL(openedPage);
                     return [{result: await options.func(...options.args)}];
                 }
+                if (!options.args) return [{result: false}];
                 calls.push(["read", options.target.tabId, options.args[0].uid]);
+                if (elapsed < cardReadyAfter) return [{result: {status: "no_card"}}];
                 if (adopt) {
                     tab.active = true;
                     for (const listener of activated) listener({tabId: tab.id});
@@ -98,7 +101,14 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     };
     sandbox = {
         chrome, URL, URLSearchParams, AbortSignal, clearTimeout, importScripts() {}, readDisplayedCard() {},
-        setTimeout: stallCard ? ((callback, ms) => setTimeout(callback, Math.min(ms, 20))) : setTimeout,
+        Date: cardReadyAfter ? {now: () => elapsed} : Date,
+        setTimeout(callback, ms) {
+            if (cardReadyAfter && ms === 750) {
+                elapsed += ms;
+                return setTimeout(callback, 0);
+            }
+            return setTimeout(callback, stallCard ? Math.min(ms, 20) : ms);
+        },
         async fetch(url, options) {
             calls.push(["fetch", url, options.method, options.redirect]);
             if (url === market.api + "/shop/home") {
@@ -150,6 +160,12 @@ test("a slow Card cannot delay an independently requested market reading", async
 test("a stalled Card injection records a failure and closes its inactive tab", async () => {
     const calls = await fixture({stallCard: true, requested: ["planet_card"]});
     assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "no_complete_observation"]]);
+});
+
+test("the Card and dependent check-in succeed when the planet takes 45 seconds to appear", async () => {
+    const calls = await fixture({cardReadyAfter: 45000, includeCheckIn: true});
+    assert.ok(calls.some(([operation, status]) => operation === "record" && status === "ok"));
+    assert.equal(calls.find(([operation]) => operation === "record_check_in")[1].status, "ok");
 });
 
 test("Starmigo keeps the home quote and the available board when the other board fails", async () => {

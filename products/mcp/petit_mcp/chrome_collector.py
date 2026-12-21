@@ -31,7 +31,7 @@ HOST = "com.wolfsblvt.petit_planet"
 SOURCE = "HoYoLAB Planet Card"
 READER_END = "\nreturn JSON.stringify(await readDisplayedCard(expectedRole));"
 MAX_MESSAGE = 1024 * 1024
-RELAY_WAIT_SECONDS = 75
+RELAY_WAIT_SECONDS = 120
 REQUESTS = {b"planet_card\n": "planet_card", b"market\n": "market", b"web_check_in\n": "web_check_in"}
 READ_FAILURES = {
     "browser_in_use": "browser_in_use",

@@ -5,6 +5,9 @@ const nativeHost = "com.wolfsblvt.petit_planet";
 const alarmName = "read-planet-card";
 const tabWaitMs = 24000;
 const injectionWaitMs = 6500;
+// The game record sometimes renders its account selection well after page load.
+const cardTabWaitMs = 60000;
+const cardInjectionWaitMs = 15000;
 const pending = new Map();
 let refreshPort;
 
@@ -18,13 +21,13 @@ function isPage(value, expected) {
     }
 }
 
-async function injectBefore(deadline, request) {
+async function injectBefore(deadline, request, waitMs = injectionWaitMs) {
     let timer;
     try {
         return await Promise.race([
             chrome.scripting.executeScript(request),
             new Promise(resolve => {
-                timer = setTimeout(() => resolve([]), Math.min(injectionWaitMs, Math.max(0, deadline - Date.now())));
+                timer = setTimeout(() => resolve([]), Math.min(waitMs, Math.max(0, deadline - Date.now())));
             })
         ]);
     } finally {
@@ -34,7 +37,8 @@ async function injectBefore(deadline, request) {
 
 async function readTab(page, reader, args, retry, findLogin) {
     const tab = await chrome.tabs.create({url: page, active: false});
-    const deadline = Date.now() + tabWaitMs;
+    const isCard = page === cardPage;
+    const deadline = Date.now() + (isCard ? cardTabWaitMs : tabWaitMs);
     let handedOver = tab.active;
     const activated = ({tabId}) => {
         if (tabId === tab.id) handedOver = true;
@@ -48,7 +52,7 @@ async function readTab(page, reader, args, retry, findLogin) {
                 if (current.status === "complete") {
                     const [injection] = await injectBefore(deadline, {
                         target: {tabId: tab.id}, func: reader, args
-                    });
+                    }, isCard ? cardInjectionWaitMs : injectionWaitMs);
                     if (handedOver || (await chrome.tabs.get(tab.id)).active) return {status: "browser_in_use"};
                     if (!injection) return {status: "no_complete_observation"};
                     const result = injection?.result;
