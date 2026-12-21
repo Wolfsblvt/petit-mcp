@@ -132,6 +132,27 @@ public struct DishGuide: Sendable {
 
     let dishes: [Dish]
 
+    /// Return exact visible titles only when the public guide identifies one recipe.
+    public func recipeBookMatches(_ lines: [String]) -> [Dish] {
+        let visible = Set(lines.map(Self.recipeNameKey))
+        var matches: [String: [String: Dish]] = [:]
+        for dish in dishes {
+            guard let name = dish.name, !name.isEmpty else { continue }
+            let key = Self.recipeNameKey(name)
+            if visible.contains(key) { matches[key, default: [:]][dish.id] = dish }
+        }
+        var seen = Set<String>()
+        return lines.compactMap { line in
+            let key = Self.recipeNameKey(line)
+            guard seen.insert(key).inserted, let matches = matches[key], matches.count == 1 else { return nil }
+            return matches.values.first
+        }
+    }
+
+    private static func recipeNameKey(_ name: String) -> String {
+        name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+
     fileprivate func matching(chefLevel: Int?, cookware: String?, ingredient: CookingIngredient?) -> [Dish] {
         var seen = Set<String>()
         return dishes.filter { dish in

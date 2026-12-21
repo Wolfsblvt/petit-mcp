@@ -12,7 +12,18 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     public let state: State
     public let note: String
     public let reportedAt: Date
+    public let screenshotCapturedAt: Date?
     public var id: String { category.rawValue + "/" + name.lowercased() }
+
+    public init(category: Category, name: String, state: State, note: String, reportedAt: Date,
+                screenshotCapturedAt: Date? = nil) {
+        self.category = category
+        self.name = name
+        self.state = state
+        self.note = note
+        self.reportedAt = reportedAt
+        self.screenshotCapturedAt = screenshotCapturedAt
+    }
 
     /// Use the same literal text search for the notes screen and the local assistant.
     public func matches(_ query: String) -> Bool {
@@ -22,7 +33,8 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
 
     public var description: String {
         let detail = note.isEmpty ? "" : "\n" + note
-        return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + detail
+        let capture = screenshotCapturedAt.map { " · Screenshot captured " + $0.ISO8601Format() } ?? ""
+        return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + capture + detail
     }
 
     public var wantedAdvice: String {

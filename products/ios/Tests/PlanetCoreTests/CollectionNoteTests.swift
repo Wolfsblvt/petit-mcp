@@ -4,6 +4,48 @@ import PlanetTools
 import XCTest
 
 final class CollectionNoteTests: XCTestCase {
+    func testReviewedRecipeScreenshotKeepsCaptureTimeAndExistingWantedClue() async throws {
+        let guide = DishGuide(dishes: [
+            .init(id: "recipe.1", name: "Pear Tart", slug: "pear-tart", level: 2, cookware: "Oven"),
+            .init(id: "recipe.2", name: "Soup", slug: "soup", level: 2, cookware: "Pot"),
+            .init(id: "recipe.3", name: "Soup", slug: "other-soup", level: 3, cookware: "Pot"),
+            .init(id: "recipe.4", name: "Tea", slug: "tea", level: 1, cookware: nil)
+        ])
+        let reading = ScreenshotText(lines: ["Cooking book", "Pear  Tart", "Soup", "Unknown Card", "TEA", "TeA"])
+        XCTAssertEqual(reading.suggestedSubject, .cookingBook)
+        let matched = guide.recipeBookMatches(reading.snippets)
+        XCTAssertEqual(matched.map(\.id), ["recipe.1", "recipe.4"])
+
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "2", server: "fixture"))
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCollection("Pear Tart", category: .dishes, state: .wanted,
+                                               note: "Check the oven", replacing: nil, in: scope)
+        let captured = Date(timeIntervalSince1970: 1_767_225_600)
+        let selected = Array(matched.prefix(1))
+        let saved = try await journal.confirmLearnedDishes(selected, capturedAt: captured, in: scope)
+        let repeated = try await journal.confirmLearnedDishes(selected, capturedAt: nil, in: scope)
+        XCTAssertEqual(saved, 1)
+        XCTAssertEqual(repeated, 0)
+        let plan = try await journal.read(scope)
+        let entry = try XCTUnwrap(plan.collectionNotes.first)
+        XCTAssertEqual(entry.state, .discovered)
+        XCTAssertEqual(entry.note, "Check the oven")
+        XCTAssertEqual(entry.screenshotCapturedAt, captured)
+        XCTAssertEqual(plan.collectionNotes.count, 1)
+        let otherPlan = try await journal.read(other)
+        XCTAssertTrue(otherPlan.collectionNotes.isEmpty)
+        let roundTrip = try JSONDecoder().decode(CollectionNote.self, from: JSONEncoder().encode(entry))
+        XCTAssertEqual(roundTrip, entry)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        let result = try await tools.perform("list_collection_entries", argumentsJSON: #"{"category":"dishes","state":"discovered"}"#)
+        XCTAssertTrue(result.contains("Pear Tart"))
+        XCTAssertTrue(result.contains(captured.ISO8601Format()))
+        XCTAssertFalse(result.contains("Tea"))
+        await session.close()
+    }
+
     func testWantedSuggestionUsesPlayerNamesAndLeavesTheCardAlone() async throws {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)

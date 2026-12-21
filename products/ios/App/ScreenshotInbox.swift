@@ -175,6 +175,20 @@ struct ScreenshotInbox: View {
                             Text("Or drop pictures here").foregroundStyle(.secondary)
                             #if targetEnvironment(simulator)
                             let arguments = ProcessInfo.processInfo.arguments
+                            if arguments.contains("-ImportRecipeBook") {
+                                Button("Use sample cooking book") {
+                                    let content = VStack(alignment: .leading, spacing: 28) {
+                                        Text("Cooking book").font(.system(size: 44, weight: .bold))
+                                        Text("Sample Garden Loaf")
+                                        Text("Sample Wheat Crackers")
+                                    }
+                                    .font(.system(size: 36)).foregroundStyle(.black)
+                                    .padding(42).background(.white)
+                                    let renderer = ImageRenderer(content: content)
+                                    renderer.scale = 2
+                                    if let data = renderer.uiImage?.pngData() { accept([.pasted(data)]) }
+                                }
+                            }
                             if arguments.contains("-ImportMoments"),
                                let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
                                let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
@@ -841,6 +855,7 @@ private struct ScreenshotCard: View {
                         JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
                     }
                     DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
+                    RecipeBookReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
                     SetupBagReviewButton(scope: scope, page: saved)
                     Button("Review journal page") { editing = saved }
                     Button("Undo page") { forget(saved) }
@@ -907,6 +922,7 @@ private struct ScreenshotCard: View {
         if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if item.subject == .quest { Text("Keep the objective as a clue. Check completion in the game.") }
         if item.subject == .taskBoard { Text("Save the picture, then review which tasks are still open.") }
+        if item.subject == .cookingBook { Text("Save the picture, then confirm the recipes you’ve learned.") }
         if item.subject == .tradingRack { Text("Keep the pictured listing for reference. Check the rack for current stock before traveling.") }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
@@ -1066,6 +1082,143 @@ struct ScreenshotNoteSuggestion: View {
 }
 
 /// Read a filed setup screenshot and compare its visible requirements with this planet's dated reports.
+struct RecipeBookReviewButton: View {
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    var recognizedLines: [String]? = nil
+    @State private var reviewing = false
+
+    var body: some View {
+        if scope.role != nil, page.allowsRecall, page.title == ScreenshotText.Subject.cookingBook.journalTitle,
+           page.pictures.count == 1, let key = page.pictures.first {
+            Button("Review learned recipes") { reviewing = true }
+                .sheet(isPresented: $reviewing) {
+                    NavigationStack {
+                        RecipeBookReview(scope: scope, page: page, key: key, recognizedLines: recognizedLines)
+                            .navigationTitle("Review recipes")
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = false } }
+                            }
+                    }
+                }
+        }
+    }
+}
+
+private struct RecipeBookReview: View {
+    enum Mark: String, CaseIterable {
+        case unknown = "Unclear"
+        case learned = "Learned"
+        case locked = "Locked"
+    }
+
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    let key: String
+    let recognizedLines: [String]?
+    @State private var preview: CGImage?
+    @State private var dishes: [DishGuide.Dish]?
+    @State private var marks: [String: Mark] = [:]
+    @State private var problem: String?
+    @State private var attempt = 0
+    @State private var savedCount: Int?
+    @State private var saving = false
+
+    private var learned: [DishGuide.Dish] { dishes?.filter { marks[$0.id] == .learned } ?? [] }
+
+    var body: some View {
+        List {
+            if let preview {
+                Image(uiImage: UIImage(cgImage: preview)).resizable().scaledToFit()
+                    .accessibilityLabel("Your cooking book screenshot")
+                Text(page.happenedAt.map { "Captured " + $0.formatted() } ?? "Capture time unknown")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let dishes {
+                if dishes.isEmpty {
+                    Text("No recipe names matched. Try a screenshot with readable recipe names.")
+                } else {
+                    Section {
+                        ForEach(dishes) { dish in
+                            VStack(alignment: .leading) {
+                                Text(dish.name ?? "")
+                                Picker("Mark for " + (dish.name ?? "recipe"), selection: mark(for: dish)) {
+                                    ForEach(Mark.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                }
+                                .pickerStyle(.segmented)
+                                .accessibilityIdentifier("recipe-mark-" + dish.id)
+                                .disabled(saving || savedCount != nil)
+                                if marks[dish.id] == .locked {
+                                    Text(dish.conditions).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Visible recipes")
+                    } footer: {
+                        Text("Check the marks in your picture. Sprout can use recipes you confirm as learned. Locked and unclear recipes stay unsaved.")
+                    }
+                    if let savedCount {
+                        Text(savedCount == 0 ? "These recipes were already in your journal." : "Learned recipes saved to this planet.")
+                    } else {
+                        Button("Save learned recipes") { save() }.disabled(learned.isEmpty || saving)
+                    }
+                }
+            } else if problem == nil {
+                ProgressView("Matching visible names…")
+            }
+            if let problem {
+                Text(problem).foregroundStyle(.secondary)
+                if dishes == nil { Button("Try again") { attempt += 1 } }
+            }
+        }
+        .task(id: attempt) { await load() }
+        .interactiveDismissDisabled(saving)
+    }
+
+    private func mark(for dish: DishGuide.Dish) -> Binding<Mark> {
+        Binding(get: { marks[dish.id] ?? .unknown }, set: { marks[dish.id] = $0 })
+    }
+
+    private func load() async {
+        problem = nil
+        do {
+            let original = try await MemoryBook.device.picture(key, on: page, in: scope, forAssistant: true)
+            preview = try MemoryBook.preview(original, pixels: 1200)
+            let lines: [String]
+            if let recognizedLines { lines = recognizedLines }
+            else { lines = try await ScreenshotText.read(original).snippets }
+            let guide: DishGuide
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-ImportRecipeBook") { guide = .sample }
+            else { guide = try await RecipeGuide.shared.dishGuide() }
+            #else
+            guide = try await RecipeGuide.shared.dishGuide()
+            #endif
+            try Task.checkCancellation()
+            dishes = guide.recipeBookMatches(lines)
+        } catch is CancellationError {
+            return
+        } catch {
+            problem = "Couldn’t read this picture or the recipe guide. Try again."
+        }
+    }
+
+    private func save() {
+        let reviewed = learned
+        saving = true
+        problem = nil
+        Task {
+            defer { saving = false }
+            do {
+                savedCount = try await PlayGoalJournal.device.confirmLearnedDishes(reviewed, capturedAt: page.happenedAt, in: scope)
+            } catch {
+                problem = "Couldn’t save the learned recipes. Try again."
+            }
+        }
+    }
+}
+
 struct SetupBagReviewButton: View {
     let scope: PlayGoalScope
     let page: MemoryPage
