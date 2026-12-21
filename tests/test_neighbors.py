@@ -9,6 +9,32 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_reported_bond_uses_only_the_next_requirement_for_the_exact_neighbor(self):
+        resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
+        columns = [{"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}]
+        rows = [
+            {"neighbor": [{"ref": "neighbor.13"}], "level": 3, "memo": {"eng": "Other Memo"}},
+            {"neighbor": [{"ref": "neighbor.1"}], "level": 3, "memo": {"eng": "Sample Memo", "deu": "Beispielnotiz"}},
+            {"neighbor": [{"ref": "neighbor.1"}], "level": 5, "memo": {"eng": "Later Memo"}},
+        ]
+        table = {"sections": [{"id": "bond-memos", "columns": columns, "rows": rows}]}
+        with patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {
+                "status": "ok", "source": "fixture", "data": resident}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
+                    "status": "ok", "source": "fixture", "data": table}) as fetch:
+            request = {"slug": "aster", "language": "deu"}
+            _, basic = await server.mcp.call_tool("plan_neighbor_visit", request)
+            self.assertNotIn("next_bond", basic)
+            fetch.assert_not_awaited()
+            _, plan = await server.mcp.call_tool("plan_neighbor_visit", {**request, "bond_level": 2})
+            fetch.assert_awaited_once_with("/datasets/bond-levels", langs="deu,eng")
+            _, gap = await server.mcp.call_tool("plan_neighbor_visit", {**request, "bond_level": 3})
+
+        self.assertEqual(plan["next_bond"]["requirements"], ["Beispielnotiz"])
+        self.assertEqual(plan["next_bond"]["target_bond_level"], 3)
+        self.assertEqual(gap["next_bond"]["status"], "no_listed_requirement")
+        self.assertEqual(gap["next_bond"]["requirements"], [])
+
     async def test_source_categories_compare_public_candidates_without_assigning_a_reaction(self):
         entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster", "extra": [
             {"label": {"eng": "Also likes"}, "value": {"eng": "Grilled dishes, Black", "deu": "Grillgerichte, Schwarz"}},

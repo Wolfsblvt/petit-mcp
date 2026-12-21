@@ -521,12 +521,18 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict[str, Any]:
+async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
+                              bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
     """Look up birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available. Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
     Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
-    unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
-    return await neighbors.visit(slug, language, candidates)
+    unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal.
+    Pass bond_level only from the player or their screenshot to look up the published requirement for the next level."""
+    plan = await neighbors.visit(slug, language, candidates)
+    if bond_level is not None and plan["status"] == "ok" and not sample_active.get():
+        if neighbor_id := plan["neighbor"].get("id"):
+            plan["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, bond_level, language)
+    return plan
 
 
 @mcp.tool(title="Compare gifts for a Neighbor", annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
