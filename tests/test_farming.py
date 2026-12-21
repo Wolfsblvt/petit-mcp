@@ -23,7 +23,13 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
                  "favors": [fertilizer]},
                 {"material": "Fish", "adds": "Growth", "favors": [{"name": "Different fertilizer"}]}]},
         ]}
-        crops = {"sections": [{"id": "crops", "rows": [{"crop": wheat, "seed": [{"name": "Wheat Seed"}]}]}]}
+        crops = {"sections": [
+            {"id": "crops", "rows": [{"crop": wheat, "seed": [{"name": "Wheat Seed"}], "limit": 20}]},
+            {"id": "wheat", "title": wheat, "rows": [
+                {"grade": "Radiant Crown", "item": [aqua], "sell": 225,
+                 "plant": [{"name": "Sample Aqua Plant"}]},
+                {"grade": "Radiant Crown", "item": [red], "sell": 270, "market_low": 135, "market_high": 540}]},
+        ]}
 
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {
                 "status": "ok", "data": guide if path == "/datasets/farming" else crops}) as lookup:
@@ -32,6 +38,13 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
             _, base = await server.mcp.call_tool("plan_crop_care", {**args, "crop": "Wheat"})
         self.assertEqual(answer["crop"]["name"], "Weizen")
         self.assertEqual(answer["crop"]["seeds"], [{"name": "Wheat Seed"}])
+        self.assertEqual(answer["crop"]["listed_seed_purchase_limit"], 20)
+        harvest, = answer["crop"]["harvest_reference"]
+        self.assertEqual(harvest["item"]["ref"], "forage.10")
+        self.assertEqual(harvest["base_sell_dough"], 225)
+        self.assertIsNone(harvest["greenmarket_high_dough"])
+        self.assertEqual(harvest["mature_plants"], [{"name": "Sample Aqua Plant"}])
+        self.assertEqual([row["base_sell_dough"] for row in base["crop"]["harvest_reference"]], [225, 270])
         variant, = answer["radiant_variants"]
         self.assertEqual((variant["variants"][0]["ref"], variant["nearby_plant_color"],
                           variant["base_weight"], variant["weight_with_color"]), ("forage.10", "Grün", 0, 40))
