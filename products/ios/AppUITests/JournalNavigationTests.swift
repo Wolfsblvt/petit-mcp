@@ -6067,7 +6067,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000096"
         let region = "test_region"
-        let savedCard = "saved-card-\(uid)-\(region)"
+        let savedCard = "Open saved Planet Card"
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Quiet Landing", instant: "2026-12-01T10:00:00Z", dishes: 5)
         app.launch()
@@ -6080,7 +6080,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Lantern Landing", instant: "2026-12-02T10:00:00Z", dishes: 7)
         app.launch()
-        openJournalRow(savedCard, in: app)
+        openJournalSheetRow(savedCard, in: app)
         openJournalRow("Chat on this device", in: app)
         let refresh = app.buttons["Refresh Planet Card"].firstMatch
         XCTAssertTrue(refresh.waitForExistence(timeout: 10), app.debugDescription)
