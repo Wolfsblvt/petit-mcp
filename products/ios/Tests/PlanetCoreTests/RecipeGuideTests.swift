@@ -227,6 +227,17 @@ final class RecipeGuideTests: XCTestCase {
         await personalSession.close()
     }
 
+    func testRecipeKeepsItsTeacherAndCookwareMemoAsSeparateClues() throws {
+        let payload = #"""
+        {"id":"recipe.72","slug":"sample-tart","name":{"eng":"Sample Tart"},
+         "dish":{"cookware":{"eng":"Oven"},"source":{"type":"neighbor","neighbor":{"name":{"eng":"Sample Teacher"}}}}}
+        """#
+        let recipe = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data(payload.utf8))
+        XCTAssertEqual(recipe.station, "Oven")
+        XCTAssertEqual(recipe.cookwareMemo, "Try Out New Kitchen Appliances")
+        XCTAssertEqual(recipe.neighborTeacher, "Sample Teacher")
+    }
+
     func testShoppingCombinesOnlyExactGapsAfterSavingAndPacking() async throws {
         let egg = #"{"id":"forage.31","name":{"eng":"Egg"}}"#
         let milk = #"{"id":"forage.32","name":{"eng":"Milk"}}"#
