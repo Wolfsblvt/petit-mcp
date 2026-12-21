@@ -7,12 +7,15 @@ const AsyncFunction = (async () => {}).constructor;
 const read = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", source);
 const readExisting = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole",
     source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true)"));
+const readWithCheckIn = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", "checkIn",
+    source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true, checkIn)"));
 const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
 async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {}, reused = false,
-                      residents = [], npcs, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
+                      residents = [], npcs, checkIn, eventDenied = false, changeDuringEvent = false, authDenied = false,
+                      eventFailure = false, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
     card.querySelectorAll = selector => {
@@ -28,6 +31,19 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
     })));
     const calls = [];
     async function fetch(url, options) {
+        if (typeof url === "string") {
+            calls.push(url);
+            assert.equal(url, "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info?act_id=fixture&lang=en-us");
+            assert.equal(options.method, "GET");
+            assert.equal(options.credentials, "include");
+            assert.equal(options.redirect, "error");
+            assert.equal(options.cache, "no-store");
+            assert.equal(options.headers["x-rpc-signgame"], "hyg");
+            if (changeDuringEvent) displayed = "200000002";
+            if (eventFailure) throw new Error("network unavailable");
+            return {ok: true, json: async () => ({retcode: eventDenied ? -100 : 0,
+                data: {is_sign: false, total_sign_day: 4, secret: "omit"}})};
+        }
         calls.push(url.href);
         assert.deepEqual([...url.searchParams.keys()].sort(), ["region", "uid"]);
         assert.equal(options.redirect, "error");
@@ -37,9 +53,10 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         const data = url.pathname.endsWith("/index")
             ? {codex, npc_list: npcs}
             : {main_land_name: "  Pebble  ", galaxy_name: "Little Dipper", nickname: "private name", level: "24", ...profile};
-        return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
+        return {ok: true, json: async () => ({retcode: authDenied ? -100 : declined ? -1 : 0, data})};
     }
-    const result = await (reused ? readExisting : read)(origin, document, {getEntriesByType: () => resources}, fetch, expectedRole);
+    const result = await (checkIn ? readWithCheckIn : reused ? readExisting : read)(
+        origin, document, {getEntriesByType: () => resources}, fetch, expectedRole, checkIn);
     return {result: JSON.parse(result), calls};
 }
 
@@ -77,6 +94,28 @@ test("an already-open page only contributes its roster when the fresh index matc
     assert.equal(changed.result.reading.facts.neighbors, undefined);
     assert.equal(changed.result.reading.facts.profile.level, 24);
     assert.equal(changed.result.reading.facts.omnidex.collected, 7);
+});
+
+test("the selected Card reads the exact check-in event using its own document", async () => {
+    const checkIn = {page: "https://act.hoyolab.com/planet/mx-community/signin/index.html#/pages/index?act_id=fixture&biz=planet",
+        info: "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info", event: "fixture"};
+    const expectedRole = {uid, server: "test_region"};
+    const options = {checkIn, expectedRole};
+    const {result, calls} = await visit(options);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(result.checkIn, {status: "ok", checked_in: false, days_claimed: 4});
+    assert.equal((await visit({...options, eventDenied: true})).result.checkIn.status, "sign_in_required");
+    assert.equal((await visit({...options, eventFailure: true})).result.checkIn.status, "no_complete_observation");
+    assert.equal((await visit({...options, changeDuringEvent: true})).result.status, "card_changed");
+    const wrong = await visit({...options, expectedRole: {uid, server: "other_region"}});
+    assert.equal(wrong.result.status, "different_planet");
+    assert.equal(wrong.calls.length, 0);
+    const denied = await visit({...options, authDenied: true});
+    assert.equal(denied.result.status, "sign_in_required");
+    assert.equal(denied.calls.length, 1);
+    const badEvent = await visit({...options, checkIn: {...checkIn, event: "different"}});
+    assert.equal(badEvent.result.checkIn.status, "no_complete_observation");
+    assert.equal(badEvent.calls.length, 2);
 });
 
 test("the reviewed card contains the displayed role and only supported progress", async () => {
