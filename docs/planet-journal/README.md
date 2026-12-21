@@ -229,6 +229,8 @@ Open **Game guides**, choose a suggested question or submit a public gameplay se
 
 For future crop rotations or seasons, open **Seasons and crop calendar** from Game guides or **Upcoming crop rotations** under Crop care. Choose the in-game date. The calendar shows the windows that overlap that day and the following rotations. Times are game-server times. Check the actual Greenmarket bids before selling.
 
+In **Crop care**, choose a crop for its published yield and pest risk thresholds. Enter your Farming Skill to see the goal, rewards, and listed unlocks for the next level. Sprout can use the same guide when you ask about the crop. Check your plot in game for its current conditions. [Miracle Parade farming guide](https://miracleparade.com/data/farming)
+
 Open **Event deadlines** in Game guides or **Check event deadlines** in the play plan to see the published events in order of their closing dates, followed by until-claimed and future events. Timing notes from the event listing appear when available. Sprout can look up the same event calendar. Preserve the offset when the source supplies one, and check the original announcement and in-game eligibility before relying on a deadline.
 
 Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
