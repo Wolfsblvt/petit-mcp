@@ -23,6 +23,16 @@ COLLECTOR_RECONNECT = (
 
 def refresh_recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
     """Explain what to check for a known source and refresh outcome."""
+    if status in {"page_load_timed_out", "reader_timed_out"}:
+        page = COLLECTOR_PAGES.get(source, "the official page")
+        stage = "page loading" if status == "page_load_timed_out" else "reading the page"
+        return (f"The collector timed out during {stage} for {page}. Check for a newer attempt before retrying. "
+                "Use the saved reading date until a new reading arrives.")
+    if source == "planet_card" and status in {"card_not_displayed", "card_region_unavailable"}:
+        detail = ("The selected Card did not appear" if status == "card_not_displayed" else
+                  "The Card appeared but its region could not be verified")
+        return (f"{detail} on the collector. Check the official Card in regular Chrome and use the saved date "
+                "until a complete reading arrives.")
     if source == "planet_card" and status == "no_complete_observation":
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB Planet Card {where} and check the selected planet and region. "
