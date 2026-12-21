@@ -56,9 +56,13 @@
       byId("open-check-in").hidden = !hostCapabilities.openLinks;
       byId("open-check-in").onclick = openCheckIn;
       byId("check-in-link-feedback").hidden = true;
-      byId("account-status").textContent = today
-        ? `You ${today.checked_in ? "checked" : "haven’t checked"} in today.`
-        : "Today’s check-in status is unknown.";
+      let accountStatus = "Today’s check-in status is unknown.";
+      if (today) {
+        accountStatus = `You ${today.checked_in ? "checked" : "haven’t checked"} in today.`;
+      } else if (saved) {
+        accountStatus = saved.checked_in ? "Checked in at your last reading." : "Not checked in at your last reading.";
+      }
+      byId("account-status").textContent = accountStatus;
       const count = byId("claim-count");
       count.hidden = !today;
       count.textContent = today ? today.days_claimed + " claimed this month · Read " + seenAt(report.observed_at) : "";
@@ -67,8 +71,7 @@
       byId("check-in-warning").textContent = warning ? "Web check-in refresh failed. " + warning.action : "";
       byId("last-reading").hidden = !saved || Boolean(today);
       byId("last-reading").textContent = saved
-        ? "Saved " + seenAt(saved.observed_at) + (saved.checked_in ? " · Checked in then" : " · Not checked in then")
-          + " · " + saved.days_claimed + " claimed" : "";
+        ? "Read " + seenAt(saved.observed_at) + " · " + saved.days_claimed + " claimed then" : "";
       const past = byId("history");
       past.open = false;
       past.hidden = !history?.length;

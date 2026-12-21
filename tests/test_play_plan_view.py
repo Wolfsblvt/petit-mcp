@@ -3875,7 +3875,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     count = frame.get_by_label("Claims this month", exact=True)
                     await frame.get_by_text("How many have you claimed?").wait_for()
                     assert await count.input_value() == ""
-                    await frame.get_by_role("heading", level=1, name="Today’s check-in status is unknown.").wait_for()
+                    await frame.get_by_role("heading", level=1, name="Checked in at your last reading.").wait_for()
                     await frame.get_by_text("Web check-in refresh failed. Sign back in to HoYoLAB.").wait_for()
                     open_check_in = frame.get_by_role("button", name="Open HoYoLAB check-in")
                     await open_check_in.click()
@@ -3906,8 +3906,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                                 "estimate": True, "count_observed_at": observed, "reward": calendar[2]}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": estimate})
                     await frame.get_by_text("Claim 3 · Next in sequence from the saved count (estimate)").wait_for()
-                    await frame.get_by_text("Checked in then", exact=False).wait_for()
-                    await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
+                    await frame.get_by_text("2 claimed then", exact=False).wait_for()
+                    await frame.get_by_text("Checked in at your last reading.").wait_for()
                     live = {**report, "today": {"checked_in": True, "days_claimed": 1},
                             "next_reward": {"days_claimed": 1, "count_source": "live_status", "reward": calendar[1]}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": live})
@@ -3950,12 +3950,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     read = await page.evaluate("requests.shift()")
                     assert read["params"]["name"] == "get_web_check_in"
                     updated = {**refreshable, "last_browser_reading": {"observed_at": refreshed_at,
-                               "days_claimed": 3, "checked_in": True}, "refresh_warnings": {},
+                               "days_claimed": 3, "checked_in": False}, "refresh_warnings": {},
                                "next_reward": {**estimate["next_reward"], "days_claimed": 3}}
                     await deliver(id=read["id"], result={"structuredContent": updated})
                     await frame.get_by_text("New check-in reading saved.", exact=True).wait_for()
                     await frame.get_by_text("Claim 3 · 2 more check-ins from your count").wait_for()
                     await frame.get_by_text("3 claimed", exact=False).wait_for()
+                    await frame.get_by_role("heading", level=1, name="Not checked in at your last reading.").wait_for()
                     assert await count.input_value() == "1"
                     assert await wanted.input_value() == "Tea"
                     assert await open_check_in.is_visible()

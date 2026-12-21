@@ -72,7 +72,7 @@ def saved_check_in(book: Journal) -> dict | None:
         return checkin.saved(db)
 
 
-def connection_status(directory: Path, *, include_section_dates: bool = False) -> dict:
+def connection_status(directory: Path, *, include_section_dates: bool = False, include_web_status: bool = False) -> dict:
     """Summarize private observations and separate local and upstream refresh receipts."""
     book = Journal(directory / "companion.sqlite3")
     roles = book.saved_roles() if book.path.is_file() else []
@@ -146,6 +146,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
             reconnect.append({"attempts": name, "sources": signed_out, "action": action})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream, **observations, "local_refresh": local,
+            **({"web_check_in_reading": web} if include_web_status and web is not None else {}),
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
             "refresh_options": refresh,
             **({"reconnect_actions": reconnect} if reconnect else {}),
@@ -186,6 +187,8 @@ def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
                      for server, uid in (key.split("/", 1) for key in advanced)]
         else:
             calls = [{"tool": "get_web_check_in", "arguments": {}}]
+            if reading := status.get("web_check_in_reading"):
+                answer["reading"] = reading
         return {**answer, "status": "refreshed", "readings_to_open": calls}
     return {**answer, "status": "refresh_unconfirmed",
             "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}
@@ -205,7 +208,7 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
                 "action": "The collector did not receive this request. Check the collector and use dated readings."}
     deadline = asyncio.get_running_loop().time() + wait_seconds
     while True:
-        status = connection_status(directory)
+        status = connection_status(directory, include_web_status=source == "web_check_in")
         answer = refresh_progress(before, status, source)
         if answer["status"] != "refresh_unconfirmed":
             return answer

@@ -236,6 +236,7 @@ def get_saved_planet(uid: str | None = None, server: str | None = None, complete
 async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict[str, Any]:
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
+    For a refreshed web check-in, use reading to report whether HoYoLAB showed a claim at that observation time.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.
     With partial market results, skip missing_boards. For an unconfirmed refresh, check get_connection_status for
     new timestamps before retrying. The collector may still be working unless finished_at marks a completed visit.
@@ -263,8 +264,10 @@ async def _refresh_in_browser(directory: Path, source: str) -> dict:
         before = reading_times(connection_status(directory), source)
         result = await refresh_once(directory, channel, source)
         if result["status"] == "refreshed":
-            return {**result, **refresh_progress(before, connection_status(directory), source),
-                    "read_with": reader}
+            status = connection_status(directory, include_web_status=source == "web_check_in")
+            # Report the reading that actually reached the journal, rather than the browser attempt.
+            result.pop("reading", None)
+            return {**result, **refresh_progress(before, status, source), "read_with": reader}
     if result.get("action"):
         return result
     actions = {"not_connected": "Use petit-connect on the collector host.",
@@ -386,7 +389,8 @@ async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0
                            days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
     reward, use a player count, live status or a dated same-month browser estimate, in that order.
-    Refresh web_check_in first for current status. Never claims rewards."""
+    Refresh web_check_in first for current status. Use the dated browser reading to answer as of that observation
+    when only the browser collector is connected. Never claims rewards."""
     book = journal()
     browser = saved_check_in(book)
     overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
