@@ -1,211 +1,180 @@
-    <section id="card" hidden>
-      <header class="gift-intro gift-opening">
-        <p id="gift-neighbor" class="label"></p>
-        <h1 id="gift-best"></h1>
-        <p id="gift-date" class="source"></p>
-        <p class="source">Check your bag and Starcove before gifting.</p>
+    <section id="card" class="inline-gift-card" hidden>
+      <header class="inline-gift-header">
+        <p id="gift-neighbor"></p>
+        <p id="gift-birthday"></p>
       </header>
-      <h2 id="gift-list-title">Listed gifts</h2>
-      <div id="gift-list" class="gift-grid"></div>
-      <div class="options">
-        <button id="gift-more" type="button" hidden>Show all listed gifts</button>
-        <button id="gift-retry" type="button" hidden>Check catalogue again</button>
+      <h1 id="gift-answer"></h1>
+      <p id="gift-date" class="source"></p>
+      <ol id="gift-list" class="inline-gift-list" aria-label="Gift comparison"></ol>
+      <div id="gift-clues" class="inline-gift-clues source" hidden></div>
+      <p id="gift-reason" class="inline-gift-reason" hidden></p>
+      <p id="gift-feedback" class="source" role="status" hidden></p>
+      <div class="inline-gift-actions">
+        <button id="gift-action" class="goal-choice" type="button" hidden></button>
+        <button id="gift-undo" class="goal-choice" type="button" hidden>Undo comparison</button>
       </div>
-      <div class="gift-clues" id="gift-clues" hidden></div>
-      <fieldset id="gift-search" hidden>
-        <legend>Compare another item</legend>
-        <form id="gift-search-form" class="options">
-          <input id="gift-search-query" type="search" aria-label="Public item name" maxlength="100" required placeholder="Item name">
-          <button type="submit">Find item</button>
-        </form>
-        <p class="source">Your search text goes to Miracle Parade. No bag or visit records are used.</p>
-        <div class="options" id="gift-matches"></div>
-      </fieldset>
-      <p id="gift-search-note" role="status" class="source"></p>
-      <button id="gift-undo" type="button" hidden>Undo comparison change</button>
+      <p id="gift-followup" class="source"></p>
     </section>
     <script>
     const toolName = "show_neighbor_gift_comparison";
     const viewName = "gift comparison";
-    const giftReactions = {loved: "Loved", liked: "Liked", disliked: "Disliked", conflicting: "Conflicting listings", unlisted: "Reaction unknown"};
-    const listedGiftPreview = 3;
+    const giftReactions = {loved: "Loved", liked: "Liked", disliked: "Disliked",
+                           conflicting: "Conflicting listings", unlisted: "Reaction unknown"};
     const publicGiftID = /^(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}$/;
-    let giftReport = null;
-    let giftCandidates = null;
-    let giftShowAll = false;
-    let giftBusy = false;
+    const neighborSlug = /^[a-z0-9-]{1,120}$/;
+    let activeGiftComparison = null;
+    let previousGiftComparison = null;
 
     function giftRows(report) {
-      return Object.entries(giftReactions).flatMap(([reaction, label]) => (report?.gifts?.[reaction] ?? [])
+      return Object.entries(giftReactions).flatMap(([reaction, label]) => (report.gifts?.[reaction] ?? [])
         .map(item => ({item, reaction, label})));
     }
-    function giftName(item) { return item.name || item.id || "Unidentified item"; }
-    function canCompareGifts() { return Boolean(hostCapabilities.serverTools && toolArguments?.slug); }
-    function giftFeedback(text, busy = false) {
-      giftBusy = busy;
-      byId("gift-search-note").textContent = text;
-      byId("gift-search").disabled = busy;
-      byId("gift-retry").disabled = busy;
-      byId("gift-undo").disabled = busy;
-      for (const button of byId("gift-list").querySelectorAll("button")) button.disabled = busy;
+
+    function giftFeedback(text) {
+      const feedback = byId("gift-feedback");
+      feedback.textContent = text;
+      feedback.hidden = !text;
     }
-    function drawGiftList() {
-      const rows = giftRows(giftReport);
-      const area = byId("gift-list");
-      area.replaceChildren();
-      byId("gift-list-title").textContent = giftCandidates === null ? "Listed gifts" : "Your comparison";
-      const visible = giftCandidates === null && !giftShowAll ? rows.slice(0, listedGiftPreview) : rows;
-      for (const {item, reaction, label} of visible) {
-        const tile = element("article", "", "gift-item");
-        const reactionMark = element("span", label, "gift-reaction");
-        reactionMark.dataset.reaction = reaction;
-        const title = element("div", "", "gift-row-title");
-        title.append(element("h3", giftName(item)), reactionMark);
-        tile.append(title);
-        if (item.catalogue_traits && Object.keys(item.catalogue_traits).length) {
-          const traits = element("div", "", "gift-traits");
-          for (const [name, value] of Object.entries(item.catalogue_traits)) traits.append(element("span", name + ": " + value));
-          tile.append(traits);
-        }
-        if (canCompareGifts() && item.id) {
-          const removing = giftCandidates !== null;
-          const button = element("button", removing ? "Remove" : "Compare this gift");
-          button.type = "button";
-          button.setAttribute("aria-label", (removing ? "Remove " : "Compare ") + giftName(item));
-          button.disabled = giftBusy;
-          button.onclick = () => updateGiftCandidates(removing ? giftCandidates.filter(id => id !== item.id) : [item.id],
-            (removing ? "Removed " : "Added ") + giftName(item) + ".");
-          tile.append(button);
-        }
-        area.append(tile);
-      }
-      if (!rows.length) area.append(element("p", "No individual reactions are available for this lookup.", "source"));
-      byId("gift-more").hidden = giftCandidates !== null || rows.length <= listedGiftPreview || giftShowAll;
-      byId("gift-retry").hidden = giftReport.status === "ok" || !canCompareGifts();
-      byId("gift-retry").disabled = giftBusy;
+
+    function giftEvidence(kind, detail) {
+      const line = element("p", "", "source");
+      line.append(element("strong", kind), document.createTextNode(" · " + detail));
+      return line;
     }
-    function drawGiftReport(report) {
-      giftReport = report;
-      const name = report.neighbor?.name || toolArguments?.slug || "Neighbor";
-      byId("gift-neighbor").textContent = "Gifts for " + name;
-      const suggestion = report.status === "ok" ? report.suggestion : null;
-      const suggestedReaction = giftRows(report).find(row => row.item.id === suggestion?.id)?.label;
-      byId("gift-best").textContent = suggestion
-        ? giftName(suggestion) + (suggestedReaction ? " · " + suggestedReaction : " · Listed gift")
-        : report.status === "ok" ? "No confirmed recommendation in this selection."
-        : "The catalogue could not confirm individual reactions right now.";
+
+    function drawGiftComparison(report, args) {
+      const name = report.neighbor?.name || args.slug;
+      const rows = giftRows(report);
+      const best = rows.find(row => row.item.id === report.suggestion?.id);
+      const hintDate = report.category_hints?.checked;
       const birthday = report.birthday;
-      byId("gift-date").textContent = (report.observed_at ? (report.source === "https://miracleparade.com" ? "Miracle Parade · " : "") + "Catalogue read " + seenAt(report.observed_at) : "Catalogue reading unavailable")
-        + (birthday?.month && birthday?.day ? " · Birthday " + birthday.day + "/" + birthday.month : "");
-      const hints = report.category_hints;
-      const profile = report.neighbor_profile?.facts || {};
+      byId("gift-neighbor").textContent = "Gifts for " + name;
+      byId("gift-birthday").textContent = birthday?.month && birthday?.day ? `Birthday ${birthday.day}/${birthday.month}` : "";
+      byId("gift-answer").textContent = best ? `${best.item.name || best.item.id} is a listed favorite.`
+        : report.status === "ok" ? "No listed favorite in this comparison." : "Individual gift reactions are unavailable.";
+      byId("gift-date").textContent = report.observed_at
+        ? (report.source === "https://miracleparade.com" ? "Miracle Parade · " : "") + "Catalogue read " + seenAt(report.observed_at) : "";
+
+      const list = byId("gift-list");
+      list.replaceChildren();
+      const visible = best ? [best, ...rows.filter(row => row !== best)].slice(0, 3) : rows.slice(0, 3);
+      for (const {item, reaction, label} of visible) {
+        const row = element("li", "");
+        row.dataset.suggested = String(item.id === best?.item.id);
+        row.append(element("h2", item.name || item.id || "Unidentified item"));
+        row.append(reaction === "unlisted" ? giftEvidence("Not known", "how they’ll react")
+          : giftEvidence("From the almanac", label));
+        if (reaction === "loved" || reaction === "liked") row.append(giftEvidence("Not known", "whether it’s in your bag"));
+        const matches = item.category_hint_matches;
+        if (matches?.likes?.length) row.append(giftEvidence("From the guide",
+          "May like " + matches.likes.map(match => match.hint).join(", ")));
+        if (matches?.avoids?.length) row.append(giftEvidence("From the guide",
+          "May avoid " + matches.avoids.map(match => match.hint).join(", ")));
+        list.append(row);
+      }
+
       const clues = byId("gift-clues");
       clues.replaceChildren();
-      clues.hidden = !hints && !profile["also likes"] && !profile["also dislikes"];
-      if (profile["also likes"] || profile["also dislikes"]) {
-        clues.append(element("h2", "Miracle Parade preferences"));
-        if (profile["also likes"]) clues.append(element("p", "Also likes: " + profile["also likes"]));
-        if (profile["also dislikes"]) clues.append(element("p", "Also dislikes: " + profile["also dislikes"]));
-        clues.append(element("p", "Individual reactions still need confirmation.", "source"));
+      if (!best && report.category_hints) {
+        const {likes, avoids} = report.category_hints;
+        if (likes?.length) clues.append(giftEvidence("From the guide", "May like " + likes.join(", ")));
+        if (avoids?.length) clues.append(giftEvidence("From the guide", "May avoid " + avoids.join(", ")));
       }
-      if (hints) {
-        clues.append(element("h2", "Gift clues"));
-        if (hints.likes?.length) clues.append(element("p", "May like " + hints.likes.join(", ") + "."));
-        if (hints.avoids?.length) clues.append(element("p", "May avoid " + hints.avoids.join(", ") + "."));
-        if (hints.caution) clues.append(element("p", hints.caution, "source"));
-        clues.append(element("p", "PetitPlanet.tools and Petit Planet Wiki · Checked " + (hints.checked || "date unknown") + " · Individual reactions still need confirmation.", "source"));
+      if (hintDate && (clues.childElementCount || visible.some(row => row.item.category_hint_matches))) {
+        clues.append(element("p", "Community guides · Checked " + hintDate, "source"));
       }
-      drawGiftList();
-      byId("gift-search").hidden = !canCompareGifts();
+      clues.hidden = !clues.childElementCount;
+      const reason = byId("gift-reason");
+      reason.textContent = best ? `Because the catalogue lists it as ${best.label.toLowerCase()} by ${name}. Check your bag before gifting.` : "";
+      reason.hidden = !best;
+      byId("gift-followup").textContent = rows.length > visible.length
+        ? `${rows.length - visible.length} more in this comparison. Ask in chat to see them or compare another item.`
+        : "To compare another gift, say its name in chat.";
+      byId("gift-undo").hidden = !previousGiftComparison;
+      const action = byId("gift-action");
+      const canPlan = Boolean(best && publicGiftID.test(best.item.id) && neighborSlug.test(args.slug)
+        && hostCapabilities.message?.text);
+      const canRetry = report.status !== "ok" && hostCapabilities.serverTools;
+      action.hidden = !canPlan && !canRetry;
+      action.textContent = canPlan ? "Put this gift on today’s plan" : "Check catalogue again";
+      action.onclick = canPlan ? () => requestGiftPlan(best.item.id, args.slug) : () => retryGifts(args);
       byId("status").hidden = true;
       byId("card").hidden = false;
     }
 
-    function render(result) {
-      if (result?.isError || !result?.structuredContent) return status("Couldn’t open the gift comparison. Ask again when the catalogue is available.");
-      giftCandidates = Array.isArray(toolArguments?.candidates) ? [...new Set(toolArguments.candidates)] : null;
-      giftShowAll = false;
-      const undo = byId("gift-undo");
-      undo.hidden = true;
-      undo.onclick = null;
-      byId("gift-matches").replaceChildren();
-      giftFeedback("");
-      drawGiftReport(result.structuredContent);
+    function requestGiftPlan(item, neighbor) {
+      const id = nextId++;
+      giftFeedback("Sending the request to chat…");
+      setPending({id, onMessage(accepted) {
+        giftFeedback(accepted ? "Your chat accepted the request. Check the reply for your plan."
+          : "Couldn’t confirm delivery. Check your chat before trying again.");
+      }});
+      send({id, method: "ui/message", params: {role: "user", content: [{type: "text",
+        text: `Please put gift ${item} for Neighbor ${neighbor} on today's play plan. Check whether I have it before treating it as packed.`}]}});
     }
 
-    function shareGiftComparison() {
-      const candidates = giftCandidates;
-      if (hostCapabilities.updateModelContext?.structuredContent) {
-        send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
-          neighbor_gift_comparison: {slug: toolArguments.slug, candidates, gifts: candidates ? giftReport.gifts : undefined, observed_at: giftReport.observed_at}
-        }}});
-      } else if (hostCapabilities.updateModelContext?.text) {
-        send({id: nextId++, method: "ui/update-model-context", params: {content: [{type: "text",
-          text: "The player’s gift comparison for " + toolArguments.slug + ": " + (candidates ? giftRows(giftReport).map(row => giftName(row.item) + " (" + row.label + ")").join(", ") : "catalogue-listed gifts")}]}});
-      }
-    }
-
-    function updateGiftCandidates(ids, change = "") {
-      if (giftBusy || !canCompareGifts()) return;
-      const requested = ids.length ? [...new Set(ids)] : null;
-      giftFeedback("Checking candidate reactions…", true);
-      callCardTool("plan_neighbor_visit", {slug: toolArguments.slug, language: toolArguments.language || "eng", candidates: requested}, report => {
-        const returned = giftRows(report).map(row => row.item.id);
-        if (report?.status !== "ok" || report.neighbor?.slug !== toolArguments.slug ||
-            (requested && (returned.length !== requested.length || requested.some(id => !returned.includes(id))))) {
-          giftFeedback("Couldn’t confirm that comparison. Your previous results are still here.");
+    function retryGifts(args) {
+      giftFeedback("Checking catalogue…");
+      callCardTool("plan_neighbor_visit", args, report => {
+        if (activeGiftComparison?.args !== args) return;
+        if (report?.status !== "ok" || !giftMatches(report, args)) {
+          giftFeedback("Couldn’t confirm a new reading. The prior comparison is still here.");
           return;
         }
-        const previous = {candidates: giftCandidates, report: giftReport, showAll: giftShowAll};
-        giftCandidates = requested;
-        giftShowAll = false;
-        byId("gift-matches").replaceChildren();
-        giftFeedback(change ? change + (requested ? "" : " Showing listed gifts.") : "Catalogue checked again.");
-        drawGiftReport(report);
-        shareGiftComparison();
-        if (change && previous.report.status === "ok") {
-          const undo = byId("gift-undo");
-          undo.hidden = false;
-          undo.onclick = () => {
-            giftCandidates = previous.candidates;
-            giftShowAll = previous.showAll;
-            undo.hidden = true;
-            undo.onclick = null;
-            byId("gift-matches").replaceChildren();
-            giftFeedback("Previous comparison restored.");
-            drawGiftReport(previous.report);
-            shareGiftComparison();
-            byId("gift-list-title").tabIndex = -1;
-            byId("gift-list-title").focus();
-          };
-        }
+        activeGiftComparison = {report, args};
+        drawGiftComparison(report, args);
+        giftFeedback("Catalogue checked again.");
       });
     }
 
-    document.getElementById("gift-more").onclick = () => { giftShowAll = true; drawGiftList(); };
-    document.getElementById("gift-retry").onclick = () => updateGiftCandidates(giftCandidates ?? []);
-    document.getElementById("gift-search-form").onsubmit = event => {
-      event.preventDefault();
-      if (giftBusy || !canCompareGifts()) return;
-      const query = byId("gift-search-query").value.trim();
-      if (!query) return;
-      giftFeedback("Searching public item names…", true);
-      byId("gift-matches").replaceChildren();
-      callCardTool("search_catalogue", {query, language: toolArguments.language || "eng", limit: 20}, report => {
-        if (report?.status !== "ok") return giftFeedback("Catalogue search unavailable. Try again or ask your assistant.");
-        const matches = (report.matches ?? []).filter(item => publicGiftID.test(item.id));
-        giftFeedback(matches.length ? "Choose the exact item to compare." : "No matching public gift items. Try another name.");
-        const seen = new Set();
-        for (const item of matches) {
-          if (seen.has(item.id)) continue;
-          seen.add(item.id);
-          const button = element("button", giftName(item));
-          button.type = "button";
-          button.setAttribute("aria-label", "Add " + giftName(item) + " " + item.id + " to comparison");
-          button.disabled = (giftCandidates ?? []).includes(item.id);
-          button.onclick = () => updateGiftCandidates([...(giftCandidates ?? []), item.id], "Added " + giftName(item) + ".");
-          byId("gift-matches").append(button);
-        }
-      });
+    function giftMatches(report, args) {
+      if (report.neighbor?.slug !== args.slug) return false;
+      if (!Array.isArray(args.candidates)) return true;
+      const requested = new Set(args.candidates);
+      const actual = new Set(giftRows(report).map(row => row.item.id));
+      return requested.size === actual.size && [...requested].every(id => actual.has(id));
+    }
+
+    document.getElementById("gift-undo").onclick = () => {
+      if (!previousGiftComparison) return;
+      activeGiftComparison = previousGiftComparison;
+      previousGiftComparison = null;
+      const {report, args} = activeGiftComparison;
+      toolArguments = args;
+      drawGiftComparison(report, args);
+      giftFeedback("Previous comparison restored.");
+      send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
+        neighbor_gift_comparison: {slug: args.slug, candidates: args.candidates ?? null,
+                                   gifts: report.gifts, observed_at: report.observed_at}
+      }}});
+      const answer = byId("gift-answer");
+      answer.tabIndex = -1;
+      answer.focus();
     };
+
+    function keepCardWhileOpening(args) {
+      if (activeGiftComparison?.args.slug !== args.slug || byId("card").hidden) return false;
+      byId("gift-action").disabled = true;
+      byId("gift-undo").disabled = true;
+      giftFeedback("Updating the comparison…");
+      return true;
+    }
+
+    function render(result) {
+      const report = result?.structuredContent;
+      const args = toolArguments;
+      if (result?.isError || !report || !args?.slug || (report.status === "ok" && !giftMatches(report, args))) {
+        activeGiftComparison = null;
+        previousGiftComparison = null;
+        return status("Couldn’t confirm this gift comparison. Ask your assistant to reopen it.");
+      }
+      const prior = activeGiftComparison;
+      const changed = prior?.args.slug === args.slug
+        && JSON.stringify(prior.args.candidates ?? null) !== JSON.stringify(args.candidates ?? null);
+      previousGiftComparison = changed && prior.report.status === "ok" && hostCapabilities.updateModelContext?.structuredContent
+        ? prior : null;
+      activeGiftComparison = {report, args};
+      drawGiftComparison(report, args);
+      giftFeedback(changed ? "Comparison updated." : "");
+    }
     </script>
