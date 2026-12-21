@@ -188,6 +188,8 @@ class CommunityJournal:
     async def prepare(self):
         async with self.connect() as conn:
             await conn.execute(community_pages.CREATE_PAGES)
+            await conn.execute(community_pages.CREATE_TAKEN_BACK)
+            await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS undo_id text")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (
                 issuer text NOT NULL, player text NOT NULL, name text NOT NULL, value jsonb NOT NULL,
                 PRIMARY KEY (issuer,player,name))""")

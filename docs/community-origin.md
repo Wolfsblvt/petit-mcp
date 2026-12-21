@@ -10,7 +10,7 @@ Ask “Remember this bench. I moved it for the sunset.” Choose the connected w
 
 Saving here sends your selected text and original picture to the community host. The save receipt identifies the hosted workspace as the destination. Check the image for names, identifiers and location metadata first. Keep anything you want excluded from assistants in your local journal instead. This server supports one PNG or JPEG up to 20 MiB per page. The [ChatGPT file route](private-origin.md#remember-an-attached-screenshot) has the same client limitations as the private origin.
 
-Workspace export includes the words, corrections and picture references. Retrieve each original separately with `open_journal_picture` before clearing this workspace. Deleting a page removes the active hosted copy. Older conversations, exports and operator backups have their own lifetimes.
+Workspace export includes the words, corrections and picture references. Retrieve each original separately with `open_journal_picture` before clearing this workspace. Deleting a page removes the active hosted copy. Undo also retains only the page's scoped UUID in the workspace so delayed saves cannot recreate it, including after clearing the reviewed journal records. Older conversations, exports and operator backups have their own lifetimes.
 
 ## Look up a web check-in reward
 

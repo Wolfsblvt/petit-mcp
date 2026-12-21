@@ -130,7 +130,8 @@ def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict
     return saved_tasks.check(journal(), planet, revision, index, done, confirmed_at)
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+@mcp.tool(meta=pages.KEPT_PAGE_META,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                           planet: PlanetRole | None = None) -> dict[str, Any]:
@@ -141,7 +142,8 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
     Keep any visible time remaining as written at capture. Use happened_at only when the capture time is known.
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
     Omit planet for the personal book. For a requested picture supply actual base64 PNG or JPEG bytes.
-    If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes."""
+    If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes.
+    A taken_back result honors Undo; use a fresh UUID only on a new explicit keep request."""
     return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64)
 
 
@@ -177,6 +179,14 @@ def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dic
     """Only when asked to forget this specific page, remove it and its picture from this journal.
     Earlier conversations, other pages and exported copies remain separate."""
     return pages.forget(journal(), planet, entry_id)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDatetime,
+                      planet: PlanetRole | None = None) -> dict[str, Any]:
+    """On request undo a newly saved page using its original save receipt and planet.
+    Never substitute forget_journal_page if this refuses an old, changed or copied page."""
+    return pages.undo_save(journal(), planet, entry_id, undo_id, expected_saved_at)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1838,6 +1848,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(pages.KEPT_PAGE_VIEW, title="Kept journal page", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def kept_page_view() -> str:
+        """Show the confirmed save and the original journal destination."""
+        return _assistant_card("kept-page.html")
+
     @app.resource(CALENDAR_VIEW, title="Game calendar", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def calendar_view() -> str:
         """Show published event deadlines or season and Greenmarket crop rotation dates."""

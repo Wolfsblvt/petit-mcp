@@ -3,8 +3,9 @@
 import asyncio
 from datetime import UTC, datetime
 from hashlib import sha256
+import json
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
@@ -18,8 +19,24 @@ CREATE_PAGES = """CREATE TABLE IF NOT EXISTS petit_journal_pages (
     issuer text NOT NULL, player text NOT NULL, scope text NOT NULL, entry_id text NOT NULL,
     request_hash text NOT NULL, recorded_at timestamptz NOT NULL, happened_at timestamptz,
     title text NOT NULL, player_text text NOT NULL, agent_note text NOT NULL,
-    image bytea, image_format text, image_sha256 text, correction text, corrected_at timestamptz,
+    image bytea, image_format text, image_sha256 text, correction text, corrected_at timestamptz, undo_id text,
     PRIMARY KEY (issuer,player,scope,entry_id))"""
+
+CREATE_TAKEN_BACK = """CREATE TABLE IF NOT EXISTS petit_journal_taken_back (
+    issuer text NOT NULL, player text NOT NULL, scope text NOT NULL, entry_id text NOT NULL,
+    PRIMARY KEY (issuer,player,scope,entry_id))"""
+
+
+async def lock_save(conn, key):
+    """Serialize saves and Undo for the same workspace page even when its row is absent."""
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                       (json.dumps(["journal_page", *key]),))
+
+
+async def is_taken_back(conn, key) -> bool:
+    result = await conn.execute("""SELECT 1 FROM petit_journal_taken_back
+        WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
+    return bool(await result.fetchone())
 
 COLUMNS = """scope,entry_id,recorded_at,happened_at,title,player_text,agent_note,
              image_format,image_sha256,correction,corrected_at"""
@@ -62,36 +79,43 @@ def register(app: FastMCP, journal, player_subject) -> None:
         event = happened_at.isoformat() if happened_at else None
         fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest)
         key = (*player, pages.scope(planet), str(entry_id))
+        undo_id = str(uuid4())
         async with journal.connect() as conn:
+            await lock_save(conn, key)
+            if await is_taken_back(conn, key):
+                return pages.taken_back_receipt(key[2], key[3], "hosted_workspace")
             created = await conn.execute("""INSERT INTO petit_journal_pages
                 (issuer,player,scope,entry_id,request_hash,recorded_at,happened_at,title,player_text,
-                 agent_note,image,image_format,image_sha256)
-                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest))
-            result = await conn.execute("""SELECT request_hash,recorded_at FROM petit_journal_pages
+                 agent_note,image,image_format,image_sha256,undo_id)
+                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest, undo_id))
+            result = await conn.execute("""SELECT request_hash,recorded_at,player_text,agent_note,correction FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
             row = await result.fetchone()
             if not row or row["request_hash"] != fingerprint:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
-                "entry_id": str(entry_id), "recorded_at": row["recorded_at"].isoformat(), "happened_at": event,
+                "entry_id": str(entry_id), "recorded_at": row["recorded_at"].astimezone(UTC).isoformat(), "happened_at": event,
                 "image_saved": image is not None, "image_sha256": digest, "title": title, "recall": True,
-                "storage": "hosted_workspace"}
+                "storage": "hosted_workspace", "player_text": row["player_text"], "agent_note": row["agent_note"],
+                "correction": row["correction"], "undo_id": undo_id if created.rowcount else None}
 
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
     edit = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 
-    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    @app.tool(meta=pages.KEPT_PAGE_META,
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                                     planet: PlanetRole | None = None) -> dict[str, Any]:
         """Only on request, save this to the hosted workspace, visible to its authorized readers.
         Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
+        A taken_back result honors Undo; use a fresh UUID only on a new explicit keep request.
         Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file."""
         return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet)
 
-    @app.tool(meta={"openai/fileParams": ["picture"]},
+    @app.tool(meta={**pages.KEPT_PAGE_META, "openai/fileParams": ["picture"]},
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
     async def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "",
                                           player_text: str = "", agent_note: str = "",
@@ -99,8 +123,13 @@ def register(app: FastMCP, journal, player_subject) -> None:
                                           planet: PlanetRole | None = None) -> dict[str, Any]:
         """When asked to save an attached picture to this hosted workspace, keep the original and both voices.
         Tell the player that the picture was saved on the workspace server.
-        Authorized workspace readers can open it. Reuse the page UUID on retry. Never substitute a caption."""
+        Authorized workspace readers can open it. Reuse the page UUID on retry. A taken_back result honors Undo.
+        Use a fresh UUID only on a new explicit keep request. Never substitute a caption."""
         player = owner(write=True)
+        key = (*player, pages.scope(planet), str(entry_id))
+        async with journal.connect() as conn:
+            if await is_taken_back(conn, key):
+                return pages.taken_back_receipt(key[2], key[3], "hosted_workspace")
         encoded = await asyncio.to_thread(read_attachment, picture)
         return await save(player, entry_id, title, player_text, agent_note, happened_at, encoded, planet)
 
@@ -157,3 +186,20 @@ def register(app: FastMCP, journal, player_subject) -> None:
             result = await conn.execute("""DELETE FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
         return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
+
+    @app.tool(annotations=edit)
+    async def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDatetime,
+                                planet: PlanetRole | None = None) -> dict[str, Any]:
+        """On request undo a newly saved page using its original workspace save receipt and planet.
+        Never substitute forget_journal_page if this refuses an old, changed or copied page."""
+        key = (*owner(write=True), pages.scope(planet), str(entry_id))
+        async with journal.connect() as conn:
+            await lock_save(conn, key)
+            result = await conn.execute("""DELETE FROM petit_journal_pages
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s
+                  AND undo_id=%s AND recorded_at=%s AND corrected_at IS NULL""",
+                (*key, str(undo_id), expected_saved_at))
+            if result.rowcount:
+                await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
+                    VALUES (%s,%s,%s,%s)""", key)
+        return {"status": "removed" if result.rowcount else "not_undoable", "entry_id": str(entry_id), "scope": pages.scope(planet)}
