@@ -1305,6 +1305,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = screenshotJournalApp()
         app.launchArguments += ["-JournalPlanet", "-JournalWidgetLinkInRoom"]
+        app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalPlanet(in: app)
@@ -1338,6 +1339,7 @@ final class JournalNavigationTests: XCTestCase {
         defer { device.orientation = .portrait }
         let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
+        app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
         app.launch()
 
         let journal = app.buttons["Journal"].firstMatch
@@ -1374,6 +1376,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
         app.launch()
 
         openJournalRow("Write a page", in: app)

@@ -710,7 +710,16 @@ private struct WidgetLandmarkChoice: Codable {
     let scope: PlayGoalScope
     let pageID: UUID
 
-    static let key = "journal-widget-landmark"
+    static let key: String = {
+        let key = "journal-widget-landmark"
+        #if targetEnvironment(simulator)
+        if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_WIDGET_LANDMARK_ID"],
+           let id = UUID(uuidString: fixture) {
+            return key + "-" + id.uuidString
+        }
+        #endif
+        return key
+    }()
 }
 
 struct WidgetLandmarkDestination: View {

@@ -374,6 +374,8 @@ struct HomeShopView: View {
                 Text("Save a display or import a readings file to keep dated home bids, seeds and goods on this device. Only the selected display keeps buyer and seed visit codes. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
             }
         }
+        // The sample replaces the empty shop. Start at its heading instead of retaining the opener's scroll position.
+        .id(sample != nil)
         .navigationTitle("Home crop bids")
         .accessibilityIdentifier("home-crop-bids")
         .toolbar { if sample == nil, let screenshots { screenshots } }
