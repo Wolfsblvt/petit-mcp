@@ -11,7 +11,7 @@ import tempfile
 from pydantic import TypeAdapter
 
 from .account import now
-from . import checkin, pages, price_history, recipe_book, saved_tasks, shop_stock
+from . import checkin, museum, pages, price_history, recipe_book, saved_tasks, shop_stock
 from .connect import save
 from .journal import Journal, utc_instant
 from .private_files import write_private
@@ -25,7 +25,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 21))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 22))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -51,6 +51,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     ingredients = []
     collection = []
     book_entries = []
+    donations = []
     visits = []
     memories = []
     task_boards = []
@@ -67,6 +68,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 memories = pages.export_pages(db)
                 task_boards = saved_tasks.export_rows(db)
                 book_entries = recipe_book.rows_for_transfer(db.execute("SELECT * FROM recipe_book_entries ORDER BY uid,server,recipe_id"))
+                donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
                 preferences = Journal.read_preferences(db)
                 goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
@@ -94,10 +96,11 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     backup = {"format": "petit-readings-v1" if readings_only else "petit-player-v1", "exported_at": now(),
               "observations": observations, "markets": markets}
     if not readings_only:
-        backup.update(format="petit-player-v20", goals=goals, crop_watches=watches,
+        backup.update(format="petit-player-v21", goals=goals, crop_watches=watches,
                       ingredient_counts=ingredients, collection_entries=collection, play_preferences=preferences,
                       home_price_history=history, home_stock_history=stock, neighbor_visits=visits,
-                      journal_pages=memories, saved_task_boards=task_boards, recipe_book_entries=book_entries)
+                      journal_pages=memories, saved_task_boards=task_boards, recipe_book_entries=book_entries,
+                      museum_donations=donations)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
             backup.update(format="petit-readings-v2", home_price_history=history)
@@ -128,6 +131,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["saved_task_boards"] = len(task_boards)
     if book_entries:
         result["recipe_book_entries"] = len(book_entries)
+    if donations:
+        result["museum_donations"] = len(donations)
     return backup, result
 
 
@@ -266,6 +271,9 @@ def restore_player(source: Path, directory: Path) -> dict:
     memories = backup["journal_pages"] if version >= 16 else []
     task_boards = backup["saved_task_boards"] if version >= 18 else []
     book_entries = backup["recipe_book_entries"] if version >= 20 else []
+    donations = backup["museum_donations"] if version >= 21 else []
+    if not isinstance(donations, list):
+        raise ValueError("Invalid museum donation entries.")
     if not isinstance(book_entries, list):
         raise ValueError("Invalid recipe-book entries.")
     if not isinstance(memories, list):
@@ -282,6 +290,8 @@ def restore_player(source: Path, directory: Path) -> dict:
             saved_tasks.restore_rows(db, task_boards)
             db.executemany("INSERT INTO recipe_book_entries VALUES (?,?,?,?,?,?)",
                            [recipe_book.RecipeBookEntry.model_validate(row).values() for row in book_entries])
+            db.executemany("INSERT INTO museum_donations VALUES (?,?,?,?,?,?,?)",
+                           [museum.MuseumDonation.model_validate(row).values() for row in donations])
             history_count = restore_price_history(db, backup)
             stock_count = restore_stock_history(db, backup)
             db.executemany("INSERT INTO neighbor_visits VALUES (?,?,?,?,?,?,?)", [Visit.model_validate(v).values() for v in visits])
@@ -371,6 +381,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["saved_task_boards"] = len(task_boards)
     if book_entries:
         result["recipe_book_entries"] = len(book_entries)
+    if donations:
+        result["museum_donations"] = len(donations)
     if collection:
         result["collection_entries"] = len(collection)
     if preferences:

@@ -2,11 +2,12 @@
 
 import re
 from collections import Counter
+from datetime import datetime
 from typing import Annotated, Literal, get_args
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
-from . import catalogue, vignettes
+from . import catalogue, museum, vignettes
 from .collection import Name
 from .ingredients import ItemId, PlanetRole
 from .visits import GiftReports
@@ -19,7 +20,7 @@ Shadow = Literal["Small", "Medium", "Large"]
 Biome = Literal["planetoid.hexia", "planetoid.tafa", "planetoid.starsea"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
 DonationReports = Annotated[dict[Name, Literal["donated", "not_donated"]], Field(min_length=1, max_length=500)]
-DonationSource = Literal["player_report", "screenshot"]
+DonationSource = museum.DonationSource
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
@@ -358,8 +359,8 @@ def rank_stops(rows: list, eligible: dict, journal_ids: dict, language: str) -> 
     return stops
 
 
-async def creature_references(entries: list[dict], language: str) -> tuple[dict, dict, dict]:
-    """Resolve journal names locally. A page of catalogue IDs alone needs only the requested rows."""
+async def creature_references(entries: list[dict], language: str, *, directory_only: bool = False) -> tuple[dict, dict, dict]:
+    """Resolve names locally, with selection-independent lookup for personal museum reports."""
     ids = [row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])]
     names = {catalogue.name_key(row["name"]): set() for row in entries
              if row.get("category") == "creatures" and row["entry_id"] not in ids}
@@ -378,14 +379,14 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
                         and isinstance(row.get("id"), str) and PUBLIC_ID.fullmatch(row["id"])}
 
     # A full museum report can include every catalogue ID. Keep the requested URL bounded.
-    if names or len(ids) > 50:
+    if directory_only or names or len(ids) > 50:
         source, refs = await read("/critter")
         if source["status"] == "ok":
             for key, ref in refs.items():
                 for label in catalogue.title_keys(ref.get("name"), language) & names.keys():
                     names[label].add(key)
             return source, refs, names
-        if not ids or len(ids) > 50:
+        if directory_only or not ids or len(ids) > 50:
             return source, {}, {}
     # A missing directory must not break lookups for explicitly selected creatures.
     direct, refs = await read("/entities", ids=",".join(ids))
@@ -394,28 +395,37 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
     return direct, refs, {}
 
 
-async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
+async def museum_donations(reports: list[MuseumReport], language: str, *,
+                           saved: list[dict] | None = None) -> dict:
     """Group explicit donation observations by exhibit using resolved creature IDs."""
     labels = dict.fromkeys(label for report in reports for label in report.reports)
+    if saved is not None:
+        labels.update(dict.fromkeys(row["creature_id"] for row in saved))
     entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in labels]
-    reference, refs, names = await creature_references(entries, language)
+    # An explicit report can be a recalled private journal page. Neither report nor saved IDs
+    # should select upstream catalogue requests, even when the directory is incomplete or unavailable.
+    reference, refs, names = await creature_references(entries, language, directory_only=True)
+    saved_by_id = {row["creature_id"]: row for row in saved or []}
     matched = {}
     unresolved = []
+    for key, row in saved_by_id.items():
+        observation = {"label": row["name"], "donation_status": row["mark"], "source": row["source"],
+                       "observed_at": datetime.fromisoformat(row["observed_at"]), "saved": True}
+        matched.setdefault(key, []).append(observation)
     for report in reports:
         for label, state in report.reports.items():
             observation = {"label": label, "donation_status": state, "source": report.source,
                            "observed_at": report.observed_at}
             if PUBLIC_ID.fullmatch(label):
-                options = {label} if label in refs else set()
-                lookup = reference
+                options = {label} if label in refs or label in saved_by_id else set()
+                observation["reported_id"] = label
             else:
                 options = names.get(catalogue.name_key(label), set())
-                lookup = reference.get("name_lookup", reference)
             if len(options) == 1:
                 key, = options
                 matched.setdefault(key, []).append(observation)
             else:
-                reason = "ambiguous_name" if options else "unmatched" if lookup["status"] == "ok" else "catalogue_unavailable"
+                reason = "ambiguous_name" if options else "unmatched" if reference["status"] == "ok" else "catalogue_unavailable"
                 unresolved.append({**observation, "reason": reason, "candidate_ids": sorted(options)})
 
     exhibits = {}
@@ -423,7 +433,7 @@ async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
         latest = max((row["observed_at"] for row in observations if row["observed_at"] is not None), default=None)
         current = [row for row in observations if row["observed_at"] in (latest, None)]
         states = {report["donation_status"] for report in current}
-        ref = refs[key]
+        ref = refs.get(key, {})
         if len(states) != 1:
             unresolved.append({"catalogue_id": key, "reason": "conflicting_status", "reports": current})
             continue
@@ -431,9 +441,15 @@ async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
         clues = catch_clues(ref, language)
         exhibit = clues.pop("exhibit", None)
         name = catalogue.localized(ref.get("name"), language)
-        entry = {"catalogue_id": key, "name": name if isinstance(name, str) and name else key,
+        if not isinstance(name, str) or not name:
+            name = saved_by_id[key]["name"] if key in saved_by_id else key
+        entry = {"catalogue_id": key, "name": name,
                  "donation_status": state, "catalogue_slug": ref.get("slug"),
                  "observed_at": latest, "sources": sorted({row["source"] for row in current if row["observed_at"] == latest})}
+        if key not in refs:
+            entry["reference_status"] = "not_in_directory" if reference["status"] == "ok" else "catalogue_unavailable"
+        if saved is not None:
+            entry["observations"] = observations
         if state == "not_donated":
             entry.update(habitat=catalogue.localized(ref.get("habitat"), language), catch_clues=clues,
                          spawn=ref.get("spawn") if isinstance(ref.get("spawn"), list) else [])
@@ -444,8 +460,41 @@ async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
     by_exhibit = sorted(exhibits, key=lambda name: (name is None, name or ""))
     return {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
             "unresolved": unresolved,
-            "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
+            **({"saved_donations": saved} if saved is not None else {}),
+            "coverage": "Only supplied and saved donation observations are shown. Omitted creatures have unknown donation status. "
+                        "Saved marks remain available when reference clues are missing. Unmatched report labels and IDs need confirmation. "
                         "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
+
+
+def museum_saveable(plan: dict, planet: PlanetRole) -> list[dict]:
+    """Offer confirmed, dated report rows for an explicit later save."""
+    return [museum.MuseumDonation(**planet.model_dump(), creature_id=row["catalogue_id"], name=row["name"],
+                                 mark=row["donation_status"], source=row["sources"][0],
+                                 observed_at=row["observed_at"]).model_dump(mode="json")
+            for group in plan["exhibits"] for row in group["creatures"] if row["observed_at"] is not None]
+
+
+def museum_report_result(plan: dict, source: DonationSource, observed_at: datetime | None) -> dict:
+    """Preserve the report as a journal-page draft as well as a structured comparison."""
+    captured = observed_at.isoformat() if observed_at else None
+    result = {**plan, "report_source": source, "report_observed_at": captured}
+    if plan["exhibits"]:
+        heading = "Screenshot transcription" if source == "screenshot" else "Player-reported donations"
+        lines = [f"- {row['name']} [{row['catalogue_id']}] — {row['donation_status'].replace('_', ' ')}"
+                 for group in plan["exhibits"] for row in group["creatures"]]
+        timing = f"Observed {captured}." if captured else "Observation time unknown."
+        result["journal_draft"] = {"title": "Omni-Gallery donation report", "happened_at": captured,
+                                   "agent_note": "\n".join([heading, timing, "", *lines, "",
+                                                             "Other creatures have unknown donation status."])}
+    return result
+
+
+async def include_museum_vignettes(plan: dict, language: str) -> None:
+    """Find public attraction leads for undonated creatures still worth catching."""
+    have = set(plan.get("bag", {}).get("bring_from_saved_bag", []))
+    targets = {row["catalogue_id"] for group in plan["exhibits"] for row in group["creatures"]
+               if row["donation_status"] == "not_donated" and row["catalogue_id"] not in have}
+    plan["vignette_attractions"] = await vignettes.attractions(targets, language) if targets else {"status": "no_matched_creatures"}
 
 
 async def include_museum_outing(plan: dict, conditions: MuseumOuting, language: str) -> None:

@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -58,6 +58,8 @@ instructions = (
     "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
     "Use list_recipe_book for remembered marks and keep collection goals independent. "
+    "For donation screenshots or typed marks, use plan_museum_donations with the selected planet and observation time. "
+    "Save confirmed rows on request with record_museum_donations, and use plan_saved_museum_donations in later conversations. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
@@ -534,6 +536,26 @@ def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_b
     return journal().forget_recipe_book_entry(uid, server, recipe_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def record_museum_donations(entries: museum.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
+    """Save confirmed donated or not_donated marks for one selected planet at their observation time.
+    Use canonical IDs from plan_museum_donations. Never infer marks from omitted or unreadable entries.
+    Confirm a contradictory mark at the same time only after checking with the player."""
+    return journal().record_museum_donations(entries, confirm_conflicts)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_museum_donations(uid: PlanetUid, server: Region, mark: museum.Mark | None = None) -> dict[str, Any]:
+    """Read the selected planet's dated Omni-Gallery marks, optionally filtered by donated or not_donated."""
+    return journal().list_museum_donations(uid, server, mark)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_museum_donation(uid: PlanetUid, server: Region, creature_id: museum.CreatureId) -> dict[str, Any]:
+    """Remove a particular Omni-Gallery observation on request. Saved collection entries remain independent."""
+    return journal().forget_museum_donation(uid, server, creature_id)
+
+
 @mcp.tool(annotations=READ_SOURCE)
 async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") -> dict:
     """Look up one recipe, crop, creature or other reference entry using a search result."""
@@ -827,14 +849,20 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 
 
 async def _museum_plan(reports: list[hunting.MuseumReport], language: Language,
-                       planet: PlanetRole | None, islet_outing: hunting.MuseumOuting | None) -> dict:
-    plan = await hunting.museum_donations(reports, language)
+                       planet: PlanetRole | None, islet_outing: hunting.MuseumOuting | None, *,
+                       use_saved: bool = False, include_vignettes: bool = False) -> dict:
+    book = journal() if planet is not None else None
+    saved = book.list_museum_donations(planet.uid, planet.server)["entries"] if use_saved else None
+    plan = await hunting.museum_donations(reports, language, saved=saved)
     if planet is not None:
-        book = journal()
         plan["bag"] = hunting.museum_bag(plan, planet, book.ingredient_counts(planet.uid, planet.server),
                                          visits.GiftReports(book.gift_times(planet.uid, planet.server)))
+        if not use_saved:
+            plan["museum_donations"] = hunting.museum_saveable(plan, planet)
     if islet_outing is not None:
         await hunting.include_museum_outing(plan, islet_outing, language)
+    if include_vignettes:
+        await hunting.include_museum_vignettes(plan, language)
     return plan
 
 
@@ -848,22 +876,11 @@ async def plan_museum_donations(reports: hunting.DonationReports, source: huntin
     time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation.
     Pass planet to check its dated bag first. When asked where to find remaining creatures together, pass islet_outing
     with any known in-game conditions, or {}. An unchecked bag entry does not establish a missing creature.
-    Only on request, save journal_draft with remember_journal_page in the selected planet's journal. In a later chat,
-    search the same journal for Omni-Gallery donation report and use compare_museum_reports for multiple observations."""
+    Pass planet and a capture time to obtain saveable museum_donations. With player confirmation,
+    use record_museum_donations or save journal_draft with remember_journal_page. Use plan_saved_museum_donations later."""
     observation = hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)
     plan = await _museum_plan([observation], language, planet, islet_outing)
-    captured = observed_at.isoformat() if observed_at else None
-    result = {**plan, "report_source": source, "report_observed_at": captured}
-    if plan["exhibits"]:
-        heading = "Screenshot transcription" if source == "screenshot" else "Player-reported donations"
-        lines = [f"- {row['name']} [{row['catalogue_id']}] — {row['donation_status'].replace('_', ' ')}"
-                 for group in plan["exhibits"] for row in group["creatures"]]
-        timing = f"Observed {captured}." if captured else "Observation time unknown."
-        result["journal_draft"] = {"title": "Omni-Gallery donation report", "happened_at": captured,
-                                   "agent_note": "\n".join([heading, timing, "", *lines, "",
-                                                             "Other creatures have unknown donation status."])}
-    return result
-
+    return hunting.museum_report_result(plan, source, observed_at)
 
 @mcp.tool(annotations=READ_SOURCE)
 async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng",
@@ -877,6 +894,19 @@ async def compare_museum_reports(reports: hunting.MuseumReports, language: Langu
     Send only reports for the same planet. Omitted creatures are unknown. This comparison does not save anything."""
     plan = await _museum_plan(reports, language, planet, islet_outing)
     return {**plan, "reports_compared": len(reports)}
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_saved_museum_donations(planet: PlanetRole, language: Language = "eng",
+                                      reports: hunting.MuseumReports | None = None,
+                                      islet_outing: hunting.MuseumOuting | None = None,
+                                      include_vignettes: bool = False) -> dict[str, Any]:
+    """Plan from the selected planet's remembered donations and dated bag, with optional additional reports.
+    Omitted creatures remain unknown. Equally dated and undated conflicts need checking.
+    Use islet_outing={} or known game conditions for Starsea stops and include_vignettes for attraction leads.
+    This comparison writes nothing."""
+    return await _museum_plan(reports or [], language, planet, islet_outing, use_saved=True,
+                              include_vignettes=include_vignettes)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

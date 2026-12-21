@@ -79,10 +79,10 @@ class RecipeBookJournal(unittest.IsolatedAsyncioTestCase):
             full, readings = root / "full.json", root / "readings.json"
             receipt = export_player(source, full)
             packet = json.loads(full.read_text(encoding="utf-8"))
-            self.assertEqual(packet["format"], "petit-player-v20")
+            self.assertEqual(packet["format"], "petit-player-v21")
             self.assertEqual(set(packet), {"format", "exported_at", "goals", "crop_watches", "ingredient_counts",
                 "observations", "markets", "home_price_history", "home_stock_history", "collection_entries",
-                "play_preferences", "neighbor_visits", "journal_pages", "saved_task_boards", "recipe_book_entries"})
+                "play_preferences", "neighbor_visits", "journal_pages", "saved_task_boards", "recipe_book_entries", "museum_donations"})
             self.assertEqual(packet["recipe_book_entries"], book.list_recipe_book(**ROLE)["entries"])
             self.assertEqual(restore_player(full, root / "restored"), receipt)
             restored = Journal(root / "restored" / "companion.sqlite3")
@@ -94,6 +94,7 @@ class RecipeBookJournal(unittest.IsolatedAsyncioTestCase):
 
             packet["format"] = "petit-player-v19"
             del packet["recipe_book_entries"]
+            del packet["museum_donations"]
             legacy = root / "legacy.json"
             legacy.write_text(json.dumps(packet), encoding="utf-8")
             restore_player(legacy, root / "legacy")
