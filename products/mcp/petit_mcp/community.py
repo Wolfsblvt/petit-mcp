@@ -44,7 +44,7 @@ from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, fi
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
-                     compare_museum_reports, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
+                     compare_museum_reports, compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
                      plan_museum_donations, plan_neighbor_visit,
                      plan_recipe, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
@@ -1016,7 +1016,8 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
-                 compare_museum_reports, plan_chef_progress, plan_crop_care, plan_memo, plan_museum_donations, search_daily_tasks,
+                 compare_museum_reports, compare_recipe_book, plan_chef_progress, plan_crop_care, plan_memo,
+                 plan_museum_donations, search_daily_tasks,
                  search_game_guides, get_game_calendar,
                  get_game_news, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
@@ -1055,6 +1056,7 @@ def application(settings: CommunitySettings, keys=None):
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
+            "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "

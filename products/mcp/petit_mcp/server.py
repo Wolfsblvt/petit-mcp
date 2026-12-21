@@ -55,6 +55,7 @@ instructions = (
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
     "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
+    "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
@@ -480,6 +481,18 @@ async def match_catalogue_names(names: Annotated[list[Name], Field(min_length=1,
     if result["status"] == "ok":
         result["entries"] = {row["id"]: row["name"] for row in result["matched"].values()}
     return result
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDatetime | None = None,
+                              language: Language = "eng", include_unlocks: bool = False) -> dict[str, Any]:
+    """Compare a cooking book screenshot or a written list. Map each readable label to learned, locked or unknown.
+    Give the screenshot capture time when known. Do not treat omitted cards, unreadable labels or unverified dimming
+    as locked. Use returned recipe slugs with plan_recipe or plan_recipe_from_journal for published unlock and ingredient clues.
+    Set include_unlocks to show listed Chef Levels and cookware for the locked recipes. These are catalogue clues.
+    Save confirmed learned entries only on request with record_collection_page, category dishes and state discovered."""
+    return {**await recipes.compare_book(marks, language, include_unlocks=include_unlocks),
+            "report_observed_at": observed_at.isoformat() if observed_at else None}
 
 
 @mcp.tool(annotations=READ_SOURCE)

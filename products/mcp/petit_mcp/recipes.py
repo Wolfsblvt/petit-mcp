@@ -8,6 +8,7 @@ from pydantic import Field
 
 from . import catalogue
 from .catalogue import localized
+from .collection import Name
 from .planning import is_open_goal
 from .ingredients import available_counts, largest_batch, plan_from_records
 from .visits import GiftReports
@@ -20,6 +21,38 @@ Cookware = Annotated[str, Field(min_length=1, max_length=100)]
 DishCategory = Literal["Simple", "Signature", "Banquet", "Secret", "Miracle Feast"]
 IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
+RecipeMarks = Annotated[dict[Name, Literal["learned", "locked", "unknown"]], Field(min_length=1, max_length=200)]
+
+
+async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bool = False) -> dict:
+    """Resolve visible recipe labels and retain conflicting marks without writing collection state."""
+    result = await catalogue.match_names(list(marks), language, kind="recipe")
+    if result["status"] != "ok":
+        return {**result, "reported_marks": marks}
+    matched = result.pop("matched")
+    by_id = {}
+    for label, item in matched.items():
+        row = by_id.setdefault(item["id"], {"recipe_id": item["id"], "name": item["name"],
+                                           "slug": item.get("slug"), "marks": {}})
+        row["marks"][label] = marks[label]
+    discovered = {}
+    locked = {}
+    for row in by_id.values():
+        known = set(row["marks"].values()) - {"unknown"}
+        row["reported_state"] = "conflicting" if len(known) > 1 else next(iter(known), "unknown")
+        if row["reported_state"] == "learned":
+            discovered[row["recipe_id"]] = row["name"]
+        elif row["reported_state"] == "locked":
+            locked[row["recipe_id"]] = row
+    if include_unlocks and locked:
+        reference = await discoveries({}, None, None, language, len(locked), 0,
+                                      recipe_ids=set(locked), known_items=locked)
+        for dish in reference.pop("dishes", []):
+            locked[dish["recipe_id"]]["listed_cooking"] = {key: dish[key] for key in ("chef_level", "cookware", "category")}
+        result["cooking_reference"] = reference
+    return {**result, "recipes": list(by_id.values()), "learned_entries_to_review": discovered,
+            "coverage": "Only the supplied marks are compared. An unshown or unclear recipe may already be learned. "
+                        "A locked mark does not make the dish a wanted entry. This comparison saves nothing."}
 
 
 async def chef_progress(level: int, language: str) -> dict:
@@ -62,7 +95,7 @@ def journal_evidence(page: dict) -> dict:
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
-                      recipe_ids: set[str] | None = None) -> dict:
+                      recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
@@ -123,7 +156,9 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
-    names = links if links is not None else await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
+    names = links if links is not None else known_items
+    if names is None:
+        names = await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
     for choice in page:
         detail = names[choice["recipe_id"]]
         if links is not None:
