@@ -14,7 +14,7 @@ To update a previously saved HoYoLAB card, open its planet and tap **Saved readi
 
 For a saved HoYoLAB planet, the app checks for a newer Card when the reading is at least 15 minutes old and Dear Planet is active. To allow checking from the opening, enable **Check the Planet Card from the opening** in settings. This uses the single connected Card or the last selected connected planet. Open Card, First Move and Sprout views can adopt a newer reading for their exact saved planet. Your current time, order and packing choices stay in place. If HoYoLAB needs you to sign in or choose a planet, use **Planet Card for this visit → Refresh Planet Card**. The same button lets you check sooner. Plans based on a file use their imported readings. iOS can suspend checks when the app leaves the foreground.
 
-**Clear game website sign-ins** stops these automatic Card checks. Saving a Card again turns them back on. Check **Observed** in the visit to see the last successful reading.
+**Clear game website sign-ins** stops these automatic Card checks. Saving a Card again enables checks within the connected visit. Enable the opening or background checks again in settings if you want them. Check **Observed** in the visit to see the last successful reading.
 
 **Planet chat** uses the same automatic check while the chat is open on screen. For an immediate check, choose **Refresh Planet Card** at the bottom, then review and save the matching card. The next on-device answer uses the latest saved readings. Earlier messages and the unsent draft stay in the conversation. To check the date and source directly, choose **Ask the journal → What’s in my latest planet reading?**
 

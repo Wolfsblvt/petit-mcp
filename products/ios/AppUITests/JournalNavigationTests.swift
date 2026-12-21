@@ -43,6 +43,8 @@ final class JournalNavigationTests: XCTestCase {
         let today = app.buttons["Today"].firstMatch
         batch.tap()
         XCTAssertFalse(app.buttons["close-screenshot-import"].isEnabled, app.debugDescription)
+        today.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(journal.isSelected, app.debugDescription)
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(journal.isSelected, app.debugDescription)
         XCTAssertFalse(today.isEnabled, app.debugDescription)

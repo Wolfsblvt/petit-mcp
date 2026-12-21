@@ -351,7 +351,7 @@ struct ScreenshotInbox: View {
     #if targetEnvironment(simulator)
     private func countFixture(_ stack: String) -> Data? {
         let content = VStack(alignment: .leading, spacing: 28) {
-            Text("Sample crop bag").font(.system(size: 44))
+            Text("Inventory").font(.system(size: 44))
             Text(stack).font(.system(size: 44))
         }
         .foregroundStyle(.black).padding(42).background(.white)
@@ -582,7 +582,7 @@ struct ScreenshotInbox: View {
         defer { processing = false }
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ImportCountBatch") {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(6))
         }
         #endif
         let selection = sources
