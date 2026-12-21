@@ -44,6 +44,8 @@ If you're working toward a secret recipe, ask “I’m at Bond Level 2 with this
 
 ## Plan a Vignette
 
+Ask “Which official Vignette should I try first using my bag?” The `discover_vignettes` tool compares the published directory with your selected planet’s recorded counts. Ask for a named creature or reward to see setups that list it. Tell the assistant which setups you have already observed as completed if you want to exclude them from this search. It returns five ranked options by default, with more available through `next_offset`. Each option shows dated available quantities, recorded shortages and requirements to check. Choose one and ask for the detailed plan, including crafting materials.
+
 Ask “What do I need to build Omni Garden?” The Vignette card shows the published area and reward, exact required items, dated bag comparisons and gathering clues. Flexible categories stay open until you confirm suitable items in game. **Add to my play plan** sends a save request to your assistant in a compatible host. Check the actual setup screen for current requirements, which can differ from the community reference.
 
 ## Check event deadlines

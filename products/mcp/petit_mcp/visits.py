@@ -1,5 +1,6 @@
 """Use dated, player-reported visits to plan a round of Neighbor visits."""
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -22,8 +23,9 @@ class GiftReports:
             if key not in self.latest or at > self.latest[key]:
                 self.latest[key] = at
 
-    def after_count(self, item_id: str, name: str | None, counted_at: str) -> str | None:
-        keys = (item_id.casefold(), (name or "").strip().casefold())
+    def after_count(self, item_id: str, name: str | None, counted_at: str, *, aliases: Iterable[str] = ()) -> str | None:
+        """Use the latest gift matching the exact ID or an available name of that item."""
+        keys = {item_id.casefold(), (name or "").strip().casefold(), *(alias.strip().casefold() for alias in aliases)}
         gifted = max((self.latest[key] for key in keys if key in self.latest), default=None)
         if gifted and gifted > datetime.fromisoformat(counted_at):
             return gifted.isoformat()

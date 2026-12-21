@@ -53,7 +53,8 @@ instructions = (
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
-    "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
+    "Use discover_vignettes when the player wants to choose a published setup based on their dated bag, desired reward or creature. "
+    "Use plan_vignette for a selected setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
@@ -942,19 +943,36 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
+@mcp.tool(title="Find Vignettes to try next", annotations=READ_SOURCE)
+async def discover_vignettes(uid: PlanetUid, server: Region, language: Language = "eng",
+                             creature: Name | None = None, reward: Name | None = None,
+                             observed_setups: vignettes.SetupStatuses | None = None,
+                             offset: ReportOffset = 0, limit: vignettes.CandidateLimit = 5) -> dict[str, Any]:
+    """Find published Vignettes worth checking next using this planet's dated absolute bag counts.
+    Optionally filter by an exact listed creature or reward name/ID. Pass only player-observed setup statuses to
+    exclude known completed setups for this call. Unchecked counts, later gifts and flexible requirements need
+    confirmation. A rank never establishes readiness or completion. Page with next_offset; use the selected
+    candidate's plan_arguments with plan_vignette (include_crafting=true for materials and acquisition)."""
+    book = journal()
+    return await vignettes.candidates(book.ingredient_counts(uid, server), language,
+                                     visits.GiftReports(book.gift_times(uid, server)), planet={"uid": uid, "server": server},
+                                     creature=creature, reward=reward, observed_setups=observed_setups, offset=offset, limit=limit)
+
+
 @mcp.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
 async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
-                        include_crafting: bool = False) -> dict[str, Any]:
+                        include_crafting: bool = False, section: Name | None = None) -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
     For missing furniture, use its acquisition clue. Giftarium budgets separate recorded shortages from the cost if
     unchecked pieces are missing. Check temporary Glenn's Goods offers in game before finishing. Set include_crafting
     to find exact recipes and compare their
     materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
-    Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
+    Use section when supplied by discover_vignettes to select the exact directory section. Flexible categories and placement rules
+    need in-game confirmation. On request, pass the returned setup_draft to save_goal.
     For a screenshot checklist use plan_setup_requirements instead."""
     book = journal()
     result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
-                                  planet={"uid": uid, "server": server}, include_crafting=include_crafting)
+                                  planet={"uid": uid, "server": server}, include_crafting=include_crafting, section=section)
     return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
 
@@ -1892,4 +1910,5 @@ def guide() -> str:
         return f"{SAMPLE_NOTICE} Ask what_should_i_do_next for 15 minutes or compare bids for four Wheat."
     return ("Ask what_should_i_do_next. Record an activity with save_goal, or search_catalogue for ideas. "
             "Chronicle gives aggregate progress for a bound account. Starmigo readings are dated local observations. "
+            "Use discover_vignettes to compare published setups with this planet's dated bag, then plan_vignette for the chosen setup. "
             "Catalogue results describe game entities. Goals record player intent. A sale comparison is arithmetic.")
