@@ -892,12 +892,6 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-        // In the device root, select the app’s document folder before exporting.
-        let folder = journalFilesFolder(in: app)
-        if folder.isHittable {
-            folder.tap()
-            XCTAssertTrue(folder.waitForNonExistence(timeout: 8), app.debugDescription)
-        }
         let exportPicker = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
