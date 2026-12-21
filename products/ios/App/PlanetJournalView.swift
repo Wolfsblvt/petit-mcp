@@ -1381,10 +1381,11 @@ struct PlanetJournalView: View {
             .frame(minHeight: 48)
             .foregroundStyle(.white)
 
-            if #available(iOS 26, *) {
-                label.glassEffect(.regular.interactive())
+            if #available(iOS 26, *), !reduceTransparency {
+                label.glassEffect(.regular.tint(OrbitPalette.navigationGlass.opacity(0.35)).interactive())
             } else {
-                label.background(.white.opacity(0.14), in: Capsule())
+                label.background(reduceTransparency ? OrbitPalette.night : OrbitPalette.navigationGlass.opacity(0.34), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.34)).allowsHitTesting(false) }
             }
         }
         .buttonStyle(.plain)
@@ -1561,7 +1562,8 @@ struct PlanetJournalView: View {
 
     private func compactOrbitRooms(selected: BookRoom? = nil) -> some View {
         let openDistance: CGFloat = 72
-        return VStack(spacing: 0) {
+        let shape = RoundedRectangle(cornerRadius: 28)
+        let rooms = VStack(spacing: 0) {
             if selected == nil {
                 Capsule().fill(.white.opacity(todayPull >= openDistance ? 0.9 : 0.45))
                     .frame(width: 32, height: 4).frame(height: 12)
@@ -1589,7 +1591,14 @@ struct PlanetJournalView: View {
             }
         }
         .padding(4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+        return Group {
+            if #available(iOS 26, *), !reduceTransparency {
+                rooms.glassEffect(.regular.tint(OrbitPalette.navigationGlass.opacity(0.35)), in: shape)
+            } else {
+                rooms.background(reduceTransparency ? OrbitPalette.night : OrbitPalette.navigationGlass.opacity(0.34), in: shape)
+                    .overlay { shape.strokeBorder(.white.opacity(0.34)).allowsHitTesting(false) }
+            }
+        }
         .offset(y: reduceMotion ? 0 : -min(todayPull * 0.25, 18))
         .contentShape(Rectangle())
         .simultaneousGesture(DragGesture(minimumDistance: 14)

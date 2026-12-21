@@ -42,6 +42,7 @@ enum OrbitPalette {
     static let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
 
     static let night = Color(red: 0.10, green: 0.12, blue: 0.29)
+    static let navigationGlass = Color(red: 0.37, green: 0.47, blue: 0.74)
     static let dayHorizon = Color(red: 0.08, green: 0.34, blue: 0.39)
     static let lateHorizon = Color(red: 16.0 / 255, green: 41.0 / 255, blue: 63.0 / 255)
 
