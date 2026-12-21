@@ -56,7 +56,8 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table, "observed_at": stamp.isoformat()},
                     {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"},
                         "buyPrice": {"value": 100}, "extra": [{"label": {"eng": "Obtained from"},
-                            "value": {"eng": "Redeemed at Giftarium"}}]}]},
+                            "value": {"eng": "Redeemed at Giftarium"}}, {"label": {"eng": "How to get"},
+                            "value": {"eng": "Listed festival exchange"}}]}]},
                     {"status": "ok", "data": table, "observed_at": stamp.isoformat()}]) as source:
             server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
             server.record_bag_counts("43", "one", {"furniture.11": 20}, stamp)
@@ -69,6 +70,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(second["recorded"])
             self.assertIsNone(second["needed"])
             self.assertEqual(second["clue"], "Redeemed at Giftarium")
+            self.assertEqual(second["acquisition_clues"], ["Redeemed at Giftarium", "Listed festival exchange"])
             self.assertNotIn("glenn_unit_dough", second)
             self.assertEqual(source.await_args_list[0].args, ("/datasets/vignettes",))
             self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
