@@ -99,10 +99,15 @@
           if (row.short !== 0) {
             const clues = row.count?.acquisition_clues ?? (row.count?.clue ? [row.count.clue] : []);
             for (const clue of clues.slice(0, 2)) tile.append(vignetteEvidence("From the almanac", clue));
-              const vouchers = row.count?.giftarium_offer?.unit_omni_vouchers;
-              if (Number.isSafeInteger(vouchers) && vouchers > 0) {
-                tile.append(vignetteEvidence("From the almanac", `Giftarium · ${vouchers} Omni-Vouchers each`));
-              }
+            const vouchers = row.count?.giftarium_offer?.unit_omni_vouchers;
+            if (Number.isSafeInteger(vouchers) && vouchers > 0) {
+              tile.append(vignetteEvidence("From the almanac", `Giftarium · ${vouchers} Omni-Vouchers each`));
+            }
+            const temporaryOffer = row.count?.glenn_temporary_offer?.unit_dough;
+            if (Number.isSafeInteger(temporaryOffer) && temporaryOffer > 0) {
+              const offers = `Glenn’s Goods · ${temporaryOffer} Dough each if the offer is open. Check before finishing.`;
+              tile.append(vignetteEvidence("From the almanac", offers));
+            }
           }
           const options = recipes.get(row.item.ref) ?? [];
           if (options.length === 1) {
