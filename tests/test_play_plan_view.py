@@ -4036,6 +4036,34 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         assert message["params"]["name"] == name, message
                         return message["id"], message["params"]["arguments"]
 
+                    await frame.get_by_text("Dish filters", exact=True).click()
+                    await frame.get_by_label("Meal effect", exact=True).fill("Spreading Joy")
+                    await frame.get_by_role("button", name="Apply filters").click()
+                    request_id, args = await dish_request(1, "find_dishes_from_my_bag")
+                    assert args["meal_effect"] == "Spreading Joy"
+                    effect_menu = {**empty.structuredContent["menu"], "meal_effect": "Spreading Joy"}
+                    await deliver(id=request_id, result={"structuredContent": {
+                        "role": role, "menu": effect_menu, "status": "ok",
+                        "matching_or_unconfirmed": 7, "next_offset": 6,
+                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "meal_effects": [
+                            {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
+                             "duration_or_gain": "+30 Strength"}]}]}})
+                    await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
+                    await frame.get_by_text("Pear Tart", exact=True).click()
+                    await frame.get_by_text("+30 Strength", exact=True).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-effect.png"))
+                    await frame.get_by_role("button", name="Next dishes").click()
+                    request_id, args = await dish_request(2, "find_dishes_from_my_bag")
+                    assert args["meal_effect"] == "Spreading Joy" and args["offset"] == 6
+                    await deliver(id=request_id, result={"structuredContent": {
+                        **empty.structuredContent, "menu": {**effect_menu, "offset": 6}}})
+                    await frame.get_by_text("Record a positive count", exact=False).wait_for()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": empty.structuredContent})
+                    await frame.locator("#menu-summary").get_by_text("Compare each dish separately with your bag.", exact=True).wait_for()
+                    await page.evaluate("window.requests=[]")
+
                     await frame.get_by_role("button", name="Only learned recipes").click()
                     request_id, args = await dish_request(1, "find_dishes_from_my_bag")
                     assert args["learned_only"] is True

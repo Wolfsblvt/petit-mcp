@@ -23,7 +23,7 @@
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
       callCardTool(operation, {...role, ...filters}, data => {
         if (!samePlanet(data?.role, role) || !data.menu ||
-            !["ok", "needs_bag_counts", "needs_learned_recipes"].includes(data.status) ||
+            !["ok", "needs_bag_counts", "needs_learned_recipes", "meal_effects_unavailable"].includes(data.status) ||
             Object.entries(menu).some(([key, value]) => data.menu[key] !== value)) {
           receive(null);
           return;
@@ -235,8 +235,16 @@
         const title = element("summary", "");
         title.append(element("strong", dish.name || dish.recipe_id));
         title.append(element("span", [state, dish.chef_level && "Chef Lv. " + dish.chef_level, dish.cookware].filter(Boolean).join(" · ")));
+        for (const effect of dish.meal_effects ?? []) {
+          title.append(element("span", [effect.name, effect.when === "gifted" ? "When gifted" : "When eaten",
+            Number.isFinite(effect.chance_percent) ? effect.chance_percent + "% chance" : null].filter(Boolean).join(" · ")));
+        }
         if (dish.stock_status) title.append(element("span", "One craft · " + (stockLabels[dish.stock_status] ?? "Check ingredients")));
         row.append(title);
+        for (const effect of dish.meal_effects ?? []) {
+          const details = [effect.description, effect.duration_or_gain].filter(Boolean);
+          if (details.length) row.append(element("p", details.join(" · ")));
+        }
         for (const check of dish.recount_before_cooking ?? []) row.append(element("p", check.action));
         if (dish.unconfirmed_conditions?.length) row.append(element("p", "Some conditions need checking in game."));
         const lead = element("p", leadLabels[dish.ingredient_match] ?? "Check this ingredient in game.");

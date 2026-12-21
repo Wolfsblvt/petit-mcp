@@ -730,13 +730,15 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
                                 ingredient_id: recipes.IngredientId | None = None,
-                                category: recipes.DishCategory | None = None) -> dict[str, Any]:
+                                category: recipes.DishCategory | None = None,
+                                meal_effect: Name | None = None) -> dict[str, Any]:
     """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
-    or by a forage ingredient ID. An unrecorded dish may already be known in game.
+    by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
+    An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
     Check ingredient labels against plan_recipe before assuming a grade fits."""
     states = journal().recipe_collection_states(uid, server)
     return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category)
+                                   category=category, meal_effect=meal_effect)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -745,17 +747,18 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                   ingredient_id: recipes.IngredientId | None = None,
                                   category: recipes.DishCategory | None = None,
-                                  learned_only: bool = False) -> dict[str, Any]:
+                                  learned_only: bool = False, meal_effect: Name | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only when asked for recipes already marked discovered in this planet's journal.
-    Optionally filter by category or a forage ingredient ID. Follow next_offset with the same filters. For several dishes at once,
+    Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
+    A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
     book = journal()
     return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, reports=visits.GiftReports(book.gift_times(uid, server)),
-                                   learned_only=learned_only)
+                                   learned_only=learned_only, meal_effect=meal_effect)
 
 
 @mcp.tool(annotations=READ_SOURCE)
