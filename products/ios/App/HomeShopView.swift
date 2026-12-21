@@ -211,6 +211,7 @@ struct HomeShopView: View {
     @State private var opening = false
     @State private var failure: String?
     @State private var quantity = ""
+    @FocusState private var editingQuantity: Bool
     @State private var sample: HomeShopReading?
     @State private var practice = PlayGoalJournal()
     @State private var clearingHistory = false
@@ -318,6 +319,7 @@ struct HomeShopView: View {
                     if !reading.bids.isEmpty || !boardOnly.isEmpty {
                         TextField("Units of one crop (optional)", text: $quantity)
                             .keyboardType(.numberPad)
+                            .focused($editingQuantity)
                             .accessibilityIdentifier("home-crop-units")
                         if !quantity.isEmpty && (Int(quantity) ?? 0) <= 0 { Text("Enter a positive whole number.").font(.footnote) }
                     }
@@ -380,7 +382,15 @@ struct HomeShopView: View {
         .id(sample != nil)
         .navigationTitle("Home crop bids")
         .accessibilityIdentifier("home-crop-bids")
-        .toolbar { if sample == nil, let screenshots { screenshots } }
+        .toolbar {
+            if sample == nil, let screenshots { screenshots }
+            ToolbarItemGroup(placement: .keyboard) {
+                if editingQuantity {
+                    Spacer()
+                    Button("Done") { editingQuantity = false }
+                }
+            }
+        }
         .onAppear(perform: receiveReminder)
         .onChange(of: requests.pending) { _ in receiveReminder() }
         .sheet(isPresented: $connecting) {

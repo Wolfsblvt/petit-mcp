@@ -283,9 +283,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var inlineStep: PersonalVisitStep?
     @State private var sheetStep: PersonalVisitStep?
     @State private var stepFailed = false
-    // Keep the first timeline entry stable when SwiftUI reevaluates the visit.
-    // Replacing an immediate entry on each layout pass can continuously invalidate the list.
-    @State private var visitClockAnchor = Date.now
+    @State private var visitClock = Date.now
 
     @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
         if saved.scope == .personal, let shop, let end = shop.endsAt {
@@ -777,20 +775,20 @@ private struct FirstMoveDetails<Controls: View>: View {
     var body: some View {
         let minutes = Int(visitMinutes) ?? saved?.plan.minutes
         let visit = saved?.plan.forVisit(estimates: estimates)
-        let now = Date.now
-        let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda(for: visit, at: now) : nil) ?? []
+        let now = max(Date.now, visitClock)
+        let currentAgenda = agenda(for: visit, at: now)
+        let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? currentAgenda : nil) ?? []
         let dayChange = saved != nil ? Calendar.current.dateInterval(of: .day, for: now)?.end : nil
-        TimelineView(.explicit([visitClockAnchor] + (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.sorted())) { context in
-            let date = max(now, context.date)
-            let agenda = agenda(for: visit, at: date)
+        let nextUpdate = (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.min()
+        Group {
             if inBook {
                 GeometryReader { book in
                     if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
                         HStack(alignment: .top, spacing: 6) {
                             List {
                                 controls(saved?.plan.minutes)
-                                suggestions(at: date, visit: visit, agenda: agenda)
-                                personalSteps(at: date, agenda: agenda, inline: true)
+                                suggestions(at: now, visit: visit, agenda: currentAgenda)
+                                personalSteps(at: now, agenda: currentAgenda, inline: true)
                             }
                             .scrollContentBackground(.hidden)
                             .frame(width: book.size.width * 0.55)
@@ -798,17 +796,25 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 if let openReadingStatus {
                                     readingStatusButton(openReadingStatus)
                                 }
-                                bookReadings(at: date)
+                                bookReadings(at: now)
                             }
                             .scrollContentBackground(.hidden)
                         }
                     } else {
-                        visitList(at: date, visit: visit, agenda: agenda)
+                        visitList(at: now, visit: visit, agenda: currentAgenda)
                     }
                 }
             } else {
-                visitList(at: date, visit: visit, agenda: agenda)
+                visitList(at: now, visit: visit, agenda: currentAgenda)
             }
+        }
+        // Keep the interactive list mounted. An expiring market lead or a new day
+        // updates the visit's inputs without rebuilding the accessibility tree in a timeline.
+        .task(id: nextUpdate) {
+            guard let nextUpdate else { return }
+            try? await Task.sleep(for: .seconds(max(0, nextUpdate.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            visitClock = Date.now
         }
         .toolbar {
             if let saved {

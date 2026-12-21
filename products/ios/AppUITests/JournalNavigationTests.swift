@@ -4300,10 +4300,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(units.isHittable, app.debugDescription)
         units.tap()
         units.typeText("8")
+        XCTAssertEqual(units.value as? String, "8", app.debugDescription)
+        app.buttons["Done"].tap()
         let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "136 Dough for 8", "136 Dough for 8")).firstMatch
-        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        let market = app.collectionViews["home-crop-bids"]
+        for _ in 0..<4 where !value.exists { market.swipeUp() }
+        XCTAssertTrue(value.waitForExistence(timeout: 5), app.debugDescription)
         let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "32 more than home")).firstMatch
-        XCTAssertTrue(visit.waitForExistence(timeout: 5))
+        XCTAssertTrue(visit.waitForExistence(timeout: 5), app.debugDescription)
         let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Sample Hill", "96 Dough for 8")).firstMatch
         let list = app.collectionViews["home-crop-bids"]
