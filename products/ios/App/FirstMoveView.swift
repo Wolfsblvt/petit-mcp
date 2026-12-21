@@ -856,7 +856,6 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                         .disabled(updating)
                     }
-                    personalSteps(at: now, agenda: agenda, inline: wide)
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
                             self.saved?.plan = $0
@@ -896,6 +895,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         .disabled(updating)
                     }
                     collectionChoice(in: saved)
+                    personalSteps(at: now, agenda: agenda, inline: wide)
                     if saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
                         NavigationLink("Match daily tasks") {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
