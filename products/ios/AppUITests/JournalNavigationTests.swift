@@ -4619,6 +4619,15 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 300
         let app = isolatedPlayPlanApp()
         app.launch()
+
+        func revealVisitRow(_ row: XCUIElement, towardStart: Bool = false) {
+            let list = app.collectionViews.firstMatch
+            for _ in 0..<4 where !row.isHittable {
+                if towardStart { list.swipeDown() } else { list.swipeUp() }
+            }
+            XCTAssertTrue(row.isHittable, app.debugDescription)
+        }
+
         app.buttons["Today"].tap()
         let budget = app.textFields["Minutes for this visit"]
         budget.tap()
@@ -4651,10 +4660,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(estimatedFinish.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(estimatedFinish.label, "Finish and plan for 7 min", app.debugDescription)
 
-        let visitList = app.collectionViews.firstMatch
-        let remaining = visitList.staticTexts["7 min left after planned goals."]
-        for _ in 0..<4 where !remaining.isHittable { visitList.swipeUp() }
-        XCTAssertTrue(remaining.isHittable, app.debugDescription)
+        revealVisitRow(app.staticTexts["7 min left after planned goals."])
         openJournalRow("Ask about this visit", in: app)
         let ask = app.buttons["Ask the journal"]
         XCTAssertTrue(ask.waitForExistence(timeout: 10))
@@ -4710,19 +4716,24 @@ final class JournalNavigationTests: XCTestCase {
         let next = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. Water my seedlings")).firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         XCTAssertTrue(next.label.contains("Your note: Start by the pond"))
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
+        let freeTime = app.staticTexts["5 min left after planned goals."]
         let itinerary = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         itinerary.name = "Today — a saved goal with its time and note"
         itinerary.lifetime = .keepAlways
         add(itinerary)
-        app.buttons["Skip goal for now"].tap()
-        XCTAssertTrue(app.staticTexts["15 min left after planned goals."].waitForExistence(timeout: 5))
+        revealVisitRow(freeTime)
+        let skip = app.buttons["Skip goal for now"]
+        revealVisitRow(skip, towardStart: true)
+        skip.tap()
+        revealVisitRow(app.staticTexts["15 min left after planned goals."])
         XCTAssertFalse(next.exists)
-        app.buttons["Bring back · Water my seedlings"].tap()
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
+        let bringBack = app.buttons["Bring back · Water my seedlings"]
+        revealVisitRow(bringBack, towardStart: true)
+        bringBack.tap()
+        revealVisitRow(freeTime)
         let visit = app.textFields["Minutes for this visit"]
         let finish = app.buttons["finish-first-goal"]
+        revealVisitRow(finish, towardStart: true)
         XCTAssertEqual(finish.label, "Finish and plan for 5 min")
         guard finish.isEnabled && finish.isHittable else { return XCTFail(app.debugDescription) }
         finish.tap()
@@ -4734,10 +4745,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(next.exists)
         undo.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
+        revealVisitRow(freeTime)
+        revealVisitRow(visit, towardStart: true)
         visit.tap()
         visit.typeText("10")
         app.buttons["Done"].tap()
+        revealVisitRow(finish)
         XCTAssertEqual(finish.label, "Finish this goal and end the visit")
         finish.tap()
         XCTAssertTrue(app.staticTexts["That’s all the time planned. Enter more minutes to keep playing."].waitForExistence(timeout: 5))
