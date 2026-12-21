@@ -74,7 +74,24 @@ def plot_checks(care: list[dict], watered: bool | None, pests: bool | None, lang
     return checks
 
 
-def crop_details(table: dict, crop: str, grade: str, language: str, *, variant_ids: set[str] | None = None) -> dict:
+def crop_care_reference(table: dict, name: str, language: str) -> dict:
+    """Keep the guide's comparison rows for this crop without estimating the player's plot."""
+    def for_crop(section: str):
+        for row in rows(table, section):
+            crops = catalogue.localized(row.get("crops"), "eng")
+            if isinstance(crops, str) and name in (crop.strip() for crop in crops.split(",")):
+                yield row
+
+    yield_steps = [{"yield_points": row["points"], "effect": catalogue.localized(row.get("effect"), language)}
+                   for row in for_crop("yield") if type(row.get("points")) is int]
+    pest_steps = [{"pest_points": row["points"], "chance_percent": row["chance"]}
+                  for row in for_crop("pests") if type(row.get("points")) is int and
+                  type(row.get("chance")) in (int, float)]
+    return {key: value for key, value in (("yield_steps", yield_steps), ("pest_risk_steps", pest_steps)) if value}
+
+
+def crop_details(table: dict, crop: str, grade: str, language: str, *, care_table: dict,
+                 variant_ids: set[str] | None = None) -> dict:
     key = crop.strip().casefold()
     options = rows(table, "crops")
     matches = [r for r in options if key in {str(catalogue.localized(r.get("crop"), lang) or "").casefold()
@@ -100,7 +117,8 @@ def crop_details(table: dict, crop: str, grade: str, language: str, *, variant_i
                                  "mature_plants": named(variant.get("plant"), language)})
     return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "seeds": named(row.get("seed"), language),
             "seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
-            "growth_stages": row.get("stages"), "listed_target_variants": variants, "harvest_reference": harvests}
+            "growth_stages": row.get("stages"), "listed_target_variants": variants, "harvest_reference": harvests,
+            **(crop_care_reference(care_table, name, language) if name else {})}
 
 
 def radiant_choices(table: dict, query: str, language: str) -> tuple[str, list[dict]]:
@@ -183,7 +201,9 @@ async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered:
         crops = await catalogue.fetch("/datasets/crop-grades", langs=langs)
         crop_table = crops.pop("data", {})
         answer["crop_reference"] = crops
-        answer["crop"] = (crop_details(crop_table, crop, grade_key, language, variant_ids=variant_ids)
+        answer["crop"] = (crop_details(crop_table, crop, grade_key, language, care_table=table, variant_ids=variant_ids)
                           if crops["status"] == "ok" else {"status": crops["status"]})
         answer["coverage"] += " Seed limits and harvest values are catalogue reference, not current shop stock or market bids."
+        if "yield_steps" in answer["crop"] or "pest_risk_steps" in answer["crop"]:
+            answer["coverage"] += " Yield and pest steps compare the guide's point thresholds. Check your plot for its actual conditions."
     return answer
