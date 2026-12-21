@@ -37,8 +37,7 @@
       </fieldset>
       <p class="source" id="coverage"></p>
     </section>
-    <section id="recipe-answer" hidden>
-      <p class="label">Recipe check · Miracle Parade</p>
+    <section id="recipe-answer" class="inline-check-card" hidden>
       <div id="recipe-comparison"></div>
       <p id="recipe-feedback" role="status" class="source"></p>
     </section>
@@ -132,6 +131,8 @@
       };
     }
 
+    let activeRecipeView;
+
     function validRecipeAnswer(result, role, crafts) {
       const stock = result?.stock_comparison;
       return stock?.role && (!role || samePlanet(stock.role, role)) && result.crafts === crafts &&
@@ -146,22 +147,34 @@
       }
       const output = byId("recipe-comparison");
       const feedback = byId("recipe-feedback");
+      const view = activeRecipeView = Symbol();
       const editable = Boolean(hostCapabilities.serverTools && input?.slug);
       const {role} = result.stock_comparison;
       const slug = input?.slug;
       let counts = input?.counts_for_this_check ?? {};
+      let active = result;
+      let undo = null;
+      let pending = false;
 
       function readAgain(next, findStops = false) {
+        if (pending) return;
+        pending = true;
         const args = {...role, slug, crafts};
         if (input.language) args.language = input.language;
         if (Object.keys(next).length) args.counts_for_this_check = next;
         if (findStops) args.find_stops = true;
         feedback.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
         callCardTool("plan_recipe_from_journal", args, refreshed => {
-          if (!validRecipeAnswer(refreshed, role, crafts) || refreshed.recipe_id !== result.recipe_id) {
-            feedback.textContent = "Couldn’t check those quantities. The earlier comparison is still shown.";
+          if (activeRecipeView !== view) return;
+          pending = false;
+          if (!validRecipeAnswer(refreshed, role, crafts) || refreshed.recipe_id !== result.recipe_id ||
+              (findStops && !refreshed.gathering)) {
+            feedback.textContent = findStops ? "Gathering stops weren’t available. The earlier comparison is still shown."
+              : "Couldn’t check those quantities. The earlier comparison is still shown.";
             return;
           }
+          undo = {active, counts};
+          active = refreshed;
           counts = next;
           draw(refreshed);
           feedback.textContent = "Recipe checked again.";
@@ -170,13 +183,66 @@
 
       function draw(data) {
         const stock = data.stock_comparison;
-        showComparison(output, stock, "h1");
-        output.append(element("p", crafts + " × " + (data.name || data.recipe_id || "this recipe")));
+        const headline = {
+          covered_by_recorded_counts: "Your counts cover this batch.",
+          check_ingredient_grades: "Check the ingredient grades before cooking.",
+          check_unrecorded_counts: "Check your bag for the missing counts.",
+          need_more_ingredients: "You’re short on ingredients for this batch.",
+          incomplete_recipe: "The published recipe is incomplete.",
+        };
+        const header = element("header", "", "inline-check-header");
+        header.append(element("p", crafts + " × " + (data.name || data.recipe_id || "this recipe"), "source"));
+        header.append(element("p", "Miracle Parade", "source"));
+        const answer = element("h1", stock.recount_before_cooking?.length ? "Recount ingredients used for recent gifts."
+          : headline[stock.status] ?? "Check the ingredients in game.");
+        output.replaceChildren(header, answer);
         appendRecipeJournal(output, data.recipe_journal);
         const requirements = data.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
-        appendSlots(output, stock, requirements);
-        if (editable) offerCountPreview(output, requirements, counts, readAgain);
-        finishComparison(output, data.gathering, [{slug, requirements}], editable ? () => readAgain(counts, true) : null);
+        const toCheck = requirements.filter(row => row.stock.unfilled !== 0);
+        const covered = requirements.filter(row => row.stock.unfilled === 0);
+        appendSlots(output, stock, [...toCheck, ...covered].slice(0, 3));
+        const gap = toCheck.length === 1 ? toCheck[0] : null;
+        const uncounted = gap?.stock.unrecorded_options ?? [];
+        const choice = uncounted.length === 1 && gap.alternatives.find(item => item.id === uncounted[0]);
+        if (editable && choice?.name && gap.stock.unfilled > 0) {
+          const quick = element("div", "", "inline-check-actions");
+          quick.setAttribute("role", "group");
+          quick.setAttribute("aria-label", `Count ${choice.name} for this check`);
+          for (const amount of [0, gap.stock.unfilled]) {
+            const button = element("button", `${amount} × ${choice.name}`);
+            button.type = "button";
+            button.onclick = () => readAgain({...counts, [choice.id]: amount});
+            quick.append(button);
+          }
+          output.append(quick);
+        }
+        for (const warning of stock.recount_before_cooking ?? []) output.append(element("p", warning.action, "source"));
+        if (data.gathering) appendGatheringStops(output, data.gathering);
+        const actions = element("div", "", "inline-check-actions");
+        if (editable && !data.gathering && toCheck.some(row => row.stock.unfilled > 0 && row.alternatives.length)) {
+          const stops = element("button", "Find gathering stops");
+          stops.type = "button";
+          stops.dataset.primary = "true";
+          stops.onclick = () => readAgain(counts, true);
+          actions.append(stops);
+        }
+        if (undo || Object.keys(counts).length) {
+          const back = element("button", undo ? "Undo" : "Use saved counts");
+          back.type = "button";
+          back.onclick = () => {
+            if (pending) return;
+            if (!undo) return readAgain({});
+            ({active, counts} = undo);
+            undo = null;
+            draw(active);
+            feedback.textContent = "Previous comparison restored.";
+          };
+          actions.append(back);
+        }
+        if (actions.childElementCount) output.append(actions);
+        const more = requirements.length > 3 ? ` ${requirements.length - 3} more slots are in the full recipe.` : "";
+        output.append(element("p", "Check grades and unlocks in game." + more +
+          " You can tell your assistant what you have or ask for the full list.", "source"));
       }
 
       feedback.textContent = "";
@@ -186,6 +252,7 @@
     }
 
     function render(result, cooking) {
+      activeRecipeView = null;
       const data = result?.isError ? null : result?.structuredContent;
       byId("recipe-answer").hidden = byId("card").hidden = true;
       if (data?.stock_comparison || toolArguments?.slug) return renderRecipeAnswer(data, toolArguments);
