@@ -9,6 +9,7 @@ from pydantic import Field
 from . import catalogue, giftarium, reference_tables
 from .catalogue import localized
 from .collection import Name
+from .farming import rows
 from .planning import is_open_goal
 from .ingredients import available_counts, largest_batch, plan_from_records
 from .visits import GiftReports
@@ -149,10 +150,38 @@ def journal_evidence(page: dict) -> dict:
     return {"source": page["source"], "state": entry["state"], "observed_at": entry["observed_at"]}
 
 
+def _meal_effects_by_recipe(data: dict, language: str, query: str | None) -> dict[str, list[dict]]:
+    """Join named effects to their dish IDs. Cooking and gift chances have different fields."""
+    descriptions = {
+        catalogue.name_key(localized(row.get("effect"), "eng")): row for row in rows(data, "meal-effects")
+    }
+    key = catalogue.name_key(query)
+    effects = {}
+    for row in rows(data, "dish-effects"):
+        if not isinstance(row.get("dish"), list):
+            continue
+        for field, chance_field, trigger in (("effect", "chance", "eaten"), ("gift", "gift_chance", "gifted")):
+            title = localized(row.get(field), language)
+            if not title or (key and not any(key in alias for alias in catalogue.title_keys(row.get(field), language))):
+                continue
+            details = descriptions.get(catalogue.name_key(localized(row.get(field), "eng")), {})
+            chance = row.get(chance_field)
+            effect = {"name": title, "when": trigger,
+                      "chance_percent": chance if type(chance) in (int, float) and 0 <= chance <= 100 else None,
+                      "description": localized(details.get("what"), language),
+                      "duration_or_gain": localized(details.get("length"), language)}
+            for dish in row["dish"]:
+                recipe_id = dish.get("ref") if isinstance(dish, dict) else None
+                if isinstance(recipe_id, str):
+                    effects.setdefault(recipe_id, []).append(effect)
+    return effects
+
+
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
-                      recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None) -> dict:
+                      recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None,
+                      meal_effect: Name | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
@@ -162,6 +191,10 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
     table = next((s for s in sections if isinstance(s, dict) and s.get("id") == "dishes"), None) if isinstance(sections, list) else None
     if not table or not isinstance(table.get("rows"), list):
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+    if meal_effect and not rows(data, "dish-effects"):
+        return {**result, "status": "meal_effects_unavailable",
+                "action": "The catalogue did not supply meal effects. Try your effect again later or compare all dishes."}
+    effects = _meal_effects_by_recipe(data, language, meal_effect)
     links = None
     if ingredient_id is not None:
         cooking = await catalogue.cooking_uses(ingredient_id, language)
@@ -202,6 +235,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                 continue
             if recipe_ids is not None and key not in recipe_ids:
                 continue
+            if meal_effect and key not in effects:
+                continue
             state = states.get(key, "unrecorded")
             if links is not None and key not in links:
                 continue
@@ -210,6 +245,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
                             "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
                             "journal_state": state, "unconfirmed_conditions": unknown,
+                            **({"meal_effects": effects[key]} if key in effects else {}),
                             **_cookware_guidance(row.get("cookware"))})
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
@@ -455,25 +491,27 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
                     *, category: DishCategory | None = None, reports: GiftReports | None = None,
-                    learned_only: bool = False) -> dict:
+                    learned_only: bool = False, meal_effect: Name | None = None) -> dict:
     """Keep the menu’s planet and applied filters with the result, including an empty bag."""
     if records is None:
         page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
-                                 category=category)
+                                 category=category, meal_effect=meal_effect)
     else:
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, reports=reports, learned_only=learned_only)
+                                   category=category, reports=reports, learned_only=learned_only, meal_effect=meal_effect)
     return {**page, "role": {"uid": uid, "server": server},
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
                      "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id,
                      **({"category": category} if category is not None else {}),
+                     **({"meal_effect": meal_effect} if meal_effect is not None else {}),
                      **({"learned_only": True} if learned_only else {})}}
 
 
 async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
                         ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
-                        reports: GiftReports | None = None, learned_only: bool = False) -> dict:
+                        reports: GiftReports | None = None, learned_only: bool = False,
+                        meal_effect: Name | None = None) -> dict:
     """Compare alternative dishes separately against one planet's recorded bag."""
     recipe_ids = None
     if learned_only:
@@ -486,7 +524,7 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
-                             ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids)
+                             ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids, meal_effect=meal_effect)
     if page["status"] != "ok":
         return page
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,

@@ -9,6 +9,35 @@ from petit_mcp import recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_meal_effect_filters_keep_gift_chance_and_localized_details(self):
+        tea = {"ref": "recipe.1", "name": {"eng": "Sample Tea", "deu": "Beispieltee"}}
+        stew = {"ref": "recipe.2", "name": {"eng": "Sample Stew"}}
+        joy = {"eng": "Spreading Joy I", "deu": "Freude teilen I"}
+        sections = [
+            {"id": "dishes", "rows": [{"dish": [tea]}, {"dish": [stew]}]},
+            {"id": "dish-effects", "rows": [
+                {"dish": [tea], "effect": {"eng": "Power Spread"}, "chance": 0, "gift": joy, "gift_chance": 50},
+                {"dish": [stew], "effect": {"eng": "Quick Tilling"}, "chance": 100},
+            ]},
+            {"id": "meal-effects", "rows": [
+                {"effect": joy, "what": {"deu": "Gibt Stärke zurück."}, "length": {"deu": "+30 Stärke"}},
+            ]},
+        ]
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), patch(
+                "petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {"sections": sections}}), patch(
+                "petit_mcp.catalogue.describe_items", return_value={"recipe.1": {"slug": "sample-tea"}}):
+            _, result = await server.mcp.call_tool("plan_dish_discoveries", {
+                "uid": "1", "server": "sample", "language": "deu", "meal_effect": "Spreading Joy"})
+
+        match, = result["dishes"]
+        effect, = match["meal_effects"]
+        self.assertEqual(match["name"], "Beispieltee")
+        self.assertEqual(effect, {
+            "name": "Freude teilen I", "when": "gifted", "chance_percent": 50,
+            "description": "Gibt Stärke zurück.", "duration_or_gain": "+30 Stärke",
+        })
+        self.assertEqual(result["menu"]["meal_effect"], "Spreading Joy")
+
     async def test_locked_recipe_book_lists_the_neighbor_teacher_for_an_exact_translated_title(self):
         tea = {"id": "recipe.1", "kind": "recipe", "slug": "sample-tea", "name": "Beispieltee"}
         table = {"sections": [{"id": "dishes", "rows": [{
