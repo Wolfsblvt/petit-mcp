@@ -1672,7 +1672,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("dish_to_check", shorter["recommendations"][0])
                     for call in fetch.await_args_list:
                         if call.args == ("/entities",):
-                            self.assertIn(call.kwargs, [{"langs": "eng", "ids": item} for item in ("recipe.1", "recipe.2")])
+                            self.assertEqual(call.kwargs, {"langs": "eng", "ids": "recipe.1,recipe.2"})
                         else:
                             self.assertIn(call.args, [("/datasets/omnidex",), ("/datasets/cooking",)])
                             self.assertEqual(call.kwargs, {"langs": "eng"})

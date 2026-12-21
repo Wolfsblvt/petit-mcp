@@ -208,6 +208,14 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
             return cooking
         links = cooking.pop("recipes")
         result["ingredient"] = cooking
+    names = links if links is not None else known_items
+    if names is None:
+        # A page selected using learned marks must never choose the public entity IDs.
+        public_refs = [{"id": ref["ref"]} for row in table["rows"] if isinstance(row, dict)
+                       and isinstance(row.get("dish"), list) for ref in row["dish"]
+                       if isinstance(ref, dict) and isinstance(ref.get("ref"), str)
+                       and re.fullmatch(r"recipe\.[0-9]+", ref["ref"])]
+        names = await catalogue.describe_items(public_refs, language)
     choices = []
     skipped = 0
     for row in table["rows"]:
@@ -259,9 +267,6 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                                 c.get("recipe_evidence", {}).get("collection", {}).get("state") != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
-    names = links if links is not None else known_items
-    if names is None:
-        names = await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
     for choice in page:
         detail = names[choice["recipe_id"]]
         if links is not None:

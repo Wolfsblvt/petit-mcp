@@ -29,7 +29,7 @@ MCP clients can read `what_should_i_do_next` from `structuredContent` using its 
 
 The private installation uses SQLite and a directory for one player's dedicated browser connection. A remote origin can instead receive normalized readings from that collector. The [private HTTP guide](private-origin.md) describes the access boundary. A community service for unrelated players also needs per-player authorization, storage isolation, revocation and an operated endpoint.
 
-Recipe-book observations occupy their own SQLite and PostgreSQL tables keyed by planet and canonical recipe ID. Community rows also carry the authenticated issuer and player. Each save preserves a newer mark and requires explicit confirmation to replace a contradictory mark at the same instant. Recipe planners join the dated marks and original collection entries in one read. Full v20 player files retain the marks, and the community workspace's export and reviewed erase include them. Reading-only transfer leaves them in the player's journal.
+Recipe-book observations occupy their own SQLite and PostgreSQL tables keyed by planet and canonical recipe ID. Community rows also carry the authenticated issuer and player. Both save paths reject observations more than two minutes in the future, preserve a newer mark and require explicit confirmation to replace a contradictory mark at the same instant. Recipe planners join the dated marks and original collection entries in one read. Full v20 player files retain the marks, and the community workspace's export and reviewed erase include them. Reading-only transfer leaves them in the player's journal.
 
 ## Selected native architecture
 

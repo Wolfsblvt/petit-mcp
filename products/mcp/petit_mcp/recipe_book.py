@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, ConfigDict, Field, field_validator
 
 from .collection import Name
-from .ingredients import PlanetRole
+from .ingredients import PlanetRole, check_observation_time
 
 RecipeId = Annotated[str, Field(pattern=r"^recipe\.[0-9]+$")]
 Mark = Literal["learned", "locked"]
@@ -38,10 +38,13 @@ Entries = Annotated[list[RecipeBookEntry], Field(min_length=1, max_length=200)]
 
 
 def validate_batch(entries: Entries) -> None:
+    """Validate new observations together before either journal changes storage."""
     if not entries or len({(entry.uid, entry.server) for entry in entries}) != 1:
         raise ValueError("Select one planet for this recipe-book observation.")
     if len({entry.recipe_id for entry in entries}) != len(entries):
         raise ValueError("Resolve duplicate recipe marks before saving.")
+    for entry in entries:
+        check_observation_time(entry.observed_at)
 
 
 def instant(value: str | datetime) -> datetime:

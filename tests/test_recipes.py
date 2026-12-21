@@ -5,10 +5,55 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import recipes, server, visits
+import httpx
+
+from petit_mcp import catalogue, recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_opposite_saved_marks_leave_public_entity_selection_unchanged(self):
+        entries = [{"id": f"recipe.{i}", "kind": "recipe", "slug": f"dish-{i}", "name": f"Dish {i}"}
+                   for i in (1, 2)]
+        table = {"sections": [{"id": "dishes", "rows": [
+            {"chef": 1, "dish": [{"ref": row["id"], "name": row["name"]}]} for row in entries]}]}
+        requests = []
+
+        def respond(request):
+            requests.append((request.url.path, dict(request.url.params)))
+            if request.url.path == "/v1/datasets/cooking":
+                return httpx.Response(200, json=table)
+            if request.url.path == "/v1/entities":
+                return httpx.Response(200, json=entries)
+            self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
+            return httpx.Response(200, json={"kind": "recipe", "dish": {"slots": [
+                {"label": "Fruit", "qty": 1, "options": [{"fits": [{"id": "forage.1"}]}]}]}})
+
+        client = httpx.AsyncClient
+        role = {"uid": "42", "server": "sample"}
+        scopes = []
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "_responses", catalogue.OrderedDict()), patch.object(catalogue, "_retry_at", {}), \
+                patch.object(catalogue, "_in_flight", {}), \
+                patch.object(catalogue.httpx, "AsyncClient", side_effect=lambda **kwargs: client(
+                    transport=httpx.MockTransport(respond), **kwargs)):
+            server.record_ingredient_count(**role, item_id="forage.1", quantity=2)
+            for learned_id in ("recipe.1", "recipe.2"):
+                stamp = datetime.now(UTC).isoformat()
+                await server.mcp.call_tool("record_recipe_book", {"entries": [
+                    {**role, "recipe_id": row["id"], "name": row["name"], "observed_at": stamp,
+                     "mark": "learned" if row["id"] == learned_id else "locked"} for row in entries]})
+                requests.clear()
+                _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "learned_only": True})
+                dish, = menu["dishes"]
+                self.assertEqual(dish["recipe_id"], learned_id)
+                self.assertEqual(dish["stock_status"], "covered_by_recorded_counts")
+                _, discoveries = await server.mcp.call_tool("plan_dish_discoveries", role)
+                self.assertEqual(len(discoveries["dishes"]), 1)
+                self.assertNotEqual(discoveries["dishes"][0]["recipe_id"], learned_id)
+                scopes.append([request for request in requests if request[0] == "/v1/entities"])
+        expected = ("/v1/entities", {"ids": "recipe.1,recipe.2", "langs": "eng"})
+        self.assertEqual(scopes, [[expected, expected], [expected, expected]])
+
     async def test_meal_effect_filters_keep_gift_chance_and_localized_details(self):
         tea = {"ref": "recipe.1", "name": {"eng": "Sample Tea", "deu": "Beispieltee"}}
         stew = {"ref": "recipe.2", "name": {"eng": "Sample Stew"}}

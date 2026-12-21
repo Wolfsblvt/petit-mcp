@@ -1,5 +1,6 @@
 """Recipe-book observations survive restarts and preserve dated player evidence."""
 
+from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,6 +19,22 @@ ENTRY = {**ROLE, "recipe_id": "recipe.1", "name": "Sample Pie", "mark": "learned
 
 
 class RecipeBookJournal(unittest.IsolatedAsyncioTestCase):
+    def test_future_recipe_book_batch_cannot_lock_out_a_current_observation(self):
+        now = datetime.now(UTC)
+        learned = RecipeBookEntry.model_validate({**ENTRY, "observed_at": now.isoformat()})
+        future_lock = RecipeBookEntry.model_validate({**ENTRY, "mark": "locked",
+            "observed_at": (now + timedelta(days=365)).isoformat()})
+        other = RecipeBookEntry.model_validate({**ENTRY, "recipe_id": "recipe.2"})
+        with TemporaryDirectory() as temp:
+            book = Journal(Path(temp) / "companion.sqlite3")
+            with self.assertRaisesRegex(ValueError, "two minutes in the future"):
+                book.record_recipe_book([other, future_lock])
+            self.assertEqual(book.list_recipe_book(**ROLE)["entries"], [])
+            self.assertEqual(book.record_recipe_book([learned])["entries"][0]["status"], "recorded")
+            self.assertEqual(book.list_recipe_book(**ROLE)["entries"][0]["mark"], "learned")
+            near = learned.model_copy(update={"observed_at": now + timedelta(minutes=1)})
+            self.assertEqual(book.record_recipe_book([near])["entries"][0]["status"], "recorded")
+
     async def test_recipes_are_current_per_planet_and_corrections_are_explicit(self):
         async def call(name, arguments):
             _, result = await server.mcp.call_tool(name, arguments)
@@ -81,6 +98,13 @@ class RecipeBookJournal(unittest.IsolatedAsyncioTestCase):
             legacy.write_text(json.dumps(packet), encoding="utf-8")
             restore_player(legacy, root / "legacy")
             self.assertEqual(Journal(root / "legacy" / "companion.sqlite3").list_recipe_book(**ROLE)["entries"], [])
+
+            future = (datetime.now(UTC) + timedelta(days=365)).isoformat()
+            packet.update(format="petit-player-v20", recipe_book_entries=[{**ENTRY, "observed_at": future}])
+            full.write_text(json.dumps(packet), encoding="utf-8")
+            restore_player(full, root / "future-packet")
+            preserved = Journal(root / "future-packet" / "companion.sqlite3").list_recipe_book(**ROLE)["entries"]
+            self.assertEqual(datetime.fromisoformat(preserved[0]["observed_at"]), datetime.fromisoformat(future))
 
             packet.update(format="petit-player-v20", recipe_book_entries=[{**ENTRY, "observed_at": "2026-03-02T10:00:00"}])
             full.write_text(json.dumps(packet), encoding="utf-8")

@@ -1,7 +1,7 @@
 """Allocate recorded items across recipe slots without spending a stack twice."""
 
 from collections import defaultdict, deque
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -41,6 +41,12 @@ def observation_time(source: BagSource, supplied: datetime | None) -> datetime:
     if source == "screenshot" and supplied is None:
         raise ValueError("Supply the capture time with timezone for counts read from a screenshot.")
     return supplied or datetime.now(UTC)
+
+
+def check_observation_time(stamp: datetime) -> None:
+    """Allow small clock differences without letting a future reading outrank subsequent observations."""
+    if stamp > datetime.now(UTC) + timedelta(minutes=2):
+        raise ValueError("Check your device clock. A reading cannot be more than two minutes in the future.")
 
 
 def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_time: set[str] | None = None) -> dict:

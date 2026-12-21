@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from hashlib import sha256
 import json
 import os
@@ -32,7 +32,7 @@ from . import community_pages, recipe_book
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -168,12 +168,6 @@ def workspace_identity(issuer: str) -> dict:
     key = workspace_id(issuer, player_subject())
     token = get_access_token()
     return {"workspace_id": key, "display": key[:12], "write_allowed": WRITE in token.scopes}
-
-
-def check_observation_time(stamp: datetime) -> None:
-    """Allow small clock differences without letting a future reading outrank subsequent visits."""
-    if stamp > datetime.now(UTC) + timedelta(minutes=2):
-        raise ValueError("Check your device clock. A reading cannot be more than two minutes in the future.")
 
 
 class CommunityJournal:
@@ -343,8 +337,6 @@ class CommunityJournal:
 
     async def record_recipe_book(self, player: str, entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict:
         recipe_book.validate_batch(entries)
-        for entry in entries:
-            check_observation_time(entry.observed_at)
         owner = (self.settings.issuer, player)
         receipts = []
         async with self.connect() as conn:
