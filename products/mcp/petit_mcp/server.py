@@ -607,18 +607,22 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                           include_cooking: bool = False,
-                                          cooking_offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                                          cooking_offset: Annotated[int, Field(ge=0)] = 0,
+                                          learned_only: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
-    Set include_cooking for dishes the Neighbor likes. Use cooking_offset with the returned next_offset for more options.
+    Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
+    If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+    Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
     Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
     If only dated category hints are available, do not treat them as confirmation of any exact gift or bag choice."""
     book = journal()
     records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
     result = await neighbors.gift_from_records(slug, language, records, gift_times)
-    if include_cooking and result["status"] == "ok":
+    if (include_cooking or learned_only) and result["status"] == "ok":
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
-            book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset)
+            book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset,
+            learned_only=learned_only)
     return result
 
 

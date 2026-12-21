@@ -196,22 +196,33 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
 
 
 async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records: list[dict],
-                        gift_times: dict[str, datetime], language: str, offset: int) -> dict:
+                        gift_times: dict[str, datetime], language: str, offset: int, *, learned_only: bool = False) -> dict:
     """Check only unambiguous listed favorites that also appear in the cooking table."""
     reactions = {item["id"]: item["reaction"] for field in ("recorded_choices", "check_bag_for", "recorded_zero")
                  for item in gifts[field] if item["id"].startswith("recipe.")}
     if not reactions:
         return {"status": "no_listed_recipe_gifts", "dishes": []}
+    recipe_ids = set(reactions)
+    if learned_only:
+        recipe_ids = {key for key in recipe_ids if states.get(key) == "discovered"}
+        if not recipe_ids:
+            return {"status": "no_learned_recipe_gifts_recorded", "dishes": [], "learned_only": True,
+                    "action": "No listed favorite dishes are marked learned for this planet. "
+                              "Review a cooking book screenshot or compare all listed dishes."}
     page = await recipes.discoveries(states, None, None, language, 8, offset,
-                                     include_discovered=True, recipe_ids=set(reactions))
+                                     include_discovered=True, recipe_ids=recipe_ids)
     if page["status"] != "ok":
         return page
     candidates = [{**dish, "reaction": reactions[dish["recipe_id"]]} for dish in page["dishes"]]
     candidates.sort(key=lambda dish: dish["reaction"] != "loved")
     page["dishes"] = await recipes.compare_dishes(candidates, records, role["uid"], role["server"], language,
                                                   reports=visits.GiftReports(gift_times))
+    page["learned_only"] = learned_only
+    page["suggested_recipe_id"] = next((dish["recipe_id"] for dish in page["dishes"]
+        if dish["journal_state"] == "discovered" and dish["stock_status"] == "covered_by_recorded_counts"), None)
     page["coverage"] = ("Dishes are individually listed as loved or liked and compared separately against dated counts. "
-                        "Check ingredient grades, cookware and recipe unlocks in game.")
+                        "A suggested recipe is marked learned and its counted ingredients cover one batch. "
+                        "Verify current quantities, cookware and gift eligibility in game.")
     return page
 
 

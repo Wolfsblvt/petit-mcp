@@ -1310,19 +1310,22 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                               include_cooking: bool = False,
-                                              cooking_offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                                              cooking_offset: Annotated[int, Field(ge=0)] = 0,
+                                              learned_only: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
         this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
-        Set include_cooking for dishes the Neighbor likes. Use cooking_offset with the returned next_offset for more options.
+        Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
+        If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+        Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
         Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gift_times = await journal.gift_times(player, uid, server)
         result = await neighbors.gift_from_records(slug, language, records, gift_times)
-        if include_cooking and result["status"] == "ok":
+        if (include_cooking or learned_only) and result["status"] == "ok":
             states = await journal.recipe_collection_states(player, uid, server)
             result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
-                states, records, gift_times, language, cooking_offset)
+                states, records, gift_times, language, cooking_offset, learned_only=learned_only)
         return result
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
