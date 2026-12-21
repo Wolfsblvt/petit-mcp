@@ -20,6 +20,7 @@ struct JournalAboutView: View {
                 Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
             }
             Section("Third-party licenses") {
+                license("Shantell Sans", file: "shantell-sans", in: "OpenSourceNotices")
                 license("Swift MCP SDK", file: "swift-sdk", in: "OpenSourceNotices")
                 license("EventSource", file: "eventsource", in: "OpenSourceNotices")
                 license("Swift Log", file: "swift-log", in: "OpenSourceNotices")
