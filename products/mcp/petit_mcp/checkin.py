@@ -156,6 +156,27 @@ def next_reward(calendar: list[dict] | None, today: dict | None, days_claimed: i
     return {**basis, "status": "next_in_sequence", "reward": calendar[days_claimed]}
 
 
+def reward_target(calendar: list[dict] | None, name: str, next_step: dict) -> dict:
+    """Find a named reward using the same count and provenance as the next ordinary claim."""
+    name = name.strip()
+    basis = {key: value for key, value in next_step.items() if key not in {"status", "reward"}}
+    result = {"name": name, **basis}
+    if not calendar:
+        return {**result, "status": "calendar_unavailable"}
+    if next_step["status"] == "check_count":
+        return {**result, "status": "check_count"}
+    matches = [item for item in calendar if item["name"].casefold() == name.casefold()]
+    if not matches:
+        return {**result, "status": "not_listed"}
+    count = basis.get("days_claimed")
+    if count is None:
+        return {**result, "status": "first_appearance", "reward": matches[0]}
+    match = next((item for item in matches if item["claim_number"] > count), None)
+    if match is None:
+        return {**result, "status": "none_remaining"}
+    return {**result, "status": "upcoming", "reward": match, "check_ins_needed": match["claim_number"] - count}
+
+
 class CalendarReward(BaseModel):
     name: str
     amount: int = Field(alias="cnt", ge=0)
@@ -190,7 +211,8 @@ def matches_month(saved_at: str, calendar_at: str, month: int | None) -> bool:
     return earliest.month == latest.month == month == current.month and earliest.year == latest.year == current.year
 
 
-async def overview(client, history_limit: int, days_claimed: int | None = None, *, browser: dict | None = None) -> dict:
+async def overview(client, history_limit: int, days_claimed: int | None = None, *, browser: dict | None = None,
+                   reward: str | None = None) -> dict:
     """Keep the public calendar available when the account session is absent or expired."""
     tasks = {"calendar": account.read(monthly_calendar())}
     if client:
@@ -209,9 +231,11 @@ async def overview(client, history_limit: int, days_claimed: int | None = None, 
     calendar = [{"claim_number": index, "name": item.name, "amount": item.amount}
                 for index, item in enumerate(monthly.awards, 1)] if monthly else None
     current = {"checked_in": today.signed_in, "days_claimed": today.claimed_rewards} if today is not None else None
+    next_step = next_reward(calendar, current, days_claimed, saved_count)
     return {"status": status, "source": "HoYoLAB Petit Planet web check-in", "page": PAGE,
             "observed_at": observed_at, "calendar_status": calendar_status, "calendar_month": month,
-            "calendar": calendar, "next_reward": next_reward(calendar, current, days_claimed, saved_count),
+            "calendar": calendar, "next_reward": next_step,
+            **({"reward_target": reward_target(calendar, reward, next_step)} if reward and reward.strip() else {}),
             "today_status": today_status, "today": current,
             "history_status": history_status,
             "history": [{"name": item.name, "amount": item.amount, "claimed_at": item.time.isoformat()}
