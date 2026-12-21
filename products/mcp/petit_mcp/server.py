@@ -674,28 +674,33 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     return {**result, **_card_warnings(roster)}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                           include_cooking: bool = False,
                                           cooking_offset: Annotated[int, Field(ge=0)] = 0,
                                           learned_only: bool = False,
-                                          gift_effect: Name | None = None) -> dict[str, Any]:
+                                          gift_effect: Name | None = None,
+                                          category_cooking_offset: Annotated[int, Field(ge=0)] | None = None) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
     Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
-    Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
+    Category cooking alternatives have unknown individual reactions; check their learned status, ingredient counts,
+    cookware and avoid clues before trying them. They do not reserve ingredients or gifts.
+    Use cooking_offset with cooking.next_offset to continue named favorites. For category_cooking.next_offset,
+    pass category_cooking_offset while keeping cooking_offset and all other cooking options unchanged.
     Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
     Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
     They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
     book = journal()
     records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
     result = await neighbors.gift_from_records(slug, language, records, gift_times)
-    if (include_cooking or learned_only or gift_effect is not None) and result["status"] == "ok":
+    result["role"] = {"uid": uid, "server": server}
+    if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
             book.recipe_planning_evidence(uid, server), records, gift_times, language, cooking_offset,
-            learned_only=learned_only, gift_effect=gift_effect)
+            learned_only=learned_only, gift_effect=gift_effect, category_offset=category_cooking_offset)
     return result
 
 

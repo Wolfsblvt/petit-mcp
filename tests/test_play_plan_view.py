@@ -5533,6 +5533,61 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("#gift-list > li").count() == 3
                     assert await frame.get_by_text("1 more in this comparison.", exact=False).is_visible()
                     assert not failures, failures
+
+                    # Render actual journal tool results using the same synthetic catalogue as the transport tests.
+                    from petit_mcp.server import mcp
+                    from test_neighbors import CookingCatalogue
+                    fixture = CookingCatalogue()
+                    journal_tool = tools["plan_neighbor_gift_from_journal"]
+                    assert journal_tool.meta["ui"]["resourceUri"] == tool.meta["ui"]["resourceUri"]
+
+                    async def journal_call(name, args):
+                        _, answer = await mcp.call_tool(name, args)
+                        return answer
+
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
+                            patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                            patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
+                        await fixture.seed(journal_call)
+                        first = await journal_call("plan_neighbor_gift_from_journal", fixture.request)
+                        await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": fixture.request}})
+                        # A late result from another planet must never paint the current card.
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
+                            **first, "role": {**fixture.role, "uid": "43"}}}})
+                        await frame.get_by_text("Couldn’t confirm the gift choices", exact=False).wait_for()
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": first}})
+                        await frame.get_by_role("heading", name="From your recorded bag and recipes").wait_for()
+                        named = frame.get_by_role("list", name="Named favorites to cook")
+                        category = frame.get_by_role("list", name="Category clues to try")
+                        assert await named.get_by_role("heading", name="Gericht 10").is_visible()
+                        assert await category.get_by_role("heading", name="Gericht 23").is_visible()
+                        assert await category.get_by_text("Category clue · reaction unknown", exact=False).count() == 8
+                        assert await category.get_by_text("Covered by dated counts", exact=False).count() == 8
+                        assert not await frame.get_by_role("button", name="Put this gift on today’s plan").is_visible()
+                        assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                        await frame.get_by_role("button", name="More category clues").click()
+                        next_args = {**fixture.request, "category_cooking_offset": 8}
+                        second = await journal_call("plan_neighbor_gift_from_journal", next_args)
+                        await reply("plan_neighbor_gift_from_journal", next_args, second)
+                        await frame.get_by_text("Cooking choices updated.").wait_for()
+                        await category.get_by_role("heading", name="Gericht 22").wait_for()
+                        assert await category.get_by_text("Conflicting category clues · reaction unknown", exact=False).is_visible()
+                        assert await category.get_by_text("May avoid Dishes containing fish", exact=False).is_visible()
+                        assert await category.locator("li").last.get_by_role("heading", name="Gericht 22").is_visible()
+                        assert not await frame.get_by_role("button", name="More category clues").count()
+                        # All-recipe mode displays recorded locks and unknown unlocks honestly.
+                        all_args = {**fixture.request, "learned_only": False, "include_cooking": True,
+                                    "category_cooking_offset": 16, "gift_effect": "Joy"}
+                        all_dishes = await journal_call("plan_neighbor_gift_from_journal", all_args)
+                        await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": all_args}})
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": all_dishes}})
+                        await category.get_by_role("heading", name="Gericht 33").wait_for()
+                        assert await category.get_by_text("Recorded locked", exact=False).is_visible()
+                        assert await category.get_by_text("Unlock unknown", exact=False).count() >= 1
+                        assert await category.get_by_text("When gifted · Joy · 50% chance", exact=True).count() >= 1
+                        await page.set_viewport_size({"width": 390, "height": 844})
+                        assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                        assert not failures, failures
                 finally:
                     await context.close()
 

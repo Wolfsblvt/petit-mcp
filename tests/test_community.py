@@ -25,6 +25,7 @@ from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from test_share import FixtureVault
+from test_neighbors import CookingCatalogue
 
 
 class WatchEvidence(unittest.TestCase):
@@ -71,6 +72,35 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_neighbor_cooking_pages_follow_the_authenticated_workspace(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        other = self.token(str(uuid4()), READ)
+        fixture = CookingCatalogue()
+        async def answer(token, name, args):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return result["structuredContent"]
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                    patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
+                await fixture.seed(lambda name, args: answer(writer, name, args))
+                first, second = await fixture.pages(lambda name, args: answer(reader, name, args))
+                named = first["cooking"]
+                self.assertEqual(named["matching_or_unconfirmed"], 3)
+                self.assertEqual({dish["recipe_id"] for dish in named["dishes"]}, {"recipe.10", "recipe.11", "recipe.12"})
+                a, b = [result["cooking"]["category_cooking"] for result in (first, second)]
+                self.assertEqual((a["matching_or_unconfirmed"], a["next_offset"], b["matching_or_unconfirmed"], b["next_offset"]), (11, 8, 11, None))
+                self.assertTrue(all(dish["reaction"] == "unknown" and dish["plausible"] for dish in a["dishes"]))
+                self.assertEqual((b["dishes"][-1]["recipe_id"], b["dishes"][-1]["plausible"]), ("recipe.22", False))
+                self.assertEqual(a["dishes"][0]["stock_status"], "covered_by_recorded_counts")
+                empty = await answer(other, "plan_neighbor_gift_from_journal", fixture.request)
+                self.assertEqual(empty["cooking"]["matching_or_unconfirmed"], 0)
+                self.assertEqual(empty["cooking"]["category_cooking"]["matching_or_unconfirmed"], 0)
 
     async def test_authenticated_museum_reports_keep_recalled_selection_local(self):
         reader = self.token(str(uuid4()), READ)

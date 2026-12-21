@@ -187,7 +187,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
                       recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None,
-                      meal_effect: Name | None = None, gifted_effects_only: bool = False) -> dict:
+                      meal_effect: Name | None = None, gifted_effects_only: bool = False,
+                      recipe_priority: dict[str, int] | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
@@ -263,7 +264,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                             **({"recipe_evidence": evidence} if isinstance(evidence, dict) and "recipe_book" in evidence else {}),
                             **({"meal_effects": effects[key]} if key in effects else {}),
                             **_cookware_guidance(row.get("cookware"))})
-    choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and
+    choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0),
+                                bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and
                                 c.get("recipe_evidence", {}).get("collection", {}).get("state") != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]

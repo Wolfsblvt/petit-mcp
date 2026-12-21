@@ -6,6 +6,7 @@
       <h1 id="gift-answer"></h1>
       <p id="gift-date" class="source"></p>
       <ol id="gift-list" class="inline-check-list" aria-label="Gift comparison"></ol>
+      <div id="gift-cooking" hidden></div>
       <div id="gift-clues" class="inline-gift-clues source" hidden></div>
       <p id="gift-reason" class="inline-check-reason" hidden></p>
       <div id="gift-bond" class="source" hidden></div>
@@ -25,6 +26,7 @@
     const neighborSlug = /^[a-z0-9-]{1,120}$/;
     let activeGiftComparison = null;
     let previousGiftComparison = null;
+    let activeJournalGifts = null;
 
     function giftRows(report) {
       return Object.entries(giftReactions).flatMap(([reaction, label]) => (report.gifts?.[reaction] ?? [])
@@ -51,6 +53,7 @@
     }
 
     function drawGiftComparison(report, args) {
+      byId("gift-cooking").hidden = true;
       const name = report.neighbor?.name || args.slug;
       const rows = giftRows(report);
       const best = rows.find(row => row.item.id === report.suggestion?.id);
@@ -172,6 +175,7 @@
     };
 
     function keepCardWhileOpening(args) {
+      if (args.uid) return false;
       if (activeGiftComparison?.args.slug !== args.slug || byId("card").hidden) return false;
       byId("gift-action").disabled = true;
       byId("gift-undo").disabled = true;
@@ -182,6 +186,18 @@
     function render(result) {
       const report = result?.structuredContent;
       const args = toolArguments;
+      if (args?.uid) {
+        activeGiftComparison = null;
+        previousGiftComparison = null;
+        activeJournalGifts = null;
+        if (result?.isError || !journalGiftMatches(report, args)) {
+          return status("Couldn’t confirm the gift choices for this planet. Ask your assistant to reopen them.");
+        }
+        activeJournalGifts = {report, args};
+        drawJournalGifts(report, args);
+        return;
+      }
+      activeJournalGifts = null;
       if (result?.isError || !report || !args?.slug || (report.status === "ok" && !giftMatches(report, args))) {
         activeGiftComparison = null;
         previousGiftComparison = null;
@@ -196,5 +212,115 @@
       activeGiftComparison = {report, args};
       drawGiftComparison(report, args);
       giftFeedback(changed ? "Comparison updated." : "");
+    }
+
+    function journalGiftMatches(report, args) {
+      const needsCooking = args.include_cooking || args.learned_only || args.gift_effect != null || args.category_cooking_offset != null;
+      return report?.status === "ok" && giftMatches(report, args) &&
+        report.role?.uid === args.uid && report.role?.server === args.server &&
+        Boolean(report.cooking) === Boolean(needsCooking) &&
+        (!needsCooking || (report.cooking.offset === (args.cooking_offset ?? 0) &&
+          report.cooking.learned_only === (args.learned_only ?? false) &&
+          (report.cooking.gift_effect ?? null) === (args.gift_effect ?? null))) &&
+        (args.category_cooking_offset == null || report.cooking?.category_cooking?.offset === args.category_cooking_offset);
+    }
+
+    function nextCookingPage(args, field, offset) {
+      const current = activeJournalGifts;
+      const requested = {...args, [field]: offset};
+      for (const button of byId("gift-cooking").querySelectorAll("button")) button.disabled = true;
+      giftFeedback("Checking more dishes…");
+      callCardTool("plan_neighbor_gift_from_journal", requested, report => {
+        if (current !== activeJournalGifts) return;
+        if (!journalGiftMatches(report, requested)) {
+          for (const button of byId("gift-cooking").querySelectorAll("button")) button.disabled = false;
+          giftFeedback("Couldn’t confirm another page. Your previous choices are still here.");
+          return;
+        }
+        toolArguments = requested;
+        activeJournalGifts = {report, args: requested};
+        drawJournalGifts(report, requested);
+        giftFeedback("Cooking choices updated.");
+      });
+    }
+
+    function cookingSection(page, title, offsetField, args) {
+      const section = element("section", "");
+      section.append(element("h2", title));
+      const list = element("ol", "", "inline-check-list");
+      list.setAttribute("aria-label", title);
+      const states = {discovered: "Learned", locked: "Recorded locked", wanted: "Wanted · unlock unknown",
+        conflicting: "Conflicting unlock records", unrecorded: "Unlock unknown"};
+      const stock = {covered_by_recorded_counts: "Covered by dated counts", check_ingredient_grades: "Check ingredient grades",
+        check_recent_gifts: "Recount ingredients after gifts", check_unrecorded_counts: "Some counts unknown",
+        need_more_ingredients: "Need more ingredients", incomplete_recipe: "Incomplete requirements", recipe_unavailable: "Recipe unavailable"};
+      for (const dish of page.dishes ?? []) {
+        const row = element("li", "");
+        row.append(element("h2", dish.name || dish.recipe_id), giftEvidence("Gift", dish.reaction === "unknown"
+          ? (dish.plausible ? "Category clue · reaction unknown" : "Conflicting category clues · reaction unknown") : giftReactions[dish.reaction]));
+        row.append(giftEvidence("Recipe", `${states[dish.journal_state] || "Unlock unknown"} · ${dish.cookware || "Cookware unknown"}`));
+        row.append(giftEvidence("Stock", stock[dish.stock_status] || "Check ingredients"));
+        for (const slot of dish.slots ?? []) row.append(giftEvidence(slot.ingredient || "Ingredient", `${slot.needed ?? "?"} needed · ${slot.unfilled ?? "?"} unfilled`));
+        for (const count of dish.counts_used ?? []) row.append(giftEvidence(count.name || count.item_id, `${count.quantity} counted · ${seenAt(count.observed_at)}`));
+        for (const check of dish.recount_before_cooking ?? []) row.append(element("p", check.action, "source"));
+        for (const check of dish.check_grades_for ?? []) row.append(giftEvidence(check.ingredient, `Check grade ${check.grade}`));
+        for (const effect of dish.meal_effects ?? []) row.append(giftEvidence(effect.when === "gifted" ? "When gifted" : "When eaten",
+          `${effect.name || effect.effect || "Listed effect"}${effect.chance_percent == null ? "" : ` · ${effect.chance_percent}% chance`}`));
+        for (const [source, matches] of [["Guide", dish.category_hint_matches], ["Catalogue", dish.catalogue_category_matches]]) {
+          if (matches?.likes?.length) row.append(giftEvidence(source, "May like " + matches.likes.map(match => match.hint).join(", ")));
+          if (matches?.avoids?.length) row.append(giftEvidence(source, "May avoid " + matches.avoids.map(match => match.hint).join(", ")));
+        }
+        list.append(row);
+      }
+      if (list.childElementCount) section.append(list);
+      else section.append(element("p", page.action || (page.status === "ok" ? "No matching dishes on this page." : "Cooking reference unavailable."), "source"));
+      if (page.matching_or_unconfirmed != null) section.append(element("p", `${page.matching_or_unconfirmed} matching dishes`, "source"));
+      if (page.next_offset != null && hostCapabilities.serverTools) {
+        const button = element("button", offsetField === "cooking_offset" ? "More named favorites" : "More category clues", "goal-choice");
+        button.type = "button";
+        button.onclick = () => nextCookingPage(args, offsetField, page.next_offset);
+        section.append(button);
+      }
+      return section;
+    }
+
+    function drawJournalGifts(report, args) {
+      byId("gift-neighbor").textContent = "Gifts for " + (report.neighbor?.name || args.slug);
+      byId("gift-birthday").textContent = report.birthday?.month && report.birthday?.day ? `Birthday ${report.birthday.day}/${report.birthday.month}` : "";
+      byId("gift-answer").textContent = "From your recorded bag and recipes";
+      byId("gift-date").textContent = "Check current quantities and cookware before gifting.";
+      const list = byId("gift-list");
+      list.replaceChildren();
+      for (const gift of [...(report.recorded_choices ?? []), ...(report.check_bag_for ?? []), ...(report.recorded_zero ?? [])]) {
+        const row = element("li", "");
+        row.append(element("h2", gift.name || gift.id), giftEvidence(giftReactions[gift.reaction], gift.quantity == null
+          ? "Check bag · count unknown" : `${gift.quantity} counted · ${seenAt(gift.counted_at)}`));
+        if (gift.recount) row.append(element("p", gift.recount, "source"));
+        list.append(row);
+      }
+      for (const gift of report.category_candidates ?? []) {
+        if (["loved", "liked"].includes(gift.exact_reaction)) continue;
+        const row = element("li", "");
+        row.append(element("h2", gift.name || gift.id), giftEvidence("Gift", gift.exact_reaction === "unknown"
+          ? (gift.plausible ? "Category clue · reaction unknown" : "Avoid clue · reaction unknown") : giftReactions[gift.exact_reaction]),
+          giftEvidence("Bag", `${gift.quantity} counted · ${seenAt(gift.counted_at)}`));
+        if (gift.recount) row.append(element("p", gift.recount, "source"));
+        for (const [source, matches] of [["Guide", gift.category_hint_matches], ["Catalogue", gift.catalogue_category_matches]]) {
+          if (matches?.likes?.length) row.append(giftEvidence(source, "May like " + matches.likes.map(match => match.hint).join(", ")));
+          if (matches?.avoids?.length) row.append(giftEvidence(source, "May avoid " + matches.avoids.map(match => match.hint).join(", ")));
+        }
+        list.append(row);
+      }
+      const cooking = report.cooking;
+      const sections = byId("gift-cooking");
+      sections.replaceChildren();
+      if (cooking) sections.append(cookingSection(cooking, "Named favorites to cook", "cooking_offset", args));
+      if (cooking?.category_cooking) sections.append(cookingSection(cooking.category_cooking, "Category clues to try", "category_cooking_offset", args));
+      sections.hidden = !sections.childElementCount;
+      for (const id of ["gift-action", "gift-undo", "gift-bond", "gift-clues", "gift-reason"]) byId(id).hidden = true;
+      byId("gift-followup").textContent = cooking?.category_cooking?.coverage || cooking?.action || report.coverage;
+      giftFeedback("");
+      byId("status").hidden = true;
+      byId("card").hidden = false;
     }
     </script>
