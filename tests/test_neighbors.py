@@ -113,7 +113,14 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
 
         def table(path, **params):
             self.assertEqual(path, "/datasets/cooking")
-            return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+            return {"status": "ok", "data": {"sections": [
+                {"id": "dishes", "rows": rows},
+                {"id": "dish-effects", "rows": [
+                    {"dish": [{"ref": "recipe.1"}, {"ref": "recipe.4"}, {"ref": "recipe.5"}],
+                     "gift": "Sample Effect", "gift_chance": 50},
+                    {"dish": [{"ref": "recipe.2"}], "effect": "Sample Effect", "chance": 100},
+                ]},
+            ]}}
 
         def descriptions(refs, language):
             return {row["id"]: {"id": row["id"], "slug": row["id"].replace("recipe.", "dish-"),
@@ -132,6 +139,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             lookup.assert_not_awaited()
             _, included = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "include_cooking": True})
             _, learned = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+            _, effect = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {
+                **request, "gift_effect": "Sample Effect"})
             _, other = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {
                 **request, "server": "hill", "learned_only": True})
             server.record_neighbor_visit(**role, name="Sample Neighbor", gift="forage.1",
@@ -146,6 +155,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                          ("recipe.2", "liked", "unrecorded", "need_more_ingredients"))
         self.assertEqual([dish["recipe_id"] for dish in learned["cooking"]["dishes"]], ["recipe.1"])
         self.assertEqual(learned["cooking"]["suggested_recipe_id"], "recipe.1")
+        self.assertEqual(effect["cooking"]["gift_effect"], "Sample Effect")
+        matching, = effect["cooking"]["dishes"]
+        self.assertEqual((matching["recipe_id"], matching["reaction"], matching["stock_status"]),
+                         ("recipe.1", "loved", "covered_by_recorded_counts"))
+        self.assertEqual(matching["meal_effects"][0]["when"], "gifted")
+        self.assertEqual(matching["meal_effects"][0]["chance_percent"], 50)
         self.assertEqual(other["cooking"]["status"], "no_learned_recipe_gifts_recorded")
         self.assertEqual(after_gift["cooking"]["dishes"][0]["stock_status"], "check_recent_gifts")
         self.assertIsNone(after_gift["cooking"]["suggested_recipe_id"])

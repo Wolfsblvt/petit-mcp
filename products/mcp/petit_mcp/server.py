@@ -620,10 +620,12 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                           include_cooking: bool = False,
                                           cooking_offset: Annotated[int, Field(ge=0)] = 0,
-                                          learned_only: bool = False) -> dict[str, Any]:
+                                          learned_only: bool = False,
+                                          gift_effect: Name | None = None) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
+    Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
     Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
     Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
@@ -631,10 +633,10 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     book = journal()
     records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
     result = await neighbors.gift_from_records(slug, language, records, gift_times)
-    if (include_cooking or learned_only) and result["status"] == "ok":
+    if (include_cooking or learned_only or gift_effect is not None) and result["status"] == "ok":
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
             book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset,
-            learned_only=learned_only)
+            learned_only=learned_only, gift_effect=gift_effect)
     return result
 
 
