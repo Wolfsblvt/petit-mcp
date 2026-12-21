@@ -43,18 +43,23 @@ enum NeighborLookup {
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
-        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Does not reserve or save anything.",
+        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Set include_cooking for matching dishes, or learned_only for dishes the player's dated book or collection reports identify as learned. Does not reserve or save anything.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
-                      "properties": ["slug": ["type": "string", "minLength": 1]]],
+                      "properties": ["slug": ["type": "string", "minLength": 1], "include_cooking": ["type": "boolean"],
+                                     "learned_only": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func bagReport(_ arguments: [String: Value], guide: NeighborGuide, journal: PlayGoalJournal,
-                          scope: PlayGoalScope) async throws -> String {
-        guard arguments.count == 1, case .string(let slug) = arguments["slug"] else {
+                          scope: PlayGoalScope, recipes: RecipeGuide = .shared) async throws -> String {
+        guard arguments.keys.allSatisfy(["slug", "include_cooking", "learned_only"].contains),
+              case .string(let slug) = arguments["slug"],
+              case .bool(let includeCooking) = arguments["include_cooking"] ?? .bool(false),
+              case .bool(let learnedOnly) = arguments["learned_only"] ?? .bool(false) else {
             throw MCPError.invalidParams("Use a returned Neighbor slug.")
         }
         let visit = try await guide.visit(slug)
-        let favorites = visit.favorites(in: try await journal.read(scope))
+        let playerPlan = try await journal.read(scope)
+        let favorites = visit.favorites(in: playerPlan)
         var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
         if let match = favorites.first(where: \.canSuggest) {
             lines.append("Check \(match.gift.title) first. Confirm your bag and today’s gift eligibility in game.")
@@ -66,6 +71,27 @@ enum NeighborLookup {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
         }
         if let hints = visit.hints { lines.append(hints.report) }
+        if includeCooking || learnedOnly {
+            let book = try await recipes.dishGuide()
+            var cooking: [String] = []
+            for favorite in favorites {
+                guard let dish = book.recipeBookMatches([favorite.gift.title]).first, let slug = dish.slug else { continue }
+                let mark = playerPlan.recipeBookEntries.first { $0.recipeID == dish.id }
+                let legacy = playerPlan.collectionEntry(named: favorite.gift.title, category: .dishes)
+                let legacyDate = legacy?.screenshotCapturedAt ?? legacy?.reportedAt
+                let markWins = mark?.instant.map { $0 >= (legacyDate ?? .distantPast) } ?? false
+                let learned = markWins ? mark?.mark == .learned : legacy?.state == .discovered
+                if learnedOnly && !learned { continue }
+                let detail = try await recipes.recipe(slug)
+                guard detail.id == dish.id else { continue }
+                let packing = SavedRecipe(detail).packing(in: playerPlan)
+                cooking.append("\(favorite.gift.title) · \(favorite.gift.reaction.rawValue) · recipe \(dish.id) · \(learned ? "learned evidence" : "unlock unconfirmed") · \(packing.nextAction)")
+                if let mark { cooking.append("Recipe book: \(mark.mark.rawValue) · \(mark.observedAt)") }
+                if let legacy { cooking.append("Collection report: " + legacy.description) }
+            }
+            lines.append(cooking.isEmpty ? "No matching cooking suggestions from the listed favorites and selected evidence." : "Cooking options (name matches to listed favorites):")
+            lines += cooking
+        }
         if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
         lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")
         return lines.joined(separator: "\n")

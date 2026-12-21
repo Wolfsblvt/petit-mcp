@@ -884,7 +884,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
             }
             if request.name == NeighborLookup.fromBag.name {
-                let report = try await NeighborLookup.bagReport(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
+                let report = try await NeighborLookup.bagReport(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope, recipes: recipes)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == RecipeLookup.gathering.name {
