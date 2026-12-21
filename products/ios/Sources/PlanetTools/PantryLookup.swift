@@ -113,7 +113,8 @@ enum PantryLookup {
         for choice in menu.choices(in: plan) {
             let dish = choice.dish
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
-            let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID)
+            let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID,
+                                                    uniqueName: dish.legacyNameIsUnique)
             let knowledge = PlayGoals.recipeKnowledge(observation, legacy: legacy)
             if learnedOnly && knowledge != .learned { continue }
             shown += 1

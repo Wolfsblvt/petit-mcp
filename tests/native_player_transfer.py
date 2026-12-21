@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 from petit_mcp.transfer import export_player, restore_player
+from petit_mcp.journal import Journal
+from petit_mcp.visits import GiftReports
 
 
 ROLE = {"uid": "123", "server": "fixture"}
@@ -22,11 +24,14 @@ def prepare(directory: Path) -> None:
     packet = {**prior, "format": "petit-player-v20", "goals": [
         {"id": "fixture-goal", "title": "Unscoped desktop goal", "priority": 3, "minutes": 15, "done": False}],
         "ingredient_counts": [{**ROLE, "item_id": "forage.11", "quantity": 7, "observed_at": STAMP,
-                               "source": "screenshot"}],
+                               "source": "screenshot"},
+                              {**ROLE, "item_id": "material.99", "quantity": 2, "observed_at": STAMP}],
         "collection_entries": [{**ROLE, "entry_id": "recipe.20", "name": "Tart", "category": "dishes",
                                 "state": "discovered", "note": "Remember the oven", "observed_at": STAMP}],
         "neighbor_visits": [{**ROLE, "name": "Sample Friend", "visited_at": STAMP, "gift": None, "note": ""},
-                            {**ROLE, "name": "Other Friend", "visited_at": STAMP, "gift": "Pear", "note": "A gift"}],
+                            {**ROLE, "name": "Other Friend", "visited_at": STAMP, "gift": "Pear", "note": "A gift"},
+                            {**ROLE, "name": "Gift Friend", "visited_at": "2026-01-02T04:04:05Z", "gift": "material.99", "note": "A later gift"},
+                            {**ROLE, "uid": "124", "name": "Foreign Friend", "visited_at": "2026-01-03T04:04:05Z", "gift": "forage.11", "note": ""}],
         "play_preferences": {}, "home_price_history": [], "home_stock_history": [], "journal_pages": [],
         "saved_task_boards": [], "recipe_book_entries": [
             {**ROLE, "recipe_id": "recipe.20", "name": "Tart", "mark": "locked", "observed_at": STAMP},
@@ -55,9 +60,21 @@ def verify(directory: Path) -> None:
     assert source["museum_donations"] and not restored["museum_donations"]
     for field in ("recipe_book_entries", "collection_entries", "neighbor_visits"):
         expected = [row for row in source[field] if row["uid"] == ROLE["uid"] and not row.get("gift")]
-        assert restored[field] == expected, (field, restored[field], expected)
-    expected_counts = prior["ingredient_counts"] + source["ingredient_counts"]
+        actual = restored[field]
+        if field in ("recipe_book_entries", "collection_entries"):
+            actual = [row for row in actual if row["name"] not in ("Sample Garden Loaf", "Sample Wheat Crackers", "Unknown Native Dish")]
+        assert actual == expected, (field, actual, expected)
+    expected_counts = prior["ingredient_counts"] + [row for row in source["ingredient_counts"] if row["item_id"] != "material.99"]
     assert restored["ingredient_counts"] == expected_counts, restored["ingredient_counts"]
+    source_book = Journal(directory / "python-state" / "companion.sqlite3")
+    reports = GiftReports(source_book.gift_times(**ROLE))
+    assert reports.after_count("material.99", None, STAMP)
+    assert not reports.after_count("forage.11", None, STAMP)
+    evidence = Journal(directory / "native-restored" / "companion.sqlite3").recipe_planning_evidence(**ROLE)
+    assert evidence["recipe.900001"]["state"] == "conflicting", evidence
+    assert evidence["recipe.900002"]["state"] == "discovered", evidence
+    unresolved = next(row for row in restored["collection_entries"] if row["name"] == "Unknown Native Dish")
+    assert unresolved["entry_id"].startswith("local.native.") and unresolved["entry_id"] not in evidence
     assert not restored["goals"]
     print("Python restored and re-exported the native selected-planet records without changing their shared fields.")
 

@@ -125,7 +125,12 @@ extension PlayGoals {
     /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.
     public func wantedCreatures(matching phrase: String) -> [CollectionNote] {
         let query = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
-        return collectionNotes.filter { $0.category == .creatures && $0.state == .wanted && $0.matches(query) }
+        return recentWants.filter { $0.category == .creatures && $0.matches(query) }
+    }
+
+    private var recentWants: [CollectionNote] {
+        // Swift's stable sort keeps the player's existing order when reports share an instant.
+        collectionNotes.filter { $0.state == .wanted }.sorted { $0.reportedAt > $1.reportedAt }
     }
 
     public func collectionEntry(named name: String, category: CollectionNote.Category) -> CollectionNote? {
@@ -134,18 +139,18 @@ extension PlayGoals {
     }
 
     /// Portable canonical recipe IDs win over name-only legacy evidence.
-    public func recipeCollectionEntry(named name: String, recipeID: String?, ambiguousName: Bool = false) -> CollectionNote? {
+    public func recipeCollectionEntry(named name: String, recipeID: String?, uniqueName: Bool = false) -> CollectionNote? {
         if let recipeID, let exact = collectionNotes.first(where: { $0.category == .dishes && $0.portableEntryID == recipeID }) {
             return exact
         }
-        guard !ambiguousName, let legacy = collectionEntry(named: name, category: .dishes),
+        guard uniqueName, let legacy = collectionEntry(named: name, category: .dishes),
               legacy.portableEntryID?.hasPrefix("recipe.") != true else { return nil }
         return legacy
     }
 
     /// Prefer a named target in the suggested category, then the player's most recent other want.
     public func nextWanted(for focus: CollectionVisit?) -> CollectionNote? {
-        let wanted = collectionNotes.filter { $0.state == .wanted }
+        let wanted = recentWants
         return wanted.first(where: { $0.category.rawValue == focus?.category }) ?? wanted.first
     }
 }

@@ -162,6 +162,37 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
     }
 }
 
+private final class AmbiguousCookingFixture: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "api.miracleparade.com" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let body: String
+        switch url.path {
+        case "/v1/datasets/cooking":
+            body = #"{"sections":[{"id":"dishes","rows":[{"chef":1,"cookware":{"eng":"Cooking Pot"},"dish":[{"ref":"recipe.1","name":{"eng":"Tea"}}]},{"chef":2,"cookware":{"eng":"Blender"},"dish":[{"ref":"recipe.2","name":{"eng":"TEA"}}]}]}]}"#
+        case "/v1/recipe":
+            body = #"[{"id":"recipe.1","slug":"tea","name":{"eng":"Tea"}},{"id":"recipe.2","slug":"iced-tea","name":{"eng":"TEA"}}]"#
+        case "/v1/recipe/tea":
+            body = #"{"id":"recipe.1","slug":"tea","name":{"eng":"Tea"},"dish":{"slots":[]}}"#
+        case "/v1/recipe/iced-tea":
+            body = #"{"id":"recipe.2","slug":"iced-tea","name":{"eng":"TEA"},"dish":{"slots":[]}}"#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 final class RecipeGuideTests: XCTestCase {
     func testShoppingCombinesOnlyExactGapsAfterSavingAndPacking() async throws {
         let egg = #"{"id":"forage.31","name":{"eng":"Egg"}}"#
@@ -400,6 +431,8 @@ final class RecipeGuideTests: XCTestCase {
         let updated = try await tools.perform("plan_dish_discoveries", argumentsJSON: filters)
         XCTAssertFalse(updated.contains("Fruit Tart"), updated)
         XCTAssertTrue(updated.contains("Orchard Soup · Unrecorded"), updated)
+        let learned = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"learned_only":true,"meal_effect":"Sample Joy"}"#)
+        XCTAssertTrue(learned.contains("Fruit Tart"), learned)
         let later = try await tools.perform("plan_dish_discoveries", argumentsJSON:
             #"{"chef_level":1,"cookware":"Oven","offset":1}"#)
         XCTAssertTrue(later.contains("No dish ideas on this page."), later)
@@ -421,6 +454,49 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(ideas.map(\.id), ["recipe.3", "recipe.1"])
         XCTAssertTrue(ideas[1].ambiguous)
         XCTAssertNil(ideas[1].entry)
+    }
+
+    func testAmbiguousLegacyNameDoesNotQualifyCookingOnlineOrOffline() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AmbiguousCookingFixture.self]
+        let recipes = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCollection("Tea", category: .dishes, state: .discovered, replacing: nil, in: scope)
+        let first = SavedRecipe(try await recipes.recipe("tea"))
+        _ = try await journal.change(.save, title: "Make Tea", recipe: first, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes)
+        let tools = try await session.catalogue()
+        let offline = #"{"learned_only":true}"#
+        let browse = #"{"browse":true,"chef_level":1,"learned_only":true}"#
+        for arguments in [offline, browse] {
+            let report = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: arguments)
+            XCTAssertTrue(report.contains("No dishes on this page have uncontradicted learned evidence."), report)
+        }
+        let table = try await recipes.dishGuide()
+        let legacy = try await journal.exportPortablePlayer(in: scope, dishGuide: table)
+        XCTAssertTrue(legacy.omitted.contains { $0.contains("Tea") && $0.contains("association is unresolved") })
+        _ = try await journal.recordRecipeBook([.init(uid: "1", server: "fixture", recipeID: "recipe.1",
+            name: "Tea", mark: .learned, observedAt: "2026-01-01T10:00:00Z")], in: scope)
+        for arguments in [offline, browse] {
+            let report = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: arguments)
+            XCTAssertTrue(report.contains("Recipe book: learned"), report)
+        }
+        let plan = try await journal.read(scope)
+        XCTAssertEqual(table.ideas(in: plan, chefLevel: nil, cookware: nil).map(\.id), ["recipe.2"])
+        await session.close()
+    }
+
+    func testNamedGiftOnlyWithholdsMatchingCountWhenPublicNamesAreAvailable() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let packet = Data(#"{"format":"petit-player-v9","exported_at":"2026-01-02T00:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],"home_price_history":[],"collection_entries":[],"play_preferences":{},"home_stock_history":[],"ingredient_counts":[{"uid":"1","server":"fixture","item_id":"forage.77","quantity":2,"observed_at":"2026-01-01T10:00:00Z"},{"uid":"1","server":"fixture","item_id":"forage.78","quantity":3,"observed_at":"2026-01-01T10:00:00Z"}],"neighbor_visits":[{"uid":"1","server":"fixture","name":"Friend","visited_at":"2026-01-01T11:00:00Z","gift":"Berry"}]}"#.utf8)
+        let offline = try await journal.previewPortablePlayer(packet, in: scope)
+        XCTAssertTrue(offline.plan.incoming.ingredientBag.isEmpty)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope, catalogue: guide())
+        XCTAssertEqual(preview.plan.incoming.ingredientBag.map(\.itemID), ["forage.78"])
+        XCTAssertTrue(preview.skipped.contains { $0.contains("forage.77") && $0.contains("Berry") && $0.contains("recount") })
+        XCTAssertFalse(preview.skipped.contains { $0.contains("forage.78") && $0.contains("recount") })
     }
 
     func testEqualTimeLockAndDiscoveryRemainConflictingInCookingTools() async throws {

@@ -124,7 +124,7 @@ struct PlayPlanView: View {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
                 }
                 NavigationLink("Transfer play plan") {
-                    PlayPlanFiles(journal: journal, scope: scope, readings: readings) { restored in self.plan = restored }
+                    PlayPlanFiles(journal: journal, scope: scope, readings: readings, sample: sample) { restored in self.plan = restored }
                 }
                 if scope.role != nil {
                     NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope, sample: sample) }
@@ -261,6 +261,7 @@ private struct PlayPlanFiles: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let readings: [PlanetReading]
+    let sample: Bool
     let didRestore: (PlayGoals) -> Void
     @State private var document: JournalExportDocument?
     @State private var filename = ""
@@ -394,7 +395,16 @@ private struct PlayPlanFiles: View {
                             busy = true
                             Task {
                                 defer { busy = false }
-                                do { portableExport = try await journal.exportPortablePlayer(in: scope) }
+                                do {
+                                    let saved = try await journal.read(scope)
+                                    let needsGuide = saved.collectionNotes.contains { $0.category == .dishes && $0.portableEntryID == nil }
+                                    let guide: DishGuide?
+                                    if sample { guide = .sample }
+                                    else if needsGuide { guide = try? await RecipeGuide.shared.dishGuide() }
+                                    else { guide = nil }
+                                    try Task.checkCancellation()
+                                    portableExport = try await journal.exportPortablePlayer(in: scope, dishGuide: guide)
+                                }
                                 catch { message = error.localizedDescription }
                             }
                         }
@@ -464,7 +474,8 @@ private struct PlayPlanFiles: View {
         busy = true
         Task {
             defer { busy = false }
-            do { portablePreview = try await journal.previewPortablePlayer(from: result.get(), in: scope) }
+            do { portablePreview = try await journal.previewPortablePlayer(from: result.get(), in: scope,
+                                                                           catalogue: sample ? nil : .shared) }
             catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
         }
     }

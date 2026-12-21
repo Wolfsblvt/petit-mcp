@@ -10,6 +10,8 @@ public struct CookingIngredient: Identifiable, Sendable {
     public let name: String
     fileprivate let links: Set<String>
     fileprivate let labels: Set<String>
+    /// Names and catalogue ingredient labels that may refer to this stack in a later gift report.
+    public var possibleGiftNames: Set<String> { labels.union([name]) }
 
     public static let sample = [
         CookingIngredient(id: "sample.wheat", name: "Wheat", links: ["recipe.900001", "recipe.900002"], labels: ["wheat"])
@@ -41,6 +43,8 @@ public struct PantryMenu: Sendable {
         public let cookware: String?
         var ingredient: CookingIngredient?
         public internal(set) var mealEffects: [DishGuide.MealEffect] = []
+        /// A page of results or one saved goal cannot establish catalogue-wide uniqueness.
+        public internal(set) var legacyNameIsUnique = false
 
         var ingredientListed: Bool {
             guard let ingredient else { return false }
@@ -181,6 +185,14 @@ public struct DishGuide: Sendable {
         }
     }
 
+    public func recipeBookDish(id: String) -> Dish? {
+        dishes.first { $0.id == id }
+    }
+
+    public func uniquelyIdentifies(_ name: String, as recipeID: String) -> Bool {
+        recipeBookMatches([name]).first?.id == recipeID
+    }
+
     private static func recipeNameKey(_ name: String) -> String {
         name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
     }
@@ -206,13 +218,14 @@ public struct DishGuide: Sendable {
                       mealEffect: String? = nil) -> [Idea] {
         var ids: [String: Set<String>] = [:]
         for dish in dishes {
-            if let name = dish.name { ids[name.lowercased(), default: []].insert(dish.id) }
+            if let name = dish.name { ids[Self.recipeNameKey(name), default: []].insert(dish.id) }
         }
         var result: [Idea] = []
         for dish in matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient, mealEffect: mealEffect) {
             guard let title = dish.name, !title.isEmpty else { continue }
-            let ambiguous = (ids[title.lowercased()]?.count ?? 0) > 1
-            let entry = plan.recipeCollectionEntry(named: title, recipeID: dish.id, ambiguousName: ambiguous)
+            let matchingIDs = ids[Self.recipeNameKey(title)] ?? []
+            let ambiguous = matchingIDs.count > 1
+            let entry = plan.recipeCollectionEntry(named: title, recipeID: dish.id, uniqueName: matchingIDs == [dish.id])
             let observation = plan.recipeBookEntries.first { $0.recipeID == dish.id }
             if PlayGoals.recipeKnowledge(observation, legacy: entry) == .learned { continue }
             let unknown = (chefLevel != nil && dish.level == nil) || (cookware != nil && dish.cookware == nil)
@@ -336,7 +349,8 @@ extension RecipeGuide {
                 let detail = try await recipe(slug)
                 guard detail.id == id, !detail.isMaterialCraft else { throw Failure.missing }
                 dishes.append(.init(id: id, recipe: SavedRecipe(detail), goalID: nil, detail: detail,
-                                    level: row.level, cookware: row.cookware, ingredient: ingredient, mealEffects: row.mealEffects))
+                                    level: row.level, cookware: row.cookware, ingredient: ingredient, mealEffects: row.mealEffects,
+                                    legacyNameIsUnique: guide.uniquelyIdentifies(detail.title, as: id)))
             } catch Failure.missing {
                 unavailable.append(slug)
             }

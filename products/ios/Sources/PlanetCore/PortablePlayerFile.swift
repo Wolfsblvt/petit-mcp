@@ -28,14 +28,16 @@ public enum PortablePlayerError: LocalizedError {
 }
 
 extension PlayGoalJournal {
-    public func previewPortablePlayer(from url: URL, in scope: PlayGoalScope) throws -> PortablePlayerPreview {
+    public func previewPortablePlayer(from url: URL, in scope: PlayGoalScope,
+                                      catalogue: RecipeGuide? = nil) async throws -> PortablePlayerPreview {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try previewPortablePlayer(Data(contentsOf: url), in: scope)
+        return try await previewPortablePlayer(Data(contentsOf: url), in: scope, catalogue: catalogue)
     }
 
     /// Merge representable records into a copy. Nothing reaches the journal until restore is confirmed.
-    public func previewPortablePlayer(_ data: Data, in scope: PlayGoalScope) throws -> PortablePlayerPreview {
+    public func previewPortablePlayer(_ data: Data, in scope: PlayGoalScope,
+                                      catalogue: RecipeGuide? = nil) async throws -> PortablePlayerPreview {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let packet = try PortablePlayerPacket(data)
         let current = try read(scope)
@@ -46,6 +48,39 @@ extension PlayGoalJournal {
         var visits = current.visits
         var added: [String] = []
         var skipped = packet.unmapped
+        let selectedCounts = packet.rows("ingredient_counts").compactMap { try? PortablePlayerPacket.decode(PortableIngredient.self, $0) }
+            .filter { $0.uid == role.uid && $0.server == role.server }
+        let countIDs = Set(selectedCounts.map { PortablePlayerPacket.nameKey($0.itemID) })
+        let giftReports = packet.rows("neighbor_visits").compactMap { try? PortablePlayerPacket.decode(PortableVisit.self, $0) }
+            .filter { $0.uid == role.uid && $0.server == role.server && $0.gift.map(PortablePlayerPacket.name) == true }
+        // Local catalogue-backed packing names can distinguish a named gift without sending the player's bag to a provider.
+        var knownNames: [String: Set<String>] = [:]
+        var catalogueResolvedIDs = Set<String>()
+        for stack in current.ingredientBag {
+            if let name = stack.name, name != stack.itemID { knownNames[stack.itemID, default: []].insert(PortablePlayerPacket.nameKey(name)) }
+        }
+        for item in current.goals.flatMap(\.packingItems) where !item.name.isEmpty && item.name != item.id {
+            knownNames[item.id, default: []].insert(PortablePlayerPacket.nameKey(item.name))
+        }
+        let unresolvedLaterGift = giftReports.contains { report in
+            guard let label = report.gift.map(PortablePlayerPacket.nameKey), !countIDs.contains(label),
+                  !RecipeGuide.isGatheringItemID(label),
+                  let at = PlanetReading.instant(report.visitedAt) else { return false }
+            return selectedCounts.contains { count in
+                count.quantity > 0 &&
+                PlanetReading.instant(count.observedAt).map { $0 < at } == true
+            }
+        }
+        if unresolvedLaterGift, let catalogue {
+            // Read the public forage list without sending any player's counts or gift labels.
+            if let publicNames = try? await catalogue.cookingIngredients() {
+                for item in publicNames {
+                    catalogueResolvedIDs.insert(item.id)
+                    knownNames[item.id, default: []].formUnion(item.possibleGiftNames.map(PortablePlayerPacket.nameKey))
+                }
+            }
+            try Task.checkCancellation()
+        }
 
         for (index, row) in packet.rows("recipe_book_entries").enumerated() {
             guard let entry = try? PortablePlayerPacket.decode(RecipeBookEntry.self, row),
@@ -75,6 +110,23 @@ extension PlayGoalJournal {
                 continue
             }
             let origin: BagCrop.Origin? = entry.source == "screenshot" ? .screenshot : nil
+            if entry.quantity > 0 {
+                let id = PortablePlayerPacket.nameKey(entry.itemID)
+                let names = knownNames[entry.itemID] ?? []
+                if let gift = giftReports.first(where: { report in
+                    guard let label = report.gift.map(PortablePlayerPacket.nameKey),
+                          let giftedAt = PlanetReading.instant(report.visitedAt), giftedAt > date else { return false }
+                    return label == id || names.contains(label) ||
+                        (!catalogueResolvedIDs.contains(entry.itemID) && !countIDs.contains(label) && !RecipeGuide.isGatheringItemID(label))
+                }) {
+                    let label = gift.gift ?? ""
+                    let local = ingredients.contains { stack in
+                        stack.itemID == entry.itemID && PlanetReading.instant(gift.visitedAt).map { $0 > stack.observedAt } == true
+                    } ? " Recount the existing count on this device too; it stays unchanged." : ""
+                    skipped.append("Bag · \(entry.itemID): recount before using the count from \(entry.observedAt). A later gift of \(label) at \(gift.visitedAt) may have used this stack; its qualification stays in the source file." + local)
+                    continue
+                }
+            }
             if let old = ingredients.first(where: { $0.itemID == entry.itemID }) {
                 if old.quantity == entry.quantity && old.observedAt == date && old.origin == origin { continue }
                 skipped.append("Ingredient · \(entry.itemID): a different count is already saved.")
@@ -103,6 +155,9 @@ extension PlayGoalJournal {
             }
             notes.append(note)
             added.append("Collection · \(entry.name) · \(entry.state.rawValue)")
+            if category == .dishes, entry.entryID.hasPrefix("recipe.") == false {
+                skipped.append("Collection · \(entry.name): the note is included, but exact recipe planning needs a unique catalogue match.")
+            }
         }
         for (index, row) in packet.rows("neighbor_visits").enumerated() {
             guard let entry = try? PortablePlayerPacket.decode(PortableVisit.self, row),
@@ -128,7 +183,8 @@ extension PlayGoalJournal {
 
     /// The v20 shape is accepted by the Python restore command. This explicit partial export
     /// leaves the original native plan, pictures and readings in their existing stores.
-    public func exportPortablePlayer(in scope: PlayGoalScope, at date: Date = .now) throws -> PortablePlayerExport {
+    public func exportPortablePlayer(in scope: PlayGoalScope, at date: Date = .now,
+                                    dishGuide: DishGuide? = nil) throws -> PortablePlayerExport {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let plan = try read(scope)
         var included: [String] = []
@@ -150,6 +206,10 @@ extension PlayGoalJournal {
                 omitted.append("Bag · \(stack.label): personal label or unsupported count.")
                 continue
             }
+            if plan.needsRecount(stack, ingredientID: stack.itemID) {
+                omitted.append("Bag · \(stack.label) [\(stack.itemID)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A later completed recipe or gift may have used this stack; both the count and its evidence stay in the native plan.")
+                continue
+            }
             if stack.name != nil || stack.iconSample != nil || stack.origin == .automaticScreenshot {
                 omitted.append("Bag · \(stack.label): local label, icon or automatic-capture detail stays in the native plan.")
             }
@@ -159,8 +219,16 @@ extension PlayGoalJournal {
         }
         if !plan.cropBag.isEmpty { omitted.append("\(plan.cropBag.count) market-grade crop stacks stay in the native plan.") }
         var collection: [[String: Any]] = []
+        let claimed = Set(plan.collectionNotes.compactMap(\.portableEntryID))
+        let associations = plan.collectionNotes.compactMap { note -> (String, String)? in
+            guard note.category == .dishes, note.portableEntryID == nil,
+                  let id = dishGuide?.recipeBookMatches([note.name]).first?.id, !claimed.contains(id) else { return nil }
+            return (note.id, id)
+        }
+        let byRecipe = Dictionary(grouping: associations, by: { $0.1 })
+        let uniqueAssociations = Dictionary(uniqueKeysWithValues: associations.filter { byRecipe[$0.1]?.count == 1 })
         for note in plan.collectionNotes {
-            let entryID = note.portableEntryID ?? PortablePlayerPacket.collectionID(note)
+            let entryID = note.portableEntryID ?? uniqueAssociations[note.id] ?? PortablePlayerPacket.collectionID(note)
             guard PortablePlayerPacket.name(note.name), PortablePlayerPacket.note(note.note),
                   PortablePlayerPacket.itemID(entryID) else {
                 omitted.append("Collection · \(note.name): name, note or identity cannot be represented in the portable format.")
@@ -168,6 +236,9 @@ extension PlayGoalJournal {
             }
             if note.screenshotCapturedAt != nil {
                 omitted.append("Collection · \(note.name): portable export uses the capture date; the separate report date stays in the native plan.")
+            }
+            if note.category == .dishes && !entryID.hasPrefix("recipe.") {
+                omitted.append("Collection · \(note.name): the note is included with its own identity. Its exact recipe planning association is unresolved and will not transfer to desktop planning.")
             }
             collection.append(["uid": role.uid, "server": role.server,
                                "entry_id": entryID,
@@ -279,6 +350,10 @@ private struct PortablePlayerPacket {
 
     static func name(_ value: String) -> Bool {
         !value.isEmpty && value.unicodeScalars.count <= 300 && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func nameKey(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: .caseInsensitive, locale: nil)
     }
 
     static func note(_ value: String) -> Bool {

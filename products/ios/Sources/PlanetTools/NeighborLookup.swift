@@ -75,9 +75,11 @@ enum NeighborLookup {
             let book = try await recipes.dishGuide()
             var cooking: [String] = []
             for favorite in favorites {
-                guard let dish = book.recipeBookMatches([favorite.gift.title]).first, let slug = dish.slug else { continue }
+                guard let dish = book.recipeBookDish(id: favorite.id) ?? book.recipeBookMatches([favorite.gift.title]).first,
+                      let slug = dish.slug else { continue }
                 let mark = playerPlan.recipeBookEntries.first { $0.recipeID == dish.id }
-                let legacy = playerPlan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id)
+                let legacy = playerPlan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id,
+                                                             uniqueName: book.uniquelyIdentifies(favorite.gift.title, as: dish.id))
                 let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy)
                 if learnedOnly && knowledge != .learned { continue }
                 let detail = try await recipes.recipe(slug)
