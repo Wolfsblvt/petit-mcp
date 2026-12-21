@@ -366,6 +366,19 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             receiver.close()
             self.assertEqual((await refresh_player_data("planet_card"))["status"], "collector_unavailable")
 
+    async def test_on_demand_reports_sign_in_from_a_local_regular_chrome_listener(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            with patch("petit_mcp.connection_status.socket") as transport:
+                sender = transport.socket.return_value.__enter__.return_value
+                sender.sendto.side_effect = lambda *_: book.finish_refresh("market", "regular_chrome_sign_in_required")
+                attempt = await request_collection(path, "market", wait_seconds=0)
+
+            self.assertEqual(attempt["status"], "regular_chrome_sign_in_required")
+            self.assertIn("Starmigo", attempt["action"])
+            self.assertIn("regular Chrome", attempt["action"])
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
     async def test_market_requires_both_boards_from_this_shop_visit(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as root, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
@@ -537,6 +550,27 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             warnings = refresh_warnings(book, market="2026-03-01T10:00:00Z")
             self.assertEqual(warnings["refresh_warnings"]["market"]["action"], market["action"])
             self.assertNotIn("reconnect_actions", incomplete)
+
+    def test_grouped_chrome_reconnect_keeps_the_extension_instructions(self):
+        from petit_mcp.connection_status import connection_status
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            for source in ("planet_card", "market"):
+                book.finish_refresh(source, "regular_chrome_sign_in_required")
+            receipt = connection_status(path)
+            group, = receipt["reconnect_actions"]
+            self.assertEqual(group["sources"], ["planet_card", "market"])
+            self.assertIn("HoYoLAB Planet Card", group["action"])
+            self.assertIn("Starmigo market", group["action"])
+            self.assertIn("extension icon", group["action"])
+
+            book.finish_refresh("market", "sign_in_required")
+            mixed = connection_status(path)
+            self.assertNotIn("reconnect_actions", mixed)
+            self.assertIn("extension icon", mixed["local_refresh"]["planet_card"]["action"])
+            self.assertNotIn("extension icon", mixed["local_refresh"]["market"]["action"])
 
     def test_new_market_board_does_not_confirm_personal_shop_reconnect(self):
         from petit_mcp.transfer import ingest_packet
