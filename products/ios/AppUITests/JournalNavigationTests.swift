@@ -571,6 +571,7 @@ final class JournalNavigationTests: XCTestCase {
     @MainActor
     func testDuoTodayKeepsVisitAcrossHinge() throws {
         continueAfterFailure = false
+        executionTimeAllowance = 600
         let device = XCUIDevice.shared
         let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
         device.orientation = .portrait
@@ -579,36 +580,119 @@ final class JournalNavigationTests: XCTestCase {
         let app = isolatedPlayPlanApp()
         app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000197", region: "test_region", name: "Hinge Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 1)
         app.launch()
         let window = app.windows.firstMatch
-        func checkToday(wide: Bool) {
+        var list: XCUIElement {
+            let visit = app.collectionViews["visit-plan"].firstMatch
+            return visit.exists ? visit : app.collectionViews.firstMatch
+        }
+        func reveal(_ element: XCUIElement) {
+            for _ in 0..<8 where !element.isHittable { list.swipeDown() }
+            for _ in 0..<12 where !element.isHittable { list.swipeUp() }
+            XCTAssertTrue(element.isHittable, app.debugDescription)
+        }
+        let picker = app.buttons["first-move-plan-picker"]
+        let budget = app.textFields["Minutes for this visit"]
+        let first = app.buttons["First choice · Place the bench"]
+        let skipped = app.buttons["Bring back · Water the orchard"]
+        let editor = app.textFields["personal-step-title"]
+        let stepTime = app.buttons["personal-step-time"]
+        let repeatChoice = app.buttons["personal-step-repeat"]
+        func checkToday(wide: Bool, expectedStepTime: String = "10 min") {
             let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 window.exists && (window.frame.width >= 600) == wide
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 15), .completed, app.debugDescription)
-            let budget = app.textFields["Minutes for this visit"]
-            XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(list.waitForExistence(timeout: 15), app.debugDescription)
+            reveal(picker)
+            XCTAssertEqual(picker.value as? String, "My device plan", app.debugDescription)
+            reveal(budget)
             XCTAssertEqual(budget.value as? String, "15")
+            reveal(first)
+            reveal(skipped)
             XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
             XCTAssertFalse(app.searchFields["Search page words and places"].firstMatch.isHittable)
             XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.isHittable)
+            reveal(editor)
+            XCTAssertEqual(editor.value as? String, "Move the lantern", app.debugDescription)
+            reveal(stepTime)
+            XCTAssertEqual(stepTime.value as? String, expectedStepTime, app.debugDescription)
+            reveal(repeatChoice)
+            XCTAssertEqual(repeatChoice.value as? String, "Every week", app.debugDescription)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = wide ? "Duo · Today unfolded" : "Duo · Today folded"
             screenshot.lifetime = .keepAlways
             add(screenshot)
         }
-        let today = app.buttons["Today"].firstMatch
-        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
-        today.tap()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        openJournalRow("Today", in: app)
+        XCTAssertTrue(picker.waitForExistence(timeout: 15), app.debugDescription)
+        let openedPlanet = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (picker.value as? String)?.contains("Hinge Garden") == true
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [openedPlanet], timeout: 15), .completed, app.debugDescription)
+        picker.tap()
+        app.buttons["My device plan"].tap()
         let time = app.buttons["Quick visit times"]
         XCTAssertTrue(time.waitForExistence(timeout: 10), app.debugDescription)
         time.tap()
         app.buttons["15 minutes"].tap()
+
+        for (name, minutes) in [("Water the orchard", "4"), ("Place the bench", "5"), ("Pick fruit", "6")] {
+            let add = app.buttons["first-move-add-goal"]
+            reveal(add)
+            add.tap()
+            let title = app.textFields["Goal title"]
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+            title.tap()
+            title.typeText(name)
+            let duration = app.textFields["Estimated minutes (optional)"]
+            duration.tap()
+            duration.typeText(minutes)
+            app.buttons["Save"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+        let chooseFirst = app.buttons["Choose a first goal"]
+        reveal(chooseFirst)
+        chooseFirst.tap()
+        let bench = app.buttons["Place the bench · 5 min"]
+        reveal(bench)
+        bench.tap()
+        let skip = app.buttons.matching(NSPredicate(format: "label == %@ AND value == %@",
+                                                    "Skip goal for now", "Water the orchard")).firstMatch
+        reveal(skip)
+        skip.tap()
+        let addStep = app.buttons["Add your own"]
+        reveal(addStep)
+        addStep.tap()
+        reveal(editor)
+        editor.tap()
+        editor.typeText("Move the lantern\n")
+        reveal(stepTime)
+        stepTime.tap()
+        app.buttons["10 min"].tap()
+        reveal(repeatChoice)
+        repeatChoice.tap()
+        app.buttons["Every week"].tap()
         checkToday(wide: false)
         hinge.angle = .pi
         checkToday(wide: true)
+        reveal(stepTime)
+        stepTime.tap()
+        app.buttons["3 min"].tap()
         hinge.angle = 0
-        checkToday(wide: false)
+        checkToday(wide: false, expectedStepTime: "3 min")
+        let commit = app.buttons["Add to today"]
+        reveal(commit)
+        commit.tap()
+        let completed = app.buttons["Complete Move the lantern"]
+        reveal(completed)
+        XCTAssertTrue(completed.exists, app.debugDescription)
     }
 
     @MainActor

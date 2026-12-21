@@ -69,6 +69,8 @@ final class TodayVisitDraft: ObservableObject {
     @Published var outingMood: JournalOuting.Mood?
     @Published var notFarming = false
     @Published var farmingSkipped: Set<UUID> = []
+    @Published var inlineStep: PersonalVisitStep?
+    @Published var changingSteps = false
     var allSkipped: Set<UUID> { skipped.union(farmingSkipped) }
     var scope: PlayGoalScope?
     var selectedPlanet: FirstMoveView.Planet?
@@ -106,6 +108,8 @@ final class TodayVisitDraft: ObservableObject {
         outingMood = nil
         notFarming = false
         farmingSkipped = []
+        inlineStep = nil
+        changingSteps = false
     }
 }
 
@@ -218,7 +222,11 @@ struct FirstMoveView: View {
                          exitSample: exitSample, showVisitLead: adjacentOrbitPlanet == nil || planet != adjacentOrbitPlanet,
                          showRoomChrome: showRoomChrome, draft: visitDraft, planControl: {
                 if !planets.isEmpty {
-                    Picker("Plan", selection: $planet) {
+                    Picker("Plan", selection: Binding(get: { planet }, set: { choice in
+                        visitDraft.selectionPlanets = planets
+                        visitDraft.selectedPlanet = choice
+                        planet = choice
+                    })) {
                         Text("My device plan").tag(nil as Planet?)
                         ForEach(planets, id: \.self) { choice in
                             Text(choice.displayTitle(named: planetNames[choice])).tag(Optional(choice))
@@ -236,7 +244,6 @@ struct FirstMoveView: View {
             let names = await loadPlanetNames()
             if !Task.isCancelled { planetNames = names }
         }
-        .onChange(of: planet) { visitDraft.selectedPlanet = $0 }
         .navigationTitle(inBook ? "Today" : (sample ? "Sample visit" : "First move"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(OrbitPalette.night, for: .navigationBar)
@@ -342,8 +349,6 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkingCard = false
     @State private var cardCheckMessage: String?
-    @State private var changingSteps = false
-    @State private var inlineStep: PersonalVisitStep?
     @State private var sheetStep: PersonalVisitStep?
     @State private var revealedStepID: UUID?
     @State private var stepFailed = false
@@ -793,7 +798,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 if draft.minutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
-                    personalSteps(at: now, agenda: agenda, inline: wide)
+                    personalSteps(at: now, agenda: agenda, inline: inBook || wide)
                 } else if let visit, let agenda {
                     if agenda.selected.isEmpty {
                         firstChoice(in: visit, agenda: agenda, scope: saved.scope)
@@ -895,7 +900,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         .disabled(updating)
                     }
                     collectionChoice(in: saved)
-                    personalSteps(at: now, agenda: agenda, inline: wide)
+                    personalSteps(at: now, agenda: agenda, inline: inBook || wide)
                     if saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
                         NavigationLink("Match daily tasks") {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
@@ -964,7 +969,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
-                    personalSteps(at: now, agenda: nil, inline: wide)
+                    personalSteps(at: now, agenda: nil, inline: inBook || wide)
                 }
                 NavigationLink("Edit this plan") {
                     PlayPlanView(journal: goals, scope: saved.scope, sample: sample, readings: saved.readings)
@@ -1144,10 +1149,12 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                })
             }
         }
-        .sheet(item: $sheetStep) { step in
+        .sheet(item: $sheetStep) { _ in
             NavigationStack {
                 Form {
-                    personalEditor(step) { sheetStep = nil }
+                    if let binding = Binding($sheetStep) {
+                        personalEditor(binding) { sheetStep = nil }
+                    }
                 }
                 .navigationTitle("A step of your own")
                 .navigationBarTitleDisplayMode(.inline)
@@ -1285,6 +1292,15 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("visit-plan")
+            .task(id: saved?.scope) {
+                // A new compact or wide list has its own scroll position. Bring the
+                // retained unfinished editor into view once its plan is loaded.
+                if saved != nil, let step = draft.inlineStep {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    scroll.scrollTo(step.id, anchor: .center)
+                }
+            }
             .onChange(of: revealedStepID) { id in
                 if let id {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo(id, anchor: .center) }
@@ -1355,7 +1371,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             Group {
                 Text("A step of your own").font(.system(.headline, design: .rounded))
                     .accessibilityAddTraits(.isHeader)
-                let steps = changingSteps ? saved.plan.personalSteps : saved.plan.personalSteps(on: date)
+                let steps = draft.changingSteps ? saved.plan.personalSteps : saved.plan.personalSteps(on: date)
                 ForEach(steps) { step in
                     let due = step.occurs(on: date)
                     let done = step.isCompleted(on: date)
@@ -1379,7 +1395,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         let time = step.minutes == 0 ? "No time" : "\(step.minutes) min"
                         Text(["You said", step.repeats.label, done ? "Done" : time].joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
-                        if changingSteps {
+                        if draft.changingSteps {
                             HStack {
                                 Button("Change") { openPersonalEditor(step, inline: inline) }
                                 Button("Remove", role: .destructive) {
@@ -1400,14 +1416,14 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("\(agenda.personalMinutes) min set aside for your own steps.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if inline, let inlineStep {
-                    personalEditor(inlineStep) { self.inlineStep = nil }
-                        .id(inlineStep.id)
+                if inline, let binding = Binding($draft.inlineStep) {
+                    personalEditor(binding) { draft.inlineStep = nil }
+                        .id(binding.wrappedValue.id)
                 } else {
                     Button("Add your own") { openPersonalEditor(PersonalVisitStep(), inline: inline) }
                         .buttonStyle(VisitOutlineButtonStyle())
                     if !saved.plan.personalSteps.isEmpty {
-                        Button(changingSteps ? "Done changing" : "Change the plan") { changingSteps.toggle() }
+                        Button(draft.changingSteps ? "Done changing" : "Change the plan") { draft.changingSteps.toggle() }
                     }
                 }
             }
@@ -1418,12 +1434,16 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private func openPersonalEditor(_ step: PersonalVisitStep, inline: Bool) {
-        if inline { inlineStep = step }
-        else { sheetStep = step }
+        if inline {
+            draft.inlineStep = step
+            revealedStepID = step.id
+        } else {
+            sheetStep = step
+        }
     }
 
-    private func personalEditor(_ step: PersonalVisitStep, close: @escaping () -> Void) -> some View {
-        let existing = saved?.plan.personalSteps.contains { $0.id == step.id } == true
+    private func personalEditor(_ step: Binding<PersonalVisitStep>, close: @escaping () -> Void) -> some View {
+        let existing = saved?.plan.personalSteps.contains { $0.id == step.wrappedValue.id } == true
         return PersonalStepEditor(step: step, existing: existing, cancel: close) { edited in
             // A draft left open overnight still means the day the player presses Add.
             let entry = existing ? edited : PersonalVisitStep(title: edited.title, minutes: edited.minutes,
@@ -1636,7 +1656,7 @@ private struct VisitTextButtonStyle: ButtonStyle {
 }
 
 private struct PersonalStepEditor: View {
-    @State var step: PersonalVisitStep
+    @Binding var step: PersonalVisitStep
     @FocusState private var editingTitle: Bool
     let existing: Bool
     let cancel: () -> Void
@@ -1661,11 +1681,13 @@ private struct PersonalStepEditor: View {
                     Text(time == 0 ? "No time" : "\(time) min").tag(time)
                 }
             }
+            .accessibilityIdentifier("personal-step-time")
             Picker("How often", selection: $step.repeats) {
                 ForEach(PersonalVisitStep.Repeat.allCases) { choice in
                     Text(choice.label).tag(choice)
                 }
             }
+            .accessibilityIdentifier("personal-step-repeat")
             HStack {
                 Button("Not now", action: cancel)
                     .buttonStyle(.borderless)
