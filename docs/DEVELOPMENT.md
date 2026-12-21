@@ -12,6 +12,8 @@ For a practice connection, have your client run `uv run --locked petit-mcp --sam
 
 Run `uv run --locked --extra community python -m unittest discover -s tests` for the offline suite, including a real MCP client session. The community extra supplies the PostgreSQL driver. Tests that need a live PostgreSQL database skip when one isn’t configured. Run `uv build` to create the wheel and source distribution. For the optional browser connector test, install the browser extra and Microsoft Edge, then run `uv run --extra browser python tests/test_connector.py`. That test uses a dedicated temporary profile and synthetic shop response.
 
+Run `node --test products/chrome/collector.test.mjs products/ios/Tests/Browser/planet-card.test.mjs` with Node.js 24 to exercise the Chrome extension and shared Card reader with synthetic browser responses. The Linux CI suite runs this command alongside the Python checks; it does not open a user's browser or contact HoYoLAB.
+
 ## Recall a picture in a fresh conversation
 
 The single-player Python server has a journal for selected text and original PNG or JPEG files. A journal page is available to assistants connected to that installation. Use a private directory and a trusted client. An original can include location metadata, player names or a UID. Crop or redact a copy before saving if needed. The phone and community workspace have separate storage.
