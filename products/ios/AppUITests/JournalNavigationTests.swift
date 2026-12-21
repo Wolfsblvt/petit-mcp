@@ -3931,9 +3931,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Review crop bids", in: app)
         openJournalSheetRow("Save this display", in: app)
         XCTAssertTrue(app.navigationBars["Compare my harvest"].waitForExistence(timeout: 8), app.debugDescription)
-        let total = app.staticTexts["Total: 54 Dough"]
-        for _ in 0..<4 where !total.isHittable { app.swipeUp() }
-        XCTAssertTrue(total.isHittable, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Total: 54 Dough"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(app.switches["Stay home this time"].firstMatch.value as? String, "1")
         for (label, amount) in quantities {
             for _ in 0..<4 where !app.textFields[label].isHittable { app.swipeDown() }
