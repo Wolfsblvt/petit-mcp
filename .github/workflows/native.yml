@@ -38,10 +38,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ['products/ios/**', '.github/workflows/native.yml']
 
-# Let a running main suite finish for its candidate. Keep the newest pending run and independent manual checks.
+# Keep the newest automatic run per PR. Main and explicitly requested simulator runs retain their own evidence.
 concurrency:
-  group: native-companion-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: false
+  group: native-companion-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
