@@ -8,6 +8,7 @@ from pydantic import Field
 
 from . import catalogue
 from .catalogue import localized
+from .collection import Name
 from .planning import is_open_goal
 from .ingredients import available_counts, largest_batch, plan_from_records
 from .visits import GiftReports
@@ -20,6 +21,29 @@ Cookware = Annotated[str, Field(min_length=1, max_length=100)]
 DishCategory = Literal["Simple", "Signature", "Banquet", "Secret", "Miracle Feast"]
 IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
+RecipeMarks = Annotated[dict[Name, Literal["learned", "locked", "unknown"]], Field(min_length=1, max_length=200)]
+
+
+async def compare_book(marks: RecipeMarks, language: str) -> dict:
+    """Resolve visible recipe labels and retain conflicting marks without writing collection state."""
+    result = await catalogue.match_names(list(marks), language, kind="recipe")
+    if result["status"] != "ok":
+        return {**result, "reported_marks": marks}
+    matched = result.pop("matched")
+    by_id = {}
+    for label, item in matched.items():
+        row = by_id.setdefault(item["id"], {"recipe_id": item["id"], "name": item["name"],
+                                           "slug": item.get("slug"), "marks": {}})
+        row["marks"][label] = marks[label]
+    discovered = {}
+    for row in by_id.values():
+        known = set(row["marks"].values()) - {"unknown"}
+        row["reported_state"] = "conflicting" if len(known) > 1 else next(iter(known), "unknown")
+        if row["reported_state"] == "learned":
+            discovered[row["recipe_id"]] = row["name"]
+    return {**result, "recipes": list(by_id.values()), "learned_entries_to_review": discovered,
+            "coverage": "Only the supplied marks are compared. An unshown or unclear recipe may already be learned. "
+                        "A locked mark does not make the dish a wanted entry. This comparison saves nothing."}
 
 
 async def chef_progress(level: int, language: str) -> dict:

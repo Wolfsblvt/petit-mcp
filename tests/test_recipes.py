@@ -8,6 +8,27 @@ from petit_mcp import recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_recipe_book_keeps_locked_unknown_and_conflicting_marks_out_of_learned_entries(self):
+        index = [
+            {"id": "recipe.1", "kind": "recipe", "name": "Pear Tart", "slug": "pear-tart"},
+            {"id": "recipe.2", "kind": "recipe", "name": "Toast", "slug": "toast"},
+            {"id": "recipe.3", "kind": "recipe", "name": "Stew", "alt": "Soup", "slug": "stew"},
+            {"id": "recipe.4", "kind": "recipe", "name": "Cake", "slug": "cake"},
+            {"id": "recipe.5", "kind": "recipe", "name": "Cake", "slug": "other-cake"},
+            {"id": "recipe.6", "kind": "recipe", "name": "Pie"},
+        ]
+        marks = {"Pear Tart": "learned", "Toast": "locked", "Stew": "learned", "Soup": "locked",
+                 "Cake": "learned", "Pie": "unknown", "Unreadable title": "unknown"}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}) as fetch:
+            _, answer = await server.mcp.call_tool("compare_recipe_book", {"marks": marks})
+        fetch.assert_awaited_once_with("/search-index", lang="eng")
+        self.assertEqual(answer["learned_entries_to_review"], {"recipe.1": "Pear Tart"})
+        self.assertEqual({row["name"]: row["reported_state"] for row in answer["recipes"]},
+                         {"Pear Tart": "learned", "Toast": "locked", "Stew": "conflicting", "Pie": "unknown"})
+        self.assertEqual([(row["name"], row["reason"]) for row in answer["unresolved"]],
+                         [("Cake", "ambiguous"), ("Unreadable title", "no_exact_match")])
+        self.assertIsNone(answer["report_observed_at"])
+
     async def test_furniture_acquisition_resolves_exact_pieces_and_keeps_buy_value_separate_from_crafting(self):
         bench = {"id": "furniture.1", "kind": "furniture", "name": "Sample Bench"}
         index = [bench, {"id": "furniture.2", "kind": "furniture", "name": "Sample Seat"},
