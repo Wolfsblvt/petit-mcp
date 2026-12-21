@@ -36,7 +36,7 @@ final class PlanetCardWebKitTests: XCTestCase {
             """
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
         @MainActor
-        func read(expecting expected: Any, allowed: (@Sendable () -> Bool)? = nil) async throws -> Reply {
+        func read(expecting expected: Any, allowed: (@Sendable () async -> Bool)? = nil) async throws -> Reply {
             let raw = try await ReadingScript.run(provider + reader, in: browser, arguments: ["expectedRole": expected],
                                                   allowed: allowed)
             let text = try XCTUnwrap(raw as? String)

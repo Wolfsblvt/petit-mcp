@@ -288,7 +288,7 @@ import WebKit
         return try await StarmigoShop.read(from: browser.view,
                                           includingBoard: previous.board != nil || unavailable.contains(.crops),
                                           includingSeeds: previous.seedBoard != nil || unavailable.contains(.seeds),
-                                          timeoutMilliseconds: 12_000, allowed: allowed)
+                                          timeoutMilliseconds: 12_000, allowed: { allowed() })
     }
 }
 

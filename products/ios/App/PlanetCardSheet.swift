@@ -139,7 +139,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         providerPage(url) && url?.host == Self.page.host && url?.path == Self.page.path
     }
 
-    private func response(expecting role: PlanetReading.Role?, allowed: (@Sendable () -> Bool)?) async throws -> String {
+    private func response(expecting role: PlanetReading.Role?, allowed: (@Sendable () async -> Bool)?) async throws -> String {
         #if targetEnvironment(simulator)
         if let fixture { return fixture }
         #endif
@@ -152,7 +152,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         return json
     }
 
-    func read(expecting role: PlanetReading.Role?, allowed: (@Sendable () -> Bool)? = nil) async throws -> PlanetReading {
+    func read(expecting role: PlanetReading.Role?, allowed: (@Sendable () async -> Bool)? = nil) async throws -> PlanetReading {
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
         let json = try await response(expecting: role, allowed: allowed)
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
@@ -218,12 +218,13 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     private static func checkAndSave(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
                                      allowed: @escaping @Sendable () -> Bool = { true }) async throws -> [PlanetReading]? {
+        let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: allowed)
         do {
             try Task.checkCancellation()
-            guard allowed() else { throw CancellationError() }
-            let card = try await checkAutomatically(for: role, allowed: allowed)
+            guard await permit() else { throw CancellationError() }
+            let card = try await checkAutomatically(for: role, allowed: permit)
             let updated = try await journal.saveAutomaticCard(card, for: role, generation: generation, allowed: allowed)
-            if updated == nil && !allowed() { throw CancellationError() }
+            if updated == nil { throw CancellationError() }
             await journal.finishAutomaticCardCheck(for: role, generation: generation)
             return updated
         } catch {
@@ -232,6 +233,83 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             throw error
         }
     }
+
+    /// Recheck both the caller's lifetime and the journal's admitted operation for every provider request.
+    private static func admittedCardPermission(for role: PlanetReading.Role, journal: DeviceJournal, generation: UUID,
+                                               allowed: @escaping @Sendable () -> Bool) -> @Sendable () async -> Bool {
+        {
+            guard allowed() else { return false }
+            let current = await journal.permitsAutomaticCardRequest(for: role, generation: generation)
+            return current && allowed()
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    /// Exercise the connected journal and bundled reader together, with only the provider transport simulated.
+    static func qualifyRetiredCardCheck(in journal: DeviceJournal) async throws -> Bool {
+        guard let role = try await journal.roles().first,
+              let saved = try await journal.latest(for: role),
+              let completed = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true),
+              let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { return false }
+        await journal.finishAutomaticCardCheck(for: role, generation: completed)
+        guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true),
+              !(await journal.permitsAutomaticCardRequest(for: role, generation: completed)) else { return false }
+        let completedSave = try await journal.saveAutomaticCard(saved, for: role, generation: completed)
+        guard completedSave == nil else { return false }
+        let before = try await journal.readings(for: role)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let retirement = CardRetirementFixture(journal: journal)
+        configuration.userContentController.addScriptMessageHandler(retirement, contentWorld: .defaultClient, name: "fixtureResponse")
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        browser.loadSimulatedRequest(URLRequest(url: page), responseHTML: """
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
+            <main class="record-page"><span class="uid-value">UID：\(role.uid)</span></main>
+            """)
+        for _ in 0..<200 {
+            if browser.url == page && !browser.isLoading { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard browser.url == page, !browser.isLoading else { return false }
+        let provider = """
+            const performance = {getEntriesByType: () => ['index', 'role/basicInfo'].map(section => ({name:
+              'https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/' + section + '?uid=\(role.uid)&region=\(role.server)'}))};
+            const fetch = async url => {
+                await window.webkit.messageHandlers.fixtureResponse.postMessage(null);
+                return {ok: true, json: async () => ({retcode: 0, data: {codex: {list: [{codex_type: 3, cur: 7, total: 8}]}}})};
+            };
+            """
+        let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: { true })
+        let result = try await ReadingScript.run(provider + "\n" + String(contentsOf: file, encoding: .utf8), in: browser,
+                                                 arguments: ["expectedRole": ["uid": role.uid, "server": role.server]], allowed: permit)
+        struct Reply: Decodable { let status: String }
+        guard let json = result as? String else { return false }
+        let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
+        let retiredSave = try await journal.saveAutomaticCard(saved, for: role, generation: generation)
+        let refused = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true)
+        let stillPermitted = await permit()
+        let after = try await journal.readings(for: role)
+        return reply.status == "interrupted" && retirement.requests == 1 && retiredSave == nil
+            && refused == nil && !stillPermitted && before == after
+    }
+
+    @MainActor private final class CardRetirementFixture: NSObject, WKScriptMessageHandlerWithReply {
+        let journal: DeviceJournal
+        private(set) var requests = 0
+
+        init(journal: DeviceJournal) { self.journal = journal }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                                   replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+            requests += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                await journal.stopAutomaticCardChecks()
+                replyHandler(true, nil)
+            }
+        }
+    }
+    #endif
 
     enum BackgroundCheck: String, Codable {
         case checked, differentPlanet, incomplete
@@ -295,14 +373,14 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// Wait for HoYoLAB to display its usual card. Account or planet selection stays visible and manual.
-    static func checkAutomatically(for role: PlanetReading.Role, allowed: @escaping @Sendable () -> Bool = { true }) async throws -> PlanetReading {
-        guard allowed() else { throw CancellationError() }
+    private static func checkAutomatically(for role: PlanetReading.Role, allowed: @escaping @Sendable () async -> Bool) async throws -> PlanetReading {
+        guard await allowed() else { throw CancellationError() }
         let browser = PlanetCardBrowser(interactive: false)
         defer { browser.view.stopLoading() }
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while true {
             try Task.checkCancellation()
-            guard allowed() else { throw CancellationError() }
+            guard await allowed() else { throw CancellationError() }
             if browser.notice != nil { throw CardError.noCard }
             do { return try await browser.read(expecting: role, allowed: allowed) }
             catch CardError.noCard where ContinuousClock.now < deadline {

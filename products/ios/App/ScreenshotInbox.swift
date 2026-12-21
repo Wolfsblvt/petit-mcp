@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import PlanetCore
 import SwiftUI
@@ -295,6 +296,12 @@ struct ScreenshotInbox: View {
                                 }
                             }
                         }
+                        if arguments.contains("-ImportCountBatch") {
+                            Button("Use sample count batch") {
+                                let pictures = ["Wheat x12", "Turnip x8"].compactMap { countFixture($0) }
+                                if pictures.count == 2 { accept(pictures.map(ScreenshotSource.pasted)) }
+                            }
+                        }
                         #endif
                     }
                     .multilineTextAlignment(.center).padding()
@@ -340,6 +347,30 @@ struct ScreenshotInbox: View {
         // A late picker or drop must not replace the remaining pictures in an active batch.
         if sources.isEmpty { sources = selection }
     }
+
+    #if targetEnvironment(simulator)
+    private func countFixture(_ stack: String) -> Data? {
+        let content = VStack(alignment: .leading, spacing: 28) {
+            Text("Sample crop bag").font(.system(size: 44))
+            Text(stack).font(.system(size: 44))
+        }
+        .foregroundStyle(.black).padding(42).background(.white)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        let bytes = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let capture = formatter.string(from: Date.now.addingTimeInterval(-3600))
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyExifDictionary: [
+            kCGImagePropertyExifDateTimeOriginal: capture, kCGImagePropertyExifOffsetTimeOriginal: "+00:00"
+        ]] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? bytes as Data : nil
+    }
+    #endif
 
     private var batch: some View {
         List {
@@ -549,6 +580,11 @@ struct ScreenshotInbox: View {
         processing = true
         stopAfterCurrent = false
         defer { processing = false }
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ImportCountBatch") {
+            try? await Task.sleep(for: .seconds(3))
+        }
+        #endif
         let selection = sources
         while items.count < selection.count && !stopAfterCurrent && !Task.isCancelled {
             let item = ScreenshotItem(scope: scope, source: selection[items.count], place: place)
@@ -577,7 +613,15 @@ struct ScreenshotInbox: View {
             do {
                 let needsGrades = group.contains { if case .text = $0.reading { true } else { false } }
                 if needsGrades && loadedGrades == nil {
+                    #if targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("-ImportCountBatch") {
+                        loadedGrades = CropGrade.screenshotFixture
+                    } else {
+                        loadedGrades = try await CatalogueReader.shared.cropGrades()
+                    }
+                    #else
                     loadedGrades = try await CatalogueReader.shared.cropGrades()
+                    #endif
                 }
                 try Task.checkCancellation()
                 let result = try await PlayGoalJournal.device.applyScreenshotBatch(group.map(\.reading),

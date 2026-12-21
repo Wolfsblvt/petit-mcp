@@ -168,8 +168,11 @@ struct PlanetJournalView: View {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
                                    initial: initial, marketScreenshots: marketScreenshots)
+                            .disabled(bookScreenshotReview != nil)
+                            .allowsHitTesting(bookScreenshotReview == nil)
                     } else {
                         compactOpening(planets: planets, initial: initial)
+                            .disabled(bookScreenshotReview != nil)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
                             .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
@@ -258,7 +261,9 @@ struct PlanetJournalView: View {
                 }
             }
             .toolbar {
-                journalToolbar(planets: planets)
+                if bookScreenshotReview == nil {
+                    journalToolbar(planets: planets)
+                }
             }
             .confirmationDialog("Clear Planet Card and Starmigo sign-ins on this device?", isPresented: $confirmingSignOut) {
                 Button("Clear sign-in", role: .destructive) {
@@ -312,7 +317,6 @@ struct PlanetJournalView: View {
         .onChange(of: phase) { phase in
             if phase == .background { BackgroundReadings.schedule() }
         }
-        .onChange(of: bookRoom) { _ in bookScreenshotReview = nil }
         .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
             guard let update = change.object as? DeviceJournal.CardUpdate else { return }
             Task { @MainActor in
@@ -364,6 +368,10 @@ struct PlanetJournalView: View {
     #if targetEnvironment(simulator)
     @MainActor private func applySimulatorLaunchRequests() async throws {
         let environment = ProcessInfo.processInfo.environment
+        if environment["JOURNAL_TEST_RETIRE_CARD_CHECK"] == "1" {
+            let passed = try await PlanetCardBrowser.qualifyRetiredCardCheck(in: cardJournal)
+            errorMessage = passed ? "Card check retired after one request; saved reading unchanged." : "Card retirement fixture failed."
+        }
         if environment["JOURNAL_TEST_QUEUE_SCREENSHOT"] == "1",
            let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
             var intent = QueuePlanetScreenshotIntent()
@@ -1256,6 +1264,7 @@ struct PlanetJournalView: View {
         HStack(spacing: 4) {
             ForEach(BookRoom.allCases) { room in
                 Button {
+                    guard bookScreenshotReview == nil else { return }
                     showingCard = false
                     showingPlanetOverview = false
                     selectBookRoom(room)
@@ -1301,7 +1310,7 @@ struct PlanetJournalView: View {
     }
 
     private func setPhoneRoom(_ room: BookRoom?) {
-        guard orbitDestination == nil else { return }
+        guard orbitDestination == nil, bookScreenshotReview == nil else { return }
         let duration = reduceMotion ? 0.16 : 0.42
         let animation = Animation.easeInOut(duration: duration)
         if !reduceMotion, (phoneRoom == nil) != (room == nil), let phoneOrbitFrame, !phoneOrbitFrame.isEmpty {
@@ -1331,6 +1340,7 @@ struct PlanetJournalView: View {
     }
 
     private func selectBookRoom(_ room: BookRoom) {
+        guard bookScreenshotReview == nil else { return }
         bookRoomWasOpened = true
         bookRoom = room
     }

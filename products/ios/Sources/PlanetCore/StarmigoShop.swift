@@ -17,7 +17,7 @@ public enum StarmigoShop {
     @MainActor public static func read(from browser: WKWebView, includingBoard: Bool = false,
                                        includingSeeds: Bool = false,
                                        timeoutMilliseconds: Int? = nil,
-                                       allowed: (@MainActor @Sendable () -> Bool)? = nil) async throws -> HomeShopReading {
+                                       allowed: (@MainActor @Sendable () async -> Bool)? = nil) async throws -> HomeShopReading {
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         let script = """
             if (permissionHandler && !await window.webkit.messageHandlers[permissionHandler].postMessage(null)) return "interrupted";
@@ -138,21 +138,21 @@ public enum StarmigoShop {
 
 /// Lets a reading script check its operation's current consent before each provider request.
 @MainActor public final class ReadingScript: NSObject, WKScriptMessageHandlerWithReply {
-    private let allowed: @MainActor @Sendable () -> Bool
+    private let allowed: @MainActor @Sendable () async -> Bool
 
-    private init(allowed: @escaping @MainActor @Sendable () -> Bool) {
+    private init(allowed: @escaping @MainActor @Sendable () async -> Bool) {
         self.allowed = allowed
     }
 
     public static func run(_ script: String, in browser: WKWebView, arguments: [String: Any],
-                           allowed: (@MainActor @Sendable () -> Bool)?) async throws -> Any? {
+                           allowed: (@MainActor @Sendable () async -> Bool)?) async throws -> Any? {
         var arguments = arguments
         guard let allowed else {
             arguments["permissionHandler"] = NSNull()
             return try await browser.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .defaultClient)
         }
         try Task.checkCancellation()
-        guard allowed() else { throw CancellationError() }
+        guard await allowed() else { throw CancellationError() }
         let name = "readingPermission_" + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
         let controller = browser.configuration.userContentController
         controller.addScriptMessageHandler(ReadingScript(allowed: allowed), contentWorld: .defaultClient, name: name)
@@ -163,6 +163,12 @@ public enum StarmigoShop {
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                       replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
-        replyHandler(message.frameInfo.isMainFrame && allowed(), nil)
+        guard message.frameInfo.isMainFrame else {
+            replyHandler(false, nil)
+            return
+        }
+        Task { @MainActor in
+            replyHandler(await allowed(), nil)
+        }
     }
 }

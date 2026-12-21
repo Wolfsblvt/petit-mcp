@@ -2,6 +2,77 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testConnectedCardRetiresBeforeSecondAuthenticatedRequest() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000196", region: "test_region", name: "Retirement Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_RETIRE_CARD_CHECK"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.staticTexts["Card check retired after one request; saved reading unchanged."].waitForExistence(timeout: 30),
+                      app.debugDescription)
+    }
+
+    func testIPadCountBatchKeepsReceiptAndUndoDuringRoomNavigation() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportCountBatch"]
+        app.launch()
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 15), app.debugDescription)
+        journal.tap()
+        let add = app.buttons["Add screenshots to this journal"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 15), app.debugDescription)
+        add.tap()
+        let batch = app.buttons["Use sample count batch"]
+        XCTAssertTrue(batch.waitForExistence(timeout: 10), app.debugDescription)
+        let today = app.buttons["Today"].firstMatch
+        batch.tap()
+        XCTAssertFalse(app.buttons["close-screenshot-import"].isEnabled, app.debugDescription)
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(journal.isSelected, app.debugDescription)
+        XCTAssertFalse(today.isEnabled, app.debugDescription)
+        let first = app.buttons["batch-picture-0"]
+        let second = app.buttons["batch-picture-1"]
+        let committed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            first.exists && second.exists && first.label.contains("Updated 1") && second.label.contains("Updated 1")
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [committed], timeout: 45), .completed, app.debugDescription)
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(journal.isSelected, app.debugDescription)
+        XCTAssertTrue(first.exists && second.exists)
+        first.tap()
+        let undo = app.buttons["Undo automatic counts"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 12), app.debugDescription)
+        for _ in 0..<4 where !undo.isHittable { app.swipeUp() }
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Automatic counts undone."].waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Back to batch"].tap()
+        XCTAssertTrue(second.label.contains("Updated 1"), second.label)
+        second.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !undo.isHittable { app.swipeUp() }
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Automatic counts undone."].waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Back to batch"].tap()
+        closeScreenshotImport(in: app)
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(today.isSelected, app.debugDescription)
+    }
     func testIPadKeyboardOpensOrbitRoomsAndSprout() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         continueAfterFailure = false
