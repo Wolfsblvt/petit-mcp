@@ -1017,6 +1017,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testReviewLearnedRecipesFromSavedScreenshot() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportRecipeBook"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Use sample cooking book", in: app)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(subject.label.contains("Cooking book"), app.debugDescription)
+        openJournalSheetRow("save-screenshot", in: app)
+        openJournalSheetRow("Review learned recipes", in: app)
+        let loaf = app.segmentedControls["recipe-mark-sample.loaf"]
+        guard loaf.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        let crackers = app.segmentedControls["recipe-mark-sample.crackers"]
+        for _ in 0..<4 where !crackers.isHittable { app.swipeUp() }
+        crackers.buttons["Locked"].tap()
+        for _ in 0..<4 where !loaf.isHittable { app.swipeDown() }
+        loaf.buttons["Learned"].tap()
+        openJournalSheetRow("Save learned recipes", in: app)
+        XCTAssertTrue(app.staticTexts["Learned recipes saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {
         continueAfterFailure = false
         let app = XCUIApplication()
