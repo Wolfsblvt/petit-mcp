@@ -420,7 +420,11 @@ struct ScreenshotInbox: View {
             } header: { Text(name) }
             ForEach(items.indices, id: \.self) { i in
                 if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil || !items[i].repeatedStacks.isEmpty {
-                    Button { selected = i } label: { ScreenshotRow(item: items[i], number: i + 1) }
+                    Button { selected = i } label: {
+                        ScreenshotRow(item: items[i], number: i + 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                         .buttonStyle(.plain)
                         .disabled(processing)
                         .accessibilityIdentifier("batch-picture-\(i)")

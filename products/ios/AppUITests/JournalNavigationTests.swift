@@ -51,7 +51,8 @@ final class JournalNavigationTests: XCTestCase {
         let first = app.buttons["batch-picture-0"]
         let second = app.buttons["batch-picture-1"]
         let committed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            first.exists && second.exists && first.label.contains("Updated 1") && second.label.contains("Updated 1")
+            first.exists && second.exists && first.isEnabled && second.isEnabled &&
+                first.label.contains("Updated 1") && second.label.contains("Updated 1")
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [committed], timeout: 45), .completed, app.debugDescription)
         app.typeKey("3", modifierFlags: .command)
@@ -61,16 +62,25 @@ final class JournalNavigationTests: XCTestCase {
         let undo = app.buttons["Undo automatic counts"]
         XCTAssertTrue(undo.waitForExistence(timeout: 12), app.debugDescription)
         for _ in 0..<4 where !undo.isHittable { app.swipeUp() }
+        let undoReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in undo.isEnabled && undo.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [undoReady], timeout: 12), .completed, app.debugDescription)
         undo.tap()
         XCTAssertTrue(app.staticTexts["Automatic counts undone."].waitForExistence(timeout: 12), app.debugDescription)
-        app.buttons["Back to batch"].tap()
+        let back = app.buttons["Back to batch"]
+        for _ in 0..<5 where !back.isHittable { app.swipeUp() }
+        XCTAssertTrue(back.isHittable, app.debugDescription)
+        back.tap()
         XCTAssertTrue(second.label.contains("Updated 1"), second.label)
         second.tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 10), app.debugDescription)
         for _ in 0..<4 where !undo.isHittable { app.swipeUp() }
+        let secondUndoReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in undo.isEnabled && undo.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [secondUndoReady], timeout: 12), .completed, app.debugDescription)
         undo.tap()
         XCTAssertTrue(app.staticTexts["Automatic counts undone."].waitForExistence(timeout: 12), app.debugDescription)
-        app.buttons["Back to batch"].tap()
+        for _ in 0..<5 where !back.isHittable { app.swipeUp() }
+        XCTAssertTrue(back.isHittable, app.debugDescription)
+        back.tap()
         closeScreenshotImport(in: app)
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(today.isSelected, app.debugDescription)
