@@ -193,7 +193,7 @@ struct PlanetJournalView: View {
                     }
                     NavigationLink("Web check-in rewards") { WebCheckInView() }
                 }
-                NavigationLink("About Planet Journal") { JournalAboutView() }
+                NavigationLink("About Dear Little Planet") { JournalAboutView() }
             }
             .navigationTitle("Planet journal")
             .onAppear {
@@ -422,7 +422,7 @@ struct JournalImportButton: View {
             NavigationStack {
                 List {
                     Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
-                    Section("Planet Journal folder") {
+                    Section("Journal folder in Files") {
                         ForEach(folder.files, id: \.self) { url in
                             Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
                         }
