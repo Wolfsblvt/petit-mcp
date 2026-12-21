@@ -47,16 +47,20 @@ final class PublicGuideTests: XCTestCase {
 
     func testCropCareKeepsUnknownConditionsSeparateFromReportedProblems() async throws {
         let guide = try await FarmingGuide.load(using: fixtureReader())
-        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil)
+        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil, crop: " Sunbean ")
         XCTAssertEqual(dry.care, ["Water this plot. A dry stage reduces quality.", "Check the plant for pests. Protect the seedlings."])
         XCTAssertTrue(dry.target.contains("Your level meets the requirement."))
-        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3"])
+        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3", "Unlocks Sunbean trellis."])
+        XCTAssertEqual(dry.yieldSteps, ["50 yield points · More chance of an extra harvest."])
+        XCTAssertEqual(dry.pestRiskSteps, ["15 pest points · \(0.1.formatted(.percent)) chance"])
         XCTAssertEqual(dry.fertilizers.count, 1)
         XCTAssertTrue(dry.fertilizers[0].contains("Only before flowering."))
         let clear = guide.plan(grade: .regular, skill: nil, watered: true, pests: false)
         XCTAssertEqual(clear.care, ["Watered and free of pests at this stage."])
         XCTAssertTrue(clear.nextLevel.isEmpty)
         XCTAssertTrue(clear.fertilizers.isEmpty)
+        XCTAssertTrue(clear.yieldSteps.isEmpty)
+        XCTAssertTrue(clear.pestRiskSteps.isEmpty)
         XCTAssertTrue(guide.plan(grade: .stunted, skill: nil, watered: false, pests: true).care.isEmpty)
     }
 
@@ -72,9 +76,12 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Seed price · 7 Dough"))
         XCTAssertTrue(answer.contains("Growth stages · 2"))
         XCTAssertTrue(answer.contains("Copper Sunbean, Silver Sunbean"))
+        XCTAssertTrue(answer.contains("50 yield points · More chance of an extra harvest."))
+        XCTAssertTrue(answer.contains("Unlocks Sunbean trellis."))
         let unknown = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"crop":"other"}"#)
         XCTAssertTrue(unknown.contains("Choose one crop: Sunbean"))
         XCTAssertFalse(unknown.contains("Seed price"))
+        XCTAssertFalse(unknown.contains("yield points"))
         await session.close()
     }
 
