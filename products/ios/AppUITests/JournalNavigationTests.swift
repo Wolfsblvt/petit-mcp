@@ -1701,7 +1701,8 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        openJournalRow("Recipe guide", in: app)
+        openJournalRow("Almanac", in: app)
+        openAlmanacRecipeGuide(in: app)
         openJournalRow("Pass the Bowl", in: app)
         func enter(_ value: String, in identifier: String) {
             let field = app.descendants(matching: .any)[identifier].firstMatch
