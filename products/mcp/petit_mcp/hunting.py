@@ -360,7 +360,7 @@ def rank_stops(rows: list, eligible: dict, journal_ids: dict, language: str) -> 
 
 
 async def creature_references(entries: list[dict], language: str, *, directory_only: bool = False) -> tuple[dict, dict, dict]:
-    """Resolve journal names locally. A page of catalogue IDs alone needs only the requested rows."""
+    """Resolve names locally, with selection-independent lookup for personal museum reports."""
     ids = [row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])]
     names = {catalogue.name_key(row["name"]): set() for row in entries
              if row.get("category") == "creatures" and row["entry_id"] not in ids}
@@ -402,33 +402,30 @@ async def museum_donations(reports: list[MuseumReport], language: str, *,
     if saved is not None:
         labels.update(dict.fromkeys(row["creature_id"] for row in saved))
     entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in labels]
-    reference, refs, names = await creature_references(entries, language, directory_only=saved is not None)
+    # An explicit report can be a recalled private journal page. Neither report nor saved IDs
+    # should select upstream catalogue requests, even when the directory is incomplete or unavailable.
+    reference, refs, names = await creature_references(entries, language, directory_only=True)
+    saved_by_id = {row["creature_id"]: row for row in saved or []}
     matched = {}
     unresolved = []
-    for row in saved or []:
-        key = row["creature_id"]
+    for key, row in saved_by_id.items():
         observation = {"label": row["name"], "donation_status": row["mark"], "source": row["source"],
                        "observed_at": datetime.fromisoformat(row["observed_at"]), "saved": True}
-        if key in refs:
-            matched.setdefault(key, []).append(observation)
-        else:
-            unresolved.append({**observation, "catalogue_id": key,
-                               "reason": "unmatched" if reference["status"] == "ok" else "catalogue_unavailable"})
+        matched.setdefault(key, []).append(observation)
     for report in reports:
         for label, state in report.reports.items():
             observation = {"label": label, "donation_status": state, "source": report.source,
                            "observed_at": report.observed_at}
             if PUBLIC_ID.fullmatch(label):
-                options = {label} if label in refs else set()
-                lookup = reference
+                options = {label} if label in refs or label in saved_by_id else set()
+                observation["reported_id"] = label
             else:
                 options = names.get(catalogue.name_key(label), set())
-                lookup = reference.get("name_lookup", reference)
             if len(options) == 1:
                 key, = options
                 matched.setdefault(key, []).append(observation)
             else:
-                reason = "ambiguous_name" if options else "unmatched" if lookup["status"] == "ok" else "catalogue_unavailable"
+                reason = "ambiguous_name" if options else "unmatched" if reference["status"] == "ok" else "catalogue_unavailable"
                 unresolved.append({**observation, "reason": reason, "candidate_ids": sorted(options)})
 
     exhibits = {}
@@ -436,7 +433,7 @@ async def museum_donations(reports: list[MuseumReport], language: str, *,
         latest = max((row["observed_at"] for row in observations if row["observed_at"] is not None), default=None)
         current = [row for row in observations if row["observed_at"] in (latest, None)]
         states = {report["donation_status"] for report in current}
-        ref = refs[key]
+        ref = refs.get(key, {})
         if len(states) != 1:
             unresolved.append({"catalogue_id": key, "reason": "conflicting_status", "reports": current})
             continue
@@ -444,9 +441,13 @@ async def museum_donations(reports: list[MuseumReport], language: str, *,
         clues = catch_clues(ref, language)
         exhibit = clues.pop("exhibit", None)
         name = catalogue.localized(ref.get("name"), language)
-        entry = {"catalogue_id": key, "name": name if isinstance(name, str) and name else key,
+        if not isinstance(name, str) or not name:
+            name = saved_by_id[key]["name"] if key in saved_by_id else key
+        entry = {"catalogue_id": key, "name": name,
                  "donation_status": state, "catalogue_slug": ref.get("slug"),
                  "observed_at": latest, "sources": sorted({row["source"] for row in current if row["observed_at"] == latest})}
+        if key not in refs:
+            entry["reference_status"] = "not_in_directory" if reference["status"] == "ok" else "catalogue_unavailable"
         if saved is not None:
             entry["observations"] = observations
         if state == "not_donated":
@@ -461,6 +462,7 @@ async def museum_donations(reports: list[MuseumReport], language: str, *,
             "unresolved": unresolved,
             **({"saved_donations": saved} if saved is not None else {}),
             "coverage": "Only supplied and saved donation observations are shown. Omitted creatures have unknown donation status. "
+                        "Saved marks remain available when reference clues are missing. Unmatched report labels and IDs need confirmation. "
                         "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
 
 

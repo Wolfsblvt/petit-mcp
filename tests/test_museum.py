@@ -62,7 +62,18 @@ class MuseumMemory(unittest.IsolatedAsyncioTestCase):
                 unavailable = await call("plan_saved_museum_donations", {"planet": ROLE})
             fetch.assert_awaited_once_with("/critter", langs="eng")
             self.assertEqual(unavailable["saved_donations"], saved)
-            self.assertEqual(len(unavailable["unresolved"]), 2)
+            missing = {row["catalogue_id"]: row for group in unavailable["exhibits"] for row in group["creatures"]}
+            self.assertEqual(set(missing), {"critter.1", "critter.2"})
+            self.assertTrue(all(row["reference_status"] == "catalogue_unavailable" for row in missing.values()))
+            self.assertEqual(unavailable["bag"]["bring_from_saved_bag"], ["critter.1"])
+            self.assertEqual(unavailable["unresolved"], [])
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs[1:]}) as fetch:
+                partial = await call("plan_saved_museum_donations", {"planet": ROLE, "reports": [
+                    {"reports": {"critter.1": "donated"}, "observed_at": ENTRY["observed_at"]}]})
+            fetch.assert_awaited_once_with("/critter", langs="eng")
+            self.assertEqual(partial["unresolved"][0]["reason"], "conflicting_status")
+            self.assertEqual(partial["unresolved"][0]["catalogue_id"], "critter.1")
+            self.assertEqual(partial["bag"]["bring_from_saved_bag"], [])
             self.assertEqual((await call("list_museum_donations", {**ROLE, "server": "other"}))["entries"], [])
             self.assertTrue((await call("forget_museum_donation", {**ROLE, "creature_id": "critter.1"}))["removed"])
             self.assertEqual((await call("list_collection_entries", ROLE))["entries"][0]["state"], "discovered")

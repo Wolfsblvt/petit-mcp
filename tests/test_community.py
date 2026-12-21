@@ -72,6 +72,47 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    async def test_authenticated_museum_reports_keep_recalled_selection_local(self):
+        reader = self.token(str(uuid4()), READ)
+        stamp = "2026-03-01T10:00:00Z"
+        report = {"reports": {"critter.1": "not_donated", "critter.2": "donated"},
+                  "observed_at": stamp, "source": "screenshot"}
+        mixed = {"reports": {"Fixture fin": "not_donated", "critter.2": "donated", "Private label": "donated"},
+                 "observed_at": stamp, "source": "screenshot"}
+        refs = [{"id": "critter.1", "kind": "critter", "name": "Fixture fin"}]
+
+        async def answer(tool, arguments):
+            result = await self.call(reader, tool, arguments)
+            self.assertFalse(result["isError"], result["content"])
+            return result["structuredContent"]
+
+        async with self.running():
+            for reports in ([report], [report, mixed]):
+                with self.subTest(reports=reports), patch("petit_mcp.catalogue.fetch",
+                        return_value={"status": "ok", "data": refs}) as fetch:
+                    result = await answer("compare_museum_reports", {"reports": reports})
+                    fetch.assert_awaited_once_with("/critter", langs="eng")
+                    creature, = result["exhibits"][0]["creatures"]
+                    self.assertEqual(creature["catalogue_id"], "critter.1")
+                    missing = next(row for row in result["unresolved"] if row["label"] == "critter.2")
+                    self.assertEqual((missing["reported_id"], missing["reason"], missing["donation_status"]),
+                                     ("critter.2", "unmatched", "donated"))
+                    self.assertEqual(datetime.fromisoformat(missing["observed_at"]), datetime.fromisoformat(stamp))
+                with self.subTest(outage=reports), patch("petit_mcp.catalogue.fetch",
+                        return_value={"status": "rate_limited"}) as fetch:
+                    result = await answer("compare_museum_reports", {"reports": reports})
+                    fetch.assert_awaited_once_with("/critter", langs="eng")
+                    self.assertEqual(result["exhibits"], [])
+                    self.assertEqual(len(result["unresolved"]), sum(len(row["reports"]) for row in reports))
+                    for row in result["unresolved"]:
+                        self.assertEqual(row["reason"], "catalogue_unavailable")
+                        self.assertEqual(row["source"], "screenshot")
+                        self.assertEqual(datetime.fromisoformat(row["observed_at"]), datetime.fromisoformat(stamp))
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+                draft = await answer("plan_museum_donations", report)
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertIn("critter.1", draft["journal_draft"]["agent_note"])
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_recipe_book_write_consent_isolation_and_reviewed_erase(self):
         journal = CommunityJournal(self.settings)
@@ -163,6 +204,26 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(theirs["exhibits"][0]["creatures"][0]["donation_status"], "donated")
                 self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/critter",)])
                 self.assertTrue(all("ids" not in call.kwargs for call in fetch.await_args_list))
+                # The same report path is private even when the authenticated caller selects a planet.
+                report = {"reports": {"critter.1": "not_donated", "Sample Fin": "not_donated", "critter.2": "donated"},
+                          "observed_at": observed["observed_at"], "source": "screenshot"}
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+                    comparison = await answer(reader, "compare_museum_reports", {"planet": role, "reports": [report]})
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertEqual(comparison["museum_donations"][0]["creature_id"], "critter.1")
+                self.assertEqual(comparison["unresolved"][0]["reported_id"], "critter.2")
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}) as fetch:
+                    comparison = await answer(reader, "compare_museum_reports", {"planet": role, "reports": [report]})
+                fetch.assert_awaited_once_with("/critter", langs="eng")
+                self.assertEqual(comparison["museum_donations"], [])
+                self.assertEqual(len(comparison["unresolved"]), 3)
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "source_unavailable"}) as fetch:
+                    mine = await answer(reader, "plan_saved_museum_donations", {"planet": role})
+                    theirs = await answer(bob, "plan_saved_museum_donations", {"planet": role})
+                self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/critter",)])
+                for plan, mark in ((mine, "not_donated"), (theirs, "donated")):
+                    creature, = plan["exhibits"][0]["creatures"]
+                    self.assertEqual((creature["donation_status"], creature["reference_status"]), (mark, "catalogue_unavailable"))
                 self.assertEqual((await answer(reader, "list_museum_donations", {**role, "mark": "donated"}))["entries"], [])
                 self.assertEqual((await answer(bob, "list_museum_donations", role))["entries"][0]["mark"], "donated")
                 self.assertEqual((await answer(player, "list_museum_donations", {**role, "server": "other"}))["entries"], [])
