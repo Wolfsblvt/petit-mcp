@@ -11,6 +11,8 @@ const cardInjectionWaitMs = 15000;
 // Home and both boards can each take six seconds. The boards run together.
 const marketTabWaitMs = 45000;
 const marketInjectionWaitMs = 15000;
+const incompleteReads = new Set(["no_complete_observation", "page_load_timed_out", "reader_timed_out",
+    "card_not_displayed", "card_region_unavailable"]);
 const pending = new Map();
 let refreshPort;
 
@@ -50,6 +52,7 @@ async function readTab(page, reader, args, retry, findLogin) {
         readerWait = marketInjectionWaitMs;
     }
     const deadline = Date.now() + loadWait;
+    let lastRetryStatus;
     let handedOver = tab.active;
     const activated = ({tabId}) => {
         if (tabId === tab.id) handedOver = true;
@@ -65,9 +68,10 @@ async function readTab(page, reader, args, retry, findLogin) {
                         target: {tabId: tab.id}, func: reader, args
                     }, readerWait);
                     if (handedOver || (await chrome.tabs.get(tab.id)).active) return {status: "browser_in_use"};
-                    if (!injection) return {status: "no_complete_observation"};
+                    if (!injection) return {status: "reader_timed_out"};
                     const result = injection?.result;
                     if (result && !retry.includes(result.status)) return result;
+                    lastRetryStatus = result?.status;
                 }
             } else if (current.status === "complete") {
                 return {status: "browser_unavailable"};
@@ -76,13 +80,17 @@ async function readTab(page, reader, args, retry, findLogin) {
         }
         const current = await chrome.tabs.get(tab.id);
         if (handedOver || current.active) return {status: "browser_in_use"};
-        if (!findLogin || !isPage(current.url, page)) return {status: "no_complete_observation"};
+        if (!findLogin || !isPage(current.url, page)) return {status: "page_load_timed_out"};
         const [check] = await injectBefore(Date.now() + injectionWaitMs, {
             target: {tabId: tab.id},
             func: () => [...document.querySelectorAll("button, a")].some(element =>
                 element.getClientRects().length && element.textContent.trim() === "Log In")
         });
-        return {status: handedOver ? "browser_in_use" : check?.result ? "sign_in_required" : "no_complete_observation"};
+        if (handedOver) return {status: "browser_in_use"};
+        if (check?.result) return {status: "sign_in_required"};
+        if (lastRetryStatus === "no_card") return {status: "card_not_displayed"};
+        if (lastRetryStatus === "no_region") return {status: "card_region_unavailable"};
+        return {status: "page_load_timed_out"};
     } finally {
         try {
             const current = await chrome.tabs.get(tab.id);
@@ -139,7 +147,7 @@ async function collect(source, settings) {
         for (const name of sources) statuses.push(await readSource(name, settings));
         // A transient incomplete read gets one fresh page after the other sources have had their turn.
         for (let index = 0; index < sources.length; index++) {
-            if (statuses[index] === "no_complete_observation") {
+            if (incompleteReads.has(statuses[index])) {
                 statuses[index] = await readSource(sources[index], settings);
             }
         }

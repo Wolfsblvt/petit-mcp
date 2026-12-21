@@ -28,6 +28,17 @@ class ChromeCollector(unittest.TestCase):
             {"operation": "record", "result": {"status": "ok", "reading": reading}}, self.role, self.journal
         )
 
+    def test_incomplete_card_stages_are_distinct_from_sign_in(self):
+        for status in ("page_load_timed_out", "reader_timed_out", "card_not_displayed", "card_region_unavailable"):
+            with self.subTest(status=status):
+                result = chrome_collector.record({"operation": "record", "result": {"status": status}},
+                                                 self.role, self.journal)
+                self.assertEqual(result["status"], status)
+                attempt = connection_status(self.state)["local_refresh"]["planet_card"]
+                self.assertEqual(attempt["status"], status)
+                self.assertIn("collector", attempt["action"])
+                self.assertNotIn("sign in", attempt["action"].lower())
+
     def test_only_selected_planet_and_visible_fields_reach_the_journal(self):
         reading = {"role": self.role, "source": "HoYoLAB Planet Card", "facts": {
             "profile": {"planet": "Fern", "nickname": "omit", "activity": {"online_at_observation": False}},

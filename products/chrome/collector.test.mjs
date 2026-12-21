@@ -170,13 +170,18 @@ test("a slow Card cannot delay an independently requested market reading", async
 
 test("a stalled Card injection records a failure and closes its inactive tab", async () => {
     const calls = await fixture({stallCard: true, requested: ["planet_card"]});
-    assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "no_complete_observation"]]);
+    assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "reader_timed_out"]]);
 });
 
 test("the Card and dependent check-in succeed when the planet takes 45 seconds to appear", async () => {
     const calls = await fixture({cardReadyAfter: 45000, includeCheckIn: true});
     assert.ok(calls.some(([operation, status]) => operation === "record" && status === "ok"));
     assert.equal(calls.find(([operation]) => operation === "record_check_in")[1].status, "ok");
+});
+
+test("a loaded page without a displayed Card is distinguished from a stalled reader", async () => {
+    const calls = await fixture({cardReadyAfter: 120000, requested: ["planet_card"]});
+    assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "card_not_displayed"]]);
 });
 
 test("Starmigo keeps the home quote and the available board when the other board fails", async () => {
@@ -228,7 +233,7 @@ test("the verified Card gates a check-in status read and only the reward fields 
 
 test("an automatic pass reads market first, then retries an incomplete Card once", async () => {
     const calls = await fixture({includeMarket: true, includeCheckIn: true,
-        cardStatuses: ["no_complete_observation", "refreshed"]});
+        cardStatuses: ["card_not_displayed", "refreshed"]});
     assert.deepEqual(calls.filter(([operation]) => operation === "open").map(([, page]) => page),
         [market.page, cardPage, cardPage, checkIn.page]);
     assert.equal(calls.findLast(([operation]) => operation === "record_check_in")[1].status, "ok");

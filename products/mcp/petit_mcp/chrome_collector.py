@@ -41,6 +41,10 @@ READ_FAILURES = {
     "card_changed": "different_planet",
     "unavailable": "no_complete_observation",
     "no_complete_observation": "no_complete_observation",
+    "page_load_timed_out": "page_load_timed_out",
+    "reader_timed_out": "reader_timed_out",
+    "card_not_displayed": "card_not_displayed",
+    "card_region_unavailable": "card_region_unavailable",
 }
 
 
