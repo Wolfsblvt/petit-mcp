@@ -388,6 +388,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
         }
         .accessibilityValue(goal.title)
+        .tint(inBook ? OrbitPalette.paper : nil)
         .disabled(updating)
     }
 
@@ -496,6 +497,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         Button("Skip goal for now") { skipped.insert(goal.id) }
             .accessibilityValue(goal.title)
             .accessibilityHint(held ? "Keeps the supplies you set aside." : "Frees its time and automatic packing for this visit.")
+            .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
         if onPlanet, !held, goal.recipe != nil || goal.giftVisit != nil {
             Button(goal.giftVisit == nil ? "Skip and keep ingredients" : "Skip and keep gift") {
@@ -504,6 +506,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
             .accessibilityValue(goal.title)
             .accessibilityHint("Leaves this goal open and sets aside one craft or gift before pricing the surplus.")
+            .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
         }
     }
@@ -517,6 +520,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         change(finished.goal, completed: false, minutes: restored)
                     }
                     .accessibilityIdentifier("undo-first-goal")
+                    .tint(inBook ? OrbitPalette.honey : nil)
                     .disabled(updating)
                 }
                 if visitMinutes == "0" {
@@ -564,11 +568,14 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 change(goal, completed: true, minutes: remaining.map(String.init) ?? visitMinutes)
                             }
                             .accessibilityIdentifier("finish-first-goal")
+                            .tint(inBook ? OrbitPalette.honey : nil)
                             .disabled(updating)
                             firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                             Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
                                 editing = saved.plan.goals.first { $0.id == goal.id }
-                            }.disabled(updating)
+                            }
+                            .tint(inBook ? OrbitPalette.paper : nil)
+                            .disabled(updating)
                         }
                         tryEstimate(goal)
                         skipOptions(for: goal, onPlanet: saved.scope.role != nil)
