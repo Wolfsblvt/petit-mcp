@@ -11,10 +11,10 @@ struct JournalAboutView: View {
                     LabeledContent("Version", value: "\(version) (\(build))")
                 }
                 Link("Source code on GitHub", destination: Self.sourceCode)
-                license("Planet Journal · AGPL-3.0-or-later", file: "LICENSE")
+                license("Dear Little Planet · AGPL-3.0-or-later", file: "LICENSE")
             }
             Section("Help and privacy") {
-                Link("Planet Journal support", destination: Self.documentation.appendingPathComponent("support.md"))
+                Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
                 Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
             }
             Section("Third-party licenses") {
@@ -25,7 +25,7 @@ struct JournalAboutView: View {
                 license("Swift System", file: "swift-system", in: "OpenSourceNotices")
             }
         }
-        .navigationTitle("About Planet Journal")
+        .navigationTitle("About Dear Little Planet")
     }
 
     private static let documentation = URL(string: "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/planet-journal/")!

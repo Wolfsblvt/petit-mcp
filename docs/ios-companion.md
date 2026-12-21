@@ -4,7 +4,7 @@
 
 Build an open-source iOS companion that ordinary players can install from the App Store and use with their own planet. The app contains the source integrations, account/session handling, history, game operations, MCP server, agent loop and native interface. Apple’s on-device model is the default chat engine. Players may deliberately choose Apple Private Cloud Compute, OpenAI or Claude without moving the companion’s runtime to a developer-operated backend.
 
-The selected public name is **Dear Little Planet**, with **Dear Planet** on the Home Screen. See [Identity and voice](BRANDING.md); existing development builds and internal names may still say Planet Journal until the visible identity is adopted.
+The app is **Dear Little Planet**, with **Dear Planet** on the Home Screen. Earlier development builds say Planet Journal. See [Identity and voice](BRANDING.md).
 
 This is the selected product and engineering direction from Wolf’s 12 December 2026 correction, documented by Nyxara. The SwiftUI app already plans visits, compares dated readings and harvest bids, and sets aside ingredients and gifts before pricing a sale. Its local MCP tools run on the device. Direct sign-in and model conversations still need verification on a physical phone. App Store distribution remains in development. [Architecture](ARCHITECTURE.md) describes the current Swift and Python implementations.
 
