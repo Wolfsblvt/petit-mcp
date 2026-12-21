@@ -25,8 +25,11 @@ enum CollectionTools {
         }
         var date: String?
         if let value = arguments["observed_at"] {
-            guard case .string(let stamp) = value, PlanetReading.instant(stamp) != nil else {
+            guard case .string(let stamp) = value, let instant = PlanetReading.instant(stamp) else {
                 throw MCPError.invalidParams("Use an offset-bearing observation date.")
+            }
+            if instant > Date.now.addingTimeInterval(120) {
+                return "Check your device clock. A reading cannot be more than two minutes in the future. No saveable marks."
             }
             date = stamp
         }
@@ -114,7 +117,9 @@ enum CollectionTools {
             let count = try await journal.recordRecipeBook(entries, in: scope, confirmConflict: confirmed)
             return "Saved \(count) recipe book observations. Newer observations were kept."
         } catch PlayGoalJournal.InputError.conflictingRecipeBook {
-            throw MCPError.invalidParams("Contradictory marks at the same observation time. Confirm the correction with the player before retrying. Nothing saved.")
+            return "Contradictory marks at the same observation time. Confirm the correction with the player before retrying. Nothing saved."
+        } catch PlayGoalJournal.InputError.futureRecipeBook {
+            return "Check your device clock. A reading cannot be more than two minutes in the future. Nothing saved."
         }
     }
     private static let categorySchema: Value = [

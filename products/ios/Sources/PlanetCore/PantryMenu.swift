@@ -153,6 +153,9 @@ public struct DishGuide: Sendable {
         public var id: String { dish.id }
         public var observation: RecipeBookEntry? = nil
         public var status: String {
+            if let observation, PlayGoals.recipeKnowledge(observation, legacy: entry) == .conflicting {
+                return "Conflicting recipe book and collection reports · \(observation.observedAt)"
+            }
             if let observation { return "Observed \(observation.mark.rawValue) · \(observation.observedAt)" }
             if ambiguous { return "Several recipes share this name" }
             return entry == nil ? "Unrecorded" : "Wanted"
@@ -209,11 +212,9 @@ public struct DishGuide: Sendable {
         for dish in matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient, mealEffect: mealEffect) {
             guard let title = dish.name, !title.isEmpty else { continue }
             let ambiguous = (ids[title.lowercased()]?.count ?? 0) > 1
-            let entry = ambiguous ? nil : plan.collectionEntry(named: title, category: .dishes)
+            let entry = plan.recipeCollectionEntry(named: title, recipeID: dish.id, ambiguousName: ambiguous)
             let observation = plan.recipeBookEntries.first { $0.recipeID == dish.id }
-            let legacyDate = entry?.screenshotCapturedAt ?? entry?.reportedAt
-            let observedWins = observation?.instant.map { $0 >= (legacyDate ?? .distantPast) } ?? false
-            if observedWins ? observation?.mark == .learned : entry?.state == .discovered { continue }
+            if PlayGoals.recipeKnowledge(observation, legacy: entry) == .learned { continue }
             let unknown = (chefLevel != nil && dish.level == nil) || (cookware != nil && dish.cookware == nil)
             result.append(Idea(dish: dish, title: title, entry: entry, conditionsUnknown: unknown, ambiguous: ambiguous,
                                ingredientLead: ingredient?.lead(dish), observation: observation))

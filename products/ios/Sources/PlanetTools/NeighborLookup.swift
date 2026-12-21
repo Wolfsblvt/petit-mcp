@@ -77,15 +77,14 @@ enum NeighborLookup {
             for favorite in favorites {
                 guard let dish = book.recipeBookMatches([favorite.gift.title]).first, let slug = dish.slug else { continue }
                 let mark = playerPlan.recipeBookEntries.first { $0.recipeID == dish.id }
-                let legacy = playerPlan.collectionEntry(named: favorite.gift.title, category: .dishes)
-                let legacyDate = legacy?.screenshotCapturedAt ?? legacy?.reportedAt
-                let markWins = mark?.instant.map { $0 >= (legacyDate ?? .distantPast) } ?? false
-                let learned = markWins ? mark?.mark == .learned : legacy?.state == .discovered
-                if learnedOnly && !learned { continue }
+                let legacy = playerPlan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id)
+                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy)
+                if learnedOnly && knowledge != .learned { continue }
                 let detail = try await recipes.recipe(slug)
                 guard detail.id == dish.id else { continue }
                 let packing = SavedRecipe(detail).packing(in: playerPlan)
-                cooking.append("\(favorite.gift.title) · \(favorite.gift.reaction.rawValue) · recipe \(dish.id) · \(learned ? "learned evidence" : "unlock unconfirmed") · \(packing.nextAction)")
+                let evidence = knowledge == .learned ? "learned evidence" : knowledge == .conflicting ? "conflicting reports; check in game" : "unlock unconfirmed"
+                cooking.append("\(favorite.gift.title) · \(favorite.gift.reaction.rawValue) · recipe \(dish.id) · \(evidence) · \(packing.nextAction)")
                 if let mark { cooking.append("Recipe book: \(mark.mark.rawValue) · \(mark.observedAt)") }
                 if let legacy { cooking.append("Collection report: " + legacy.description) }
             }

@@ -31,6 +31,11 @@ public struct RecipeBookEntry: Codable, Equatable, Sendable {
         recipeID.range(of: #"^recipe\.[0-9]+$"#, options: .regularExpression) != nil &&
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && instant != nil
     }
+
+    /// The write-time allowance matches the portable journal's clock-skew policy.
+    public var isFutureObservation: Bool {
+        instant.map { $0 > Date.now.addingTimeInterval(120) } ?? false
+    }
 }
 
 private extension RecipeIngredient {
@@ -375,6 +380,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
+    mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
+                                     ingredients: [BagCrop], visits: [ReportedVisit]) {
+        recipe_book_entries = book
+        namedEntries = collection
+        reportedIngredients = ingredients
+        reportedVisits = visits
+    }
+
     /// Find a thought or a listed ingredient without reordering the visit.
     public func findGoals(_ query: String = "") -> [PlayGoal] {
         matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init)).sorted { first, second in
@@ -557,7 +570,7 @@ public actor PlayGoalJournal {
         let directory = URL.applicationSupportDirectory.appendingPathComponent("PlanetJournal", isDirectory: true)
         return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
     }()
-    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote, invalidRecipeBook, conflictingRecipeBook }
+    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote, invalidRecipeBook, conflictingRecipeBook, futureRecipeBook }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -585,6 +598,7 @@ public actor PlayGoalJournal {
         guard let role = scope.role, !entries.isEmpty,
               Set(entries.map(\.recipeID)).count == entries.count,
               entries.allSatisfy({ $0.valid(for: role) }) else { throw InputError.invalidRecipeBook }
+        guard !entries.contains(where: \.isFutureObservation) else { throw InputError.futureRecipeBook }
         var saved = 0
         _ = try update(scope) { plan in
             var rows = plan.recipeBookEntries
@@ -970,7 +984,8 @@ public actor PlayGoalJournal {
         if let previous, state == previous.state && text == previous.note { return previous }
         let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text,
                                    reportedAt: .now,
-                                   screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil)
+                                   screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil,
+                                   portableEntryID: previous?.portableEntryID)
         _ = try update(scope) { plan in
             plan.namedEntries = [entry] + plan.collectionNotes.filter { $0.id != entry.id }
         }
@@ -993,7 +1008,8 @@ public actor PlayGoalJournal {
                 let previous = plan.collectionEntry(named: title, category: .dishes)
                 guard previous?.state != .discovered else { return nil }
                 return CollectionNote(category: .dishes, name: previous?.name ?? title, state: .discovered,
-                                      note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt)
+                                      note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt,
+                                      portableEntryID: previous?.portableEntryID)
             }
             saved = additions.count
             let ids = Set(additions.map(\.id))

@@ -267,12 +267,50 @@ private struct PlayPlanFiles: View {
     @State private var exporting = false
     @State private var busy = false
     @State private var preview: PlayPlanRestore?
+    @State private var portablePreview: PortablePlayerPreview?
+    @State private var portableExport: PortablePlayerExport?
     @State private var message: String?
 
     var body: some View {
         List {
             if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
-            if let preview {
+            if let portablePreview {
+                Section("Review player import") {
+                    Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
+                    Text("Existing records are kept. Only the listed new records will be added to this planet.")
+                    ForEach(Array(portablePreview.added.enumerated()), id: \.offset) { _, item in Text(item) }
+                    if portablePreview.added.isEmpty { Text("No new supported records to import.") }
+                    if !portablePreview.skipped.isEmpty {
+                        Text("Keep the original file. These records or fields will stay there.").font(.headline)
+                        ForEach(Array(portablePreview.skipped.enumerated()), id: \.offset) { _, item in Text(item) }
+                    }
+                    Button("Import listed records") {
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do {
+                                let restored = try await journal.restore(portablePreview.plan)
+                                didRestore(restored)
+                                message = "Player records imported. Keep the original file for everything left behind."
+                            } catch { message = error.localizedDescription }
+                            self.portablePreview = nil
+                        }
+                    }.disabled(portablePreview.added.isEmpty)
+                    Button("Cancel import") { self.portablePreview = nil }
+                }
+            } else if let portableExport {
+                Section("Review partial player export") {
+                    Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
+                    ForEach(portableExport.included, id: \.self) { Text($0) }
+                    Text("This file can be restored by the desktop companion into a fresh player directory. It is a partial export.")
+                    ForEach(Array(portableExport.omitted.enumerated()), id: \.offset) { _, item in Text(item) }
+                    Button("Export listed player records") {
+                        showExporter(portableExport.data, name: "Petit Planet player records", date: .now)
+                        self.portableExport = nil
+                    }
+                    Button("Cancel export") { self.portableExport = nil }
+                }
+            } else if let preview {
                 Section("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
@@ -282,6 +320,14 @@ private struct PlayPlanFiles: View {
                             ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description) }
                         }
                         Text("Restoring replaces all \(preview.current.collectionNotes.count) collection notes on this planet.")
+                    }
+                    if !preview.incoming.recipeBookEntries.isEmpty || !preview.current.recipeBookEntries.isEmpty {
+                        DisclosureGroup("Recipe book marks in file (\(preview.incoming.recipeBookEntries.count))") {
+                            ForEach(preview.incoming.recipeBookEntries, id: \.recipeID) { entry in
+                                Text("\(entry.name) · \(entry.mark.rawValue) · \(entry.observedAt)")
+                            }
+                        }
+                        Text("Restoring replaces all \(preview.current.recipeBookEntries.count) saved recipe book marks on this planet.")
                     }
                     if let checklist = preview.incoming.checklist {
                         DisclosureGroup("Checklist saved \(checklist.savedAt.formatted())") {
@@ -341,6 +387,21 @@ private struct PlayPlanFiles: View {
                 } footer: {
                     Text("The file contains this plan’s goals, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
                 }
+                if scope.role != nil {
+                    Section("Desktop companion transfer") {
+                        Button("Preview portable player export") {
+                            busy = true
+                            Task {
+                                defer { busy = false }
+                                do { portableExport = try await journal.exportPortablePlayer(in: scope) }
+                                catch { message = error.localizedDescription }
+                            }
+                        }
+                        JournalImportButton(title: "Import player records from Files", select: readPortablePlayer)
+                    } footer: {
+                        Text("Transfer recipe marks, collection notes, ingredient counts and simple visit reports with the desktop companion. Review other records that stay in the source file before importing. Keep native backups for the full journal.")
+                    }
+                }
                 if let role = scope.role, !readings.isEmpty {
                     Section {
                         Button("Save both files in the journal folder") {
@@ -390,6 +451,17 @@ private struct PlayPlanFiles: View {
         Task {
             defer { busy = false }
             do { preview = try await journal.previewPlan(from: result.get(), in: scope) }
+            catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
+        }
+    }
+
+    private func readPortablePlayer(_ result: Result<URL, Error>) {
+        message = nil
+        portablePreview = nil
+        busy = true
+        Task {
+            defer { busy = false }
+            do { portablePreview = try await journal.previewPortablePlayer(from: result.get(), in: scope) }
             catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
         }
     }

@@ -50,6 +50,30 @@ final class CollectionNoteTests: XCTestCase {
         XCTAssertFalse(learned.contains("Pear Tart"))
         await session.close()
     }
+
+    func testFutureRecipeBookBatchDoesNotSaveAndToolExplainsClock() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let future = Date.now.addingTimeInterval(3600).ISO8601Format()
+        let valid = RecipeBookEntry(uid: "1", server: "fixture", recipeID: "recipe.1", name: "Tart", mark: .learned,
+                                    observedAt: "2026-01-01T10:00:00Z")
+        let invalid = RecipeBookEntry(uid: "1", server: "fixture", recipeID: "recipe.2", name: "Loaf", mark: .locked,
+                                      observedAt: future)
+        do {
+            _ = try await journal.recordRecipeBook([valid, invalid], in: scope, confirmConflict: true)
+            XCTFail("Expected future date refusal")
+        } catch PlayGoalJournal.InputError.futureRecipeBook {}
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        let packet = ["entries": [valid, invalid]]
+        let reply = try await tools.perform("record_recipe_book", argumentsJSON:
+            String(decoding: try JSONEncoder().encode(packet), as: UTF8.self))
+        XCTAssertTrue(reply.contains("two minutes"), reply)
+        XCTAssertTrue(reply.contains("Nothing saved"), reply)
+        let plan = try await journal.read(scope)
+        XCTAssertTrue(plan.recipeBookEntries.isEmpty)
+        await session.close()
+    }
     func testReviewedRecipeScreenshotKeepsCaptureTimeAndExistingWantedClue() async throws {
         let guide = DishGuide(dishes: [
             .init(id: "recipe.1", name: "Pear Tart", slug: "pear-tart", level: 2, cookware: "Oven"),

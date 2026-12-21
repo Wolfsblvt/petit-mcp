@@ -56,6 +56,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/neighbor/orchard-friend", fields == ["langs": "eng"] {
             body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"lovedGifts":[{"id":"crop.001"}]}"#
             status = 200
+        } else if url.path == "/v1/neighbor/tart-friend", fields == ["langs": "eng"] {
+            body = #"{"id":"neighbor.2","kind":"neighbor","slug":"tart-friend","name":{"eng":"Tart Friend"},"lovedGifts":[{"id":"recipe.9"}]}"#
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "recipe.9"] {
+            body = #"[{"id":"recipe.9","name":{"eng":"Fruit Tart"}}]"#
+            status = 200
         } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Pear", "limit": "2"] {
             body = """
             {"groups":[{"results":[{"id":"recipe.9","kind":"recipe","slug":"fruit-tart","name":"Pear Tart"}]},
@@ -415,6 +421,34 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(ideas.map(\.id), ["recipe.3", "recipe.1"])
         XCTAssertTrue(ideas[1].ambiguous)
         XCTAssertNil(ideas[1].entry)
+    }
+
+    func testEqualTimeLockAndDiscoveryRemainConflictingInCookingTools() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let recipes = guide()
+        let table = try await recipes.dishGuide()
+        let date = try XCTUnwrap(PlanetReading.instant("2026-01-01T12:00:00Z"))
+        _ = try await journal.confirmLearnedDishes(table.recipeBookMatches(["Fruit Tart"]), capturedAt: date, in: scope)
+        _ = try await journal.recordRecipeBook([.init(uid: "1", server: "fixture", recipeID: "recipe.9",
+            name: "Fruit Tart", mark: .locked, observedAt: "2026-01-01T13:00:00+01:00")], in: scope)
+        let plan = try await journal.read(scope)
+        let idea = try XCTUnwrap(table.ideas(in: plan, chefLevel: nil, cookware: nil).first { $0.id == "recipe.9" })
+        XCTAssertTrue(idea.status.contains("Conflicting"), idea.status)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureRecipes.self]
+        let neighbors = NeighborGuide(session: URLSession(configuration: config))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await session.catalogue()
+        let general = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"meal_effect":"Sample Joy"}"#)
+        XCTAssertTrue(general.contains("Conflicting recipe book and collection reports"), general)
+        let learned = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"meal_effect":"Sample Joy","learned_only":true}"#)
+        XCTAssertFalse(learned.contains("Fruit Tart"), learned)
+        let gifts = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"tart-friend","include_cooking":true}"#)
+        XCTAssertTrue(gifts.contains("conflicting reports; check in game"), gifts)
+        let learnedGifts = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"tart-friend","learned_only":true}"#)
+        XCTAssertFalse(learnedGifts.contains("recipe recipe.9"), learnedGifts)
+        await session.close()
     }
 
     func testMealEffectFiltersDiscoveryAndBagWithoutSendingTheQueryToTheCatalogue() async throws {

@@ -112,14 +112,13 @@ enum PantryLookup {
         for choice in menu.choices(in: plan) {
             let dish = choice.dish
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
-            let legacy = plan.collectionEntry(named: dish.recipe.title, category: .dishes)
-            let legacyDate = legacy?.screenshotCapturedAt ?? legacy?.reportedAt ?? .distantPast
-            let observedWins = observation?.instant.map { $0 >= legacyDate } ?? false
-            let learned = observedWins ? observation?.mark == .learned : legacy?.state == .discovered
-            if learnedOnly && !learned { continue }
+            let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID)
+            let knowledge = PlayGoals.recipeKnowledge(observation, legacy: legacy)
+            if learnedOnly && knowledge != .learned { continue }
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug
             let parts = [dish.recipe.title, key, dish.conditions, dish.ingredientEvidence ?? "", choice.packing.nextAction]
             lines.append(parts.filter { !$0.isEmpty }.joined(separator: " · "))
+            if knowledge == .conflicting { lines.append("Conflicting recipe book and collection reports. Check the recipe in game.") }
             if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
             if let legacy { lines.append("Collection report: " + legacy.description) }
             lines += dish.mealEffects.map(\.report)

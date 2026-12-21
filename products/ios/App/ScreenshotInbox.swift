@@ -1220,7 +1220,7 @@ private struct RecipeBookReview: View {
         let entries = reviewed.compactMap { dish -> RecipeBookEntry? in
             guard let name = dish.name, let mark = marks[dish.id] else { return nil }
             return RecipeBookEntry(uid: role.uid, server: role.server, recipeID: dish.id, name: name,
-                                   mark: mark == .learned ? .learned : .locked, observedAt: capturedAt.ISO8601Format())
+                                   mark: mark == .learned ? .learned : .locked, observedAt: PlanetReading.exportTimestamp(capturedAt))
         }
         saving = true
         problem = nil
@@ -1230,6 +1230,8 @@ private struct RecipeBookReview: View {
                 savedCount = try await PlayGoalJournal.device.recordRecipeBook(entries, in: scope, confirmConflict: confirm)
             } catch PlayGoalJournal.InputError.conflictingRecipeBook {
                 confirmConflict = true
+            } catch PlayGoalJournal.InputError.futureRecipeBook {
+                problem = "This capture date is more than two minutes in the future. Check the device clock or correct the date on this journal page. No marks saved."
             } catch {
                 problem = "Couldn’t save the recipe book marks. Try again."
             }

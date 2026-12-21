@@ -1,0 +1,290 @@
+import Foundation
+import CryptoKit
+
+/// A preview of the records this device can carry through the shared player format.
+/// Files with other player data remain useful as backups in their original runtime.
+public struct PortablePlayerPreview: Sendable {
+    public let plan: PlayPlanRestore
+    public let added: [String]
+    public let skipped: [String]
+}
+
+public struct PortablePlayerExport: Sendable {
+    public let data: Data
+    public let included: [String]
+    public let omitted: [String]
+}
+
+public enum PortablePlayerError: LocalizedError {
+    case invalidFile, missingPlanet
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidFile: "Choose a valid Petit player export (versions 1–20)."
+        case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
+        }
+    }
+}
+
+extension PlayGoalJournal {
+    public func previewPortablePlayer(from url: URL, in scope: PlayGoalScope) throws -> PortablePlayerPreview {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try previewPortablePlayer(Data(contentsOf: url), in: scope)
+    }
+
+    /// Merge representable records into a copy. Nothing reaches the journal until restore is confirmed.
+    public func previewPortablePlayer(_ data: Data, in scope: PlayGoalScope) throws -> PortablePlayerPreview {
+        guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
+        let packet = try PortablePlayerPacket(data)
+        let current = try read(scope)
+        var merged = current
+        var book = current.recipeBookEntries
+        var ingredients = current.ingredientBag
+        var notes = current.collectionNotes
+        var visits = current.visits
+        var added: [String] = []
+        var skipped = packet.unmapped
+
+        for (index, row) in packet.rows("recipe_book_entries").enumerated() {
+            guard let entry = try? PortablePlayerPacket.decode(RecipeBookEntry.self, row),
+                  PortablePlayerPacket.keys(row, required: ["uid", "server", "recipe_id", "name", "mark", "observed_at"]),
+                  entry.valid(for: role), PortablePlayerPacket.name(entry.name) else {
+                skipped.append("Recipe book row \(index + 1): invalid or belongs to another planet.")
+                continue
+            }
+            if let old = book.first(where: { $0.recipeID == entry.recipeID }) {
+                if old == entry { continue }
+                // Restore can carry historical future-dated rows. It must not turn them into new observations.
+                if old.instant == entry.instant && old.mark == entry.mark && old.name == entry.name { continue }
+                skipped.append("Recipe book · \(entry.name): a different observation is already saved. Both files keep their evidence.")
+                continue
+            }
+            book.append(entry)
+            added.append("Recipe book · \(entry.name) · \(entry.mark.rawValue)")
+        }
+        for (index, row) in packet.rows("ingredient_counts").enumerated() {
+            guard let entry = try? PortablePlayerPacket.decode(PortableIngredient.self, row),
+                  PortablePlayerPacket.keys(row, required: ["uid", "server", "item_id", "quantity", "observed_at"], optional: ["source"]),
+                  entry.uid == role.uid, entry.server == role.server,
+                  PortablePlayerPacket.itemID(entry.itemID), !entry.itemID.hasPrefix("personal."),
+                  entry.quantity >= 0, let date = PlanetReading.instant(entry.observedAt),
+                  entry.source == nil || entry.source == "player_report" || entry.source == "screenshot" else {
+                skipped.append("Ingredient row \(index + 1): invalid, unsupported ID/source or another planet.")
+                continue
+            }
+            let origin: BagCrop.Origin? = entry.source == "screenshot" ? .screenshot : nil
+            if let old = ingredients.first(where: { $0.itemID == entry.itemID }) {
+                if old.quantity == entry.quantity && old.observedAt == date && old.origin == origin { continue }
+                skipped.append("Ingredient · \(entry.itemID): a different count is already saved.")
+                continue
+            }
+            var stack = BagCrop(itemID: entry.itemID, name: nil, quantity: entry.quantity, observedAt: date)
+            stack.origin = origin
+            ingredients.append(stack)
+            added.append("Ingredient · \(entry.itemID) × \(entry.quantity)")
+        }
+        for (index, row) in packet.rows("collection_entries").enumerated() {
+            guard let entry = try? PortablePlayerPacket.decode(PortableCollection.self, row),
+                  PortablePlayerPacket.keys(row, required: ["uid", "server", "entry_id", "name", "state", "observed_at"], optional: ["category", "note"]),
+                  entry.uid == role.uid, entry.server == role.server, PortablePlayerPacket.itemID(entry.entryID),
+                  let category = entry.category, PortablePlayerPacket.name(entry.name),
+                  PortablePlayerPacket.note(entry.note ?? ""), let date = PlanetReading.instant(entry.observedAt) else {
+                skipped.append("Collection row \(index + 1): invalid, uncategorized or another planet.")
+                continue
+            }
+            let note = CollectionNote(category: category, name: entry.name, state: entry.state,
+                                      note: entry.note ?? "", reportedAt: date, portableEntryID: entry.entryID)
+            if let old = notes.first(where: { $0.id == note.id || $0.portableEntryID == entry.entryID }) {
+                if old == note { continue }
+                skipped.append("Collection · \(entry.name): a different note or identity is already saved.")
+                continue
+            }
+            notes.append(note)
+            added.append("Collection · \(entry.name) · \(entry.state.rawValue)")
+        }
+        for (index, row) in packet.rows("neighbor_visits").enumerated() {
+            guard let entry = try? PortablePlayerPacket.decode(PortableVisit.self, row),
+                  PortablePlayerPacket.keys(row, required: ["uid", "server", "name", "visited_at"], optional: ["gift", "note"]),
+                  entry.uid == role.uid, entry.server == role.server, PortablePlayerPacket.name(entry.name),
+                  let date = PlanetReading.instant(entry.visitedAt), entry.gift == nil, (entry.note ?? "").isEmpty else {
+                skipped.append("Visit row \(index + 1): gift/note details, invalid data or another planet.")
+                continue
+            }
+            let visit = ReportedVisit(name: entry.name, reportedAt: date)
+            if visits.contains(visit) { continue }
+            if visits.contains(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
+                skipped.append("Visit · \(entry.name): a different name is saved for that instant.")
+                continue
+            }
+            visits.append(visit)
+            added.append("Visit · \(entry.name) · \(date.formatted())")
+        }
+        merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits)
+        let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt)
+        return PortablePlayerPreview(plan: plan, added: added, skipped: skipped)
+    }
+
+    /// The v20 shape is accepted by the Python restore command. This explicit partial export
+    /// leaves the original native plan, pictures and readings in their existing stores.
+    public func exportPortablePlayer(in scope: PlayGoalScope, at date: Date = .now) throws -> PortablePlayerExport {
+        guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
+        let plan = try read(scope)
+        var included: [String] = []
+        var omitted = ["Goals, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
+                       "The desktop companion stores observation times to microsecond precision."]
+        var book: [[String: Any]] = []
+        for row in plan.recipeBookEntries {
+            guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {
+                omitted.append("Recipe book · \(row.name): cannot represent this row in the player format.")
+                continue
+            }
+            let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(row))
+            guard let object = encoded as? [String: Any] else { throw PortablePlayerError.invalidFile }
+            book.append(object)
+        }
+        var ingredients: [[String: Any]] = []
+        for stack in plan.ingredientBag {
+            guard !stack.isPersonalItem, PortablePlayerPacket.itemID(stack.itemID), stack.quantity >= 0 else {
+                omitted.append("Bag · \(stack.label): personal label or unsupported count.")
+                continue
+            }
+            if stack.name != nil || stack.iconSample != nil || stack.origin == .automaticScreenshot {
+                omitted.append("Bag · \(stack.label): local label, icon or automatic-capture detail stays in the native plan.")
+            }
+            ingredients.append(["uid": role.uid, "server": role.server, "item_id": stack.itemID,
+                                "quantity": stack.quantity, "observed_at": PlanetReading.exportTimestamp(stack.observedAt),
+                                "source": stack.origin == nil ? "player_report" : "screenshot"])
+        }
+        if !plan.cropBag.isEmpty { omitted.append("\(plan.cropBag.count) market-grade crop stacks stay in the native plan.") }
+        var collection: [[String: Any]] = []
+        for note in plan.collectionNotes {
+            guard PortablePlayerPacket.name(note.name), PortablePlayerPacket.note(note.note) else {
+                omitted.append("Collection · \(note.name): name or note exceeds the portable format.")
+                continue
+            }
+            if note.screenshotCapturedAt != nil {
+                omitted.append("Collection · \(note.name): portable export uses the capture date; the separate report date stays in the native plan.")
+            }
+            collection.append(["uid": role.uid, "server": role.server,
+                               "entry_id": note.portableEntryID ?? PortablePlayerPacket.collectionID(note),
+                               "name": note.name, "state": note.state.rawValue, "category": note.category.rawValue,
+                               "note": note.note, "observed_at": PlanetReading.exportTimestamp(note.screenshotCapturedAt ?? note.reportedAt)])
+        }
+        var visits: [[String: Any]] = []
+        for visit in plan.visits {
+            guard PortablePlayerPacket.name(visit.name) else {
+                omitted.append("Visit · \(visit.name): invalid portable name.")
+                continue
+            }
+            visits.append(["uid": role.uid, "server": role.server, "name": visit.name,
+                           "visited_at": PlanetReading.exportTimestamp(visit.reportedAt), "gift": NSNull(), "note": ""])
+        }
+        let packet: [String: Any] = ["format": "petit-player-v20", "exported_at": PlanetReading.exportTimestamp(date),
+            "observations": [], "markets": [:], "goals": [], "crop_watches": [], "ingredient_counts": ingredients,
+            "collection_entries": collection, "play_preferences": [:], "home_price_history": [], "home_stock_history": [],
+            "neighbor_visits": visits, "journal_pages": [], "saved_task_boards": [], "recipe_book_entries": book]
+        included += ["\(book.count) recipe marks", "\(ingredients.count) ingredient counts", "\(collection.count) collection notes", "\(visits.count) visit reports"]
+        return PortablePlayerExport(data: try JSONSerialization.data(withJSONObject: packet, options: [.prettyPrinted, .sortedKeys]),
+                                    included: included, omitted: omitted)
+    }
+}
+
+private struct PortableIngredient: Decodable {
+    let uid, server, itemID, observedAt: String
+    let quantity: Int
+    let source: String?
+    enum CodingKeys: String, CodingKey {
+        case uid, server, quantity, source
+        case itemID = "item_id", observedAt = "observed_at"
+    }
+}
+
+private struct PortableCollection: Decodable {
+    let uid, server, entryID, name, observedAt: String
+    let state: CollectionNote.State
+    let category: CollectionNote.Category?
+    let note: String?
+    enum CodingKeys: String, CodingKey {
+        case uid, server, name, state, category, note
+        case entryID = "entry_id", observedAt = "observed_at"
+    }
+}
+
+private struct PortableVisit: Decodable {
+    let uid, server, name, visitedAt: String
+    let gift, note: String?
+    enum CodingKeys: String, CodingKey {
+        case uid, server, name, gift, note
+        case visitedAt = "visited_at"
+    }
+}
+
+private struct PortablePlayerPacket {
+    let object: [String: Any]
+    let exportedAt: Date
+    let unmapped: [String]
+
+    init(_ data: Data) throws {
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let format = object["format"] as? String,
+              let version = (1...20).first(where: { format == "petit-player-v\($0)" }),
+              let timestamp = object["exported_at"] as? String, let date = PlanetReading.instant(timestamp) else {
+            throw PortablePlayerError.invalidFile
+        }
+        let arrays = [(1, "goals"), (1, "observations"), (2, "crop_watches"), (3, "ingredient_counts"),
+                      (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),
+                      (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries")]
+        guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
+              object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
+              version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
+        let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits"]
+        var unmapped: [String] = []
+        for (key, value) in object.sorted(by: { $0.key < $1.key }) where key != "format" && key != "exported_at" {
+            if mapped.contains(key), arrays.contains(where: { $0.1 == key && $0.0 <= version }) {
+                if !(value is [Any]) { unmapped.append("\(key): expected an array; field cannot be imported.") }
+                continue
+            }
+            if let rows = value as? [Any] { if !rows.isEmpty { unmapped.append("\(key): \(rows.count) rows stay in the source file.") } }
+            else if let rows = value as? [String: Any] { if !rows.isEmpty { unmapped.append("\(key): \(rows.count) fields stay in the source file.") } }
+            else { unmapped.append("\(key): field stays in the source file.") }
+        }
+        self.object = object.filter { key, _ in !mapped.contains(key) || arrays.contains(where: { $0.1 == key && $0.0 <= version }) }
+        exportedAt = date
+        self.unmapped = unmapped
+    }
+
+    func rows(_ key: String) -> [Any] { object[key] as? [Any] ?? [] }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ row: Any) throws -> T {
+        guard row is [String: Any] else { throw PortablePlayerError.invalidFile }
+        return try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: row))
+    }
+
+    static func keys(_ row: Any, required: Set<String>, optional: Set<String> = []) -> Bool {
+        guard let object = row as? [String: Any] else { return false }
+        let keys = Set(object.keys)
+        return required.isSubset(of: keys) && keys.isSubset(of: required.union(optional))
+    }
+
+    static func name(_ value: String) -> Bool {
+        !value.isEmpty && value.unicodeScalars.count <= 300 && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func note(_ value: String) -> Bool {
+        value.unicodeScalars.count <= 1500 && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func itemID(_ id: String) -> Bool {
+        id.count <= 160 && id.range(of: #"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$"#, options: .regularExpression) != nil
+    }
+
+    static func role(_ role: PlanetReading.Role) -> Bool {
+        role.uid.range(of: #"^[0-9]{1,24}$"#, options: .regularExpression) != nil &&
+        role.server.range(of: #"^[a-zA-Z0-9_-]{1,80}$"#, options: .regularExpression) != nil
+    }
+
+    static func collectionID(_ note: CollectionNote) -> String {
+        "local.native." + SHA256.hash(data: Data(note.id.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
