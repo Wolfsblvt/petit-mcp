@@ -86,7 +86,6 @@
       const recipes = new Map((report.crafting?.items ?? []).map(row => [row.item_id, row.recipes]));
       for (const row of rows.slice(0, 3)) {
         const tile = element("li", "");
-        tile.dataset.suggested = String(missing[0] === row);
         tile.append(element("h2", row.name));
         if (row.item) {
           tile.append(vignetteEvidence("From the almanac", row.item.qty == null ? "Quantity unconfirmed" : `${row.item.qty} required`));
