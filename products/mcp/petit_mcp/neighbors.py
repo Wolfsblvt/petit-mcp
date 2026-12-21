@@ -108,6 +108,7 @@ async def public_gift_corpus(language: str) -> tuple[dict, list]:
             if isinstance(rows, list) and all(isinstance(row, dict) and isinstance(row.get("id"), str)
                                               and row.get("kind") == kind for row in rows):
                 items.update((row["id"], row) for row in rows)
+                source["trait_fields"] = sorted({field for row in rows for field in catalogue.gift_traits(row, "eng")})
             else:
                 source["status"] = "source_schema_changed"
         sources.append(source)
@@ -139,7 +140,10 @@ def bag_category_evidence(records, reports, corpus, language, hints, source_hint
         check_gift_count(choice, reports)
         candidates.append(choice)
     candidates.sort(key=lambda row: (not row["plausible"], "recount" in row, row.get("name") or row["id"]))
-    supported = set().union(*HINT_CATEGORIES.values(), INGREDIENT_HINTS.values())
+    observed_fields = {field for source in sources for field in source.get("trait_fields", [])}
+    supported = set().union(*(categories for field, categories in HINT_CATEGORIES.items() if field in observed_fields))
+    if "ingredients" in observed_fields:
+        supported.update(INGREDIENT_HINTS.values())
     uncovered = sorted({hint for group in (hints or {}, source_hints) for direction in ("likes", "avoids")
                         for hint in group.get(direction, [])
                         if HINT_ALIASES.get(catalogue.name_key(hint), catalogue.name_key(hint)) not in supported})
