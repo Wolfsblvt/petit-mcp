@@ -138,7 +138,12 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
 
     rows = []
     skipped = 0
+    progression_rows = 0
     for group in groups:
+        # The public directory also publishes a Decorating Skill levels/rewards table alongside setups.
+        if group.get("id") == "decorating-skill":
+            progression_rows += len(group["rows"])
+            continue
         for row in group["rows"]:
             if not isinstance(row, dict) or not catalogue.title_keys(row.get("name"), language) or (
                     "items" not in row and "other" not in row):
@@ -178,7 +183,8 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
     incomplete = sum(bool(candidate["unresolved_specific_items"]) for candidate in ranked)
     return {**source, "role": planet, "status": "partial" if skipped or not rows or incomplete else "ok",
             "interest": {"creature": creature, "reward": reward}, "directory_candidates": len(rows),
-            "unusable_directory_rows": skipped, "candidates_with_unresolved_requirements": incomplete,
+            "unusable_directory_rows": skipped, "decorating_skill_rows": progression_rows,
+            "candidates_with_unresolved_requirements": incomplete,
             "excluded_completed": excluded_completed,
             "unresolved_observations": unresolved_observations, "total_candidates": len(ranked),
             "offset": offset, "next_offset": offset + limit if offset + limit < len(ranked) else None,

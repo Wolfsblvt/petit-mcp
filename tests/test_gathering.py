@@ -90,6 +90,20 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["status"], "rate_limited")
             self.assertNotIn("candidates", result)
 
+    async def test_vignette_directory_progression_rows_do_not_make_setup_coverage_partial(self):
+        table = {"sections": [
+            {"id": "story", "rows": [{"name": "Sample Park", "other": "Flower Plant x4"}]},
+            {"id": "decorating-skill", "rows": [{"title": "Sample Level", "level": 1, "unlocks": []}]},
+        ]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+            _, report = await server.mcp.call_tool("discover_vignettes", {"uid": "42", "server": "one"})
+        self.assertEqual(report["status"], "ok")
+        self.assertEqual(report["directory_candidates"], 1)
+        self.assertEqual(report["decorating_skill_rows"], 1)
+        self.assertEqual(report["unusable_directory_rows"], 0)
+        self.assertEqual(report["candidates"][0]["other_requirement"], "Flower Plant x4")
+
     async def test_vignette_crafting_uses_exact_outputs_and_one_bag_for_all_known_shortages(self):
         role = {"uid": "42", "server": "one"}
         items = [{"ref": f"furniture.{i}", "name": f"Furniture {i}", "qty": 3} for i in range(1, 5)]
