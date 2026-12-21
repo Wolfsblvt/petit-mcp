@@ -1405,6 +1405,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **day, "gifted_since": "2026-03-02T08:00:41Z"}})
                     await panel.get_by_text("Couldn’t confirm the gifts for this round. Try again.").wait_for()
                     assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
+                    await panel.get_by_role("button", name="Pack remaining gifts and price surplus").click()
+                    await page.wait_for_function("requests.length === 12")
+                    daily_pack = await page.evaluate("requests[11]")
+                    assert daily_pack["params"]["arguments"] == {
+                        **selection, "visits_since": None, "gifted_since": since, "pack_round_gifts": True,
+                    }
+                    await deliver(id=daily_pack["id"], error={"code": -32603, "message": "offline"})
                     await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")

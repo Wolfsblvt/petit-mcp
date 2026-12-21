@@ -331,20 +331,22 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
 
 async def session_birthdays(roles: list[dict], day: date, language: str, visits_since: datetime | None,
                             records: list[dict], roster: dict, latest_visits: list[dict], gift_times: dict[str, datetime],
-                            *, calendar_only: tuple | None = None) -> dict:
+                            *, calendar_only: tuple | None = None,
+                            gift_reports: dict[str, str] | None = None) -> dict:
     """Reserve today's gifts from the same bag snapshot used by the rest of the plan."""
     if not roles:
         return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
     if len(roles) > 1:
         return {"status": "choose_role", "message": "Choose one saved planet to check its birthdays."}
-    visited = {}
+    visited = gift_reports or {}
     if visits_since is not None:
         visited = {row["name"].casefold(): row["visited_at"] for row in latest_visits
                    if datetime.fromisoformat(row["visited_at"]) >= visits_since}
     result = await birthdays(roster, records, day, 1, language, gift_times, visited=visited, calendar_only=calendar_only)
     if result.get("already_visited"):
         names = ", ".join(row["name"] for row in result["already_visited"])
-        result["message"] = f"Birthday visits already recorded this round: {names}."
+        activity = "gifts" if gift_reports is not None else "visits"
+        result["message"] = f"Birthday {activity} already recorded this round: {names}."
         return result
     if not result.get("suggestions"):
         messages = {
@@ -362,18 +364,22 @@ class GiftGuideUnavailable(RuntimeError):
 
 async def session_visits(roles: list[dict], day: date | None, language: str, since: datetime | None,
                          records: list[dict], roster: dict, latest: list[dict], gift_times: dict[str, datetime],
-                         *, pack_round: bool, lowest_favor_first: bool = False) -> tuple[dict | None, dict | None, list[dict]]:
+                         *, pack_round: bool, lowest_favor_first: bool = False, gifted_since: datetime | None = None,
+                         gift_reports: dict[str, str] | None = None) -> tuple[dict | None, dict | None, list[dict]]:
     """Pack birthdays and remaining stops together before the same bag goes to recipes and sales."""
-    if pack_round and since is None:
-        raise ConflictingHarvest("Give visits_since to set aside gifts for this round.")
+    if since is not None and gifted_since is not None:
+        raise ConflictingHarvest("Choose visits_since to skip visits or gifted_since to skip gifts.")
+    if pack_round and since is None and gifted_since is None:
+        raise ConflictingHarvest("Give visits_since or gifted_since to set aside gifts for this round.")
     index = await neighbor_index(language) if pack_round and len(roles) == 1 else None
     birthday = None
     if day is not None:
         birthday = await session_birthdays(roles, day, language, since, records, roster, latest, gift_times,
-                                           calendar_only=index)
+                                           calendar_only=index, gift_reports=gift_reports)
     moves = []
     route = visits.include(moves, latest, roster, since, birthday,
-                           lowest_favor_first=lowest_favor_first) if len(roles) == 1 else None
+                           lowest_favor_first=lowest_favor_first, gifted_since=gifted_since,
+                           gift_reports=gift_reports) if len(roles) == 1 else None
     if route is None or index is None:
         return birthday, route, moves
 

@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -235,6 +235,19 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
                 with self.assertRaises(neighbors.GiftGuideUnavailable):
                     await server.what_should_i_do_next(**choices)
+
+            server.record_neighbor_visit(**role, name="Vale", visited_at=since, gift="Earlier gift")
+            server.record_neighbor_visit(**role, name="Vale", visited_at=since + timedelta(minutes=5))
+            gifting = await server.what_should_i_do_next(
+                **role, birthdays_on=day, gifted_since=since, pack_round_gifts=True)
+            route, bag = gifting["neighbor_round"], gifting["recorded_harvest"]
+            self.assertEqual(route["gifted_since"], since.isoformat())
+            self.assertEqual(route["remaining"], ["Brook"])
+            self.assertEqual(route["reported"], ["Vale"])
+            self.assertEqual([item["id"] for item in bag["round_reserve"]], ["crop.1"])
+            self.assertIn("Birthday gifts already recorded", gifting["birthday_plan"]["message"])
+            self.assertNotIn("Keep this private", str(gifting))
+            self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts(**role)], [1, 1])
 
     async def test_gift_after_count_follows_the_stack_until_recount_or_correction(self):
         counted = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
