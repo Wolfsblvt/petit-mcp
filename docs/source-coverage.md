@@ -110,7 +110,9 @@ For your own design, ask “Where can I get three of this bench?” `plan_furnit
 
 Ask “What can I craft for this Vignette, and what materials do I still need?” with `include_crafting=true`. The planner finds recipes that produce the exact published furniture IDs. For recorded shortages with one recipe and a known output quantity, it rounds up to whole batches and compares their combined materials against one bag. If the count is unknown or several recipes match, check the furniture count or choose the recipe first. Shop and redemption clues still appear when the catalogue lists them.
 
-For furniture you still need, the Vignette card shows published acquisition clues such as a Giftarium redemption when the catalogue supplies them. A craftable item can have a `craftedFrom` backlink. Use `find_item_uses` with the exact furniture ID to find it, then use `plan_recipe_from_journal` to compare its materials with your bag. Confirm the recipe unlock and any purchase or redemption terms in game.
+The Vignette card shows up to three requirements, putting shortages first and keeping uncounted items visible. It includes published acquisition clues such as Giftarium redemptions. Use **Check crafting** in a compatible chat client to add recipe and material results, or ask in chat for the full checklist and gathering stops. **Add to my play plan** sends a save request to chat. Check the reply to see whether it was saved.
+
+A craftable item can have a `craftedFrom` backlink. Use `find_item_uses` with the exact furniture ID to find it, then use `plan_recipe_from_journal` to compare its materials with your bag. Confirm the recipe unlock and any purchase or redemption terms in game.
 
 For Heyu, the two guides checked on December 17 agree on white and black items and desserts, and flag dishes that contain fish or seafood. These are leads for checking your bag in game. The gift planner only packs individually listed items with a positive recorded count. [Heyu at PetitPlanet.tools](https://petitplanet.tools/neighbors/heyu#what-to-give-heyu) · [Heyu’s wiki gift preferences](https://petitplanetwiki.net/neighbors/heyu/#gift-preferences)
 

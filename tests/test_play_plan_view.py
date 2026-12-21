@@ -5157,21 +5157,47 @@ async def setup_browser_specimen(preview: Path | None = None):
                                            {"name": "Flower Plant", "quantity": 4, "flexible": True}]}}
                     await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": call["id"],
                         "result": {"structuredContent": vignette_report}})
-                    await frame.get_by_role("heading", name="Pocket Park").wait_for()
-                    assert await frame.get_by_text("Published area", exact=True).count() == 1
-                    assert await frame.get_by_text("4 x 4", exact=True).count() == 1
-                    assert await frame.get_by_text("300 Footprint", exact=True).count() == 1
-                    assert await frame.get_by_text("1 short", exact=True).count() == 1
-                    assert await frame.get_by_text("Redeemed at Giftarium", exact=True).count() == 1
-                    assert await frame.get_by_text("Sample Beetle", exact=True).count() == 1
+                    await frame.get_by_role("heading", name="You’re 1 short on Garden Bench.").wait_for()
+                    assert await frame.get_by_text("4 x 4 area", exact=True).count() == 1
+                    assert await frame.get_by_text("300 Footprint", exact=False).count() == 1
+                    assert await frame.locator("#vignette-checklist").get_by_text("1 short", exact=False).count() == 1
+                    assert await frame.get_by_text("Redeemed at Giftarium", exact=False).count() == 1
+                    assert await frame.get_by_text("Sample Beetle", exact=False).count() == 1
                     assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    craft_button = frame.get_by_role("button", name="Check crafting")
+                    await craft_button.click()
+                    await page.wait_for_function("calls.length===1")
+                    craft_call = await page.evaluate("calls.shift()")
+                    assert craft_call["params"] == {"name": "plan_vignette", "arguments": {
+                        **role, "name": "Pocket Park", "include_crafting": True}}
+                    assert await frame.get_by_role("heading", name="Garden Bench", exact=True).is_visible()
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": craft_call["id"],
+                        "result": {"structuredContent": {**vignette_report, "crafting": {"status": "rate_limited"}}}})
+                    await frame.get_by_text("The previous checklist is still here.", exact=False).wait_for()
+                    await craft_button.click()
+                    await page.wait_for_function("calls.length===1")
+                    craft_call = await page.evaluate("calls.shift()")
+                    with_crafting = {**vignette_report, "crafting": {"status": "ok",
+                        "items": [{"item_id": "furniture.1", "recipes": [
+                            {"name": "Sample Bench Card", "slug": "bench", "crafts_for_recorded_shortage": 1}]}],
+                        "material_plan": {"stock_comparison": {"status": "need_more_ingredients"}}}}
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": craft_call["id"],
+                        "result": {"structuredContent": with_crafting}})
+                    await frame.get_by_text("Craft 1 × Sample Bench Card", exact=False).wait_for()
+                    assert await frame.get_by_text("The recorded bag is short on crafting materials.", exact=False).is_visible()
+                    assert not await craft_button.is_visible()
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name("vignette-card.png")))
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'dark'}},'*')")
                     await frame.locator("html[style*='dark']").wait_for()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("vignette-card-dark.png")))
+                    await frame.get_by_role("button", name="Undo crafting check").click()
+                    await frame.get_by_text("Previous checklist restored.").wait_for()
+                    assert not await frame.get_by_text("Craft 1 × Sample Bench Card", exact=False).is_visible()
                     await frame.get_by_role("button", name="Add to my play plan").click()
                     await page.wait_for_function("messages.length===1")
                     message = await page.evaluate("messages.shift()")
