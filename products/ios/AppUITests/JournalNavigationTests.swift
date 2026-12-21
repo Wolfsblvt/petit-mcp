@@ -1180,10 +1180,11 @@ final class JournalNavigationTests: XCTestCase {
         }
         let browse = app.buttons["Browse other locations…"]
         if browse.exists { browse.tap() }
-        // Files may show the saved card without its extension.
+        // Select the Files cell. Its filename text can be visible without accepting a tap.
         let baseName = (filename as NSString).deletingPathExtension
-        let file = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ OR label == %@", filename, baseName
+        let file = app.cells.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@ OR label == %@ OR label == %@",
+            filename + ",", filename + ",", filename, baseName
         )).firstMatch
         if file.waitForExistence(timeout: 5), file.isHittable {
             file.tap()
