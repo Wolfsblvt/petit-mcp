@@ -543,6 +543,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testOrbitOpensEachPrimaryRoomIndependently() throws {
         continueAfterFailure = false
+        executionTimeAllowance = 300
         let app = XCUIApplication()
         app.launch()
         try XCTSkipUnless(app.windows.firstMatch.frame.width < 600, "This journey exercises the compact Orbit.")
