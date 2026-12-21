@@ -175,6 +175,20 @@ struct ScreenshotInbox: View {
                             Text("Or drop pictures here").foregroundStyle(.secondary)
                             #if targetEnvironment(simulator)
                             let arguments = ProcessInfo.processInfo.arguments
+                            if arguments.contains("-ImportRecipeBook") {
+                                Button("Use sample cooking book") {
+                                    let content = VStack(alignment: .leading, spacing: 28) {
+                                        Text("Cooking book").font(.system(size: 44, weight: .bold))
+                                        Text("Sample Garden Loaf")
+                                        Text("Sample Wheat Crackers")
+                                    }
+                                    .font(.system(size: 36)).foregroundStyle(.black)
+                                    .padding(42).background(.white)
+                                    let renderer = ImageRenderer(content: content)
+                                    renderer.scale = 2
+                                    if let data = renderer.uiImage?.pngData() { accept([.pasted(data)]) }
+                                }
+                            }
                             if arguments.contains("-ImportMoments"),
                                let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
                                let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
@@ -1132,6 +1146,7 @@ private struct RecipeBookReview: View {
                                     ForEach(Mark.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                                 }
                                 .pickerStyle(.segmented)
+                                .accessibilityIdentifier("recipe-mark-" + dish.id)
                                 .disabled(saving || savedCount != nil)
                                 if marks[dish.id] == .locked {
                                     Text(dish.conditions).font(.footnote).foregroundStyle(.secondary)
@@ -1173,7 +1188,13 @@ private struct RecipeBookReview: View {
             let lines: [String]
             if let recognizedLines { lines = recognizedLines }
             else { lines = try await ScreenshotText.read(original).snippets }
-            let guide = try await RecipeGuide.shared.dishGuide()
+            let guide: DishGuide
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-ImportRecipeBook") { guide = .sample }
+            else { guide = try await RecipeGuide.shared.dishGuide() }
+            #else
+            guide = try await RecipeGuide.shared.dishGuide()
+            #endif
             try Task.checkCancellation()
             dishes = guide.recipeBookMatches(lines)
         } catch is CancellationError {
