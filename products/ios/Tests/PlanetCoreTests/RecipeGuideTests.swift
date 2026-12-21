@@ -201,6 +201,16 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(report.contains("25 Dough each if the offer is open · Shop level 2 · 10 per purchase"), report)
         XCTAssertFalse(report.contains("furniture.4"), report)
         await session.close()
+
+        let personalSession = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal,
+                                                               recipes: guide, gradeReader: guide.reader)
+        let personalTools = try await personalSession.catalogue()
+        let personalReport = try await personalTools.perform("plan_vignette", argumentsJSON: arguments)
+        XCTAssertTrue(personalReport.contains("Sample Gate [furniture.1] · target 3 · No saved count"), personalReport)
+        XCTAssertTrue(personalReport.contains("51 Omni-Vouchers if the unchecked pieces are missing"), personalReport)
+        XCTAssertTrue(personalReport.contains("25 Dough each if the offer is open"), personalReport)
+        XCTAssertFalse(personalReport.contains("for recorded shortages"), personalReport)
+        await personalSession.close()
     }
 
     func testShoppingCombinesOnlyExactGapsAfterSavingAndPacking() async throws {
