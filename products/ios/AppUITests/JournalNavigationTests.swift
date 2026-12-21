@@ -785,7 +785,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Add screenshots to this journal"].firstMatch.tap()
         let batch = app.buttons["Use sample batch"]
         guard batch.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         batch.tap()
@@ -1414,7 +1414,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Add screenshots to this journal"].firstMatch.tap()
         let sample = app.buttons["Use sample screenshot"]
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         sample.tap()
@@ -1437,7 +1437,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open my journal", in: app)
         let resume = app.buttons["Resume"].firstMatch
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Add screenshots to this journal"].firstMatch.tap()
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         sample.tap()
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
@@ -3718,9 +3718,10 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Market", in: app)
         let market = app.navigationBars["Home crop bids"]
         XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
-        let add = app.buttons["Add screenshots"]
-        guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        add.tap()
+        let imports = market.buttons.matching(identifier: "Add screenshots")
+        guard imports.firstMatch.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(imports.count, 1, app.debugDescription)
+        imports.firstMatch.tap()
         let sample = app.buttons["Use sample screenshot"]
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(app.staticTexts["Personal journal"].exists)

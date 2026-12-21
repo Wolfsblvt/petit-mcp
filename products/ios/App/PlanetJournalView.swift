@@ -168,7 +168,7 @@ struct PlanetJournalView: View {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
                                    initial: initial, marketScreenshots: marketScreenshots)
                     } else {
-                        compactOpening(planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                        compactOpening(planets: planets, initial: initial)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
                             .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
@@ -539,12 +539,11 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                                marketScreenshots: ScreenshotButton) -> some View {
+    private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let openingTransition: AnyTransition = reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
         return ZStack(alignment: .top) {
             if let phoneRoom {
-                phoneBook(room: phoneRoom, planets: planets, initial: initial, marketScreenshots: marketScreenshots)
+                phoneBook(room: phoneRoom, planets: planets, initial: initial)
                     .padding(.top, phoneDockHeight)
                     .transition(openingTransition)
                     .zIndex(1)
@@ -1312,8 +1311,7 @@ struct PlanetJournalView: View {
         bookRoom = room
     }
 
-    private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                           marketScreenshots: ScreenshotButton) -> some View {
+    private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let edge = RoundedRectangle(cornerRadius: 28)
         let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
         return VStack(spacing: 0) {
@@ -1323,7 +1321,8 @@ struct PlanetJournalView: View {
                     .tag(BookRoom.today)
                 journalRoom(planets: planets)
                     .tag(BookRoom.journal)
-                HomeShopView(screenshots: marketScreenshots, receivesReminders: false)
+                // The phone book already provides an import action in its navigation bar.
+                HomeShopView(screenshots: nil, receivesReminders: false)
                     .tag(BookRoom.market)
                 List {
                     almanacSections

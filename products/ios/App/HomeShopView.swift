@@ -198,7 +198,7 @@ private struct ShopShelvesView: View {
 
 struct HomeShopView: View {
     private let journal = HomeShopJournal.appDisplay
-    private let screenshots: ScreenshotButton
+    private let screenshots: ScreenshotButton?
     private let receivesReminders: Bool
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
@@ -218,7 +218,7 @@ struct HomeShopView: View {
     @State private var reminderEnd: Date?
     @State private var loadingDisplay = true
 
-    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton = ScreenshotButton(), receivesReminders: Bool = true) {
+    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton? = ScreenshotButton(), receivesReminders: Bool = true) {
         _reminderEnd = State(initialValue: reminderEnd)
         self.screenshots = screenshots
         self.receivesReminders = receivesReminders
@@ -375,7 +375,7 @@ struct HomeShopView: View {
             }
         }
         .navigationTitle("Home crop bids")
-        .toolbar { if sample == nil { screenshots } }
+        .toolbar { if sample == nil, let screenshots { screenshots } }
         .onAppear(perform: receiveReminder)
         .onChange(of: requests.pending) { _ in receiveReminder() }
         .sheet(isPresented: $connecting) {
