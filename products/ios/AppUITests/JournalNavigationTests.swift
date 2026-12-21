@@ -1022,7 +1022,13 @@ final class JournalNavigationTests: XCTestCase {
         let app = screenshotJournalApp()
         app.launchArguments += ["-ImportRecipeBook"]
         app.launch()
-        openJournalRow("Open my journal", in: app)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let journal = app.buttons["Journal"].firstMatch
+            guard journal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            journal.tap()
+        } else {
+            openJournalRow("Open my journal", in: app)
+        }
         openJournalSheetRow("Add screenshots to this journal", in: app)
         openJournalSheetRow("Use sample cooking book", in: app)
         let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
@@ -2413,8 +2419,14 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testExportDevicePlanUsingFiles() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let almanac = app.buttons["Almanac"].firstMatch
+            guard almanac.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            almanac.tap()
+        }
         openJournalRow("My play plan", in: app)
         openJournalRow("Transfer play plan", in: app)
         app.buttons["Export this plan to Files"].tap()
