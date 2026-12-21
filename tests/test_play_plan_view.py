@@ -1405,13 +1405,32 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **day, "gifted_since": "2026-03-02T08:00:41Z"}})
                     await panel.get_by_text("Couldn’t confirm the gifts for this round. Try again.").wait_for()
                     assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
+                    await panel.get_by_role("button", name="Pack remaining gifts and price surplus").click()
+                    await page.wait_for_function("requests.length === 12")
+                    daily_pack = await page.evaluate("requests[11]")
+                    assert daily_pack["params"]["arguments"] == {
+                        **selection, "visits_since": None, "gifted_since": since, "pack_round_gifts": True,
+                    }
+                    daily_packed_plan = {**packed_plan, "neighbor_round": {
+                        "since": None, "gifted_since": since, "birthdays": [], "remaining": ["Rue", "June"],
+                        "reported": ["Vale"], "candidate_source": "a sample roster", "gift_stops": day["suggestions"],
+                    }, "birthday_plan": {"starting": "2026-03-01", "suggestions": []}}
+                    await deliver(id=daily_pack["id"], result={"structuredContent": daily_packed_plan})
+                    await page.wait_for_function("requests.length === 13")
+                    assert await page.evaluate("requests[12].params.structuredContent") == {
+                        "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": None,
+                        "gifted_since": since, "pack_round_gifts": True,
+                    }
+                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    assert "Gift round" in await panel.locator("summary").text_content()
+                    assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
                     await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {
-                        **planets[1], "birthdays_on": None, "visits_since": None, "pack_round_gifts": False}
+                        **planets[1], "birthdays_on": None, "visits_since": None, "gifted_since": None, "pack_round_gifts": False}
                     await answer_visit()
                     await page.wait_for_function("requests.length === 6")
                     assert "Vale" not in await birthday.inner_text()

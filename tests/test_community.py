@@ -603,6 +603,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(done.json()["neighbor_round"]["remaining"], [])
                 self.assertEqual(done.json()["birthday_plan"]["already_visited"][0]["name"], "Vale")
                 self.assertIn("Wrap up", done.json()["recommendations"][0]["action"])
+                gift_plan = await self.http.post("/mcp/v1/play-plan", headers=headers, json={
+                    **role, "gifted_since": visit["visits_since"], "pack_round_gifts": True,
+                })
+                self.assertEqual(gift_plan.status_code, 200, gift_plan.text)
+                self.assertEqual(gift_plan.json()["neighbor_round"]["remaining"], ["Vale"])
+                self.assertEqual(gift_plan.json()["neighbor_round"]["gift_stops"][0]["gift"]["id"], "forage.1")
                 await answer(writer, "forget_neighbor_visit", {**role, "name": "Vale", "visited_at": visit["visits_since"]})
             args["roster"]["names"] = []
             self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "conflicting_observation")

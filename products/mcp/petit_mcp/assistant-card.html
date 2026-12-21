@@ -837,7 +837,9 @@
 
     function choose(label, args, reveal = null, receipt = null) {
       const id = nextId++;
-      if (toolArguments?.pack_round_gifts && (args.visits_since === null || args.pack_round_gifts === false)) {
+      const clearsRound = (args.visits_since === null || args.gifted_since === null) &&
+        !args.visits_since && !args.gifted_since;
+      if (toolArguments?.pack_round_gifts && (clearsRound || args.pack_round_gifts === false)) {
         args.pack_round_gifts = false;
         if (toolArguments.target_dough && !toolArguments.keep_in_bag && !toolArguments.crafts_before_sale &&
             !toolArguments.crafts_by_goal) args.keep_in_bag = {};
@@ -876,6 +878,7 @@
       if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;
       if (role && !samePlanet(role, args) && toolArguments?.birthdays_on) args.birthdays_on = null;
       if (role && !samePlanet(role, args) && toolArguments?.visits_since) args.visits_since = null;
+      if (role && !samePlanet(role, args) && toolArguments?.gifted_since) args.gifted_since = null;
       if (role && !samePlanet(role, args) && toolArguments?.subgroup_counts) {
         args.subgroup_counts = null;
         args.prioritize_reward = true;
@@ -974,10 +977,13 @@
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
               data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||
             (args.plot && !data.plot_plan?.plot) ||
-            (args.visits_since && (args.pack_round_gifts || data.matching_planets?.length === 1) &&
-              Date.parse(data.neighbor_round?.since) !== Date.parse(args.visits_since)) ||
-            (args.visits_since === null && data.neighbor_round) ||
-            (args.visits_since && data.neighbor_round &&
+            ((args.visits_since || args.gifted_since) && (args.pack_round_gifts || data.matching_planets?.length === 1) &&
+              (args.gifted_since
+                ? Date.parse(data.neighbor_round?.gifted_since) !== Date.parse(args.gifted_since)
+                : Date.parse(data.neighbor_round?.since) !== Date.parse(args.visits_since))) ||
+            ((args.visits_since === null || args.gifted_since === null) &&
+              !args.visits_since && !args.gifted_since && data.neighbor_round) ||
+            ((args.visits_since || args.gifted_since) && data.neighbor_round &&
               Boolean(args.lowest_favor_first) !== Boolean(data.neighbor_round.lowest_favor_first)) ||
             (args.pack_round_gifts && (!Array.isArray(data.neighbor_round?.gift_stops) ||
               data.neighbor_round.gift_stops.length !== data.neighbor_round.remaining?.length ||
@@ -1152,7 +1158,11 @@
         }
         if (Object.hasOwn(args, "visits_since")) {
           selection.visits_since = args.visits_since;
-          labels.push(args.visits_since ? "a visit round starting at " + args.visits_since : "all recorded visits");
+          if (!args.gifted_since) labels.push(args.visits_since ? "a visit round starting at " + args.visits_since : "all recorded visits");
+        }
+        if (Object.hasOwn(args, "gifted_since")) {
+          selection.gifted_since = args.gifted_since;
+          if (args.gifted_since) labels.push("a gift round starting at " + args.gifted_since);
         }
         if (Object.hasOwn(args, "lowest_favor_first")) {
           selection.lowest_favor_first = args.lowest_favor_first;

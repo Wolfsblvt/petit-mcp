@@ -1421,7 +1421,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                reserve_goal_ids: list[GoalId] | None = None,
                                pack_round_gifts: bool = False,
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
-                               lowest_favor_first: bool = False, use_saved_checklist: bool = True) -> PrivatePlayPlan:
+                               lowest_favor_first: bool = False, use_saved_checklist: bool = True,
+                               gifted_since: AwareDatetime | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
@@ -1437,7 +1438,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
     Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
-    Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
+    For a gift task, give gifted_since instead of visits_since to skip only gifts reported since that time.
+    Set pack_round_gifts with either start time to set aside gifts before cooking and pricing the recorded bag.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -1509,9 +1511,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_times(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
+    gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
-        lowest_favor_first=lowest_favor_first)
+        lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports)
     shopping = None
     seed_board = {}
     if seed_order is not None:
