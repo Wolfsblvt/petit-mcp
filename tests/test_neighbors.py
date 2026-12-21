@@ -9,6 +9,30 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_source_categories_compare_public_candidates_without_assigning_a_reaction(self):
+        entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster", "extra": [
+            {"label": {"eng": "Also likes"}, "value": {"eng": "Grilled dishes, Black", "deu": "Grillgerichte, Schwarz"}},
+            {"label": {"eng": "Also dislikes"}, "value": {"eng": "Drinks", "deu": "Getränke"}},
+        ]}
+        items = [
+            {"id": "recipe.1", "name": {"deu": "Grillgemüse"}, "extra": [
+                {"label": {"eng": "Dish type"}, "value": {"eng": "Grilled Dish · Simple", "deu": "Grillgericht"}}]},
+            {"id": "recipe.2", "name": {"deu": "Tee"}, "extra": [
+                {"label": {"eng": "Dish type"}, "value": {"eng": "Drink · Simple", "deu": "Getränk"}}]},
+        ]
+        with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "source": "fixture", "data": entry}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": items}) as lookup:
+            result = await server.show_neighbor_gift_comparison("aster", ["recipe.1", "recipe.2"], language="deu")
+        grill, tea = result["gifts"]["unlisted"]
+        self.assertEqual(grill["catalogue_category_matches"], {
+            "likes": [{"hint": "Grilled dishes", "trait": "dish type"}], "avoids": []})
+        self.assertEqual(tea["catalogue_category_matches"], {
+            "likes": [], "avoids": [{"hint": "Drinks", "trait": "dish type"}]})
+        self.assertEqual(result["neighbor_profile"]["facts"]["also likes"], "Grillgerichte, Schwarz")
+        self.assertIsNone(result["suggestion"])
+        self.assertIsNone(result["category_hints"])
+        lookup.assert_awaited_once_with("/entities", ids="recipe.1,recipe.2", langs="deu,eng")
+
     async def test_cooking_gifts_uses_only_exact_favorites_and_the_selected_planet(self):
         role = {"uid": "42", "server": "garden"}
         resident = {"id": "neighbor.1", "kind": "neighbor", "name": "Aster", "slug": "aster",
