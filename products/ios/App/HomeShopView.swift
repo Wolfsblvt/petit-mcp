@@ -375,6 +375,7 @@ struct HomeShopView: View {
             }
         }
         .navigationTitle("Home crop bids")
+        .accessibilityIdentifier("home-crop-bids")
         .toolbar { if sample == nil, let screenshots { screenshots } }
         .onAppear(perform: receiveReminder)
         .onChange(of: requests.pending) { _ in receiveReminder() }

@@ -3711,8 +3711,10 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         app.launch()
         openJournalRow("Market", in: app)
         let open = app.buttons["Open Starmigo shop"]
@@ -3738,12 +3740,12 @@ final class JournalNavigationTests: XCTestCase {
         let save = app.buttons["Save this display"]
         if !save.isHittable { app.swipeUp() }
         save.tap()
-        XCTAssertTrue(app.buttons["Listed buyer codes"].waitForExistence(timeout: 5))
+        let listings = app.buttons["Listed buyer codes"]
+        revealHomeMarketRow(listings, in: app)
         app.terminate()
         app.launch()
         openJournalRow("Market", in: app)
-        let listings = app.buttons["Listed buyer codes"]
-        XCTAssertTrue(listings.waitForExistence(timeout: 5))
+        revealHomeMarketRow(listings, in: app)
         listings.tap()
         checkListings()
     }
@@ -4231,7 +4233,11 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenHomeShopBeforeConnectingAPlanet() {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         app.launch()
         openJournalRow("Market", in: app)
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
@@ -4249,7 +4255,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
         let units = app.textFields["Units of one crop (optional)"]
-        XCTAssertTrue(units.waitForExistence(timeout: 5))
+        revealHomeMarketRow(units, in: app)
         units.tap()
         units.typeText("8")
         let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "136 Dough for 8", "136 Dough for 8")).firstMatch
@@ -4258,13 +4264,22 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(visit.waitForExistence(timeout: 5))
         let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Sample Hill", "96 Dough for 8")).firstMatch
-        let list = app.collectionViews.firstMatch
+        let list = app.collectionViews["home-crop-bids"]
         for _ in 0..<6 where !turnips.exists { list.swipeUp() }
         XCTAssertTrue(turnips.exists, app.debugDescription)
         app.terminate()
         app.launch()
         openJournalRow("Market", in: app)
         XCTAssertTrue(app.buttons["Explore a sample shop"].waitForExistence(timeout: 5))
+    }
+
+    private func revealHomeMarketRow(_ row: XCUIElement, in app: XCUIApplication) {
+        let market = app.collectionViews["home-crop-bids"]
+        guard market.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        // Loading or saving a display can retain the scroll position of the previous Market list.
+        for _ in 0..<4 where !row.isHittable { market.swipeDown() }
+        for _ in 0..<5 where !row.isHittable { market.swipeUp() }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
     }
 
     func testFirstMoveShortcutOpensOnceWithoutChangingTheUsualBudget() {
