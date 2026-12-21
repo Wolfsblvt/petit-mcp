@@ -1,3 +1,4 @@
+from datetime import datetime
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -7,6 +8,31 @@ from petit_mcp import hunting, server
 
 
 class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_museum_brings_only_undonated_creatures_with_a_valid_saved_stack(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 6)]
+        reports = [{"reports": {**{f"Fixture {i}": "not_donated" for i in range(1, 5)}, "Fixture 5": "donated"}}]
+        planet = {"uid": "42", "server": "garden"}
+        count_time = datetime.fromisoformat("2026-03-01T10:00:00Z")
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+            server.record_bag_counts(**planet, counts={"critter.1": 2, "critter.2": 1, "critter.3": 0, "critter.5": 3},
+                                     observed_at=count_time, source="screenshot")
+            server.record_bag_counts(uid="42", server="other", counts={"critter.4": 4})
+            server.record_neighbor_visit(**planet, name="Sample Neighbor", gift="Fixture 2",
+                                         visited_at=datetime.fromisoformat("2026-03-01T11:00:00Z"))
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {"reports": reports, "planet": planet})
+        fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertEqual(answer["bag"]["role"], planet)
+        self.assertEqual(answer["bag"]["bring_from_saved_bag"], ["critter.1"])
+        bag = {row["catalogue_id"]: row.get("bag") for group in answer["exhibits"] for row in group["creatures"]}
+        first = bag["critter.1"]
+        self.assertEqual((first["status"], first["quantity"], first["source"]), ("in_saved_bag", 2, "screenshot"))
+        self.assertEqual(datetime.fromisoformat(first["observed_at"]), count_time)
+        self.assertEqual(bag["critter.2"]["status"], "check_after_gift")
+        self.assertEqual(bag["critter.3"]["status"], "counted_zero")
+        self.assertEqual(bag["critter.4"], {"status": "unrecorded"})
+        self.assertIsNone(bag["critter.5"])
+
     async def test_islet_outing_uses_only_resolved_undonated_creatures_and_game_conditions(self):
         refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}",
                  "spawn": [{"biomes": [{"id": hunting.STARSEA_ISLETS}], "seasons": [season], "hours": [[8, 18]]}]}

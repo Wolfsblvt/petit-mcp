@@ -32,7 +32,7 @@ from . import community_pages
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -44,7 +44,7 @@ from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, fi
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
-                     compare_museum_reports, compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
+                     compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
                      plan_museum_donations, plan_neighbor_visit,
                      plan_recipe, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
@@ -1016,7 +1016,7 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
-                 compare_museum_reports, compare_recipe_book, plan_chef_progress, plan_crop_care, plan_memo,
+                 compare_recipe_book, plan_chef_progress, plan_crop_care, plan_memo,
                  plan_museum_donations, search_daily_tasks,
                  search_game_guides, get_game_calendar,
                  get_game_news, lookup_game_reference, narrow_creature_sighting):
@@ -1327,6 +1327,21 @@ def application(settings: CommunitySettings, keys=None):
             result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
                 states, records, gift_times, language, cooking_offset, learned_only=learned_only)
         return result
+
+    @app.tool(annotations=READ_SOURCE)
+    async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng",
+                                     islet_outing: hunting.MuseumOuting | None = None,
+                                     planet: PlanetRole | None = None) -> dict[str, Any]:
+        """Combine Omni-Gallery reports for one planet. Keep unknown dates and conflicting reports unconfirmed.
+        Pass planet to check its saved bag for undonated creatures. Use islet_outing for in-game catch conditions.
+        This comparison does not save anything."""
+        player = player_subject() if planet is not None else None
+        plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
+        if planet is not None:
+            records = await journal.ingredient_counts(player, planet.uid, planet.server)
+            gifts = visits.GiftReports(await journal.gift_times(player, planet.uid, planet.server))
+            plan["bag"] = hunting.museum_bag(plan, planet, records, gifts)
+        return {**plan, "reports_compared": len(reports)}
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
