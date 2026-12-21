@@ -1462,9 +1462,12 @@ struct PlanetJournalView: View {
                        planetCoordinateSpace: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        hidesPlanetArtwork: !bookNavigation && !reduceMotion && phonePlanetFlight != nil,
                        planetFrameChanged: { frame in
-                           guard frame.width.isFinite, frame.height.isFinite,
+                           guard frame.minX.isFinite, frame.minY.isFinite,
+                                 frame.width.isFinite, frame.height.isFinite,
                                  frame.width > 0, frame.height > 0 else { return }
-                           if atHome && phoneOrbitFrame != frame { phoneOrbitFrame = frame }
+                           if (atHome || phoneOrbitFrame == nil) && phoneOrbitFrame != frame {
+                               phoneOrbitFrame = frame
+                           }
                        },
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        prominentVisitCue: !reviewingPicture,

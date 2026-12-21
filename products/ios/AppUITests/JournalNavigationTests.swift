@@ -2167,9 +2167,12 @@ final class JournalNavigationTests: XCTestCase {
 
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
         // The first-evening cover can expose its actions before there is a collection in the book.
-        let coverRow = app.buttons[name].firstMatch
+        let phoneRow = app.buttons[name].firstMatch
+        // The wide book's persistent room control is labelled Journal.
+        let coverRow = name == "Open my journal" && !phoneRow.isHittable
+            ? app.buttons["Journal"].firstMatch : phoneRow
         if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card",
-            "Open saved Planet Card", "Open imported readings"].contains(name),
+            "Open saved Planet Card", "Open imported readings", "Explore a sample planet"].contains(name),
            coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
             coverRow.tap()
             return
@@ -2225,7 +2228,12 @@ final class JournalNavigationTests: XCTestCase {
 
     private func verifyNoSavedPlanetReadings(in app: XCUIApplication) {
         openJournalRow("Almanac", in: app)
-        openJournalRow("Your planet", in: app)
+        let almanac = app.collectionViews["phone-almanac"]
+        guard almanac.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let planet = almanac.buttons["Your planet"]
+        for _ in 0..<4 where !planet.isHittable { almanac.swipeDown() }
+        guard planet.isHittable else { return XCTFail(app.debugDescription) }
+        planet.tap()
         openJournalSheetRow("Planet readings", in: app)
         XCTAssertTrue(app.staticTexts["No planet readings have been kept here."].waitForExistence(timeout: 10),
                       app.debugDescription)
@@ -2587,9 +2595,10 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow(readingsFile, in: app)
         XCTAssertTrue(app.buttons["Open imported readings"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalRow("Today", in: app)
-        let advice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-            "Open Dishes in your Omnidex. You have 7 of 8 discoveries.")).firstMatch
+        let advice = app.staticTexts["today-collection-action"]
         XCTAssertTrue(advice.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(advice.label, "Open Dishes in your Omnidex")
+        XCTAssertEqual(app.staticTexts["today-collection-count"].label, "7 of 8 discoveries")
         goBack(in: app)
         openJournalRow("Open imported readings", in: app)
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
