@@ -68,6 +68,10 @@ extension PlayGoalJournal {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               file.format == "petit-play-plan-v1", file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
         guard file.role == scope.role else { throw PlayPlanFileError.wrongPlan(file.role) }
+        guard Set(file.plan.recipeBookEntries.map(\.recipeID)).count == file.plan.recipeBookEntries.count,
+              file.plan.recipeBookEntries.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
+            throw PlayPlanFileError.unreadable
+        }
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
             !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty {

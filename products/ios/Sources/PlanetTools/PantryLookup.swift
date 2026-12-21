@@ -10,7 +10,7 @@ enum PantryLookup {
     static let tool = Tool(name: "find_dishes_from_my_bag", title: "What can I cook from this bag?",
         description: "Compare saved dishes offline by default, including completed goals. Set browse to true to check five public menu entries at a time with optional chef_level, cookware, ingredient, meal_effect and offset. Each dish independently uses this planet’s dated counts.",
         inputSchema: ["type": "object", "additionalProperties": false,
-                      "properties": ["browse": ["type": "boolean"], "chef_level": ["type": "integer", "minimum": 1],
+                      "properties": ["browse": ["type": "boolean"], "learned_only": ["type": "boolean"], "chef_level": ["type": "integer", "minimum": 1],
                                      "ingredient": ingredientSchema,
                                      "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
@@ -30,6 +30,8 @@ enum PantryLookup {
     static func report(_ arguments: [String: Value], guide: RecipeGuide, plan: PlayGoals,
                        discoveries: Bool, sample: Bool) async throws -> String {
         var filters = arguments
+        guard case .bool(let learnedOnly) = filters.removeValue(forKey: "learned_only") ?? .bool(false),
+              !discoveries || !learnedOnly else { throw MCPError.invalidParams("Use learned_only with the cooking bag check.") }
         let browsing = discoveries ? Value.bool(true) : filters.removeValue(forKey: "browse") ?? .bool(false)
         guard case .bool(let browse) = browsing,
               filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "meal_effect", "offset"].contains($0) }),
@@ -80,14 +82,14 @@ enum PantryLookup {
             let page = ideas.dropFirst(offset).prefix(8)
             let source = sample ? "Sample menu" : "Miracle Parade"
             var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
-                         "Matched to this planet’s Dishes notes by name. Unrecorded dishes may already be known. Check conditions and stock in game."]
+                         "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game."]
             if page.isEmpty { lines.append("No dish ideas on this page.") }
             for idea in page {
                 let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
                 var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
                 if let lead = idea.ingredientLead { line += " · " + lead + ". Check the listed options before cooking." }
                 if idea.conditionsUnknown { line += " · filter unconfirmed" }
-                if let clue = idea.entry?.note, !clue.isEmpty { line += "\nYour note: " + clue }
+                if let entry = idea.entry { line += "\nYour collection report: " + entry.description }
                 lines.append(line)
                 lines += idea.dish.mealEffects.map(\.report)
             }
@@ -109,9 +111,17 @@ enum PantryLookup {
         }
         for choice in menu.choices(in: plan) {
             let dish = choice.dish
+            let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
+            let legacy = plan.collectionEntry(named: dish.recipe.title, category: .dishes)
+            let legacyDate = legacy?.screenshotCapturedAt ?? legacy?.reportedAt ?? .distantPast
+            let observedWins = observation?.instant.map { $0 >= legacyDate } ?? false
+            let learned = observedWins ? observation?.mark == .learned : legacy?.state == .discovered
+            if learnedOnly && !learned { continue }
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug
             let parts = [dish.recipe.title, key, dish.conditions, dish.ingredientEvidence ?? "", choice.packing.nextAction]
             lines.append(parts.filter { !$0.isEmpty }.joined(separator: " · "))
+            if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
+            if let legacy { lines.append("Collection report: " + legacy.description) }
             lines += dish.mealEffects.map(\.report)
         }
         if !menu.unavailable.isEmpty { lines.append("Missing details: " + menu.unavailable.joined(separator: ", ")) }

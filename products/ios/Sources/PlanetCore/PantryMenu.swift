@@ -12,7 +12,7 @@ public struct CookingIngredient: Identifiable, Sendable {
     fileprivate let labels: Set<String>
 
     public static let sample = [
-        CookingIngredient(id: "sample.wheat", name: "Wheat", links: ["sample.loaf", "sample.crackers"], labels: ["wheat"])
+        CookingIngredient(id: "sample.wheat", name: "Wheat", links: ["recipe.900001", "recipe.900002"], labels: ["wheat"])
     ]
 
     /// Do not silently choose between two grades with the same English name.
@@ -151,7 +151,9 @@ public struct DishGuide: Sendable {
         public let ambiguous: Bool
         public let ingredientLead: String?
         public var id: String { dish.id }
+        public var observation: RecipeBookEntry? = nil
         public var status: String {
+            if let observation { return "Observed \(observation.mark.rawValue) · \(observation.observedAt)" }
             if ambiguous { return "Several recipes share this name" }
             return entry == nil ? "Unrecorded" : "Wanted"
         }
@@ -208,10 +210,13 @@ public struct DishGuide: Sendable {
             guard let title = dish.name, !title.isEmpty else { continue }
             let ambiguous = (ids[title.lowercased()]?.count ?? 0) > 1
             let entry = ambiguous ? nil : plan.collectionEntry(named: title, category: .dishes)
-            guard entry?.state != .discovered else { continue }
+            let observation = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+            let legacyDate = entry?.screenshotCapturedAt ?? entry?.reportedAt
+            let observedWins = observation?.instant.map { $0 >= (legacyDate ?? .distantPast) } ?? false
+            if observedWins ? observation?.mark == .learned : entry?.state == .discovered { continue }
             let unknown = (chefLevel != nil && dish.level == nil) || (cookware != nil && dish.cookware == nil)
             result.append(Idea(dish: dish, title: title, entry: entry, conditionsUnknown: unknown, ambiguous: ambiguous,
-                               ingredientLead: ingredient?.lead(dish)))
+                               ingredientLead: ingredient?.lead(dish), observation: observation))
         }
         result.sort { a, b in
             if a.conditionsUnknown != b.conditionsUnknown { return !a.conditionsUnknown }
@@ -225,8 +230,8 @@ public struct DishGuide: Sendable {
     }
 
     public static let sample = DishGuide(dishes: [
-        Dish(id: "sample.loaf", name: "Sample Garden Loaf", slug: nil, level: 1, cookware: "Oven"),
-        Dish(id: "sample.crackers", name: "Sample Wheat Crackers", slug: nil, level: 2, cookware: "Oven")
+        Dish(id: "recipe.900001", name: "Sample Garden Loaf", slug: nil, level: 1, cookware: "Oven"),
+        Dish(id: "recipe.900002", name: "Sample Wheat Crackers", slug: nil, level: 2, cookware: "Oven")
     ])
 }
 

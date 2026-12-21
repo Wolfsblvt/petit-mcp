@@ -317,16 +317,18 @@ final class JournalNavigationTests: XCTestCase {
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(subject.label.contains("Cooking book"), app.debugDescription)
         openJournalSheetRow("save-screenshot", in: app)
-        openJournalSheetRow("Review learned recipes", in: app)
-        let loaf = app.segmentedControls["recipe-mark-sample.loaf"]
+        openJournalSheetRow("Review recipe book", in: app)
+        let loaf = app.segmentedControls["recipe-mark-recipe.900001"]
         guard loaf.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
-        let crackers = app.segmentedControls["recipe-mark-sample.crackers"]
+        let crackers = app.segmentedControls["recipe-mark-recipe.900002"]
         for _ in 0..<4 where !crackers.isHittable { app.swipeUp() }
         crackers.buttons["Locked"].tap()
         for _ in 0..<4 where !loaf.isHittable { app.swipeDown() }
         loaf.buttons["Learned"].tap()
-        openJournalSheetRow("Save learned recipes", in: app)
-        XCTAssertTrue(app.staticTexts["Learned recipes saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+        let date = app.switches["I confirm this observation date"]
+        if date.exists { date.tap() }
+        openJournalSheetRow("Save recipe book marks", in: app)
+        XCTAssertTrue(app.staticTexts["Recipe book observations saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {

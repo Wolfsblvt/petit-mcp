@@ -1,5 +1,38 @@
 import Foundation
 
+/// A dated observation of one exact recipe, independent of collection intentions.
+public struct RecipeBookEntry: Codable, Equatable, Sendable {
+    public enum Mark: String, Codable, Sendable { case learned, locked }
+    public let uid: String
+    public let server: String
+    public let recipeID: String
+    public let name: String
+    public let mark: Mark
+    public let observedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case uid, server, name, mark
+        case recipeID = "recipe_id", observedAt = "observed_at"
+    }
+
+    public init(uid: String, server: String, recipeID: String, name: String, mark: Mark, observedAt: String) {
+        self.uid = uid
+        self.server = server
+        self.recipeID = recipeID
+        self.name = name
+        self.mark = mark
+        self.observedAt = observedAt
+    }
+
+    public var instant: Date? { PlanetReading.instant(observedAt) }
+
+    public func valid(for role: PlanetReading.Role) -> Bool {
+        uid == role.uid && server == role.server &&
+        recipeID.range(of: #"^recipe\.[0-9]+$"#, options: .regularExpression) != nil &&
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && instant != nil
+    }
+}
+
 private extension RecipeIngredient {
     func matches(_ word: String) -> Bool { id == word || (name != id && name.localizedStandardContains(word)) }
 }
@@ -317,6 +350,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var collectionFocus: CollectionFocus?
     fileprivate var namedEntries: [CollectionNote]?
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
+    fileprivate var recipe_book_entries: [RecipeBookEntry]?
+    public var recipeBookEntries: [RecipeBookEntry] { recipe_book_entries ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
@@ -522,7 +557,7 @@ public actor PlayGoalJournal {
         let directory = URL.applicationSupportDirectory.appendingPathComponent("PlanetJournal", isDirectory: true)
         return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
     }()
-    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
+    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote, invalidRecipeBook, conflictingRecipeBook }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -541,6 +576,39 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Save a confirmed batch atomically, retaining observations newer than the incoming cards.
+    @discardableResult
+    public func recordRecipeBook(_ entries: [RecipeBookEntry], in scope: PlayGoalScope,
+                                 confirmConflict: Bool = false) throws -> Int {
+        guard let role = scope.role, !entries.isEmpty,
+              Set(entries.map(\.recipeID)).count == entries.count,
+              entries.allSatisfy({ $0.valid(for: role) }) else { throw InputError.invalidRecipeBook }
+        var saved = 0
+        _ = try update(scope) { plan in
+            var rows = plan.recipeBookEntries
+            for entry in entries {
+                if let index = rows.firstIndex(where: { $0.recipeID == entry.recipeID }) {
+                    let old = rows[index]
+                    guard let observed = entry.instant, let previous = old.instant else { throw InputError.invalidRecipeBook }
+                    if observed < previous || (observed == previous && entry.mark == old.mark) { continue }
+                    if observed == previous && !confirmConflict { throw InputError.conflictingRecipeBook }
+                    rows[index] = entry
+                } else { rows.append(entry) }
+                saved += 1
+            }
+            plan.recipe_book_entries = rows.sorted { $0.recipeID < $1.recipeID }
+        }
+        return saved
+    }
+
+    /// Forget the exact observation the player reviewed, leaving unrelated collection notes intact.
+    public func removeRecipeBook(_ entry: RecipeBookEntry, in scope: PlayGoalScope) throws {
+        _ = try update(scope) { plan in
+            guard plan.recipeBookEntries.contains(entry) else { throw InputError.changedPlan }
+            plan.recipe_book_entries = plan.recipeBookEntries.filter { $0 != entry }
+        }
     }
 
     /// Only search plans still reachable from the device's journal home.
