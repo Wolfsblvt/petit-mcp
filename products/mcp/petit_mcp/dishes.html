@@ -4,6 +4,7 @@
       <p id="menu-summary"></p>
       <div class="options">
         <button id="mode" class="goal-choice" type="button"></button>
+        <button id="learned-recipes" class="goal-choice" type="button" hidden></button>
       </div>
       <details id="dish-filters">
         <summary>Dish filters</summary>
@@ -273,12 +274,26 @@
       byId("kitchen-source").textContent = "Miracle Parade · " + role.uid + " · " + role.server;
       byId("menu-title").textContent = bag ? "What can I cook?" : "Discover a dish";
       const filters = [menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level, menu.cookware].filter(Boolean);
-      byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately, including known dishes."
+      if (menu.learned_only) filters.unshift("Learned recipes from your journal");
+      byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately with your bag."
         : "Wanted dishes come first among confirmed matches."].join(" · ");
       const mode = byId("mode");
       mode.hidden = byId("dish-filters").hidden = !editable;
       mode.textContent = bag ? "Show discovery ideas" : "Compare with my bag";
-      mode.onclick = () => changeMenu(role, {...menu, compare_bag: !bag, offset: 0, limit: bag ? 8 : 6}, cooking);
+      mode.onclick = () => {
+        const nextMenu = {...menu, compare_bag: !bag, offset: 0, limit: bag ? 8 : 6};
+        delete nextMenu.learned_only;
+        changeMenu(role, nextMenu, cooking);
+      };
+      const learned = byId("learned-recipes");
+      learned.hidden = !editable || !bag;
+      learned.textContent = menu.learned_only ? "Compare all recipes" : "Only learned recipes";
+      learned.onclick = () => {
+        const nextMenu = {...menu, offset: 0};
+        if (menu.learned_only) delete nextMenu.learned_only;
+        else nextMenu.learned_only = true;
+        changeMenu(role, nextMenu, cooking);
+      };
       byId("ingredient").value = ingredient ?? "";
       byId("chef").value = menu.chef_level ?? "";
       byId("cookware").value = menu.cookware ?? "";
@@ -300,6 +315,6 @@
       byId("next").hidden = data.next_offset == null;
       byId("previous").onclick = () => changeMenu(role, {...menu, offset: Math.max(0, menu.offset - menu.limit)}, cooking);
       byId("next").onclick = () => changeMenu(role, {...menu, offset: data.next_offset}, cooking);
-      byId("coverage").textContent = data.coverage ?? "";
+      byId("coverage").textContent = [data.coverage, data.recipe_coverage].filter(Boolean).join(" ");
     }
     </script>

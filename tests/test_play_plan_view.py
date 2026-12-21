@@ -3990,6 +3990,30 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         assert message["params"]["name"] == name, message
                         return message["id"], message["params"]["arguments"]
 
+                    await frame.get_by_role("button", name="Only learned recipes").click()
+                    request_id, args = await dish_request(1, "find_dishes_from_my_bag")
+                    assert args["learned_only"] is True
+                    learned_menu = {**empty.structuredContent["menu"], "learned_only": True}
+                    learned_missing = {
+                        "role": role, "menu": learned_menu, "status": "needs_learned_recipes",
+                        "action": "Mark learned recipes in your journal."}
+                    learned_dish = {"name": "Pear Tart", "recipe_id": "recipe.9", "slug": "pear-tart",
+                                    "journal_state": "discovered"}
+                    await deliver(id=request_id, result={"structuredContent": {**learned_missing, "status": "ok",
+                        "dishes": [learned_dish], "matching_or_unconfirmed": 7, "next_offset": 6}})
+                    await frame.get_by_role("button", name="Next dishes").click()
+                    request_id, args = await dish_request(2, "find_dishes_from_my_bag")
+                    assert args["learned_only"] is True and args["offset"] == 6
+                    await deliver(id=request_id, result={"structuredContent": {
+                        **learned_missing, "menu": {**learned_menu, "offset": 6}}})
+                    await frame.get_by_text("Mark learned recipes in your journal.", exact=True).wait_for()
+                    await frame.get_by_role("button", name="Compare all recipes").click()
+                    request_id, args = await dish_request(3, "find_dishes_from_my_bag")
+                    assert "learned_only" not in args
+                    await deliver(id=request_id, result={"structuredContent": empty.structuredContent})
+                    await frame.get_by_text("Record a positive count", exact=False).wait_for()
+                    await page.evaluate("window.requests=[]")
+
                     await frame.get_by_role("button", name="Show discovery ideas").click()
                     request_id, args = await dish_request(1, "plan_dish_discoveries")
                     assert args == {**role, "limit": 8, "offset": 0, "language": "eng", "chef_level": None,

@@ -377,30 +377,39 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
 
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
-                    *, category: DishCategory | None = None, reports: GiftReports | None = None) -> dict:
+                    *, category: DishCategory | None = None, reports: GiftReports | None = None,
+                    learned_only: bool = False) -> dict:
     """Keep the menu’s planet and applied filters with the result, including an empty bag."""
     if records is None:
         page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
                                  category=category)
     else:
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, reports=reports)
+                                   category=category, reports=reports, learned_only=learned_only)
     return {**page, "role": {"uid": uid, "server": server},
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
                      "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id,
-                     **({"category": category} if category is not None else {})}}
+                     **({"category": category} if category is not None else {}),
+                     **({"learned_only": True} if learned_only else {})}}
 
 
 async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
                         ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
-                        reports: GiftReports | None = None) -> dict:
+                        reports: GiftReports | None = None, learned_only: bool = False) -> dict:
     """Compare alternative dishes separately against one planet's recorded bag."""
+    recipe_ids = None
+    if learned_only:
+        recipe_ids = {key for key, state in states.items() if state == "discovered"}
+        if not recipe_ids:
+            return {"status": "needs_learned_recipes",
+                    "action": "Mark recipes you have learned as discovered in this planet’s journal, "
+                              "or compare all recipes."}
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
-                             ingredient_id=ingredient_id, category=category)
+                             ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids)
     if page["status"] != "ok":
         return page
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,
@@ -408,7 +417,9 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "
-                        "unlocks in game. Continue at next_offset for more dishes."}
+                        "unlocks in game. Continue at next_offset for more dishes.",
+            **({"recipe_coverage": "Only recipes recorded as discovered in this planet’s journal. "
+                                   "The game may have additional learned recipes."} if learned_only else {})}
 
 
 async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,

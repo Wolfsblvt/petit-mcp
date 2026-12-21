@@ -1194,16 +1194,19 @@ def application(settings: CommunitySettings, keys=None):
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                       ingredient_id: recipes.IngredientId | None = None,
-                                      category: recipes.DishCategory | None = None) -> dict[str, Any]:
+                                      category: recipes.DishCategory | None = None,
+                                      learned_only: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-        Optionally filter by category or a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+        Set learned_only when asked for recipes already marked discovered in this planet's journal.
+        Optionally filter by category or a forage ingredient ID. Follow next_offset with the same filters. For several dishes at once,
         use plan_crafting_session to check them together against one bag."""
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                       category=category, reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
+                                       category=category, reports=visits.GiftReports(await journal.gift_times(player, uid, server)),
+                                       learned_only=learned_only)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,

@@ -22,7 +22,8 @@
       const {compare_bag, ...filters} = menu;
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
       callCardTool(operation, {...role, ...filters}, data => {
-        if (!samePlanet(data?.role, role) || !data.menu || !["ok", "needs_bag_counts"].includes(data.status) ||
+        if (!samePlanet(data?.role, role) || !data.menu ||
+            !["ok", "needs_bag_counts", "needs_learned_recipes"].includes(data.status) ||
             Object.entries(menu).some(([key, value]) => data.menu[key] !== value)) {
           receive(null);
           return;

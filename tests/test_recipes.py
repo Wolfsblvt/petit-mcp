@@ -1,6 +1,7 @@
 """Verify scaled shopping lists with alternative ingredients or partially named materials."""
 
 from datetime import datetime
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -122,6 +123,38 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             answer = await recipes.pantry_dishes({}, [{"item_id": "crop.1", "quantity": 0}], "42", "test", None, None, "eng", 4, 0)
             self.assertEqual(answer["status"], "needs_bag_counts")
             lookup.assert_not_awaited()
+
+    async def test_bag_menu_filters_to_this_planets_learned_recipes_before_paging(self):
+        foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]
+        rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, name in enumerate(foods, 1)]
+        catalogue = {"status": "ok", "source": "fixture",
+                     "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+        items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name}
+                 for i, name in enumerate(foods, 1)}
+        args = {"uid": "42", "server": "one", "limit": 1, "learned_only": True}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: dict(catalogue)) as fetch, \
+                patch("petit_mcp.catalogue.describe_items", return_value=items), \
+                patch("petit_mcp.recipes.plan", return_value={"status": "ok", "requirements": []}):
+            server.record_collection_entry("42", "one", "recipe.1", "Apple Pie", "wanted")
+            server.record_collection_entry("42", "two", "recipe.2", "Berry Pie", "discovered")
+            _, empty = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            self.assertEqual(empty["status"], "needs_learned_recipes")
+            fetch.assert_not_awaited()
+
+            server.record_collection_entry("42", "one", "recipe.3", "Fruit Tea", "discovered")
+            server.record_collection_entry("42", "one", "recipe.4", "Squash Soup", "discovered")
+            server.record_ingredient_count("42", "one", "forage.1", 2)
+            _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
+            _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
+
+        self.assertTrue(first["menu"]["learned_only"])
+        self.assertEqual(first["matching_or_unconfirmed"], 2)
+        self.assertEqual([dish["slug"] for dish in first["dishes"] + second["dishes"]], ["dish-3", "dish-4"])
+        self.assertIsNone(second["next_offset"])
+        self.assertEqual(all_recipes["matching_or_unconfirmed"], 4)
 
     async def test_reward_checks_undiscovered_dishes_until_one_fits_and_preserves_known_zero(self):
         foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]
