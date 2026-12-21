@@ -589,9 +589,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(rejected["status"], "taken_back")
                 download.assert_not_called()
             replacement = {**key, "entry_id": str(uuid4())}
-            self.assertEqual((await answer(other, "remember_journal_page", {**replacement, "player_text": "A later page"}))["status"], "saved")
+            kept_again = await answer(other, "remember_journal_page", {**other_page, **replacement})
+            self.assertEqual(kept_again["status"], "saved")
+            self.assertTrue(kept_again["image_saved"])
             self.assertEqual((await answer(other, "undo_journal_save", exact))["status"], "not_undoable")
-            self.assertEqual((await answer(other, "search_journal_pages", replacement))["pages"][0]["player_text"], "A later page")
+            self.assertEqual((await answer(other, "undo_journal_save", {**exact, **replacement}))["status"], "not_undoable")
+            self.assertEqual((await answer(other, "search_journal_pages", replacement))["pages"][0]["player_text"], "My orchard")
+            self.assertEqual((await self.call(other, "open_journal_picture", replacement))["content"][0]["data"], png)
             self.assertEqual((await answer(other, "forget_journal_page", replacement))["status"], "removed")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
