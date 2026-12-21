@@ -38,6 +38,15 @@ class MuseumReport(BaseModel):
 MuseumReports = Annotated[list[MuseumReport], Field(min_length=1, max_length=12)]
 
 
+class MuseumOuting(BaseModel):
+    """Optional in-game conditions for finding undonated creatures on Starsea islets."""
+
+    model_config = ConfigDict(extra="forbid")
+    season: Season | None = None
+    planet_hour: Hour | None = None
+    weather: Weather | None = None
+
+
 class Outing(BaseModel):
     """Conditions the player reports for one visit, in the game's local time."""
 
@@ -384,7 +393,7 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
     return direct, refs, {}
 
 
-async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
+async def museum_donations(reports: list[MuseumReport], language: str, *, islet_outing: MuseumOuting | None = None) -> dict:
     """Group explicit donation observations by exhibit using resolved creature IDs."""
     labels = dict.fromkeys(label for report in reports for label in report.reports)
     entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in labels]
@@ -432,10 +441,20 @@ async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
     for entries in exhibits.values():
         entries.sort(key=lambda entry: (entry["donation_status"] != "not_donated", entry["name"].casefold()))
     by_exhibit = sorted(exhibits, key=lambda name: (name is None, name or ""))
-    return {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
-            "unresolved": unresolved,
-            "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
-                        "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
+    result = {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
+              "unresolved": unresolved,
+              "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
+                          "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
+    if islet_outing is not None:
+        targets = [{"entry_id": row["catalogue_id"], "spawn": row["spawn"]}
+                   for group in exhibits.values() for row in group if row["donation_status"] == "not_donated"]
+        stops = await islet_stops(targets, STARSEA_ISLETS, islet_outing.season, islet_outing.planet_hour,
+                                  language, islet_outing.weather)
+        result["islet_outing"] = {**stops, "conditions": islet_outing.model_dump(),
+                                   "targets_checked": len(targets),
+                                   "coverage": "Only creatures reported as not donated are included. Check whether you already "
+                                               "have them, and confirm the islet access and catch conditions in game."}
+    return result
 
 
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
