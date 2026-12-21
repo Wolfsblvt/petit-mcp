@@ -213,6 +213,21 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(recommendation["action"], "Check which screenshot tasks are still open.")
                     self.assertIn(captured or "Screenshot date unknown", recommendation["reason"])
 
+    async def test_unread_neighbor_counter_gets_a_concrete_check_from_the_play_plan(self):
+        snapshot = daily_tasks.Checklist(source="screenshot", tasks=[
+            task("footprints", "Gifts for Neighbors", set_number=2),
+        ])
+        for guide in ({"status": "ok", "data": TABLE}, {"status": "source_unavailable"}):
+            with (self.subTest(guide=guide["status"]), TemporaryDirectory() as state,
+                  patch.object(server, "private_dir", return_value=Path(state)),
+                  patch("petit_mcp.catalogue.fetch", return_value=guide.copy())):
+                report = await server.what_should_i_do_next(minutes=15, checklist=snapshot)
+            first = report["recommendations"][0]
+            self.assertEqual(first["action"], "Check whether “Gifts for Neighbors” is complete.")
+            self.assertEqual(first["source"], "screenshot checklist")
+            self.assertIn("Footprints · Set 2", first["reason"])
+            self.assertNotIn("done", snapshot.player_report()["tasks"][0])
+
     async def test_confirming_one_counter_keeps_other_screenshot_rows_dated(self):
         checklist = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T23:55:00+01:00", tasks=[
             task("footprints", "Wheel", set_number=3, done=False, confirmed_at="2026-12-13T00:02:00+01:00"),

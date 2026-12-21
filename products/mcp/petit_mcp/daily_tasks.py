@@ -249,13 +249,20 @@ async def include(suggestions, report: Checklist, language):
     source = "screenshot checklist" if report.source == "screenshot" else "player checklist"
     evidence = report.evidence_note()
     recheck = set(result.get("recheck_indices", ()))
+    pending = next((task for i, task in enumerate(report.tasks)
+                    if i not in recheck and report.completion(task) is False), None)
     if recheck and any(report.completion(report.tasks[i]) is not None for i in recheck):
         suggestions.append({"action": "Check which screenshot tasks are still open." if report.source == "screenshot"
                             else "Check which saved tasks are still open.",
                             "reason": "Confirm today’s task board before choosing an activity." + evidence,
                             "source": source})
+    elif pending is None and (unknown := next((task for task in report.tasks if report.completion(task) is None), None)):
+        board = BOARD_NAMES[unknown.board]
+        where = f"{board} · Set {unknown.set_number}" if unknown.set_number else board
+        suggestions.append({"action": f"Check whether “{unknown.title}” is complete.",
+                            "reason": f"The screenshot didn’t establish completion. Check {where} in game.",
+                            "source": source})
     if result["status"] != "ok":
-        pending = next((task for i, task in enumerate(report.tasks) if i not in recheck and report.completion(task) is False), None)
         if pending:
             board = BOARD_NAMES[pending.board]
             where = f"{board} · Set {pending.set_number}" if pending.set_number else board
