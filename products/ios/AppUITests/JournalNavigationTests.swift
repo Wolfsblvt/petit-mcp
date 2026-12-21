@@ -325,14 +325,15 @@ final class JournalNavigationTests: XCTestCase {
         crackers.buttons["Locked"].tap()
         for _ in 0..<4 where !loaf.isHittable { app.swipeDown() }
         loaf.buttons["Learned"].tap()
-        let date = app.switches["I confirm this observation date"]
+        let date = app.switches["I confirm this observation date"].firstMatch
         let save = app.buttons["Save recipe book marks"].firstMatch
         for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         if !save.isEnabled {
             for _ in 0..<3 where !date.isHittable { app.swipeDown() }
             guard date.isHittable else { return XCTFail(app.debugDescription) }
-            date.tap()
+            if date.value as? String != "1" { changeSwitch(date, to: "1") }
         }
+        XCTAssertTrue(save.isEnabled, app.debugDescription)
         openJournalSheetRow("Save recipe book marks", in: app)
         XCTAssertTrue(app.staticTexts["Recipe book observations saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
     }
