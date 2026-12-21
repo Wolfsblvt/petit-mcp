@@ -1048,7 +1048,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         let search = app.searchFields["Goal, ingredient, note or bookmark"]
         // A populated plan can leave this row's tap point under the floating search bar.
         openJournalRow("Chat about this plan", in: app, above: search)
@@ -1164,7 +1164,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Chat about this plan", in: app)
         let input = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
         guard input.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -1614,7 +1614,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
 
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openSavedJournalGoal(words, in: app)
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
@@ -1653,7 +1653,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
 
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openSavedJournalGoal(legend, in: app)
         openJournalSheetRow("Link a journal page", in: app)
         let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", report)).firstMatch
@@ -1966,7 +1966,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open my journal", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openSavedJournalGoal(words, in: app)
         openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
@@ -2123,6 +2123,18 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !canTap() { list.swipeUp() }
         guard canTap() else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
+    }
+
+    private func openPersonalPlayPlan(in app: XCUIApplication) {
+        let almanac = app.buttons["Almanac"].firstMatch
+        if almanac.isHittable && !almanac.isSelected { almanac.tap() }
+
+        let list = app.collectionViews.firstMatch
+        guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let plan = list.buttons["My play plan"]
+        // Returning from another Almanac destination can retain a position below Plans.
+        for _ in 0..<4 where !plan.isHittable { list.swipeDown() }
+        openJournalRow("My play plan", in: app)
     }
 
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
@@ -2409,12 +2421,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            let almanac = app.buttons["Almanac"].firstMatch
-            guard almanac.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            almanac.tap()
-        }
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Transfer play plan", in: app)
         app.buttons["Export this plan to Files"].tap()
         let save = app.buttons["Save"]
@@ -3845,7 +3852,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
             decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Chat about this plan", in: app)
         let questions = app.buttons["Ask the journal"]
         XCTAssertTrue(questions.waitForExistence(timeout: 10), app.debugDescription)
@@ -4122,7 +4129,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
             decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Chat about this plan", in: app)
         let questions = app.buttons["Ask the journal"]
         guard questions.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -4598,7 +4605,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(restore.waitForNonExistence(timeout: 5))
 
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         for (name, _) in goals {
             let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
             guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -5494,7 +5501,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["In your plan · Revisit a sighting · Inland river"].waitForExistence(timeout: 8))
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         let goal = app.buttons["latest-bookmark"]
         XCTAssertTrue(goal.waitForExistence(timeout: 8), app.debugDescription)
         goal.tap()
