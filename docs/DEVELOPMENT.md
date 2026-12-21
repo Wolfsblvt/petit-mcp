@@ -515,7 +515,7 @@ For a signed development or Ad Hoc build, provision the app and both embedded ex
 | JournalShare | `com.wolfsblvt.petitplanet.journal.share` | Same group as PlanetJournal |
 | JournalPlanetWidget | `com.wolfsblvt.petitplanet.journal.widget` | None for the current widget |
 
-The app and Share extension use [the same entitlement file](../products/ios/Share/Journal.entitlements). When signing under another team, use your own registered IDs and update the container in [SharedScreenshots.swift](../products/ios/Sources/PlanetCore/SharedScreenshots.swift) to match the group. The widget shows an illustrated globe and opens the app through a deep link.
+The app and Share extension use [the same entitlement file](../products/ios/Share/Journal.entitlements). When signing under another team, use your own registered IDs and update the container in [SharedScreenshots.swift](../products/ios/Sources/PlanetCore/SharedScreenshots.swift) to match the group. The Share extension bundles [its own privacy manifest](../products/ios/Share/PrivacyInfo.xcprivacy) for the shared inbox’s App Group file timestamps. The unsigned device build checks that declaration in the packaged extension. The widget shows an illustrated globe and opens the app through a deep link.
 
 On the signed build, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives. Add the journal widget, select a landmark in the app, then tap the widget and check that it opens the selected place. The unsigned IPA verifies the presence and bundle identity of each extension. Installation, App Group access and widget behavior require a device.
 
