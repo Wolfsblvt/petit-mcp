@@ -5697,6 +5697,16 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await check_in_row.get_by_text("Newer reading saved", exact=True).wait_for()
                     assert await frame.locator("#connection-reconnect").is_hidden()
 
+                    missing_market = {**before, "collector_refresh": {"market": {
+                        "status": "no_complete_observation", "finished_at": new,
+                        "action": "Open Starmigo and check that the home shop loads.",
+                    }}}
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": missing_market}})
+                    await frame.get_by_role("heading", name="No complete Starmigo market reading returned.").wait_for()
+                    assert await market.get_by_text("No complete market reading returned", exact=True).is_visible()
+                    assert await market.locator("[data-known='true']").is_visible()
+                    assert await frame.get_by_text("Open Starmigo and check that the home shop loads.", exact=True).is_visible()
+
                     # Check the card with actual tool results while the fixture's shop and board advance separately.
                     path = Path(state)
                     ingest_packet({"format": "petit-readings-v1", "observations": [], "markets": {},

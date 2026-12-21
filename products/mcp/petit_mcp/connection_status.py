@@ -26,6 +26,10 @@ def _recovery_action(source: str, status: str, *, imported: bool = False) -> str
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB Planet Card {where} and check the selected planet and region. "
                 "Check saved readings again once a complete Card has been collected.")
+    if source == "market" and status == "no_complete_observation":
+        where = "on its configured collector" if imported else "in the local connector"
+        return (f"Open the Starmigo market {where} and check that your home shop loads. "
+                "Use the saved reading dates until a new reading arrives.")
     if source == "web_check_in" and status == "no_personal_reading":
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB web check-in {where} and confirm the rewards page shows your personal reward status. "

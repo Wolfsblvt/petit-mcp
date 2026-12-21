@@ -476,6 +476,18 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(recovered["collector_refresh"]["web_check_in"]["reading_after_attempt"])
             self.assertNotIn("reconnect_actions", recovered)
 
+            packet["collector_refresh"]["market"] = {
+                "status": "no_complete_observation", "finished_at": "2026-03-02T10:05:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                incomplete = get_connection_status()
+            market = incomplete["collector_refresh"]["market"]
+            self.assertEqual(market["status"], "no_complete_observation")
+            self.assertIn("home shop loads", market["action"])
+            warnings = refresh_warnings(book, market="2026-03-01T10:00:00Z")
+            self.assertEqual(warnings["refresh_warnings"]["market"]["action"], market["action"])
+            self.assertNotIn("reconnect_actions", incomplete)
+
     def test_new_market_board_does_not_confirm_personal_shop_reconnect(self):
         from petit_mcp.transfer import ingest_packet
 
