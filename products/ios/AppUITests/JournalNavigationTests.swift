@@ -1157,10 +1157,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
         app.launch()
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
-        guard planet.isHittable else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        openJournalRow("Open imported readings", in: app)
         openJournalRow("Plan this planet visit", in: app)
         openSavedJournalGoal(name, in: app)
         let requirement = app.staticTexts["Garden Bench × 2 required · exact item unconfirmed"]
@@ -1170,10 +1167,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launchArguments = app.launchArguments.map { $0 == "-ImportSetup" ? "-ImportBalance" : $0 }
         app.launch()
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
-        guard planet.isHittable else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        openJournalRow("Open imported readings", in: app)
         guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
         add.tap()
         openJournalSheetRow("Use sample screenshot", in: app)
