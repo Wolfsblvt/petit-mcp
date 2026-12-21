@@ -19,9 +19,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -67,9 +65,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -374,9 +370,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                                       "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -712,9 +706,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Import progress readings", in: app)
-        let file = app.buttons[readings]
-        guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        file.tap()
+        openJournalSheetRow(readings, in: app)
 
         let journal = app.buttons["Open my journal"]
         for _ in 0..<4 where !journal.isHittable { app.collectionViews.firstMatch.swipeDown() }
