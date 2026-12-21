@@ -33,6 +33,20 @@ class ProgressHistory(unittest.TestCase):
         self.assertEqual([row["record_card_omnidex_progress"] for row in timeline], [
             {"from": None, "to": "16/25"}, {"from": "16/25", "to": "18/25"}, {"from": "18/25", "to": None}])
 
+    def test_only_two_observed_names_can_establish_a_profile_label_change(self):
+        profiles = [{"planet": "Fixture Cove", "galaxy": "Fixture Sky"},
+                    {"planet": "Fixture Bay", "galaxy": "Fixture Sky"},
+                    {"planet": "Fixture Bay", "galaxy": None}]
+        for day, profile in enumerate(profiles, start=1):
+            self.book.remember({"role": {"uid": "1", "server": "home"},
+                                "observed_at": f"2026-03-0{day}T08:00:00Z", "facts": {"profile": profile}})
+        self.assertNotIn("profile_label_changes", self.book.changes("1", "home"))
+        readings = self.book.timeline("1", "home", None, 3)["readings"]
+        self.assertEqual(readings[1]["status"], "values_changed")
+        self.assertEqual(readings[1]["profile_label_changes"], [
+            {"field": "planet", "from": "Fixture Cove", "to": "Fixture Bay"}])
+        self.assertNotIn("profile_label_changes", readings[2])
+
     def test_coverage_dates_each_section_without_exposing_values_or_reviving_an_empty_list(self):
         role = {"uid": "1", "server": "home"}
         old = {"observed_at": "2026-03-01T10:00:00+02:00", "source": "HoYoLAB Planet Card"}

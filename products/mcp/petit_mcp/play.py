@@ -137,6 +137,9 @@ def display_changes(brief: dict, *, interactive: bool = False) -> str:
                 details.append(f"{plain(change.get('name') or change['id'])}: {change['before']} to {change['after']} Dough each")
         for change in section.get("favor_level_changes", []):
             details.append(f"{plain(change['name'])} · Reported favor: {change['before']} to {change['after']}")
+        for change in section.get("profile_label_changes", []):
+            label = "Galaxy name" if change["field"] == "galaxy" else "Planet name"
+            details.append(f"{label}: {plain(change['from'])} to {plain(change['to'])}")
         if progress := section.get("record_card_omnidex_progress"):
             before_label = plain(progress["from"]) if progress["from"] is not None else "not reported"
             after_label = plain(progress["to"]) if progress["to"] is not None else "not reported"

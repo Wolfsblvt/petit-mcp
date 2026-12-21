@@ -102,6 +102,9 @@
     function counterChange(change) {
       return counter(change.field) + " · " + change.from + " → " + change.to;
     }
+    function profileLabelChange(change) {
+      return (change.field === "galaxy" ? "Galaxy name" : "Planet name") + " · " + change.from + " → " + change.to;
+    }
     function comparedReading(data) {
       return ["ok", "compared"].includes(data?.status);
     }
@@ -120,6 +123,7 @@
         if (planet.comparison_note) text += " · Sources may count differently";
         highlights.push(text);
       }
+      if (comparedReading(planet)) highlights.push(...(planet.profile_label_changes ?? []).map(profileLabelChange));
 
       if (comparedReading(neighbors)) {
         const namesChanged = neighbors.newly_listed?.length || neighbors.no_longer_listed?.length;
@@ -198,6 +202,7 @@
           : (change.name || change.id) + " · " + change.before + " → " + change.after + " Dough each");
       }
       if (data.record_card_omnidex_progress) rows.push(recordCardProgress(data.record_card_omnidex_progress));
+      rows.push(...(data.profile_label_changes ?? []).map(profileLabelChange));
       function list(items, label, values, format = item => item.name || item.id || item) {
         if (values?.length) items.push(label + " · " + values.map(format).join(", "));
       }
@@ -253,6 +258,7 @@
       }
       if (reading.comparison_note) row.append(element("p", reading.comparison_note, "source"));
       const changes = reading.changes.map(counterChange);
+      changes.push(...(reading.profile_label_changes ?? []).map(profileLabelChange));
       if (reading.record_card_omnidex_progress) changes.push(recordCardProgress(reading.record_card_omnidex_progress));
       if (!changes.length) {
         row.append(element("p", reading.comparable_count ? "Shared counters stayed the same."

@@ -77,6 +77,10 @@ def record_card_progress(facts: dict) -> str | None:
     value = (facts.get("record_card") or {}).get("omnidex_progress")
     if type(value) is int and value >= 0:
         return str(value)
+    return _display_label(value)
+
+
+def _display_label(value) -> str | None:
     if isinstance(value, str) and (text := value.strip()) and len(text) <= 200:
         if not any(ord(char) < 32 or ord(char) == 127 for char in text):
             return text
@@ -91,6 +95,16 @@ def compare_readings(earlier: dict, latest: dict) -> dict:
     prior_label, latest_label = record_card_progress(earlier["facts"]), record_card_progress(latest["facts"])
     if prior_label is not None or latest_label is not None:
         note["record_card_omnidex_progress"] = {"from": prior_label, "to": latest_label}
+    earlier_profile = earlier["facts"].get("profile") or {}
+    latest_profile = latest["facts"].get("profile") or {}
+    labels = []
+    for field in ("planet", "galaxy"):
+        old = _display_label(earlier_profile.get(field))
+        new = _display_label(latest_profile.get(field))
+        if old is not None and new is not None and old != new:
+            labels.append({"field": field, "from": old, "to": new})
+    if labels:
+        note["profile_label_changes"] = labels
     if earlier.get("source") and latest.get("source") and earlier["source"] != latest["source"]:
         note["comparison_note"] = "These sources may count differently. A lower number alone doesn’t mean you lost progress."
     return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
@@ -120,10 +134,12 @@ def progress_timeline(baseline: dict | None, later: list[dict], since, limit: in
                 entry["comparison_note"] = diff["comparison_note"]
             if "record_card_omnidex_progress" in diff:
                 entry["record_card_omnidex_progress"] = diff["record_card_omnidex_progress"]
+            if "profile_label_changes" in diff:
+                entry["profile_label_changes"] = diff["profile_label_changes"]
             entry.update(compared_with=diff["since"], previous_source=diff["earlier_source"], changes=diff["changes"],
                          comparable_count=len(diff["compared_fields"]), only_in_previous=diff["only_in_earlier"],
                          only_in_this_reading=diff["only_in_latest"])
-            if diff["changes"]:
+            if diff["changes"] or diff.get("profile_label_changes"):
                 entry["status"] = "values_changed"
             elif diff["compared_fields"]:
                 entry["status"] = "comparable_values_unchanged"
