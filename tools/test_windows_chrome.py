@@ -137,6 +137,7 @@ async def browser_journey(state, profile, chrome):
     level = 7
     signed_out = False
     market_reads = 0
+    requested_paths = {}
     hold_market = False
     market_opened = asyncio.Event()
     resume_market = asyncio.Event()
@@ -147,8 +148,10 @@ async def browser_journey(state, profile, chrome):
     async def route_request(route):
         nonlocal market_reads
         url = urlsplit(route.request.url)
-        headers = {"access-control-allow-origin": "https://act.hoyolab.com" if url.hostname.endswith("hoyolab.com")
-                   else "https://act.hoyoverse.com", "access-control-allow-credentials": "true"}
+        requested_paths[url.path] = requested_paths.get(url.path, 0) + 1
+        default_origin = "https://act.hoyolab.com" if (url.hostname or "").endswith("hoyolab.com") else "https://act.hoyoverse.com"
+        headers = {"access-control-allow-origin": route.request.headers.get("origin", default_origin),
+                   "access-control-allow-credentials": "true"}
         if route.request.method == "OPTIONS":
             await route.fulfill(status=204, headers={**headers, "access-control-allow-methods": "GET",
                                                      "access-control-allow-headers": "x-rpc-signgame"})
@@ -196,6 +199,7 @@ async def browser_journey(state, profile, chrome):
         try:
             await context.route("**/*", route_request)
             worker = context.service_workers[0] if context.service_workers else await context.wait_for_event("serviceworker")
+            worker.on("console", lambda message: print(f"Collector extension: {message.text}", flush=True))
             extension_id = urlsplit(worker.url).hostname
             run_shortcut(state, "Connect Petit Planet.cmd", f"{extension_id}\n42\nfixture\n\n")
             assert windows_chrome.registered_path(windows_chrome.VIEWS[0]) == str(state / windows_chrome.MANIFEST)
@@ -213,15 +217,27 @@ async def browser_journey(state, profile, chrome):
                                       creationflags=CREATE_QUIET, timeout=15)
             assert chrome_collector.read_message(BytesIO(rejected.stdout)) == {"status": "browser_unavailable"}
             assert await worker.evaluate("chrome.alarms.get('read-planet-card')")
+            print("Registered origin accepted by Chrome; other origin rejected by native launcher", flush=True)
+            # The first explicit read uses the same worker functions as clicking the extension icon.
+            await asyncio.wait_for(worker.evaluate("() => { connectRefresh(); return refresh(); }"), 180)
+            first = connection_status(state)
+            print(f"First explicit read outcomes: {first['local_refresh']}; fixture paths: {requested_paths}", flush=True)
+            assert first["planet_cards"] and first["market_views"]["shop"].get("observed_at") and first["web_check_in_observed_at"]
             # Bring forward the actual alarm in this disposable profile rather than wait 15 minutes.
             await worker.evaluate("chrome.alarms.create('read-planet-card', {when: Date.now()+1000, periodInMinutes: 15})")
 
             async def complete():
                 status = connection_status(state)
-                return bool(status["planet_cards"] and status["web_check_in_observed_at"] and
-                            status["market_views"]["shop"].get("observed_at"))
+                return (status["planet_cards"][0]["complete_planet_card_at"] != first["planet_cards"][0]["complete_planet_card_at"]
+                        and status["web_check_in_observed_at"] != first["web_check_in_observed_at"]
+                        and status["market_views"]["shop"].get("observed_at") != first["market_views"]["shop"]["observed_at"])
 
-            await wait_for(complete, "Automatic collection did not save Card, market and check-in")
+            try:
+                await wait_for(complete, "Automatic collection did not advance Card, market and check-in")
+            except AssertionError:
+                print(f"Automatic read outcomes: {connection_status(state)['local_refresh']}; fixture paths: {requested_paths}")
+                print(await worker.evaluate("chrome.storage.session.get(null)"))
+                raise
             assert market_reads > 0
             cards = [page for page in context.pages if page.url == card_page]
             assert len(cards) == 1 and not any(page.url == MARKET_PAGE for page in context.pages)
