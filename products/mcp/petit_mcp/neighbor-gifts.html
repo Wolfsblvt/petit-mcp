@@ -182,6 +182,10 @@
     function render(result) {
       const report = result?.structuredContent;
       const args = toolArguments;
+      if (!result?.isError && report?.status === "ok" && args?.uid && giftMatches(report, args)) {
+        drawJournalGifts(report, args);
+        return;
+      }
       if (result?.isError || !report || !args?.slug || (report.status === "ok" && !giftMatches(report, args))) {
         activeGiftComparison = null;
         previousGiftComparison = null;
@@ -196,5 +200,37 @@
       activeGiftComparison = {report, args};
       drawGiftComparison(report, args);
       giftFeedback(changed ? "Comparison updated." : "");
+    }
+
+    function drawJournalGifts(report, args) {
+      byId("gift-neighbor").textContent = "Gifts for " + (report.neighbor?.name || args.slug);
+      byId("gift-answer").textContent = "From your recorded bag and recipes";
+      byId("gift-date").textContent = "Check current quantities and cookware before gifting.";
+      const list = byId("gift-list");
+      list.replaceChildren();
+      for (const gift of report.recorded_choices ?? []) {
+        const row = element("li", "");
+        row.append(element("h2", gift.name || gift.id), giftEvidence(gift.reaction, `${gift.quantity} counted · ${seenAt(gift.counted_at)}`));
+        if (gift.recount) row.append(element("p", gift.recount, "source"));
+        list.append(row);
+      }
+      const cooking = report.cooking;
+      for (const dish of [...(cooking?.dishes ?? []), ...(cooking?.category_cooking?.dishes ?? [])]) {
+        const row = element("li", "");
+        row.append(element("h2", dish.name || dish.recipe_id), giftEvidence("Gift", dish.reaction === "unknown"
+          ? (dish.plausible ? "Category clue · reaction unknown" : "Conflicting category clues · reaction unknown") : dish.reaction));
+        row.append(giftEvidence("Recipe", `${dish.journal_state.replaceAll("_", " ")} · ${dish.cookware || "Cookware unknown"}`));
+        row.append(giftEvidence("Stock", dish.stock_status.replaceAll("_", " ")));
+        for (const slot of dish.slots ?? []) row.append(giftEvidence(slot.ingredient || "Ingredient", `${slot.needed ?? "?"} needed · ${slot.unfilled ?? "?"} unfilled`));
+        for (const [source, matches] of [["Guide", dish.category_hint_matches], ["Catalogue", dish.catalogue_category_matches]]) {
+          if (matches?.likes?.length) row.append(giftEvidence(source, "May like " + matches.likes.map(match => match.hint).join(", ")));
+          if (matches?.avoids?.length) row.append(giftEvidence(source, "May avoid " + matches.avoids.map(match => match.hint).join(", ")));
+        }
+        list.append(row);
+      }
+      for (const id of ["gift-action", "gift-undo", "gift-bond", "gift-clues", "gift-reason"]) byId(id).hidden = true;
+      byId("gift-followup").textContent = cooking?.category_cooking?.coverage || cooking?.action || report.coverage;
+      byId("status").hidden = true;
+      byId("card").hidden = false;
     }
     </script>

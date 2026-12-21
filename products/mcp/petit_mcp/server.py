@@ -673,7 +673,7 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     return {**result, **_card_warnings(roster)}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                           include_cooking: bool = False,
                                           cooking_offset: Annotated[int, Field(ge=0)] = 0,
@@ -684,6 +684,8 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
     Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+    Category cooking alternatives have unknown individual reactions; check their learned status, ingredient counts,
+    cookware and avoid clues before trying them. They do not reserve ingredients or gifts.
     Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
     Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
     Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.

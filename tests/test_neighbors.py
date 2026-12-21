@@ -9,6 +9,31 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_category_cooking_keeps_conflicts_and_unknown_reactions(self):
+        rows = [{"kind": "recipe", "id": f"recipe.{i}", "extra": [
+            {"label": "Dish type", "value": "Dessert"},
+            {"label": "Ingredients", "value": ingredient}]} for i, ingredient in
+            ((1, "Wheat"), (2, "Fish (Rare) + Wheat"), (3, "Wheat"))]
+        gifts = {"exact_avoid_items": {"disliked": [{"id": "recipe.3"}], "conflicting": []}}
+        guide = {"likes": ["desserts"], "avoids": []}
+        published = {"likes": [], "avoids": ["dishes containing fish"]}
+        async def dishes(*args, **kwargs):
+            self.assertEqual(args[0], {})
+            self.assertEqual(kwargs["recipe_ids"], {"recipe.1", "recipe.2"})
+            return {"status": "ok", "dishes": [{"recipe_id": key} for key in sorted(kwargs["recipe_ids"])]}
+        async def compare(candidates, *args, **kwargs):
+            return [{**dish, "stock_status": "covered_by_recorded_counts"} for dish in candidates]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}) as fetch, \
+                patch("petit_mcp.recipes.discoveries", side_effect=dishes), \
+                patch("petit_mcp.recipes.compare_dishes", side_effect=compare):
+            result = await neighbors.category_cooking_gifts(gifts, {}, {"recipe.1": "discovered"}, [],
+                {"uid": "42", "server": "garden"}, {}, "deu", 0, guide, published, learned_only=False, gift_effect=None)
+        fetch.assert_awaited_once_with("/recipe", langs="deu,eng")
+        first, conflict = result["dishes"]
+        self.assertEqual((first["reaction"], first["plausible"], first["journal_state"]), ("unknown", True, "discovered"))
+        self.assertFalse(conflict["plausible"])
+        self.assertEqual(conflict["reaction"], "unknown")
+
     async def test_gift_comparison_checks_required_fish_and_seafood_slots(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
         hints = {"likes": ["desserts"], "avoids": ["dishes containing fish", "dishes containing seafood"]}

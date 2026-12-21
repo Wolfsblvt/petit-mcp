@@ -1432,7 +1432,7 @@ def application(settings: CommunitySettings, keys=None):
         """Remove one recorded count in your workspace, returning that count to unknown."""
         return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
     async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                               include_cooking: bool = False,
                                               cooking_offset: Annotated[int, Field(ge=0)] = 0,
@@ -1443,6 +1443,7 @@ def application(settings: CommunitySettings, keys=None):
         Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
         Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
         If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+        Category cooking alternatives have unknown individual reactions and do not reserve gifts or ingredients.
         Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
         Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
         Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
