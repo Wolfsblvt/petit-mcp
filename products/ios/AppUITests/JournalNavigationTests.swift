@@ -1190,6 +1190,18 @@ final class JournalNavigationTests: XCTestCase {
             file.tap()
             return
         }
+        // Files can reopen the app folder even when export used On My iPhone.
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        let appLocation = picker.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
+            "Dear Planet, Actions Menu", "Planet Journal, Actions Menu")).firstMatch
+        let previousLocation = picker.buttons["DOC.navBarButton.backInHistory"]
+        if appLocation.isHittable && previousLocation.isHittable {
+            previousLocation.tap()
+            if file.waitForExistence(timeout: 5), file.isHittable {
+                file.tap()
+                return
+            }
+        }
         // Files can leave a newly saved card out of Recents until its first open.
         let locations = app.buttons["Browse"].firstMatch
         if locations.isHittable && !locations.isSelected { locations.tap() }
