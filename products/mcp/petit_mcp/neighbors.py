@@ -68,6 +68,10 @@ def category_matches(traits: dict, hints: dict) -> dict:
             category = category_key(token)
             if category in categories:
                 matches.setdefault(category, field)
+    for slot in traits.get("ingredients", "").split("+"):
+        # A required Fish slot supports a dish clue. A choice such as "Fish or Meat" does not.
+        if ingredient := re.fullmatch(r"(fish|seafood)(?: \((?:common|uncommon|rare)\))?", catalogue.name_key(slot)):
+            matches["dishes containing " + ingredient.group(1)] = "ingredients"
     return {direction: [{"hint": hint, "trait": matches[key]} for hint in hints[direction]
                         if (key := category_key(hint)) in matches]
             for direction in ("likes", "avoids")}

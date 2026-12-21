@@ -9,6 +9,29 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_gift_comparison_keeps_both_dessert_and_explicit_fish_clues(self):
+        resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
+        hints = {"likes": ["desserts"], "avoids": ["dishes containing fish", "dishes containing seafood"]}
+        dishes = [
+            {"id": f"recipe.{i}", "name": f"Sample Dish {i}", "extra": [
+                {"label": {"eng": "Dish type"}, "value": {"eng": "Dessert"}},
+                {"label": {"eng": "Ingredients"}, "value": {"eng": label}},
+            ]}
+            for i, label in enumerate(("Fish (Rare) + Wheat", "Fish or Seafood + Wheat"), 1)
+        ]
+        with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "source": "fixture", "data": resident}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": dishes}), \
+                patch("petit_mcp.neighbors.category_hints", return_value=hints):
+            report = await server.show_neighbor_gift_comparison("aster", ["recipe.1", "recipe.2"])
+
+        explicit, flexible = report["gifts"]["unlisted"]
+        self.assertEqual(explicit["category_hint_matches"], {
+            "likes": [{"hint": "desserts", "trait": "dish type"}],
+            "avoids": [{"hint": "dishes containing fish", "trait": "ingredients"}],
+        })
+        self.assertEqual(flexible["category_hint_matches"]["avoids"], [])
+        self.assertIsNone(report["suggestion"])
+
     async def test_reported_bond_uses_only_the_next_requirement_for_the_exact_neighbor(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
         columns = [{"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}]
