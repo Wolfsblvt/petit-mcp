@@ -2515,9 +2515,13 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        openPersonalPlayPlan(in: app)
-        openJournalRow("Transfer play plan", in: app)
-        app.buttons["Export this plan to Files"].tap()
+        let connection = app.buttons["Connection"]
+        guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        connection.tap()
+        openJournalSheetRow("open-planet-overview", in: app)
+        openJournalSheetRow("planet-overview-copies", in: app)
+        openJournalSheetRow("Device plan copies", in: app)
+        openJournalSheetRow("Export this plan to Files", in: app)
         let save = app.buttons["Save"]
         guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
         save.tap()
@@ -6151,7 +6155,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
+        openJournalRow("Almanac", in: app)
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
+        goBack(in: app)
         let invitation = app.buttons["Explore a sample planet"]
         guard invitation.isHittable else { return XCTFail(app.debugDescription) }
         let home = XCTAttachment(screenshot: app.screenshot())
@@ -6205,6 +6211,7 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         goBack(in: app)
         goBack(in: app)
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].exists)
+        openJournalRow("Almanac", in: app)
+        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
     }
 }
