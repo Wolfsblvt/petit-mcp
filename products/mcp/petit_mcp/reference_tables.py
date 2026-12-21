@@ -22,6 +22,44 @@ def source_changed() -> dict:
     return {"status": "source_schema_changed", "source": catalogue.SOURCE}
 
 
+def is_glenn_furniture_source(label: str | None, value: str | None) -> bool:
+    """Recognize the catalogue's acquisition fields that route furniture to Glenn's Goods."""
+    return label in {"How to get", "Obtained from"} and (
+        value == "Glenn's Goods" or (value or "").startswith("Glenn's Goods: "))
+
+
+async def glenn_offers(item_ids: set[str]) -> dict[str, dict]:
+    """Join exact furniture IDs to published temporary offers, without inferring today's stock."""
+    if not item_ids:
+        return {}
+    source = await browse("shops", None, "glenn-offers", "eng", 100, 0)
+    if source["status"] != "ok":
+        return {}
+    offers = {}
+    duplicates = set()
+    for row in source["entries"]:
+        fields = row["fields"]
+        items = fields.get("item") or []
+        if len(items) != 1:
+            continue
+        ref = items[0].get("ref")
+        if not isinstance(ref, str) or ref not in item_ids:
+            continue
+        price, limit, level = fields.get("price"), fields.get("limit"), fields.get("level")
+        if fields.get("currency") != "Dough" or type(price) is not int or price <= 0:
+            continue
+        if ref in offers:
+            duplicates.add(ref)
+        offers[ref] = {
+            "shop": "Glenn's Goods", "unit_dough": price,
+            "limit_per_purchase": limit if type(limit) is int and limit > 0 else None,
+            "minimum_shop_level": level if type(level) is int and level > 0 else None,
+            "reference_url": source["url"], "observed_at": source.get("observed_at"),
+            "availability": "temporary_offer_unconfirmed",
+        }
+    return {ref: offer for ref, offer in offers.items() if ref not in duplicates}
+
+
 async def browse(table: str | None, query: str | None, section: str | None,
                  language: str, limit: int, offset: int) -> dict:
     """List available datasets or search one dataset and preserve its column semantics."""

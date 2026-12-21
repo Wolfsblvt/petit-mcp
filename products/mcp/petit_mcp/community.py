@@ -1277,8 +1277,9 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
                             include_crafting: bool = False) -> dict[str, Any]:
         """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources.
-        For missing furniture, use its acquisition clue. Giftarium voucher budgets distinguish recorded shortages from
-        the cost if unchecked pieces are missing. Set include_crafting to find exact recipes and compare their
+        For missing furniture, use its acquisition clue. Giftarium budgets separate recorded shortages from the cost if
+        unchecked pieces are missing. Check temporary Glenn's Goods offers in game before finishing. Set include_crafting
+        to find exact recipes and compare their
         materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
         On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()

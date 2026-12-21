@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from . import catalogue, giftarium
+from . import catalogue, giftarium, reference_tables
 from .collection import Name
 from .ingredients import ItemId, PlanetRole
 from .visits import GiftReports
@@ -152,6 +152,8 @@ async def plan(targets: dict[str, int], records: list[dict], language: str, *, r
     for key in outstanding:
         item = items[key]
         item.update(details[key])
+        if (offer := item.get("glenn_temporary_offer")) and item["needed"] is not None:
+            item["glenn_temporary_offer"] = {**offer, "total_dough_if_available": item["needed"] * offer["unit_dough"]}
         for place in item["location_ids"]:
             places[place]["check_bag_first" if item["needed"] is None else "needed_items"].append(key)
     stops = [{**names[key], "needed_items": place["needed_items"], "check_bag_first": place["check_bag_first"]}
@@ -180,6 +182,7 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
     places = {}
     details = {}
     giftarium_ids = set()
+    glenn_furniture = set()
     for key in keys:
         entry = entries.get(key, {})
         facts = []
@@ -193,15 +196,16 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
             value = catalogue.localized(row.get("value"), language)
             facts.append({"label": label, "value": value})
             field = catalogue.localized(row.get("label"), "eng")
+            english_value = catalogue.localized(row.get("value"), "eng")
+            if key.startswith("furniture.") and reference_tables.is_glenn_furniture_source(field, english_value):
+                glenn_furniture.add(key)
             if field in {"How to get", "Obtained from"} and isinstance(value, str) and value.strip():
                 acquisition.append(value)
-            if key.startswith("furniture.") and giftarium.is_redemption_clue(
-                    field, catalogue.localized(row.get("value"), "eng")):
+            if key.startswith("furniture.") and giftarium.is_redemption_clue(field, english_value):
                 giftarium_ids.add(key)
             if field == "How to get":
                 # Only this acquisition clue names a supported shop and currency. Ignore sellPrice.
-                offer = catalogue.localized(row.get("value"), "eng") or ""
-                if match := re.fullmatch(r"Glenn's Goods: ([1-9][0-9]*) Dough", offer):
+                if match := re.fullmatch(r"Glenn's Goods: ([1-9][0-9]*) Dough", english_value or ""):
                     shop_prices.add(int(match[1]))
             if clue or not value:
                 continue
@@ -224,6 +228,8 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
             details[key]["glenn_unit_dough"] = shop_prices.pop()
     for key, offer in (await giftarium.offers(giftarium_ids, language)).items():
         details[key]["giftarium_offer"] = offer
+    for key, offer in (await reference_tables.glenn_offers(glenn_furniture)).items():
+        details[key]["glenn_temporary_offer"] = offer
     return reference, details, await catalogue.describe_items(list(places.values()), language)
 
 

@@ -5086,9 +5086,13 @@ async def setup_browser_specimen(preview: Path | None = None):
         {"item": [{"ref": "furniture.1"}], "price": [{"qty": 8, "name": {"eng": "Omni-Voucher"}}]},
     ]}]}
     role = {"uid": "42", "server": "fixture"}
+    shop_data = {"sections": [{"id": "glenn-offers", "columns": [
+        {"key": "item", "type": "items"}, {"key": "price"}, {"key": "currency"}],
+        "rows": [{"item": [{"ref": "furniture.1"}], "price": 12, "currency": "Dough"}]}]}
     async def fixture_plan(rows, published=False):
         with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
                 {"status": "ok", "data": entities}, {"status": "ok", "data": giftarium_offers},
+                {"status": "ok", "data": shop_data},
                 {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
             plan = await gathering.plan_setup(rows, records, "eng", None if published else datetime.fromisoformat(stamp), setup_name="Pocket Park",
                 reference_read_at=datetime.fromisoformat(stamp) if published else None,
@@ -5259,6 +5263,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("25 Dough for the priced shortages", exact=False).count() == 1
                     assert await frame.get_by_text("8 Omni-Vouchers each", exact=False).count() == 1
                     assert await frame.get_by_text("8 Omni-Vouchers for recorded shortages", exact=False).count() == 1
+                    assert await frame.get_by_text("12 Dough each if the offer is open", exact=False).count() == 1
                     assert await frame.get_by_text("Sample Beetle", exact=False).count() == 1
                     assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")

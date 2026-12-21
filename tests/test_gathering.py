@@ -210,6 +210,36 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(refused["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
             self.assertEqual(server.list_ingredient_counts("42", "one"), before)
 
+    async def test_temporary_glenn_offer_keeps_qty_and_availability_separate_from_the_base_price(self):
+        bench = {"id": "furniture.1", "kind": "furniture", "name": "Sample Bench", "buyPrice": {"value": 20},
+                 "extra": [{"label": "Obtained from", "value": "Glenn's Goods"}]}
+        data = {"sections": [{"id": "glenn-offers", "columns": [
+            {"key": "item", "type": "items"}, *({"key": key} for key in ("price", "currency", "limit", "level"))],
+            "rows": [{"item": [{"ref": "furniture.1"}], "price": 10, "currency": {"eng": "Dough"},
+                      "limit": 4, "level": 2}]}]}
+
+        def fetch(path, **params):
+            return {"status": "ok", "data": {"/entities": [bench], "/recipe": [], "/datasets/shops": data}[path]}
+
+        counts = [{"item_id": "furniture.1", "quantity": 1, "observed_at": "yesterday"}]
+        with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as source:
+            trial = await gathering.plan({"furniture.1": 4}, counts, "eng")
+            unchecked = await gathering.plan({"furniture.1": 4}, [], "eng")
+            _, answer = await server.mcp.call_tool("plan_furniture", {"item": "furniture.1", "quantity": 9})
+        priced = trial["items"][0]["glenn_temporary_offer"]
+        self.assertEqual(priced["total_dough_if_available"], 30)
+        self.assertNotIn("total_dough_if_available", unchecked["items"][0]["glenn_temporary_offer"])
+        self.assertNotIn("shopping_estimate", trial)
+        self.assertEqual(priced["availability"], "temporary_offer_unconfirmed")
+        quote = answer["glenn_temporary_offer"]
+        self.assertEqual(answer["listed_buy_value"], 20)
+        self.assertEqual((quote["unit_dough"], quote["total_dough_if_available"], quote["purchases_if_available"]),
+                         (10, 90, 3))
+        self.assertEqual(quote["minimum_shop_level"], 2)
+        for read in source.await_args_list:
+            if read.args == ("/datasets/shops",):
+                self.assertEqual(read.kwargs, {"langs": "eng"})
+
     async def test_shop_estimate_combines_slots_without_choosing_substitutes_or_using_sell_prices(self):
         egg = {"id": "forage.1", "name": {"eng": "Egg", "deu": "Ei"}, "sellPrice": 55, "extra": [
             {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 10 Dough", "deu": "Hofladen"}}]}
