@@ -1281,7 +1281,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-JournalPlanet"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalRow("My little planet", in: app)
+        openJournalPlanet(in: app)
         let orchard = app.buttons["Open Orchard"]
         XCTAssertTrue(orchard.waitForExistence(timeout: 8), app.debugDescription)
         openJournalRow("Turn left", in: app)
@@ -1301,7 +1301,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-JournalPlanet", "-JournalWidgetLinkInRoom"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalRow("My little planet", in: app)
+        openJournalPlanet(in: app)
         openJournalRow("widget-landmark-choice", in: app)
         app.buttons["Pond"].firstMatch.tap()
         let landmark = try XCTUnwrap(URL(string: "planetjournal-widget://landmark"))
@@ -2172,6 +2172,19 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !canTap() { list.swipeUp() }
         guard canTap() else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
+    }
+
+    private func openJournalPlanet(in app: XCUIApplication) {
+        let room = app.collectionViews["orbit-room-pages"]
+        let region = room.exists ? room : app.collectionViews.firstMatch
+        XCTAssertTrue(region.waitForExistence(timeout: 8), app.debugDescription)
+        let planet = app.buttons["My little planet"].firstMatch
+        // A full swipe in the compact book can jump from the filters to the bottom of the journal.
+        let start = region.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let end = region.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.43))
+        for _ in 0..<4 where !planet.isHittable { start.press(forDuration: 0.05, thenDragTo: end) }
+        XCTAssertTrue(planet.isHittable, app.debugDescription)
+        planet.tap()
     }
 
     private func openPersonalPlayPlan(in app: XCUIApplication) {
