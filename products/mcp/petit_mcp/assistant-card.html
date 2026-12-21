@@ -129,14 +129,7 @@
     .setup-card #setup-title { margin: 0; font-size: 1rem; }
     .setup-card #setup-feedback:empty { display: none; }
     .setup-card #setup-more { margin-top: .65rem; }
-    .vignette-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .75rem; margin: .8rem 0; }
-    .vignette-facts dt { color: var(--muted); font-size: .78rem; }
-    .vignette-facts dd { margin: .2rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
     #vignette-action { margin-top: 1rem; }
-    #vignette-save, #vignette-choices button { min-height: 44px; border: 1px solid var(--rule); border-radius: .65rem; padding: .55rem .9rem; font: inherit; font-weight: 650; cursor: pointer; }
-    #vignette-save { width: 100%; background: var(--leaf); color: var(--paper); }
-    #vignette-choices button { background: var(--paper); color: var(--leaf); }
-    #vignette-save:disabled, #vignette-choices button:disabled { opacity: .65; cursor: default; }
     main:has(.reading-status) {
       --paper: light-dark(#fff, #272727); --ink: light-dark(#1b1b1b, #eee);
       --muted: light-dark(#5c5c5c, #b3b3b3); --rule: light-dark(#dedede, #505050);
@@ -173,27 +166,27 @@
     .gift-intro { padding: 1rem; border-radius: 1rem; background: light-dark(#e6eddd, #2e4335); }
     .gift-intro h1 { margin: .2rem 0 .35rem; }
     .gift-intro .source { margin-block: .45rem 0; }
-    main:has(.inline-gift-card) {
+    main:has(.inline-check-card) {
       --paper: light-dark(#fff, #272727); --ink: light-dark(#1b1b1b, #eee);
       --muted: light-dark(#5c5c5c, #b3b3b3); --rule: light-dark(#dedede, #505050);
       padding: 16px; border-radius: 18px;
     }
-    .inline-gift-header { display: flex; justify-content: space-between; gap: .3rem .8rem; flex-wrap: wrap;
+    .inline-check-header { display: flex; justify-content: space-between; gap: .3rem .8rem; flex-wrap: wrap;
       color: var(--muted); font-size: .82rem; }
-    .inline-gift-header p, .inline-gift-list .source { margin: 0; }
-    .inline-gift-card h1 { font-size: clamp(1.3rem, 3.8vw, 1.55rem); margin-block: .25rem; }
-    .inline-gift-list { list-style: none; margin: .75rem 0; padding: 0; display: grid; gap: .45rem; }
-    .inline-gift-list li { padding: .6rem .75rem; border: 1px solid var(--rule); border-radius: .8rem; }
-    .inline-gift-list li[data-suggested="true"] { border-color: var(--ink); }
-    .inline-gift-list h2 { margin: 0 0 .25rem; }
-    .inline-gift-list strong { color: var(--ink); }
-    .inline-gift-reason { border-top: 1px solid var(--rule); padding-top: .55rem;
+    .inline-check-header p, .inline-check-list .source { margin: 0; }
+    .inline-check-card h1 { font-size: clamp(1.3rem, 3.8vw, 1.55rem); margin-block: .25rem; }
+    .inline-check-list { list-style: none; margin: .75rem 0; padding: 0; display: grid; gap: .45rem; }
+    .inline-check-list li { padding: .6rem .75rem; border: 1px solid var(--rule); border-radius: .8rem; }
+    .inline-check-list li[data-suggested="true"] { border-color: var(--ink); }
+    .inline-check-list h2 { margin: 0 0 .25rem; }
+    .inline-check-list strong { color: var(--ink); }
+    .inline-check-reason { border-top: 1px solid var(--rule); padding-top: .55rem;
       color: light-dark(#815300, #ffd46a); font-size: .85rem; font-style: italic; }
-    .inline-gift-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .inline-gift-actions button { min-height: 44px; padding: .45rem .8rem; border: 1px solid var(--rule);
+    .inline-check-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .inline-check-actions button { min-height: 44px; padding: .45rem .8rem; border: 1px solid var(--rule);
       border-radius: 2rem; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
-    .inline-gift-actions button:disabled { opacity: .65; cursor: default; }
-    #gift-action { background: #ffd46a; color: #2b2034; border-color: transparent; flex: 1 1 11rem; }
+    .inline-check-actions button:disabled { opacity: .65; cursor: default; }
+    .inline-check-actions [data-primary="true"] { background: #ffd46a; color: #2b2034; border-color: transparent; flex: 1 1 11rem; }
     .gift-reaction { align-self: flex-start; padding: .2rem .55rem; border-radius: 1rem; font-size: .83rem; font-weight: 650; background: light-dark(#e9eadf, #414940); }
     .gift-clues { margin-block: 1rem; padding: .8rem 0; border-block: 1px solid var(--rule); }
     .gift-clues h2 { margin-block-start: 0; }
