@@ -18,7 +18,7 @@ const market = {
 };
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
-                        cardStatus = "refreshed", cardDelay = 0, cardReadyAfter = 0, stallCard = false,
+                        cardStatus = "refreshed", cardStatuses = [], cardDelay = 0, cardReadyAfter = 0, stallCard = false,
                         waitForBothBoards = false, marketLatencyMs = 0, requested = []} = {}) {
     const calls = [];
     const actions = {};
@@ -99,7 +99,7 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                     return {status: "ready", role, check_in: includeCheckIn ? checkIn : null,
                             market: includeMarket ? market : null};
                 }
-                return {status: message.operation === "record" ? cardStatus : "refreshed"};
+                return {status: message.operation === "record" ? cardStatuses.shift() ?? cardStatus : "refreshed"};
             }
         }
     };
@@ -224,6 +224,28 @@ test("the verified Card gates a check-in status read and only the reward fields 
     const signedOut = await fixture({includeCheckIn: true, cardStatus: "regular_chrome_sign_in_required",
                                      requested: ["web_check_in"]});
     assert.deepEqual(signedOut.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
+});
+
+test("an automatic pass reads market first, then retries an incomplete Card once", async () => {
+    const calls = await fixture({includeMarket: true, includeCheckIn: true,
+        cardStatuses: ["no_complete_observation", "refreshed"]});
+    assert.deepEqual(calls.filter(([operation]) => operation === "open").map(([, page]) => page),
+        [market.page, cardPage, cardPage, checkIn.page]);
+    assert.equal(calls.findLast(([operation]) => operation === "record_check_in")[1].status, "ok");
+});
+
+test("a scheduled pass does not repeat a sign-in failure", async () => {
+    const calls = await fixture({includeMarket: true, includeCheckIn: true,
+        cardStatus: "regular_chrome_sign_in_required"});
+    assert.deepEqual(calls.filter(([operation]) => operation === "open").map(([, page]) => page),
+        [market.page, cardPage]);
+});
+
+test("a scheduled pass stops after one incomplete retry", async () => {
+    const calls = await fixture({includeCheckIn: true, cardStatus: "no_complete_observation"});
+    assert.deepEqual(calls.filter(([operation]) => operation === "open").map(([, page]) => page),
+        [cardPage, cardPage]);
+    assert.deepEqual(calls.at(-1), ["record_check_in", {status: "planet_card_unverified"}]);
 });
 
 test("an unavailable host opens no tab and a player taking over keeps their tab", async () => {
