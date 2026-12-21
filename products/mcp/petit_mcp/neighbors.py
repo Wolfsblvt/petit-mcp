@@ -22,6 +22,17 @@ HINT_ALIASES = {"multicolor": "multicolored items", "natural fiber": "natural fi
                 "sporty": "sporty styles", "bathtub": "bathtubs", "laptop": "laptops", "plush toy": "plush toys",
                 "dessert": "desserts", "drink": "drinks", "grilled dish": "grilled food", "grilled dishes": "grilled food",
                 "stew": "stews"}
+INGREDIENT_HINTS = {
+    "fish": "dishes containing fish",
+    "freshwater fish": "dishes containing fish",
+    "saltwater fish": "dishes containing fish",
+    "seafood": "dishes containing seafood",
+    "crab": "dishes containing seafood",
+    "lobster": "dishes containing seafood",
+    "sea urchin": "dishes containing seafood",
+    "shellfish": "dishes containing seafood",
+    "shrimp": "dishes containing seafood",
+}
 
 
 def category_hints(slug: str) -> dict | None:
@@ -69,9 +80,10 @@ def category_matches(traits: dict, hints: dict) -> dict:
             if category in categories:
                 matches.setdefault(category, field)
     for slot in traits.get("ingredients", "").split("+"):
-        # A required Fish slot supports a dish clue. A choice such as "Fish or Meat" does not.
-        if ingredient := re.fullmatch(r"(fish|seafood)(?: \((?:common|uncommon|rare)\))?", catalogue.name_key(slot)):
-            matches["dishes containing " + ingredient.group(1)] = "ingredients"
+        # Match complete required slot labels so alternatives do not imply an ingredient.
+        ingredient = re.sub(r" \((?:common|uncommon|rare|stellar)\)$", "", catalogue.name_key(slot))
+        if hint := INGREDIENT_HINTS.get(ingredient):
+            matches[hint] = "ingredients"
     return {direction: [{"hint": hint, "trait": matches[key]} for hint in hints[direction]
                         if (key := category_key(hint)) in matches]
             for direction in ("likes", "avoids")}
