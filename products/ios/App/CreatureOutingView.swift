@@ -14,17 +14,21 @@ struct CreatureOutingView: View {
     @State private var conditions: CreatureGuide.Conditions
     @State private var query = ""
     @State private var wantedQuery: String
+    @State private var vignetteRead: (table: ReferenceTable, at: Date)?
+    @State private var vignetteAttempt: Int
+    @State private var vignetteReadFailed = false
     @State private var error: String?
     @State private var attempt = 0
     @State private var saving = false
 
     init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, clue: String = "",
-         conditions: CreatureGuide.Conditions = .init()) {
+         conditions: CreatureGuide.Conditions = .init(), includeVignettes: Bool = false) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
         _wantedQuery = State(initialValue: clue)
         _conditions = State(initialValue: conditions)
+        _vignetteAttempt = State(initialValue: includeVignettes && !sample ? 1 : 0)
     }
 
     var body: some View {
@@ -119,6 +123,7 @@ struct CreatureOutingView: View {
                             Text("This hour is inside a listed window. Check the weather and season again before you go.")
                         }
                     }
+                    if !sample { vignetteStops(for: outing.targets) }
                     Section("Your targets") {
                         ForEach(outing.targets) { creature in
                             VStack(alignment: .leading, spacing: 4) {
@@ -173,6 +178,43 @@ struct CreatureOutingView: View {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
+        .task(id: vignetteAttempt) {
+            guard vignetteAttempt > 0 else { return }
+            vignetteReadFailed = false
+            do {
+                let table = try await CatalogueReader.shared.referenceTable("vignettes")
+                try Task.checkCancellation()
+                vignetteRead = (table, .now)
+            } catch {
+                if !Task.isCancelled { vignetteReadFailed = true }
+            }
+        }
+    }
+
+    private func vignetteStops(for targets: [CreatureGuide.Creature]) -> some View {
+        Section {
+            if let reading = vignetteRead {
+                let leads = reading.table.vignetteLeads(for: targets)
+                if leads.isEmpty { Text("No published Vignettes list these targets.") }
+                ForEach(leads) { lead in
+                    NavigationLink {
+                        OutingVignetteView(lead: lead, readAt: reading.at, journal: journal, scope: scope)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(lead.name).font(.headline)
+                            Text(lead.creatures.map(\.title).joined(separator: ", ")).font(.subheadline)
+                        }
+                    }
+                }
+            } else if vignetteAttempt == 0 || vignetteReadFailed {
+                if vignetteReadFailed { Text("Couldn’t open the Vignette guide.") }
+                Button("Check Vignettes for these creatures") { vignetteAttempt += 1 }
+            } else { ProgressView("Checking Vignettes…") }
+        } header: {
+            Text("Vignettes on your planet")
+        } footer: {
+            Text("A listed setup may attract these creatures. Check its placement and catch conditions in game.")
+        }
     }
 
     private func record(_ name: String, as state: CollectionNote.State, replacing previous: CollectionNote?) {
@@ -188,6 +230,39 @@ struct CreatureOutingView: View {
                 query = ""
                 error = nil
             } catch { self.error = "Couldn’t confirm the change. Reload your notes to check \(name)." }
+        }
+    }
+}
+
+private struct OutingVignetteView: View {
+    let lead: ReferenceTable.VignetteLead
+    let readAt: Date
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var draft: PlayGoal?
+    @State private var saved = false
+
+    var body: some View {
+        List {
+            Section("May attract") { Text(lead.creatures.map(\.title).joined(separator: ", ")) }
+            Section("Published setup") {
+                ForEach(lead.match.fields.filter { $0.id != "name" && $0.id != "attracts" }) { field in
+                    LabeledContent(field.label, value: field.value)
+                }
+                if saved { Text("Added to your play plan").foregroundStyle(.secondary) }
+                else if let goal = lead.match.vignetteGoal(readAt: readAt) {
+                    Button("Plan this setup") { draft = goal }
+                }
+            }
+            Link("Vignette catalogue on Miracle Parade", destination: ReferenceTable.source("vignettes"))
+        }
+        .navigationTitle(lead.name)
+        .sheet(item: $draft) { goal in
+            PlayGoalEditor(goal: goal, existing: false, journal: journal, scope: scope, sample: false,
+                           save: { edited in
+                               _ = try await journal.save(edited, in: scope)
+                               saved = true
+                           }, delete: {})
         }
     }
 }

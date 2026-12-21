@@ -13,6 +13,7 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
@@ -338,6 +339,30 @@ final class PublicGuideTests: XCTestCase {
             let result = try? await tools.perform("narrow_creature_sighting", argumentsJSON: invalid)
             XCTAssertNil(result)
         }
+        await session.close()
+    }
+
+    func testCreatureOutingRanksVignettesByExactWantedCreatureIDs() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        for name in ["Blue fin", "Gold beetle"] {
+            try await journal.recordCollection(name, category: .creatures, state: .wanted, replacing: nil, in: scope)
+        }
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let plain = try await tools.perform("plan_creature_outing", argumentsJSON: "{}")
+        XCTAssertFalse(plain.contains("Vignette leads"), plain)
+        let result = try await tools.reply("plan_creature_outing", argumentsJSON: #"{"include_vignettes":true}"#)
+        XCTAssertEqual(result.outing?.includeVignettes, true)
+        XCTAssertTrue(result.text.contains("Sample Pool · May attract"), result.text)
+        let pool = try XCTUnwrap(result.text.range(of: "Sample Pool"))
+        let garden = try XCTUnwrap(result.text.range(of: "Sample Garden"))
+        XCTAssertLessThan(pool.lowerBound, garden.lowerBound)
+        XCTAssertFalse(result.text.contains("Same-named decoy"), result.text)
+        let narrowed = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"query":"Gold beetle","include_vignettes":true}"#)
+        XCTAssertTrue(narrowed.contains("Sample Pool · May attract Gold beetle"), narrowed)
+        XCTAssertFalse(narrowed.contains("Sample Garden"), narrowed)
         await session.close()
     }
 
