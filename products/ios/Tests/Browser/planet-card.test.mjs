@@ -130,6 +130,10 @@ test("the selected Card reads the exact check-in event using its own document", 
     const {result, calls} = await visit(options);
     assert.equal(calls.length, 3);
     assert.deepEqual(result.checkIn, {status: "ok", checked_in: false, days_claimed: 4});
+    let permits = 0;
+    const interrupted = await visit({...options, permitRequest: async () => ++permits <= 2});
+    assert.equal(interrupted.result.status, "interrupted");
+    assert.equal(interrupted.calls.length, 2);
     assert.equal((await visit({...options, eventDenied: true})).result.checkIn.status, "sign_in_required");
     assert.equal((await visit({...options, eventFailure: true})).result.checkIn.status, "no_complete_observation");
     assert.equal((await visit({...options, changeDuringEvent: true})).result.status, "card_changed");
