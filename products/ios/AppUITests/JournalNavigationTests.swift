@@ -4599,6 +4599,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testTryFirstGoalWithoutChangingSavedPriorities() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
         let app = isolatedPlayPlanApp()
         app.launch()
         app.buttons["Today"].tap()
@@ -4637,27 +4639,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(preview.contains("2 min free instead of 8"), preview)
         XCTAssertTrue(first.exists)
         openJournalRow("Plant seedlings · 10 min", in: app)
-        XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 2 min")
         let change = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "6 fewer minutes free")).firstMatch
-        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        revealVisitRow(change, in: app)
+        revealVisitRow(app.staticTexts["2 min left after planned goals."], in: app)
+        revealVisitRow(app.buttons["First choice · Plant seedlings"], in: app, towardStart: true)
         openJournalRow("First choice · Plant seedlings", in: app)
         openJournalRow("Use usual goal order", in: app)
-        XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 8 min")
         XCTAssertFalse(change.exists)
+        revealVisitRow(app.staticTexts["8 min left after planned goals."], in: app)
 
         let list = app.collectionViews.firstMatch
         let skip = list.buttons["Skip goal for now"].firstMatch
         let restore = list.buttons["Bring back what I left out"]
-        openJournalRow("Skip goal for now", in: app)
-        XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
+        revealVisitRow(skip, in: app, towardStart: true)
+        skip.tap()
+        revealVisitRow(app.staticTexts["2 min left after planned goals."], in: app)
         XCTAssertFalse(restore.exists)
-        if !skip.isHittable { list.swipeDown() }
-        openJournalRow("Skip goal for now", in: app)
-        XCTAssertTrue(app.staticTexts["12 min left after planned goals."].waitForExistence(timeout: 5))
-        openJournalRow("Bring back what I left out", in: app)
-        XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
+        revealVisitRow(skip, in: app, towardStart: true)
+        skip.tap()
+        revealVisitRow(app.staticTexts["12 min left after planned goals."], in: app)
+        revealVisitRow(restore, in: app, towardStart: true)
+        restore.tap()
+        revealVisitRow(app.staticTexts["8 min left after planned goals."], in: app)
         XCTAssertTrue(restore.waitForNonExistence(timeout: 5))
 
         goBack(in: app)
@@ -4676,6 +4681,14 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    private func revealVisitRow(_ row: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<4 where !row.isHittable {
+            if towardStart { list.swipeDown() } else { list.swipeUp() }
+        }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+    }
+
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         continueAfterFailure = false
         executionTimeAllowance = 300
@@ -4683,11 +4696,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
 
         func revealVisitRow(_ row: XCUIElement, towardStart: Bool = false) {
-            let list = app.collectionViews.firstMatch
-            for _ in 0..<4 where !row.isHittable {
-                if towardStart { list.swipeDown() } else { list.swipeUp() }
-            }
-            XCTAssertTrue(row.isHittable, app.debugDescription)
+            self.revealVisitRow(row, in: app, towardStart: towardStart)
         }
 
         app.buttons["Today"].tap()
