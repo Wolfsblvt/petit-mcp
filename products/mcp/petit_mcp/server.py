@@ -386,14 +386,17 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
 
 @mcp.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0,
-                           days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
+                           days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None,
+                           reward: Name | None = None) -> dict[str, Any]:
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
-    reward, use a player count, live status or a dated same-month browser estimate, in that order.
+    reward, use a player count, live status or a dated same-month browser estimate, in that order. Pass an exact
+    reward name to find the first matching reward still ahead. With no count, give only its first calendar position.
     Refresh web_check_in first for current status. Use the dated browser reading to answer as of that observation
     when only the browser collector is connected. Never claims rewards."""
     book = journal()
     browser = saved_check_in(book)
-    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
+    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser,
+                                      reward=reward)
     overview["last_browser_reading"] = browser
     overview["web_check_in_refresh_available"] = collector_refresh_available(book.path.parent)
     if overview["today"] is None:

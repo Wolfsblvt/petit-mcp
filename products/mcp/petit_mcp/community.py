@@ -1423,10 +1423,12 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
 
     @app.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
-    async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
-        """Read the public monthly web reward calendar. Optionally compare a player count to find the next reward.
+    async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None,
+                                        reward: Name | None = None) -> dict[str, Any]:
+        """Read the public monthly web reward calendar. Pass an exact reward name and optional count to find
+        its first appearance or how many check-ins it takes from that count.
         No sign-in, personal status or reward claims."""
-        return await checkin.overview(None, 0, days_claimed)
+        return await checkin.overview(None, 0, days_claimed, reward=reward)
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
