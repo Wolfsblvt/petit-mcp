@@ -4776,8 +4776,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertEqual(visit.value as? String, "10")
         XCTAssertFalse(longer.exists)
-        goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        app.buttons["Almanac"].firstMatch.tap()
+        let almanac = app.collectionViews["phone-almanac"]
+        guard almanac.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let playPlan = almanac.buttons["My play plan"]
+        for _ in 0..<4 where !playPlan.isHittable { almanac.swipeUp() }
+        guard playPlan.isHittable else { return XCTFail(app.debugDescription) }
+        playPlan.tap()
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 5))
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
