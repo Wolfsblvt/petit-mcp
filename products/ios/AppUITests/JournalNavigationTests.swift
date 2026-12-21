@@ -5330,8 +5330,8 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(units.waitForNonExistence(timeout: 5))
         goBack(in: app)
-        guard guide.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        guide.tap()
+        openJournalRow("Gift guide for Orchard Friend", in: app)
+        XCTAssertEqual(app.textFields["Neighbor name"].value as? String, "Orchard Friend")
         let orchard = app.buttons["Try a gift for Orchard Friend"]
         guard orchard.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         orchard.tap()

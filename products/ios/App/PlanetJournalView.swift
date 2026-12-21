@@ -2872,6 +2872,12 @@ struct NeighborRoundView: View {
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let note = stop.giftNote { Text(note) }
+                                if stop.id != round.next?.id {
+                                    NavigationLink("Gift guide for " + stop.name) {
+                                        NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: stop.name)
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
                                 NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
                             }
                         }
