@@ -34,7 +34,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
-        description: "Find published current and upcoming event deadlines and rewards by the player's explicit in-game date. Current fixed deadlines appear first; until-claimed rewards and eligibility need checking in game. Read original announcements before relying on a deadline.",
+        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Check original notices and in-game eligibility.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
@@ -48,6 +48,7 @@ enum CatalogueLookup {
         }
         let calendar = try await reader.eventCalendar(starting: day, limit: limit)
         var lines = ["Miracle Parade · Published events · \(ReferenceTable.source("events").absoluteString)", "From \(day) · \(calendar.totalMatching) matching events"]
+        lines.append("Published deadlines in the next 7 game days: \(calendar.weekDeadlineCount)")
         for event in calendar.events {
             let status: String
             if event.upcoming(on: day) { status = "Upcoming" }

@@ -1,0 +1,531 @@
+import SwiftUI
+import PlanetCore
+
+struct OrbitHomeAction: View {
+    let title: String
+    let symbol: String?
+    let prominent: Bool
+
+    init(title: String, symbol: String? = nil, prominent: Bool = false) {
+        self.title = title
+        self.symbol = symbol
+        self.prominent = prominent
+    }
+
+    @ViewBuilder private var content: some View {
+        if let symbol { Label(title, systemImage: symbol) }
+        else { Text(title) }
+    }
+
+    var body: some View {
+        let label = content
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+            .foregroundStyle(prominent ? OrbitPalette.honeyInk : .white)
+        if prominent {
+            label.background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 18))
+        } else if #available(iOS 26, *) {
+            label.glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+        } else {
+            label.background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+enum OrbitPalette {
+    static let honey = Color(red: 1, green: 0.81, blue: 0.36)
+    static let paper = Color(red: 1, green: 245.0 / 255, blue: 214.0 / 255)
+    static let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
+
+    static let night = Color(red: 0.10, green: 0.12, blue: 0.29)
+    static let navigationGlass = Color(red: 0.37, green: 0.47, blue: 0.74)
+    static let dayHorizon = Color(red: 0.08, green: 0.34, blue: 0.39)
+    static let lateHorizon = Color(red: 16.0 / 255, green: 41.0 / 255, blue: 63.0 / 255)
+
+    static var sky: LinearGradient {
+        LinearGradient(colors: [night,
+                                Color(red: 0.16, green: 0.22, blue: 0.44),
+                                dayHorizon], startPoint: .top, endPoint: .bottom)
+    }
+
+    static var lateSky: LinearGradient {
+        LinearGradient(colors: [Color(red: 8.0 / 255, green: 11.0 / 255, blue: 36.0 / 255),
+                                Color(red: 16.0 / 255, green: 26.0 / 255, blue: 68.0 / 255),
+                                lateHorizon],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    static func usesLateSky(at date: Date, firstEvening: Bool) -> Bool {
+        let hour = Calendar.current.component(.hour, from: date)
+        return firstEvening || hour >= 21 || hour < 5
+    }
+}
+
+/// One next step drawn from the open planet's plan or a currently confirmed price target.
+private struct OrbitVisitCue: View {
+    let scope: PlayGoalScope
+    let readingRevision: Int
+    let market: HomeShopReading?
+    let prominent: Bool
+    let openToday: () -> Void
+    let openMarket: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var plan: PlayGoals?
+    @State private var watches: [PriceWatch] = []
+
+    private struct Refresh: Equatable {
+        let phase: ScenePhase
+        let reading: Int
+        let market: Date?
+    }
+
+    var body: some View {
+        let now = Date.now
+        let agenda = plan?.agenda(on: now)
+        let deadlines = market?.priceChanges(minutes: plan?.minutes, agenda: agenda) ?? []
+        let nextDay = Calendar.current.dateInterval(of: .day, for: now)?.end
+        let updates = (deadlines + [nextDay].compactMap { $0 }).filter { $0 > now }.sorted()
+        TimelineView(.explicit([now] + updates)) { clock in
+            let current = plan?.agenda(on: clock.date)
+            if let market, let current,
+               let watch = watches.first(where: { $0.evaluate(market, at: clock.date).reached }),
+               let reason = market.watchLead(at: clock.date, minutes: plan?.minutes, agenda: current, watches: [watch]) {
+                cue(title: "Price target met · " + watch.name, detail: reason,
+                    action: "Check bids", symbol: "tag", open: openMarket)
+            } else if let goal = current?.selected.first {
+                cue(title: goal.title, detail: goal.minutes.map { "\($0) min in your plan" },
+                    action: "Open Today", symbol: "sun.max", open: openToday)
+            } else if plan != nil {
+                cue(title: "Plan your visit", detail: nil,
+                    action: "Open Today", symbol: "sun.max", open: openToday)
+            }
+        }
+        .task(id: Refresh(phase: phase, reading: readingRevision, market: market?.observedAt)) {
+            guard phase == .active else { return }
+            let saved = try? await PlayGoalJournal.device.read(scope)
+            let personal = try? await PlayGoalJournal.device.read(.personal)
+            guard !Task.isCancelled else { return }
+            plan = saved
+            watches = personal?.watches ?? []
+        }
+    }
+
+    private func cue(title: String, detail: String?, action: String, symbol: String,
+                     open: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(.title3, design: .serif, weight: .semibold))
+            if let detail { Text(detail).font(.subheadline) }
+            Button(action: open) {
+                OrbitHomeAction(title: action, symbol: symbol, prominent: prominent)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
+struct OrbitHomeCover<Status: View, Actions: View>: View {
+    let initial: FirstMoveView.Planet?
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    @Binding var bearing: Double
+    let loading: Bool
+    let readingRevision: Int
+    var firstEvening = false
+    var landscapeHeight: CGFloat = 246
+    var landscapeBesideActions = false
+    var openingHeight: CGFloat?
+    var planetCoordinateSpace: Namespace.ID?
+    var hidesPlanetArtwork = false
+    var planetFrameChanged: (CGRect) -> Void = { _ in }
+    var showVisitCue = false
+    var prominentVisitCue = true
+    let openToday: () -> Void
+    let openMarket: () -> Void
+    var pullToAsk: (() -> Void)?
+    let openPlace: (PlayGoalScope, String, String) -> Void
+    @ViewBuilder let sourceStatus: () -> Status
+    @ViewBuilder let actions: () -> Actions
+    private struct ReadingSelection: Hashable {
+        let planet: FirstMoveView.Planet?
+        let revision: Int
+    }
+    private struct MarketSelection: Equatable {
+        let revision: Int
+        let observedAt: Date?
+    }
+
+    @State private var scope = PlayGoalScope.personal
+    @State private var displayedPlanet: FirstMoveView.Planet?
+    @State private var reading: PlanetReading?
+    @State private var loadedLandmarks: [JournalLandmark] = []
+    @State private var market: HomeShopReading?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
+    @GestureState private var drag = 0.0
+    @GestureState private var sproutPull: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let sproutPullThreshold: CGFloat = 98
+
+    private var currentReading: PlanetReading? { displayedPlanet == initial ? reading : nil }
+    private var landmarks: [JournalLandmark] { displayedPlanet == initial ? loadedLandmarks : [] }
+    private var name: String { currentReading?.planetName ?? (initial.map { "Planet \($0.role.uid)" } ?? "Dear Little Planet") }
+
+    var body: some View {
+        Group {
+            if landscapeBesideActions {
+                HStack(spacing: 20) {
+                    landscape.frame(maxWidth: .infinity)
+                    VStack(spacing: 16) {
+                        greeting
+                        visitCue
+                        actions()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                VStack(spacing: 12) {
+                    greeting
+                    landscape
+                    if openingHeight != nil { Spacer(minLength: 0) }
+                    visitCue
+                    actions()
+                }
+            }
+        }
+        .padding(20)
+        .frame(minHeight: openingHeight, alignment: .top)
+        .foregroundStyle(.white)
+        .background {
+            TimelineView(.everyMinute) { clock in
+                let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
+                let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
+                    : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
+                (late ? OrbitPalette.lateSky : OrbitPalette.sky)
+                    .overlay {
+                        RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
+                                       startRadius: 0, endRadius: 240)
+                    }
+            }
+            .overlay {
+                Canvas { context, size in
+                    for index in 0..<23 {
+                        let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
+                        let y = size.height * (0.03 + Double((index * 23) % 53) / 100)
+                        let radius = index.isMultiple(of: 7) ? 1.7 : 0.8
+                        context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
+                                     with: .color(.white.opacity(index.isMultiple(of: 7) ? 0.65 : 0.26)))
+                    }
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: openingHeight == nil ? 32 : 0, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .task(id: ReadingSelection(planet: initial, revision: readingRevision)) {
+            let chosenScope: PlayGoalScope
+            var chosenReading: PlanetReading?
+            if let initial {
+                let journal = initial.origin == .planetCard ? cards : files
+                guard let id = try? await journal.journalID() else { return }
+                chosenScope = .init(journalID: id, role: initial.role)
+                chosenReading = try? await journal.latest(for: initial.role)
+            } else { chosenScope = .personal }
+            let selectedPlaces = (try? await MemoryBook.device.landmarks(in: chosenScope)) ?? []
+            guard !Task.isCancelled else { return }
+            scope = chosenScope
+            displayedPlanet = initial
+            reading = chosenReading
+            loadedLandmarks = selectedPlaces
+        }
+        .task(id: MarketSelection(revision: readingRevision, observedAt: foregroundMarket.saved?.observedAt)) {
+            let display = try? await HomeShopJournal.appDisplay.read()
+            guard !Task.isCancelled else { return }
+            market = display
+        }
+    }
+
+    @ViewBuilder private var visitCue: some View {
+        if showVisitCue, let initial, currentReading?.role == initial.role {
+            OrbitVisitCue(scope: scope, readingRevision: readingRevision, market: market, prominent: prominentVisitCue,
+                          openToday: openToday, openMarket: openMarket)
+                .id(scope)
+        }
+    }
+
+    private var greeting: some View {
+        VStack(spacing: 4) {
+            Text(firstEvening ? "Dear little planet," : currentReading?.planetName.map { "Dear \($0)," } ?? name)
+                .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("orbit-planet-name")
+            if firstEvening {
+                Text("Every little world has a story.")
+                    .font(.system(.subheadline, design: .serif).italic())
+                    .foregroundStyle(.white.opacity(0.85))
+            } else if let reading = currentReading {
+                Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.85))
+            } else if !loading && displayedPlanet == initial {
+                Text(initial == nil ? "Personal journal" : "No saved reading available")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+            }
+            sourceStatus()
+        }
+    }
+
+    private var landscape: some View {
+        VStack(spacing: 12) {
+            planet
+            if !landmarks.isEmpty {
+                HStack(spacing: 16) {
+                    Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .accessibilityLabel("Turn journal places left")
+                    Text("Places from your journal").font(.caption)
+                    Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Turn journal places right")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.9))
+            }
+        }
+    }
+
+    private var planet: some View {
+        GeometryReader { geometry in
+            let diameter = min(geometry.size.width * 0.76, geometry.size.height * 0.93)
+            let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            ZStack {
+                orbitRing(diameter: diameter, front: false)
+                    .position(center)
+                OrbitLandscape(rotation: bearing + drag, shade: firstEvening ? 1 : 0)
+                    .opacity(hidesPlanetArtwork ? 0 : 1)
+                    .animation(nil, value: hidesPlanetArtwork)
+                    .frame(width: diameter * 1.22, height: diameter * 1.22)
+                    .onGeometryChange(for: CGRect?.self, of: { [planetCoordinateSpace] proxy in
+                        planetCoordinateSpace.map { proxy.frame(in: .named($0)) }
+                    }) { frame in
+                        if let frame { planetFrameChanged(frame) }
+                    }
+                    .position(center)
+                    .accessibilityHidden(true)
+                orbitRing(diameter: diameter, front: true)
+                    .position(center)
+                let visible = visiblePlaces(diameter: diameter)
+                ForEach(visible, id: \.landmark.id) { pin in
+                    Button { openPlace(scope, name, pin.landmark.name) } label: {
+                        Text(pin.landmark.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .foregroundStyle(Color(red: 0.16, green: 0.12, blue: 0.24))
+                            .background(Color(red: 1, green: 0.91, blue: 0.69), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .position(x: center.x + pin.x, y: center.y + pin.y)
+                    .accessibilityLabel("Open \(pin.landmark.name)")
+                }
+            }
+            .offset(y: reduceMotion ? 0 : min(sproutPull * 0.45, 70))
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .overlay(alignment: .top) {
+                if sproutPull >= sproutPullThreshold {
+                    Text("Release to ask Sprout")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 14)
+                .updating($drag) { value, state, _ in
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        state = Double(value.translation.width / max(100, diameter)) * .pi
+                    } else {
+                        state = 0
+                    }
+                }
+                .updating($sproutPull) { value, state, _ in
+                    state = pullToAsk != nil && value.translation.height > abs(value.translation.width)
+                        ? value.translation.height : 0
+                }
+                .onEnded { value in
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+                            bearing += Double(value.translation.width / max(100, diameter)) * .pi
+                        }
+                    } else if value.translation.height >= sproutPullThreshold {
+                        pullToAsk?()
+                    }
+                })
+            .overlay {
+                if showVisitCue, !firstEvening, let market, !market.bids.isEmpty, let end = market.endsAt {
+                    OrbitMarketRing(observedAt: market.observedAt, deadline: end, diameter: diameter,
+                                    center: center, tilt: ringTilt, openMarket: openMarket)
+                        .id(end)
+                }
+            }
+        }
+        .frame(height: landscapeHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Planet illustration")
+        .accessibilityIdentifier("orbit-planet-illustration")
+    }
+
+    private func orbitRing(diameter: CGFloat, front: Bool) -> some View {
+        let ring = Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(front ? 0.92 : 0.55),
+                                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: firstEvening ? [2, 6] : []))
+            .frame(width: diameter * 1.28, height: diameter * 0.42)
+        return ring
+            .mask(alignment: front ? .bottom : .top) {
+                Rectangle().frame(height: diameter * 0.21 + 1)
+            }
+            .rotationEffect(.radians(ringTilt))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var ringTilt: Double {
+        (-19 + (reduceMotion ? 0 : sin(bearing + drag) * 8)) * .pi / 180
+    }
+
+    private struct PlacePin {
+        let landmark: JournalLandmark
+        let x: CGFloat
+        let y: CGFloat
+    }
+
+    private func visiblePlaces(diameter: CGFloat) -> [PlacePin] {
+        guard !landmarks.isEmpty else { return [] }
+        var visible: [PlacePin] = []
+        for (index, landmark) in landmarks.enumerated() {
+            let angle = 2 * Double.pi * Double(index) / Double(landmarks.count) + bearing + drag
+            guard cos(angle) > 0 else { continue }
+            let candidate = PlacePin(landmark: landmark, x: CGFloat(sin(angle)) * diameter * 0.36,
+                                     y: CGFloat(index % 3 - 1) * diameter * 0.18)
+            if !visible.contains(where: { hypot($0.x - candidate.x, $0.y - candidate.y) < 76 }) {
+                visible.append(candidate)
+            }
+            if visible.count == 3 { break }
+        }
+        return visible
+    }
+
+    private func turn(_ direction: Double) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+            bearing += direction * 2 * .pi / Double(max(landmarks.count, 1))
+        }
+    }
+}
+
+/// A saved market deadline moves around the front arc as the player looks ahead.
+private struct OrbitMarketRing: View {
+    let observedAt: Date
+    let deadline: Date
+    let diameter: CGFloat
+    let center: CGPoint
+    let tilt: Double
+    let openMarket: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.42)))
+    private var dragMinutes: Double = 0
+    @State private var accessibleMinutes: Double = 0
+    private let horizon = 180.0
+
+    var body: some View {
+        TimelineView(.everyMinute) { clock in
+            let now = max(clock.date, Date.now)
+            let minutesUntilDeadline = deadline.timeIntervalSince(now) / 60
+            if observedAt <= now, minutesUntilDeadline > 0, minutesUntilDeadline <= horizon {
+                let offset = max(dragMinutes, accessibleMinutes)
+                let preview = now.addingTimeInterval(offset * 60)
+                let time = deadline.formatted(date: .omitted, time: .shortened)
+                let detail = offset == 0 ? "Home bids end at \(time)"
+                    : preview >= deadline ? "Saved home bids would have ended"
+                    : "Home bids are due to end at \(time)"
+                ZStack(alignment: .bottom) {
+                    VStack(spacing: 2) {
+                        if offset > 0 {
+                            Text("Looking ahead · \(preview.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption.weight(.semibold))
+                        }
+                        Text(offset == 0 ? "Starmigo · " + detail : detail).font(.caption2)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                    marker(detail: detail, offset: offset)
+                        .position(point(for: minutesUntilDeadline - offset))
+                }
+            }
+        }
+        .transaction { if reduceMotion { $0.animation = nil } }
+    }
+
+    private func marker(detail: String, offset: Double) -> some View {
+        Button(action: openMarket) {
+            Image(systemName: "clock")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(OrbitPalette.honeyInk)
+                .frame(width: 26, height: 26)
+                .background(OrbitPalette.honey, in: Circle())
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Starmigo home bid deadline")
+        .accessibilityIdentifier("orbit-market-deadline")
+        .accessibilityValue(offset == 0 ? detail : "Looking ahead \(Int(offset)) minutes. \(detail)")
+        .accessibilityHint("Open Market to check the saved bids.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: accessibleMinutes = min(horizon, accessibleMinutes + 15)
+            case .decrement: accessibleMinutes = max(0, accessibleMinutes - 15)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: Text("Return to now")) { accessibleMinutes = 0 }
+        // A scrub must consume its gesture before the button can open Market.
+        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($dragMinutes) { drag, minutes, transaction in
+                transaction.animation = nil
+                if abs(drag.translation.width) > abs(drag.translation.height) {
+                    minutes = min(horizon, max(0, -Double(drag.translation.width) / 0.7))
+                }
+            })
+    }
+
+    private func point(for remainingMinutes: Double) -> CGPoint {
+        let angle = max(-1, min(1, remainingMinutes / horizon)) * 1.25
+        let x = diameter * 0.64 * CGFloat(sin(angle))
+        let y = diameter * 0.21 * CGFloat(cos(angle))
+        return CGPoint(x: center.x + x * CGFloat(cos(tilt)) - y * CGFloat(sin(tilt)),
+                       y: center.y + x * CGFloat(sin(tilt)) + y * CGFloat(cos(tilt)))
+    }
+}
+
+/// Original cover artwork. Turning the orbit moves remembered places, rather than claiming to map game terrain.
+struct OrbitLandscape: View {
+    let rotation: Double
+    var shade: Double = 0
+    var shadowRadius: CGFloat = 20
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image("OrbitWorld")
+            .resizable()
+            .scaledToFit()
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : sin(rotation) * 7), axis: (x: 0, y: 1, z: 0))
+            .saturation(1 - 0.65 * shade)
+            .colorMultiply(Color(red: 1 - 0.40 * shade, green: 1 - 0.35 * shade, blue: 1 - 0.14 * shade))
+            .shadow(color: Color(red: 0.14, green: 0.57, blue: 0.53).opacity(0.4), radius: shadowRadius)
+    }
+}

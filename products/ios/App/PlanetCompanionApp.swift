@@ -1,5 +1,7 @@
 import AppIntents
+import BackgroundTasks
 import SwiftUI
+import UIKit
 import UserNotifications
 import PlanetCore
 
@@ -13,10 +15,171 @@ struct PlanetCompanionApp: App {
         WindowGroup {
             PlanetJournalView()
                 .onOpenURL { url in
-                    if url == JournalWidgetRoute.landmark {
-                        JournalRequest.shared.pending = .widgetLandmark
-                    }
+                    JournalRequest.shared.openWidgetLink(url)
                 }
+        }
+        .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
+            await BackgroundReadings.refresh()
+        }
+    }
+}
+
+/// Use the system's opportunistic runtime without starting another sign-in or collection loop.
+@MainActor enum BackgroundReadings {
+    nonisolated static let identifier = "com.wolfsblvt.petitplanet.journal.readings"
+    nonisolated static let enabledKey = "allowBackgroundReadingChecks"
+    nonisolated static let cardKey = "backgroundReadingCard"
+    nonisolated static let lastOpportunityKey = "lastBackgroundReadingOpportunity"
+    nonisolated static let lastCardAttemptKey = "lastBackgroundCardAttempt"
+    nonisolated static let lastMarketAttemptKey = "lastBackgroundMarketAttempt"
+    nonisolated static let openingCardKey = "allowOpeningPlanetCardChecks"
+
+    struct CardAttempt: Codable {
+        let finishedAt: Date
+        let outcome: PlanetCardBrowser.BackgroundCheck
+    }
+
+    struct MarketAttempt: Codable {
+        let finishedAt: Date
+        let message: String
+    }
+
+    nonisolated static func currentPermission(_ key: String) -> @Sendable () -> Bool {
+        let revisionKey = key + "Revision"
+        let revision = UserDefaults.standard.string(forKey: revisionKey)
+        return {
+            UserDefaults.standard.bool(forKey: key) &&
+                UserDefaults.standard.string(forKey: revisionKey) == revision
+        }
+    }
+
+    static func changePermission(_ allowed: Bool, for key: String) {
+        UserDefaults.standard.set(UUID().uuidString, forKey: key + "Revision")
+        UserDefaults.standard.set(allowed, forKey: key)
+    }
+
+    static func roleData(_ role: PlanetReading.Role) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(role)) ?? Data()
+    }
+
+    @discardableResult static func schedule() -> Bool {
+        let scheduler = BGTaskScheduler.shared
+        guard UserDefaults.standard.bool(forKey: enabledKey) else {
+            scheduler.cancel(taskRequestWithIdentifier: identifier)
+            return true
+        }
+        guard UIApplication.shared.backgroundRefreshStatus == .available else { return false }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
+        do {
+            try scheduler.submit(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func refresh() async {
+        let allowed = currentPermission(enabledKey)
+        guard allowed(), !Task.isCancelled else { return }
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastOpportunityKey)
+        schedule()
+        async let market: Void = refreshMarket(allowed: allowed)
+        async let card: Void = refreshCard(allowed: allowed)
+        _ = await (market, card)
+    }
+
+    private static func refreshMarket(allowed: @escaping @Sendable () -> Bool) async {
+        guard let message = await ForegroundMarket.shared.checkOnceIfDue(allowed: allowed),
+              allowed(), !Task.isCancelled,
+              let receipt = try? JSONEncoder().encode(MarketAttempt(finishedAt: .now, message: message)) else { return }
+        UserDefaults.standard.set(receipt, forKey: lastMarketAttemptKey)
+    }
+
+    private static func refreshCard(allowed: @escaping @Sendable () -> Bool) async {
+        let journal = DeviceJournal.connectedCards
+        guard let roles = try? await journal.roles(), !Task.isCancelled,
+              allowed() else { return }
+        let data = UserDefaults.standard.data(forKey: cardKey) ?? Data()
+        let selected = try? JSONDecoder().decode(PlanetReading.Role.self, from: data)
+        let role = data.isEmpty && roles.count == 1 ? roles.first : selected.flatMap { roles.contains($0) ? $0 : nil }
+        guard let role else { return }
+        guard let outcome = await PlanetCardBrowser.checkOnceIfDue(role: role, journal: journal, allowed: allowed),
+              allowed(), !Task.isCancelled,
+              let receipt = try? JSONEncoder().encode(CardAttempt(finishedAt: .now, outcome: outcome)) else { return }
+        UserDefaults.standard.set(receipt, forKey: lastCardAttemptKey)
+    }
+}
+
+struct ReadingRefreshSettings: View {
+    let roles: [PlanetReading.Role]
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(BackgroundReadings.enabledKey) private var enabled = false
+    @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
+    @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
+    @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
+    @AppStorage(BackgroundReadings.lastCardAttemptKey) private var lastCardAttempt = Data()
+    @AppStorage(BackgroundReadings.lastMarketAttemptKey) private var lastMarketAttempt = Data()
+    @State private var schedulingUnavailable = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Allow background reading checks", isOn: Binding(get: { enabled }, set: {
+                        BackgroundReadings.changePermission($0, for: BackgroundReadings.enabledKey)
+                    }))
+                        .accessibilityIdentifier("allow-background-readings")
+                    if enabled, roles.count > 1 {
+                        Picker("Planet Card", selection: $selectedCard) {
+                            Text("Choose a Card").tag(Data())
+                            ForEach(roles, id: \.self) { role in
+                                Text(FirstMoveView.Planet(origin: .planetCard, role: role).title)
+                                    .tag(BackgroundReadings.roleData(role))
+                            }
+                        }
+                    }
+                    if enabled, schedulingUnavailable {
+                        Text("Background refresh is currently unavailable. Check Background App Refresh in iOS Settings. You can still refresh readings while using the app.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if lastOpportunity > 0 {
+                        LabeledContent("Last background opportunity", value: Date(timeIntervalSince1970: lastOpportunity).formatted())
+                    } else if enabled {
+                        Text("Waiting for iOS to grant a background opportunity.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let attempt = try? JSONDecoder().decode(BackgroundReadings.CardAttempt.self, from: lastCardAttempt) {
+                        LabeledContent("Last background Planet Card check", value: attempt.finishedAt.formatted())
+                        Text(attempt.outcome.message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let attempt = try? JSONDecoder().decode(BackgroundReadings.MarketAttempt.self, from: lastMarketAttempt) {
+                        LabeledContent("Last background Market check", value: attempt.finishedAt.formatted())
+                        Text(attempt.message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("While you’re away")
+                } footer: {
+                    Text("When iOS gives Dear Planet time, it can check a saved Planet Card and your opted-in Market. It uses the existing game sign-ins. The system chooses when to run these checks. Confirm the reading time before using a price.")
+                }
+                Section("During play") {
+                    Toggle("Check the Planet Card from the opening", isOn: Binding(get: { allowOpeningCard }, set: {
+                        BackgroundReadings.changePermission($0, for: BackgroundReadings.openingCardKey)
+                    }))
+                    .accessibilityIdentifier("allow-opening-card")
+                    Text("This uses your existing sign-in to update the selected connected Card while the app is open. Card checks in visits and chat, manual refresh and your saved readings are still available when this is off.")
+                }
+            }
+            .navigationTitle("Reading refresh")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear {
+                if !roles.contains(where: { BackgroundReadings.roleData($0) == selectedCard }) { selectedCard = Data() }
+                schedulingUnavailable = UIApplication.shared.backgroundRefreshStatus != .available
+            }
+            .onChange(of: enabled) { _ in schedulingUnavailable = !BackgroundReadings.schedule() }
         }
     }
 }
@@ -48,6 +211,11 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
               request.identifier == ShopPeriodReminderView.identifier,
               let seconds = request.content.userInfo["periodEnd"] as? Double else { return }
         await openShopReminder(periodEnd: seconds)
+    }
+
+    func openWidgetLink(_ url: URL) {
+        guard url == JournalWidgetRoute.landmark else { return }
+        pending = .widgetLandmark
     }
 
     func openShopReminder(periodEnd: Double) {
@@ -138,6 +306,11 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
 /// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
 actor DeviceJournal {
     static let connectedCards = DeviceJournal(.planetCard)
+    static let cardDidChange = Notification.Name("DeviceJournal.cardDidChange")
+    struct CardUpdate: Sendable {
+        let scope: PlayGoalScope
+        let readings: [PlanetReading]
+    }
     enum Origin: String, Sendable { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
     enum RefreshError: Error { case differentPlanet, missingPlanet }
     let origin: Origin
@@ -145,6 +318,7 @@ actor DeviceJournal {
     private let automaticRefreshKey = "keepViewedPlanetCardCurrent"
     private var automaticRefreshGeneration = UUID()
     private var nextCardCheck: [PlanetReading.Role: Date] = [:]
+    private var activeCardChecks = Set<PlanetReading.Role>()
 
     init(_ origin: Origin) { self.origin = origin }
 
@@ -180,13 +354,28 @@ actor DeviceJournal {
 
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
         try open().removeReadings(for: role, matching: reviewed)
+        if origin == .planetCard, activeCardChecks.contains(role) {
+            automaticRefreshGeneration = UUID()
+            activeCardChecks.removeAll()
+            nextCardCheck.removeAll()
+        }
     }
 
-    func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
+    func save(_ card: PlanetReading) throws -> (roles: [PlanetReading.Role], firstForPlanet: Bool) {
         let store = try open()
+        let firstForPlanet = try store.readings(for: card.role, limit: 1).isEmpty
         try store.remember(card)
-        if origin == .planetCard { UserDefaults.standard.set(true, forKey: automaticRefreshKey) }
-        return try store.roles()
+        if origin == .planetCard {
+            UserDefaults.standard.set(true, forKey: automaticRefreshKey)
+            notifyCardChange(accountID: store.accountID, role: card.role, readings: try store.readings(for: card.role))
+        }
+        return (try store.roles(), firstForPlanet)
+    }
+
+    /// Undo a newly kept Card only while it is still the planet's entire reading history.
+    func undoFirstCard(_ card: PlanetReading) throws -> [PlanetReading.Role] {
+        try removeReadings(for: card.role, matching: [card])
+        return try roles()
     }
 
     /// Append to a still-saved Card and return its current timeline.
@@ -196,22 +385,41 @@ actor DeviceJournal {
         guard !(try store.readings(for: role, limit: 1)).isEmpty else { throw RefreshError.missingPlanet }
         try store.remember(card)
         UserDefaults.standard.set(true, forKey: automaticRefreshKey)
-        return try store.readings(for: role)
+        let readings = try store.readings(for: role)
+        notifyCardChange(accountID: store.accountID, role: role, readings: readings)
+        return readings
+    }
+
+    private func notifyCardChange(accountID: UUID, role: PlanetReading.Role, readings: [PlanetReading]) {
+        let update = CardUpdate(scope: .init(journalID: accountID, role: role), readings: readings)
+        NotificationCenter.default.post(name: Self.cardDidChange, object: update)
     }
 
     /// Keep a second window or a quick return to the same visit from opening the provider twice.
-    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval) throws -> UUID? {
-        guard origin == .planetCard, automaticCardChecksEnabled, let latest = try latest(for: role) else { return nil }
+    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval, force: Bool = false) throws -> UUID? {
+        guard origin == .planetCard, automaticCardChecksEnabled, !activeCardChecks.contains(role),
+              let latest = try latest(for: role) else { return nil }
         let now = Date.now
-        guard now.timeIntervalSince(latest.observedAt) >= interval,
-              nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        if !force {
+            guard now.timeIntervalSince(latest.observedAt) >= interval,
+                  nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        }
         nextCardCheck[role] = now.addingTimeInterval(interval)
+        activeCardChecks.insert(role)
         return automaticRefreshGeneration
     }
 
-    func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID) throws -> [PlanetReading]? {
+    func finishAutomaticCardCheck(for role: PlanetReading.Role, generation: UUID, interrupted: Bool = false) {
+        if generation == automaticRefreshGeneration {
+            activeCardChecks.remove(role)
+            if interrupted { nextCardCheck.removeValue(forKey: role) }
+        }
+    }
+
+    func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID,
+                           allowed: @Sendable () -> Bool = { true }) throws -> [PlanetReading]? {
         try Task.checkCancellation()
-        guard generation == automaticRefreshGeneration, automaticCardChecksEnabled else { return nil }
+        guard allowed(), generation == automaticRefreshGeneration, automaticCardChecksEnabled else { return nil }
         guard card.role == role else { throw RefreshError.differentPlanet }
         guard let latest = try latest(for: role) else { throw RefreshError.missingPlanet }
         if card.observedAt <= latest.observedAt { return try readings(for: role) }
@@ -222,6 +430,7 @@ actor DeviceJournal {
         UserDefaults.standard.set(false, forKey: automaticRefreshKey)
         automaticRefreshGeneration = UUID()
         nextCardCheck.removeAll()
+        activeCardChecks.removeAll()
     }
 
     private var automaticCardChecksEnabled: Bool {

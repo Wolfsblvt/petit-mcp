@@ -4,11 +4,19 @@ import WebKit
 
 /// Keep sign-in and provider navigation inside WebKit. The journal only receives a reviewed display.
 @MainActor private final class ShopBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    let view = WKWebView()
+    let view: WKWebView
     @Published var host = StarmigoShop.page.host ?? ""
     @Published var notice: String?
+    private(set) var navigationFailure: StarmigoShop.Failure?
+    private let interactive: Bool
 
-    override init() {
+    init(interactive: Bool = true) {
+        self.interactive = interactive
+        let configuration = WKWebViewConfiguration()
+        if !interactive, #available(iOS 17, *) {
+            configuration.preferences.inactiveSchedulingPolicy = .throttle
+        }
+        view = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -18,6 +26,7 @@ import WebKit
 
     func openShop() {
         notice = nil
+        navigationFailure = nil
         #if targetEnvironment(simulator)
         // The buyer-review fixture never needs a live shop or its asynchronous layout changes.
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
@@ -36,6 +45,11 @@ import WebKit
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if !interactive, action.targetFrame?.isMainFrame != false, !StarmigoShop.isShopPage(action.request.url) {
+            navigationFailure = .wrongPage
+            decisionHandler(.cancel)
+            return
+        }
         if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
             decisionHandler(.allow)
         } else {
@@ -46,7 +60,7 @@ import WebKit
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
+        if interactive, action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
         return nil
     }
 
@@ -56,7 +70,225 @@ import WebKit
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { notice = "Couldn’t open Starmigo. Check the connection and reopen the shop." }
+        recordLoadFailure(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        recordLoadFailure(error)
+    }
+
+    private func recordLoadFailure(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        navigationFailure = .unavailable
+        notice = "Couldn’t open Starmigo. Check the connection and reopen the shop."
+    }
+}
+
+/// A foreground check reuses the saved game's web session and never operates the sign-in page.
+@MainActor final class ForegroundMarket: ObservableObject {
+    static let shared = ForegroundMarket()
+    @Published private(set) var checking = false
+    @Published private(set) var saved: HomeShopReading?
+    @Published private(set) var message: String?
+    @Published private(set) var reviewEligibilityRevision = UUID()
+    @Published private var reviews: Set<UUID> = []
+    var reviewing: Bool { !reviews.isEmpty }
+    private let interval: TimeInterval = 15 * 60
+    private var nextRequest: Date = .distantPast
+    private var lastGrant: String?
+    private var checkingGrant: String?
+    private var waiting: [CheckedContinuation<String, Never>] = []
+    private var reviewRevision = UUID()
+
+    func beginReview(_ id: UUID) {
+        if reviews.insert(id).inserted { reviewRevision = UUID() }
+    }
+    func finishReview(_ id: UUID) { reviews.remove(id) }
+
+    func retireLiveChecks(for grant: String?) {
+        let current = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
+        // A newly enabled grant belongs to a later action. A disabled grant can still leave an open screen eligible.
+        guard current == nil || current == grant else { return }
+        reviewEligibilityRevision = UUID()
+        UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+    }
+
+    static func refreshAction(sample: Bool) -> (@Sendable () async -> String)? {
+        guard !sample else { return nil }
+        return { await ForegroundMarket.shared.refreshNow() }
+    }
+
+    /// A chat request uses the same live session, selected boards and commit boundary as Market.
+    func refreshNow() async -> String {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil {
+            return "Live checks are unavailable for the sample display."
+        }
+        #endif
+        guard !reviewing else { return "Starmigo is open for review. Finish or close it before checking prices." }
+        guard let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else {
+            return "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available."
+        }
+        if checking {
+            guard checkingGrant == grant else { return "The price-check permission changed. Try again after the current check finishes." }
+            return await withCheckedContinuation { waiting.append($0) }
+        }
+        do {
+            guard let previous = try await HomeShopJournal.appDisplay.read() else {
+                return "No saved Starmigo display. Open Market to review one first."
+            }
+            try Task.checkCancellation()
+            guard !reviewing else { return "Starmigo is open for review. Finish or close it before checking prices." }
+            guard UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else {
+                return "Live price-check permission changed. Open Market to check it."
+            }
+            if checking {
+                guard checkingGrant == grant else { return "The price-check permission changed. Try again after the current check finishes." }
+                return await withCheckedContinuation { waiting.append($0) }
+            }
+            return await performCheck(previous, grant: grant)
+        } catch {
+            return "Couldn’t open the saved display. Open Market to check it."
+        }
+    }
+
+    func keepCurrent(grant: String) async {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return }
+        #endif
+        while !Task.isCancelled, !reviewing,
+              UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant {
+            let check = await checkIfDue(grant: grant)
+            do { try await Task.sleep(for: .seconds(check.delay)) }
+            catch { return }
+        }
+    }
+
+    /// One opportunistic background check, using the same consent and due-time calculations as active play.
+    func checkOnceIfDue(allowed: @escaping @Sendable () -> Bool) async -> String? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil { return nil }
+        #endif
+        guard allowed(), !Task.isCancelled,
+              let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return nil }
+        let revision = reviewRevision
+        let check = await checkIfDue(grant: grant, allowed: allowed)
+        guard allowed(), !Task.isCancelled, reviewRevision == revision else { return nil }
+        return check.result
+    }
+
+    private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true })
+        async -> (delay: TimeInterval, result: String?) {
+        guard allowed(), !checking, !reviewing else { return (interval, nil) }
+        if lastGrant != grant {
+            nextRequest = .distantPast
+            lastGrant = grant
+            message = nil
+        }
+        do {
+            let journal = HomeShopJournal.appDisplay
+            guard let previous = try await journal.read(), !Task.isCancelled else { return (interval, nil) }
+            let deadlines = [previous.endsAt, previous.board?.endsAt, previous.seedBoard?.endsAt]
+                + previous.shopShelves.map(\.endsAt)
+            let earlyDeadline = deadlines.compactMap { $0 }.filter { $0 > previous.observedAt }.min()
+            let ageLimit = previous.observedAt.addingTimeInterval(interval)
+            let due = max(nextRequest, min(ageLimit, earlyDeadline ?? ageLimit))
+            let delay = due.timeIntervalSinceNow
+            guard delay <= 0 else { return (max(1, delay), nil) }
+            guard allowed(), !checking, !reviewing,
+                  UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return (interval, nil) }
+            let result = await performCheck(previous, grant: grant, allowed: allowed)
+            return (nextRequest == .distantPast ? 1 : interval, result)
+        } catch {
+            guard !Task.isCancelled else { return (interval, nil) }
+            let result = "Couldn’t open the saved display."
+            message = result
+            return (interval, result)
+        }
+    }
+
+    private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> String {
+        guard allowed(), !Task.isCancelled else { return "The live check was interrupted. Your saved display is still available." }
+        checking = true
+        checkingGrant = grant
+        lastGrant = grant
+        nextRequest = .now.addingTimeInterval(interval)
+        message = nil
+        let result: String
+        var requiresReview = false
+        let startedBeforeReview = reviewRevision
+        do {
+            let reading = try await readAutomatically(previous) {
+                allowed() && !self.reviewing && self.reviewRevision == startedBeforeReview &&
+                    UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+            }
+            try Task.checkCancellation()
+            guard allowed(), !reviewing, reviewRevision == startedBeforeReview else { throw CancellationError() }
+            let journal = HomeShopJournal.appDisplay
+            if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant, allowed: allowed) {
+                saved = updated
+                nextRequest = .distantPast
+                let unavailable = (updated.unavailableBoards ?? []).map(\.title)
+                result = "Saved a fresh Starmigo display at \(updated.observedAt.ISO8601Format()). " + updated.period(at: .now)
+                    + (unavailable.isEmpty ? "" : ". Unavailable: " + unavailable.joined(separator: ", "))
+                    + ". Read current saved bids or seed listings for the updated results."
+            } else {
+                result = "The display or live-check permission changed during refresh. Read the latest saved display."
+            }
+        } catch is CancellationError {
+            // A foreground interruption or interactive review should not delay the next eligible check.
+            nextRequest = .distantPast
+            result = "The live check was interrupted. Your saved display is still available."
+        } catch StarmigoShop.Failure.signIn {
+            requiresReview = true
+            retireLiveChecks(for: grant)
+            result = "Live check needs sign-in. Review a new Starmigo display before enabling live checks again. Your saved display is still available."
+        } catch StarmigoShop.Failure.wrongPage {
+            result = "The shop couldn’t open directly. Open Starmigo to check your session."
+        } catch {
+            result = "Couldn’t read current prices. The saved display is still available."
+        }
+        if !Task.isCancelled, nextRequest != .distantPast { message = result }
+        checking = false
+        checkingGrant = nil
+        let recipients = waiting
+        waiting.removeAll()
+        let receipt = requiresReview || UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+            ? result : "Live price-check permission changed. Open Market to check it."
+        for recipient in recipients { recipient.resume(returning: receipt) }
+        return receipt
+    }
+
+    private func readAutomatically(_ previous: HomeShopReading,
+                                   allowed: @escaping @MainActor @Sendable () -> Bool) async throws -> HomeShopReading {
+        try Task.checkCancellation()
+        guard allowed() else { throw CancellationError() }
+        #if targetEnvironment(simulator)
+        if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] {
+            return try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+        }
+        #endif
+        let browser = ShopBrowser(interactive: false)
+        defer { browser.view.stopLoading() }
+        let timeout = ContinuousClock.now.advanced(by: .seconds(15))
+        while true {
+            try Task.checkCancellation()
+            guard allowed() else { throw CancellationError() }
+            if let failure = browser.navigationFailure { throw failure }
+            if StarmigoShop.isShopPage(browser.view.url), !browser.view.isLoading { break }
+            guard ContinuousClock.now < timeout else { throw StarmigoShop.Failure.unavailable }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try Task.checkCancellation()
+        guard allowed() else { throw CancellationError() }
+        let unavailable = previous.unavailableBoards ?? []
+        return try await StarmigoShop.read(from: browser.view,
+                                          includingBoard: previous.board != nil || unavailable.contains(.crops),
+                                          includingSeeds: previous.seedBoard != nil || unavailable.contains(.seeds),
+                                          timeoutMilliseconds: 12_000, allowed: allowed)
     }
 }
 
@@ -134,6 +366,7 @@ struct ReadStarmigoButton: View {
 }
 
 struct StarmigoShopSheet: View {
+    @State private var reviewID = UUID()
     let save: (HomeShopReading) async throws -> Void
     @StateObject private var browser = ShopBrowser()
     @Environment(\.dismiss) private var dismiss
@@ -142,12 +375,19 @@ struct StarmigoShopSheet: View {
     @State private var includingSeeds = false
     @State private var busy = false
     @State private var message: String?
+    #if targetEnvironment(simulator)
+    @State private var testSignInFailure = false
+    #endif
 
     init(previous: HomeShopReading? = nil, save: @escaping (HomeShopReading) async throws -> Void) {
         self.save = save
         let unavailable = previous?.unavailableBoards ?? []
         _includingBoard = State(initialValue: previous?.board != nil || unavailable.contains(.crops))
         _includingSeeds = State(initialValue: previous?.seedBoard != nil || unavailable.contains(.seeds))
+        #if targetEnvironment(simulator)
+        _testSignInFailure = State(initialValue: previous != nil &&
+            ProcessInfo.processInfo.environment["JOURNAL_TEST_REVIEW_SHOP_SIGN_IN"] != nil)
+        #endif
     }
 
     var body: some View {
@@ -248,11 +488,19 @@ struct StarmigoShopSheet: View {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
+        .onAppear { ForegroundMarket.shared.beginReview(reviewID) }
+        .onDisappear { ForegroundMarket.shared.finishReview(reviewID) }
     }
 
     private func review() {
+        let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            if testSignInFailure {
+                testSignInFailure = false
+                signInNeeded(grant: grant)
+                return
+            }
             if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_REVIEW_SHOP"] {
                 do { reviewed = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8)) }
                 catch { message = "Couldn’t open the test shop." }
@@ -269,9 +517,14 @@ struct StarmigoShopSheet: View {
             defer { busy = false }
             do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
                                                         includingSeeds: includingSeeds) }
-            catch StarmigoShop.Failure.signIn { message = "Sign in on the official Starmigo page, open your home shop and try again." }
+            catch StarmigoShop.Failure.signIn { signInNeeded(grant: grant) }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
             catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }
         }
+    }
+
+    private func signInNeeded(grant: String?) {
+        ForegroundMarket.shared.retireLiveChecks(for: grant)
+        message = "Sign in on the official Starmigo page, open your home shop and try again."
     }
 }

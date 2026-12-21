@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Pick the guide for the journal you use. Dear Little Planet (development builds currently named Planet Journal) keeps its own data on iPhone and iPad. The computer and hosted versions use separate journals. You can try the samples without a game account.
+Pick the guide for the journal you use. Dear Little Planet keeps its own data on iPhone and iPad. The computer and hosted versions use separate journals. You can try the samples without a game account.
 
 ## Play
 

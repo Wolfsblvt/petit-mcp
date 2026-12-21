@@ -9,6 +9,7 @@ struct CropBagView: View {
     var seedGap: Int?
     @State private var plan: PlayGoals?
     @State private var shop: HomeShopReading?
+    @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var editor: CropDraft?
     @State private var reserveGoalIDs: Set<UUID> = []
     @State private var error: String?
@@ -116,12 +117,12 @@ struct CropBagView: View {
         .navigationTitle("Crop bag")
         .toolbar {
             if !sample {
-                ScreenshotButton(scope: scope) {
+                ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { plan = try await journal.read(scope) }
                         catch { self.error = "Couldn’t reload this bag." }
                     }
-                }
+                })
             }
         }
         .task {
@@ -129,8 +130,14 @@ struct CropBagView: View {
             do { savedPlan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open this planet’s crop counts."; return }
             plan = savedPlan
-            do { shop = try await HomeShopReading.forJournal(sample: sample) }
-            catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
+            do {
+                let display = try await HomeShopReading.forJournal(sample: sample)
+                if shop == nil || (display?.observedAt ?? .distantPast) >= (shop?.observedAt ?? .distantPast) { shop = display }
+            } catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
+        }
+        .onChange(of: foregroundMarket.saved) { display in
+            guard !sample, let display, display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
+            shop = display
         }
         .sheet(item: $editor) { [shop] draft in
             CropEditor(draft: draft, shop: shop, sample: sample, journal: journal, scope: scope) { value, forget in
@@ -455,6 +462,7 @@ struct ScreenshotReview: View {
     @Environment(\.dismiss) private var dismiss
     var original: Data? = nil
     var originalTime: Date? = nil
+    var backInBook: (() -> Void)? = nil
     private enum Input: Equatable { case photo(PhotosPickerItem), sample, original }
     @State private var input: Input?
     @State private var preview: UIImage?
@@ -471,6 +479,18 @@ struct ScreenshotReview: View {
     @State private var error: String?
 
     var body: some View {
+        if let backInBook {
+            VStack(spacing: 0) {
+                ScreenshotBookHeader(title: target.title, identifier: "back-to-screenshot-review",
+                                     actionTitle: "Back", closeDisabled: saving, close: backInBook)
+                fields.scrollContentBackground(.hidden)
+            }
+        } else {
+            fields.navigationTitle(target.title)
+        }
+    }
+
+    private var fields: some View {
         Form {
             if original == nil {
                 PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
@@ -540,7 +560,6 @@ struct ScreenshotReview: View {
         }
         .disabled(saving)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(target.title)
         // The form outlives its visible rows as the image and reviewed stacks change the layout.
         .sheet(isPresented: $pickingGrade) {
             if case .crops(let bag, let shop, _) = target {
@@ -602,7 +621,7 @@ struct ScreenshotReview: View {
                     defer { saving = false }
                     do {
                         try await save(counts, takenAt)
-                        dismiss()
+                        if let backInBook { backInBook() } else { dismiss() }
                     } catch PlayGoalJournal.InputError.supersededCount {
                         saveError = "Nothing saved. A saved count is newer or was entered manually at this time. Check the time or clear that row."
                     } catch PlayGoalJournal.InputError.missingGradeTable {

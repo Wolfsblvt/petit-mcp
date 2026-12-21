@@ -12,7 +12,7 @@ The saved Card is available offline. It records the planet you opened. Account o
 
 To update a previously saved HoYoLAB card, open its planet and tap **Saved readings → Refresh Planet Card**. Open the saved planet on the HoYoLAB page, review the new reading, and save it to return to the same timeline. The app checks both UID and region before reading and saving. To add a different planet, use **Open HoYoLAB Planet Card** on the home screen.
 
-In **First move** for a saved HoYoLAB planet, the app checks for a newer Card when a reading is at least 15 minutes old and the visit is open on screen. It can update the visit automatically if HoYoLAB displays the matching UID and region. Your current time, order and packing choices stay in place. If HoYoLAB needs you to sign in or choose a planet, use **Planet Card for this visit → Refresh Planet Card**. The same button lets you check sooner. Plans based on a file use their imported readings.
+For a saved HoYoLAB planet, the app checks for a newer Card when the reading is at least 15 minutes old and Dear Planet is active. A single connected Card starts checking on the opening. With multiple connected Cards, the last selected connected planet can be checked as you navigate. Open Card, First Move and Sprout views can adopt a newer reading for their exact saved planet. Your current time, order and packing choices stay in place. If HoYoLAB needs you to sign in or choose a planet, use **Planet Card for this visit → Refresh Planet Card**. The same button lets you check sooner. Plans based on a file use their imported readings. iOS can suspend checks when the app leaves the foreground.
 
 **Clear game website sign-ins** stops these automatic Card checks. Saving a Card again turns them back on. Check **Observed** in the visit to see the last successful reading.
 
@@ -31,6 +31,8 @@ When the provider supplies them, **Profile activity** shows the registration dat
 The game pages in Dear Little Planet use the app’s own sign-in session. Signing in on another device or in your browser leaves the app’s session separate. If the app says a sign-in link leaves HoYoLAB or HoYoverse, return to the game page and choose a sign-in method it offers for the same account. If you have a readings file, use **Import progress readings** to keep working from that dated copy. A refresh still needs a working sign-in.
 
 Starmigo uses its own game page in the app. Check **Observed** before selling from a saved display, and refresh the shop when its price period closes. [Read crop bids](crops-and-bids.md#compare-prices-and-plan-a-sale)
+
+For optional checks while away from the app, open **Connection → Reading refresh settings** and enable **Allow background reading checks**. With more than one saved connected Card, choose which one to use. Market checks also need the live price-check permission enabled in Market. iOS chooses whether and when it gives the app a background opportunity. A date in this setting means the app received an opportunity. Check the actual saved reading date to see whether new information arrived. Clearing game website sign-ins disables background checks too. This development feature still needs real background scheduling and provider verification on a signed iPhone.
 
 ## Follow progress over several visits
 
@@ -76,8 +78,10 @@ To choose another location for the readings, use **Export this planet’s readin
 
 Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 
-When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in **Planet Journal**. Open the same private folder for both files so you can find them together.
+Development builds that support personal steps include those steps and their checkmarks in the play-plan file. Look for **Your steps in this file** before restoring. An older file without the steps replaces the current plan with an empty list of personal steps.
+
+When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in the app’s folder. Open the same private folder for both files so you can find them together.
 
 If you copy an export into the app’s folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
 
-[Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)
+[Dear Little Planet guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

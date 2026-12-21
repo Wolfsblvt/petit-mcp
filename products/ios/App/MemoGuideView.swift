@@ -293,9 +293,15 @@ struct GameEventCalendarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
-                Text("Current published deadlines appear first. Check the game for your eligibility and claims.")
-                    .font(.footnote).foregroundStyle(.secondary)
                 if let calendar, let loadedDay {
+                    if calendar.weekDeadlineCount == 0 {
+                        Text("No published deadlines in the next 7 game days.").font(.title3.weight(.semibold))
+                    } else {
+                        let count = calendar.weekDeadlineCount
+                        Text(count == 1 ? "1 published deadline in the next 7 game days."
+                             : "\(count) published deadlines in the next 7 game days.")
+                            .font(.title3.weight(.semibold))
+                    }
                     Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
                     if calendar.events.isEmpty { Text("No published event windows from this date.") }
                     ForEach(calendar.events) { event in
@@ -322,7 +328,7 @@ struct GameEventCalendarView: View {
                     ProgressView("Reading event dates…")
                 }
                 Link("Miracle Parade · Published events", destination: ReferenceTable.source("events"))
-                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone.")
+                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone. Check the game for your eligibility and claims.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: 720, alignment: .leading)

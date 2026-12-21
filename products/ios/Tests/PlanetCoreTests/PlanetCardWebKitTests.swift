@@ -36,9 +36,9 @@ final class PlanetCardWebKitTests: XCTestCase {
             """
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
         @MainActor
-        func read(expecting expected: Any) async throws -> Reply {
-            let raw = try await browser.callAsyncJavaScript(provider + reader, arguments: ["expectedRole": expected],
-                                                            in: nil, contentWorld: .defaultClient)
+        func read(expecting expected: Any, allowed: (@Sendable () -> Bool)? = nil) async throws -> Reply {
+            let raw = try await ReadingScript.run(provider + reader, in: browser, arguments: ["expectedRole": expected],
+                                                  allowed: allowed)
             let text = try XCTUnwrap(raw as? String)
             return try JSONDecoder().decode(Reply.self, from: Data(text.utf8))
         }
@@ -47,7 +47,7 @@ final class PlanetCardWebKitTests: XCTestCase {
         let rejected = try await read(expecting: ["uid": "100000001", "server": "another_region"])
         XCTAssertEqual(rejected.status, "different_planet")
         XCTAssertNil(rejected.reading)
-        let reply = try await read(expecting: ["uid": "100000001", "server": "test_region"])
+        let reply = try await read(expecting: ["uid": "100000001", "server": "test_region"], allowed: { true })
         XCTAssertEqual(reply.status, "ok")
         let reading = try XCTUnwrap(reply.reading)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

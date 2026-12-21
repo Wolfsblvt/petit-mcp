@@ -5,7 +5,9 @@ struct JournalAboutView: View {
     var body: some View {
         List {
             Section {
+                Text("Every little world has a story.").font(.headline)
                 Text("An independent companion for Petit Planet.")
+                Text("Made by Wolfsblvt Works.").foregroundStyle(.secondary)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
                     LabeledContent("Version", value: "\(version) (\(build))")

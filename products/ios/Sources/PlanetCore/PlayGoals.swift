@@ -233,6 +233,57 @@ public enum PlayGoalChange: String, Sendable {
     case clearIdentification = "clear_identification"
 }
 
+/// A player's own recurring or one-day promise. Completion applies to one occurrence.
+public struct PersonalVisitStep: Codable, Equatable, Identifiable, Sendable {
+    public enum Repeat: String, Codable, CaseIterable, Identifiable, Sendable {
+        case today, daily, weekly
+
+        public var id: Self { self }
+        public var label: String {
+            switch self {
+            case .today: "Just today"
+            case .daily: "Every day"
+            case .weekly: "Every week"
+            }
+        }
+    }
+
+    public let id: UUID
+    public var title: String
+    public var minutes: Int
+    public var repeats: Repeat
+    public let addedAt: Date
+    public fileprivate(set) var completedAt: Date?
+
+    public init(title: String = "", minutes: Int = 5, repeats: Repeat = .today, at date: Date = .now) {
+        id = UUID()
+        self.title = title
+        self.minutes = minutes
+        self.repeats = repeats
+        addedAt = date
+    }
+
+    var valid: Bool {
+        !title.isEmpty && title == title.trimmingCharacters(in: .whitespacesAndNewlines) &&
+            (0...1440).contains(minutes) && completedAt.map { $0 >= addedAt } != false
+    }
+
+    public func occurs(on date: Date, calendar: Calendar = .current) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        let added = calendar.startOfDay(for: addedAt)
+        guard let days = calendar.dateComponents([.day], from: added, to: day).day, days >= 0 else { return false }
+        switch repeats {
+        case .today: return days == 0
+        case .daily: return true
+        case .weekly: return days.isMultiple(of: 7)
+        }
+    }
+
+    public func isCompleted(on date: Date, calendar: Calendar = .current) -> Bool {
+        completedAt.map { calendar.isDate($0, inSameDayAs: date) } ?? false
+    }
+}
+
 public struct PlayAgenda: Sendable {
     public let selected: [PlayGoal]
     public let skipped: [PlayGoal]
@@ -241,6 +292,11 @@ public struct PlayAgenda: Sendable {
     /// Also pack for these open goals without assigning them any of this visit's time.
     public fileprivate(set) var keptForLater: [PlayGoal] = []
     public let remainingMinutes: Int?
+    public fileprivate(set) var personalMinutes = 0
+    public fileprivate(set) var personalSteps: [PersonalVisitStep] = []
+    public var personalOverage: Int {
+        budget.map { max(0, personalMinutes - $0) } ?? 0
+    }
     public typealias ExtensionOption = (goal: PlayGoal, minutes: Int, extra: Int)
     /// Shortest longer budget that changes the first scheduled goal, keeping this visit’s edits.
     public let longerVisit: ExtensionOption?
@@ -252,9 +308,7 @@ public struct PlayAgenda: Sendable {
     fileprivate var orderComparison: String?
 
     /// The full visit time before subtracting scheduled goals. Nil means the player set no budget.
-    fileprivate var budget: Int? {
-        remainingMinutes.map { $0 + selected.compactMap(\.minutes).reduce(0, +) }
-    }
+    fileprivate var budget: Int?
 
     /// Explain what the first choice changed or why it couldn't lead this visit.
     public func firstChoiceNotice(_ id: UUID?) -> String? {
@@ -313,6 +367,12 @@ public struct PlayAgenda: Sendable {
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
+    fileprivate var savedPersonalSteps: [PersonalVisitStep]?
+    public var personalSteps: [PersonalVisitStep] { savedPersonalSteps ?? [] }
+
+    public func personalSteps(on date: Date, calendar: Calendar = .current) -> [PersonalVisitStep] {
+        personalSteps.filter { $0.occurs(on: date, calendar: calendar) }
+    }
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
     fileprivate var namedEntries: [CollectionNote]?
@@ -396,15 +456,19 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
     public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
-                       reserveGoalIDs: Set<UUID> = []) -> PlayAgenda {
+                       reserveGoalIDs: Set<UUID> = [], on date: Date = .now, calendar: Calendar = .current) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
-        var visit = schedule(budget: budget, skipping: ids, firstGoalID: firstGoalID)
+        let steps = personalSteps(on: date, calendar: calendar).filter { !$0.isCompleted(on: date, calendar: calendar) }
+        let personalMinutes = steps.map(\.minutes).reduce(0, +)
+        var visit = schedule(budget: budget, personalMinutes: personalMinutes, skipping: ids, firstGoalID: firstGoalID)
+        visit.personalSteps = steps
         if !reserveGoalIDs.isEmpty {
             let scheduled = Set(visit.selected.map(\.id))
             visit.keptForLater = openPackingGoals.filter { reserveGoalIDs.contains($0.id) && !scheduled.contains($0.id) }
         }
         if let firstGoalID, visit.selected.first?.id == firstGoalID {
-            let usual = schedule(budget: budget, skipping: ids, firstGoalID: nil, includeExtensions: false)
+            let usual = schedule(budget: budget, personalMinutes: personalMinutes, skipping: ids, firstGoalID: nil,
+                                 includeExtensions: false)
             visit.orderComparison = visit.compared(with: usual)
         }
         return visit
@@ -412,13 +476,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Compare a new first choice with the visit on screen, including its temporary estimates and skips.
     public func firstChoicePreview(_ id: UUID, in current: PlayAgenda) -> String? {
-        let trial = schedule(budget: current.budget, skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
+        let trial = schedule(budget: current.budget, personalMinutes: current.personalMinutes,
+                             skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
                              includeExtensions: false)
         guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id) }
         return trial.compared(with: current, preview: true)
     }
 
-    private func schedule(budget: Int?, skipping ids: Set<UUID>, firstGoalID: UUID?,
+    private func schedule(budget: Int?, personalMinutes: Int, skipping ids: Set<UUID>, firstGoalID: UUID?,
                           includeExtensions: Bool = true) -> PlayAgenda {
         let open = goals.filter { $0.isOpen }
         let skipped = open.filter { ids.contains($0.id) }
@@ -430,9 +495,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         }
         guard let budget else {
             return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [],
-                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil, addingGoal: nil, otherVisits: [])
+                                outsideBudget: [], remainingMinutes: nil, personalMinutes: personalMinutes,
+                                longerVisit: nil, addingGoal: nil, otherVisits: [])
         }
-        var remaining = budget
+        var remaining = max(0, budget - personalMinutes)
         var longer: PlayAgenda.ExtensionOption?
         var selected: [PlayGoal] = [], unknown: [PlayGoal] = [], outside: [PlayGoal] = []
         for goal in ranked {
@@ -440,8 +506,9 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             if duration > remaining {
                 outside.append(goal)
                 // Later picks cannot displace the first one. Keep rank order for equal durations.
-                if selected.isEmpty && duration < (longer?.minutes ?? .max) {
-                    longer = (goal, duration, duration - budget)
+                let needed = duration + personalMinutes
+                if selected.isEmpty && needed <= 1440 && needed < (longer?.minutes ?? .max) {
+                    longer = (goal, needed, needed - budget)
                 }
                 continue
             }
@@ -452,13 +519,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         // Comparing orders at a fixed budget never needs a longer visit for each deferred goal.
         let choices = (includeExtensions ? outside : []).compactMap { goal -> PlayAgenda.ExtensionOption? in
             guard let total = minutesToInclude(goal.id, keeping: scheduled, ranked: ranked) else { return nil }
-            return (goal, total, total - budget)
+            let needed = total + personalMinutes
+            return needed <= 1440 ? (goal, needed, needed - budget) : nil
         }
         let addition = selected.isEmpty ? nil : choices.min { $0.minutes < $1.minutes }
         let featured = (addition ?? longer)?.goal.id
         return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside,
-                          remainingMinutes: remaining, longerVisit: longer, addingGoal: addition,
-                          otherVisits: choices.filter { $0.goal.id != featured })
+                            remainingMinutes: remaining, personalMinutes: personalMinutes, longerVisit: longer, addingGoal: addition,
+                            otherVisits: choices.filter { $0.goal.id != featured }, budget: budget)
     }
 
     private func minutesToInclude(_ target: UUID, keeping scheduled: Set<UUID>, ranked: [PlayGoal]) -> Int? {
@@ -522,7 +590,7 @@ public actor PlayGoalJournal {
         let directory = URL.applicationSupportDirectory.appendingPathComponent("PlanetJournal", isDirectory: true)
         return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
     }()
-    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
+    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote, invalidPersonalStep }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -867,6 +935,45 @@ public actor PlayGoalJournal {
     @discardableResult
     public func setCollectionFocus(_ focus: CollectionFocus, in scope: PlayGoalScope) throws -> PlayGoals {
         try update(scope) { $0.collectionFocus = focus }
+    }
+
+    @discardableResult
+    public func savePersonalStep(_ step: PersonalVisitStep, in scope: PlayGoalScope, editing: Bool = false) throws -> PlayGoals {
+        try update(scope) { plan in
+            var steps = plan.personalSteps
+            var saved = step
+            saved.title = step.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let index = steps.firstIndex(where: { $0.id == step.id }) {
+                guard editing else { throw InputError.invalidPersonalStep }
+                saved.completedAt = steps[index].completedAt
+                steps[index] = saved
+            } else {
+                guard !editing else { throw InputError.invalidPersonalStep }
+                steps.append(saved)
+            }
+            guard saved.valid else { throw InputError.invalidPersonalStep }
+            plan.savedPersonalSteps = steps
+        }
+    }
+
+    @discardableResult
+    public func setPersonalStepCompleted(_ completed: Bool, id: UUID, in scope: PlayGoalScope,
+                                         at date: Date = .now, calendar: Calendar = .current) throws -> PlayGoals {
+        try update(scope) { plan in
+            var steps = plan.personalSteps
+            guard let index = steps.firstIndex(where: { $0.id == id }), date >= steps[index].addedAt,
+                  steps[index].occurs(on: date, calendar: calendar) else { throw InputError.invalidPersonalStep }
+            steps[index].completedAt = completed ? date : nil
+            plan.savedPersonalSteps = steps
+        }
+    }
+
+    @discardableResult
+    public func removePersonalStep(_ id: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { plan in
+            let remaining = plan.personalSteps.filter { $0.id != id }
+            plan.savedPersonalSteps = remaining.isEmpty ? nil : remaining
+        }
     }
 
     @discardableResult
