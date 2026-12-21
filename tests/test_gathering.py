@@ -9,6 +9,87 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_vignette_discovery_ranks_local_evidence_and_pages_to_named_plan(self):
+        role = {"uid": "42", "server": "one"}
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        item = {"ref": "furniture.1", "name": "Sample Bench", "qty": 2}
+        beetle = {"ref": "critter.10", "name": "Sample Beetle"}
+        reward = {"name": "Sample Reward", "qty": 10}
+        table = {"sections": [{"id": "story", "rows": [
+            {"name": "Covered Park", "stars": 2, "items": [item, item], "attracts": [beetle], "reward": [reward]},
+            {"name": "Completed Park", "stars": 5, "items": [item]},
+            {"name": "Sample Garden", "stars": 3, "items": [item, {"ref": "furniture.2", "name": "Sample Chair", "qty": 2},
+                {"ref": "furniture.3", "name": "Sample Arch", "qty": 1}, {"ref": "furniture.4", "name": "Sample Gift", "qty": 2},
+                {"name": "Unidentified Piece", "qty": 1}, {"ref": "furniture.5", "qty": None}, None],
+                "other": "Flower Plant x4", "attracts": [beetle], "reward": [reward]},
+            {"name": "Flexible Grove", "other": "Shrub x2"},
+            {"name": "Incomplete listing"},
+        ]}, {"id": "other", "rows": [{"name": "Covered Park", "items": [{**item, "qty": 20}]}]}]}
+
+        def fetch(path, **params):
+            self.assertEqual(path, "/datasets/vignettes")
+            self.assertEqual(params, {"langs": "eng"})
+            return {"status": "ok", "source": "fixture", "data": table, "observed_at": stamp.isoformat()}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch) as source:
+            server.record_bag_counts(**role, counts={"furniture.1": 4, "furniture.2": 0, "furniture.4": 2}, observed_at=stamp)
+            server.record_bag_counts("43", "one", {"furniture.3": 10}, stamp)
+            server.record_neighbor_visit(**role, name="Sample Neighbor", gift="Sample Gift",
+                visited_at=datetime.fromisoformat("2026-12-17T10:00:00+00:00"))
+            args = {**role, "limit": 1, "creature": "Sample Beetle", "reward": "Sample Reward",
+                    "observed_setups": [{"name": "Completed Park", "status": "completed"},
+                                        {"name": "Covered Park", "status": "completed"}]}
+            _, report = await server.mcp.call_tool("discover_vignettes", args)
+            self.assertEqual(source.await_count, 1)
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(report["unusable_directory_rows"], 1)
+            self.assertEqual(report["unresolved_observations"][0]["matches"], 2)
+            self.assertEqual((report["total_candidates"], report["next_offset"]), (2, 1))
+            first, = report["candidates"]
+            self.assertEqual((first["name"], first["recorded_available_quantity"], first["known_missing_quantity"]),
+                             ("Covered Park", 4, 0))
+            self.assertEqual(first["specific_items"][0]["target"], 4)
+            self.assertEqual(first["matching_creatures"], [beetle])
+            self.assertEqual(first["matching_rewards"], [reward])
+            _, plan = await server.mcp.call_tool("plan_vignette", first["plan_arguments"])
+            self.assertEqual(plan["vignette"]["section"], "story")
+            self.assertEqual(plan["gathering"]["items"][0]["target"], 4)
+
+            _, second_page = await server.mcp.call_tool("discover_vignettes", {**args, "offset": report["next_offset"]})
+            second, = second_page["candidates"]
+            self.assertEqual(second["name"], "Sample Garden")
+            self.assertEqual((second["recorded_available_quantity"], second["known_missing_quantity"],
+                              second["unknown_count_quantity"], second["unknown_count_items"]), (2, 2, 3, 2))
+            self.assertEqual(second["other_requirement"], "Flower Plant x4")
+            self.assertEqual(len(second["unresolved_specific_items"]), 3)
+            rows = {row["item_id"]: row for row in second["specific_items"]}
+            self.assertEqual((rows["furniture.2"]["recorded"], rows["furniture.2"]["needed"]), (0, 2))
+            self.assertIsNone(rows["furniture.3"]["recorded"])
+            self.assertIsNone(rows["furniture.4"]["needed"])
+            self.assertIn("recount", rows["furniture.4"])
+            self.assertIsNone(second_page["next_offset"])
+
+            _, all_setups = await server.mcp.call_tool("discover_vignettes", {**role, "observed_setups": [
+                {"name": "Completed Park", "status": "completed"},
+                {"name": "Covered Park", "section": "story", "status": "completed"}]})
+            self.assertEqual(all_setups["excluded_completed"], 2)
+            self.assertEqual(all_setups["total_candidates"], 3)
+            self.assertEqual(all_setups["candidates"][-1]["bag_evidence"], "no_comparable_counts")
+            _, conflict = await server.mcp.call_tool("discover_vignettes", {**role, "observed_setups": [
+                {"name": "Completed Park", "status": "completed"}, {"name": "Completed Park", "status": "incomplete"}]})
+            self.assertEqual(conflict["excluded_completed"], 0)
+            _, no_match = await server.mcp.call_tool("discover_vignettes", {**role, "creature": "Unlisted Creature"})
+            self.assertEqual(no_match["candidates"], [])
+            self.assertEqual(source.await_count, 6)
+
+    async def test_vignette_discovery_preserves_directory_failure(self):
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "source": "fixture"}):
+            _, result = await server.mcp.call_tool("discover_vignettes", {"uid": "42", "server": "one"})
+            self.assertEqual(result["status"], "rate_limited")
+            self.assertNotIn("candidates", result)
+
     async def test_vignette_crafting_uses_exact_outputs_and_one_bag_for_all_known_shortages(self):
         role = {"uid": "42", "server": "one"}
         items = [{"ref": f"furniture.{i}", "name": f"Furniture {i}", "qty": 3} for i in range(1, 5)]

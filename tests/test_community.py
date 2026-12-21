@@ -113,6 +113,45 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 fetch.assert_awaited_once_with("/critter", langs="eng")
                 self.assertIn("critter.1", draft["journal_draft"]["agent_note"])
 
+    async def test_vignette_discovery_uses_authenticated_workspace_and_public_directory_only(self):
+        role = {"uid": "42", "server": "test"}
+        stamp = "2026-12-17T09:00:00+00:00"
+        table = {"sections": [{"id": "story", "rows": [{"name": "Sample Park", "stars": 2,
+            "items": [{"ref": "furniture.1", "name": "Sample Bench", "qty": 2}],
+            "attracts": [{"ref": "critter.1", "name": "Sample Beetle"}]}]}]}
+
+        def counts(player, uid, server):
+            self.assertEqual((uid, server), (role["uid"], role["server"]))
+            if player == "alice":
+                return [{"item_id": "furniture.1", "quantity": 0, "observed_at": stamp}]
+            self.assertEqual(player, "bob")
+            return []
+
+        async with self.running():
+            with patch.object(CommunityJournal, "ingredient_counts", side_effect=counts) as bag, \
+                    patch.object(CommunityJournal, "gift_times", return_value={}) as gifts, \
+                    patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
+                        "status": "ok", "data": table, "observed_at": stamp}) as source:
+                args = {**role, "creature": "Sample Beetle"}
+                unauthenticated = await self.http.post("/mcp", json={"jsonrpc": "2.0", "id": 1,
+                    "method": "tools/call", "params": {"name": "discover_vignettes", "arguments": args}})
+                self.assertEqual(unauthenticated.status_code, 401)
+                bag.assert_not_awaited()
+                source.assert_not_awaited()
+
+                for player, needed in (("alice", 2), ("bob", None)):
+                    result = await self.call(self.token(player, READ), "discover_vignettes", args)
+                    self.assertFalse(result["isError"], result["content"])
+                    row, = result["structuredContent"]["candidates"]
+                    self.assertEqual(row["specific_items"][0]["needed"], needed)
+                    self.assertEqual(row["plan_arguments"]["section"], "story")
+                    bag.assert_awaited_with(player, role["uid"], role["server"])
+                    gifts.assert_awaited_with(player, role["uid"], role["server"])
+                self.assertEqual(source.await_count, 2)
+                for call in source.await_args_list:
+                    self.assertEqual(call.args, ("/datasets/vignettes",))
+                    self.assertEqual(call.kwargs, {"langs": "eng"})
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_recipe_book_write_consent_isolation_and_reviewed_erase(self):
         journal = CommunityJournal(self.settings)
@@ -272,6 +311,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("get_game_news", tools)
                 self.assertIn("lookup_game_reference", tools)
                 self.assertIn("plan_vignette", tools)
+                self.assertTrue(tools["discover_vignettes"]["annotations"]["readOnlyHint"])
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
                 self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
