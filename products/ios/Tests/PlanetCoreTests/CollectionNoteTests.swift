@@ -44,9 +44,9 @@ final class CollectionNoteTests: XCTestCase {
         let tools = try await session.catalogue()
         let row = #"{"entries":[{"uid":"1","server":"fixture","recipe_id":"recipe.1","name":"Pear Tart","mark":"locked","observed_at":"2026-12-20T10:00:00Z"}]}"#
         _ = try await tools.perform("record_recipe_book", argumentsJSON: row)
-        let locked = try await tools.perform("list_recipe_book", argumentsJSON: #"{"state":"locked"}"#)
+        let locked = try await tools.perform("list_recipe_book", argumentsJSON: #"{"uid":"1","server":"fixture","mark":"locked"}"#)
         XCTAssertTrue(locked.contains("Pear Tart"))
-        let learned = try await tools.perform("list_recipe_book", argumentsJSON: #"{"state":"learned"}"#)
+        let learned = try await tools.perform("list_recipe_book", argumentsJSON: #"{"uid":"1","server":"fixture","mark":"learned"}"#)
         XCTAssertFalse(learned.contains("Pear Tart"))
         await session.close()
     }
