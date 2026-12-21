@@ -636,13 +636,10 @@ struct PlanetJournalView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             } else {
-                almanacSections
+                almanacSections(planets: planets, initial: initial)
             }
             if !cover { sharedScreenshotRows(planets: planets) }
-            NavigationLink("Take me somewhere") {
-                JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
-            }
-            .disabled(loading || importing)
+            if cover { outingLink(planets: planets, initial: initial) }
             if !cover && !loading && planets.isEmpty {
                 NavigationLink {
                     SamplePlanetView()
@@ -714,7 +711,7 @@ struct PlanetJournalView: View {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
                 }
             }
-            if cover { almanacSections }
+            if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
             NavigationLink("About Dear Little Planet") { JournalAboutView() }
         }
         .scrollContentBackground(cover ? .hidden : .automatic)
@@ -832,7 +829,16 @@ struct PlanetJournalView: View {
         }
     }
 
-    @ViewBuilder private var almanacSections: some View {
+    private func outingLink(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
+        NavigationLink("Take me somewhere") {
+            JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
+        }
+        .disabled(loading || importing)
+    }
+
+    @ViewBuilder
+    private func almanacSections(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                                 includeOuting: Bool = true) -> some View {
         Section {
             Button("Your planet", action: openPlanetOverview)
         }
@@ -842,6 +848,7 @@ struct PlanetJournalView: View {
         }
         Section("Plans") {
             NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+            if includeOuting { outingLink(planets: planets, initial: initial) }
         }
         Section("Grow") {
             NavigationLink("Crop care") {
@@ -1340,7 +1347,7 @@ struct PlanetJournalView: View {
                 HomeShopView(screenshots: nil, receivesReminders: false)
                     .tag(BookRoom.market)
                 List {
-                    almanacSections
+                    almanacSections(planets: planets, initial: initial)
                     NavigationLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)

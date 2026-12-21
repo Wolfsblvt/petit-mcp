@@ -786,7 +786,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
 
-        openJournalRow("Take me somewhere", in: app)
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Take me somewhere", in: app)
         let journal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Journal")).firstMatch
         if journal.exists {
             journal.tap()
@@ -948,6 +949,7 @@ final class JournalNavigationTests: XCTestCase {
     func testManuallyClassifiedSettingsScreenshotStartsPrivate() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalSheetRow("Add screenshots to this journal", in: app)
@@ -5575,7 +5577,8 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 45), app.debugDescription)
-        openJournalRow("Take me somewhere", in: app)
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Take me somewhere", in: app)
         XCTAssertTrue(app.navigationBars["Take me somewhere"].waitForExistence(timeout: 8), app.debugDescription)
         openJournalSheetRow("Set a different time", in: app)
         let minutes = app.alerts["Minutes for this outing"].textFields["Minutes"]
