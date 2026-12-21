@@ -158,7 +158,7 @@ async def search(query: str | None, language: str, board: Board | None = None, *
                 entry["checklist_task"] = selection
             if set_match:
                 entry = {**entry, "listed_sets": [set_match]}
-            elif len(entry.get("listed_sets", [])) > 1:
+            elif entry.get("listed_sets"):
                 # Keep the grouped result for an unnumbered report. Offer only unambiguous numbered inputs.
                 entry["set_choices"] = [choice for n in entry["listed_sets"]
                                         if (choice := _selection(entry, entries, n))]

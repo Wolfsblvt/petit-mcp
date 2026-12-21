@@ -1405,13 +1405,32 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **day, "gifted_since": "2026-03-02T08:00:41Z"}})
                     await panel.get_by_text("Couldn’t confirm the gifts for this round. Try again.").wait_for()
                     assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
+                    await panel.get_by_role("button", name="Pack remaining gifts and price surplus").click()
+                    await page.wait_for_function("requests.length === 12")
+                    daily_pack = await page.evaluate("requests[11]")
+                    assert daily_pack["params"]["arguments"] == {
+                        **selection, "visits_since": None, "gifted_since": since, "pack_round_gifts": True,
+                    }
+                    daily_packed_plan = {**packed_plan, "neighbor_round": {
+                        "since": None, "gifted_since": since, "birthdays": [], "remaining": ["Rue", "June"],
+                        "reported": ["Vale"], "candidate_source": "a sample roster", "gift_stops": day["suggestions"],
+                    }, "birthday_plan": {"starting": "2026-03-01", "suggestions": []}}
+                    await deliver(id=daily_pack["id"], result={"structuredContent": daily_packed_plan})
+                    await page.wait_for_function("requests.length === 13")
+                    assert await page.evaluate("requests[12].params.structuredContent") == {
+                        "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": None,
+                        "gifted_since": since, "pack_round_gifts": True,
+                    }
+                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    assert "Gift round" in await panel.locator("summary").text_content()
+                    assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
                     await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {
-                        **planets[1], "birthdays_on": None, "visits_since": None, "pack_round_gifts": False}
+                        **planets[1], "birthdays_on": None, "visits_since": None, "gifted_since": None, "pack_round_gifts": False}
                     await answer_visit()
                     await page.wait_for_function("requests.length === 6")
                     assert "Vale" not in await birthday.inner_text()
@@ -3856,7 +3875,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     count = frame.get_by_label("Claims this month", exact=True)
                     await frame.get_by_text("How many have you claimed?").wait_for()
                     assert await count.input_value() == ""
-                    await frame.get_by_role("heading", level=1, name="Today’s check-in status is unknown.").wait_for()
+                    await frame.get_by_role("heading", level=1, name="Checked in at your last reading.").wait_for()
                     await frame.get_by_text("Web check-in refresh failed. Sign back in to HoYoLAB.").wait_for()
                     open_check_in = frame.get_by_role("button", name="Open HoYoLAB check-in")
                     await open_check_in.click()
@@ -3887,8 +3906,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                                 "estimate": True, "count_observed_at": observed, "reward": calendar[2]}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": estimate})
                     await frame.get_by_text("Claim 3 · Next in sequence from the saved count (estimate)").wait_for()
-                    await frame.get_by_text("Checked in then", exact=False).wait_for()
-                    await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
+                    await frame.get_by_text("2 claimed then", exact=False).wait_for()
+                    await frame.get_by_text("Checked in at your last reading.").wait_for()
                     live = {**report, "today": {"checked_in": True, "days_claimed": 1},
                             "next_reward": {"days_claimed": 1, "count_source": "live_status", "reward": calendar[1]}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": live})
@@ -3931,12 +3950,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     read = await page.evaluate("requests.shift()")
                     assert read["params"]["name"] == "get_web_check_in"
                     updated = {**refreshable, "last_browser_reading": {"observed_at": refreshed_at,
-                               "days_claimed": 3, "checked_in": True}, "refresh_warnings": {},
+                               "days_claimed": 3, "checked_in": False}, "refresh_warnings": {},
                                "next_reward": {**estimate["next_reward"], "days_claimed": 3}}
                     await deliver(id=read["id"], result={"structuredContent": updated})
                     await frame.get_by_text("New check-in reading saved.", exact=True).wait_for()
                     await frame.get_by_text("Claim 3 · 2 more check-ins from your count").wait_for()
                     await frame.get_by_text("3 claimed", exact=False).wait_for()
+                    await frame.get_by_role("heading", level=1, name="Not checked in at your last reading.").wait_for()
                     assert await count.input_value() == "1"
                     assert await wanted.input_value() == "Tea"
                     assert await open_check_in.is_visible()
@@ -5063,10 +5083,18 @@ async def setup_browser_specimen(preview: Path | None = None):
                     {"label": {"eng": "Obtained from"}, "value": {"eng": "Redeemed at Giftarium"}},
                     {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 25 Dough"}}]},
                 {"id": "forage.5", "name": "Reeds", "locations": [place]}]
+    giftarium_offers = {"sections": [{"id": "giftarium", "rows": [
+        {"item": [{"ref": "furniture.1"}], "price": [{"qty": 8, "name": {"eng": "Omni-Voucher"}}]},
+    ]}]}
     role = {"uid": "42", "server": "fixture"}
+    shop_data = {"sections": [{"id": "glenn-offers", "columns": [
+        {"key": "item", "type": "items"}, {"key": "price"}, {"key": "currency"}],
+        "rows": [{"item": [{"ref": "furniture.1"}], "price": 12, "currency": "Dough"}]}]}
     async def fixture_plan(rows, published=False):
         with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
-                {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
+                {"status": "ok", "data": entities}, {"status": "ok", "data": giftarium_offers},
+                {"status": "ok", "data": shop_data},
+                {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
             plan = await gathering.plan_setup(rows, records, "eng", None if published else datetime.fromisoformat(stamp), setup_name="Pocket Park",
                 reference_read_at=datetime.fromisoformat(stamp) if published else None,
                 reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
@@ -5220,6 +5248,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                                        "observed_at": stamp, "gathering": {"items": [
                                            row for row in published["gathering"]["items"] if row["item_id"] == "furniture.1"],
                                            "shopping_estimate": published["gathering"]["shopping_estimate"],
+                                           "giftarium_estimate": published["gathering"]["giftarium_estimate"],
                                            "places": [{"name": "Fixture Isle", "needed_items": ["furniture.1"]}]},
                                        "setup_draft": {"planet": role, "reference_read_at": stamp, "requirements": [
                                            {"name": "Garden Bench", "quantity": 2, "item_id": "furniture.1"},
@@ -5233,6 +5262,9 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("Redeemed at Giftarium", exact=False).count() == 1
                     assert await frame.get_by_text("Glenn's Goods: 25 Dough", exact=False).count() == 1
                     assert await frame.get_by_text("25 Dough for the priced shortages", exact=False).count() == 1
+                    assert await frame.get_by_text("8 Omni-Vouchers each", exact=False).count() == 1
+                    assert await frame.get_by_text("8 Omni-Vouchers for recorded shortages", exact=False).count() == 1
+                    assert await frame.get_by_text("12 Dough each if the offer is open", exact=False).count() == 1
                     assert await frame.get_by_text("Sample Beetle", exact=False).count() == 1
                     assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
@@ -5286,6 +5318,7 @@ async def gift_browser_specimen(preview: Path | None = None):
     request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
     loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
     unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"},
+               "catalogue_category_matches": {"likes": [{"hint": "Wood", "trait": "material"}], "avoids": []},
                "category_hint_matches": {"likes": [{"hint": "white", "trait": "color"}],
                                          "avoids": [{"hint": "wood", "trait": "material"}]}}
     lantern = {"id": "furniture.3", "name": "Blue Lantern", "catalogue_traits": {"color": "Blue"}}
@@ -5343,6 +5376,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("how they’ll react", exact=False).count() == 1
                     assert await frame.get_by_text("May like white", exact=False).count() == 1
                     assert await frame.get_by_text("May avoid wood", exact=False).count() == 1
+                    assert await frame.get_by_text("Catalogue category · May like Wood", exact=True).count() == 1
                     assert not await frame.get_by_role("searchbox").count()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
@@ -5696,6 +5730,16 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("heading", name="Here are your last saved readings.").wait_for()
                     await check_in_row.get_by_text("Newer reading saved", exact=True).wait_for()
                     assert await frame.locator("#connection-reconnect").is_hidden()
+
+                    missing_market = {**before, "collector_refresh": {"market": {
+                        "status": "no_complete_observation", "finished_at": new,
+                        "action": "Open Starmigo and check that the home shop loads.",
+                    }}}
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": missing_market}})
+                    await frame.get_by_role("heading", name="No complete Starmigo market reading returned.").wait_for()
+                    assert await market.get_by_text("No complete market reading returned", exact=True).is_visible()
+                    assert await market.locator("[data-known='true']").is_visible()
+                    assert await frame.get_by_text("Open Starmigo and check that the home shop loads.", exact=True).is_visible()
 
                     # Check the card with actual tool results while the fixture's shop and board advance separately.
                     path = Path(state)

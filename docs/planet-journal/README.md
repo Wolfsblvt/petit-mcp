@@ -83,6 +83,12 @@ Then ask on-device Sprout, “What did the garden setup need? Compare it with th
 
 For a saved **Setup checklist** screenshot in a planet journal, tap **Compare with my bag** to see the visible item requirements beside matching dated counts, without needing a model or network connection. A unique identified backpack name gives an estimate of the recorded shortfall. Similar names, unlinked personal labels and unrecorded stacks remain uncertain. Use **Choose exact item** to search the public catalogue when you can identify the game item. The name is sent only when you submit the search. The selection checks the exact item’s saved count. **Find stops for selected items** looks up possible gathering locations for those choices, and clearing a choice returns to the earlier comparison. Tap **Save as setup goal** to keep the checklist, confirmed item choices and unresolved requirements in your play plan. Reopen the goal for a comparison with your latest saved counts, or ask Sprout to find the goal and explain what is still missing. The source page and bag stay unchanged. Pages kept to yourself can still be compared locally.
 
+### Keep track of learned recipes
+
+Capture a Cooking Book page with the recipe names visible. Open the saved planet you cook on, add the screenshot, choose **Cooking book** under **Keep as**, and tap **Save reference**. On the saved page, tap **Review learned recipes**. If the names are too small to match, try a closer capture.
+
+Mark the cards you can read as **Learned** or **Locked**. Leave the others **Unclear**. Tap **Save learned recipes** to record the learned cards for that planet so Sprout can use them in cooking and gift suggestions. Locked cards can show the published cookware or Chef Level needed. If you keep the page to yourself, it stays out of Sprout’s recipe list.
+
 ### Review a batch
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.

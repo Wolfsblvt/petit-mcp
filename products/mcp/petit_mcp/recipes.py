@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import catalogue
+from . import catalogue, giftarium, reference_tables
 from .catalogue import localized
 from .collection import Name
 from .planning import is_open_goal
@@ -249,11 +249,21 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
     if entity is None:
         return {**reference, "status": "furniture_not_found"}
     details = []
+    at_giftarium = False
+    at_glenns = False
     for row in entity.get("extra") or []:
-        if not isinstance(row, dict) or localized(row.get("label"), "eng") not in {"How to get", "Obtained from"}:
+        if not isinstance(row, dict):
+            continue
+        english_label = localized(row.get("label"), "eng")
+        if english_label not in {"How to get", "Obtained from"}:
             continue
         if value := localized(row.get("value"), language):
             details.append(value)
+        english_value = localized(row.get("value"), "eng")
+        if giftarium.is_redemption_clue(english_label, english_value):
+            at_giftarium = True
+        if reference_tables.is_glenn_furniture_source(english_label, english_value):
+            at_glenns = True
     buy_price = entity.get("buyPrice")
     listed_value = buy_price.get("value") if isinstance(buy_price, dict) else None
     options = await output_options({key}, language)
@@ -268,6 +278,14 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
                           "price, availability and recipe unlock in game. An empty recipe list leaves other sources unknown."}
     if len(choices) == 1 and (crafts := choices[0].get("crafts_for_quantity")):
         result["materials"] = await plan(choices[0]["slug"], crafts, language)
+    if at_giftarium and (offer := (await giftarium.offers({key}, language)).get(key)):
+        result["giftarium_offer"] = {**offer, "total_omni_vouchers": units * offer["unit_omni_vouchers"]}
+    if at_glenns and (offer := (await reference_tables.glenn_offers({key})).get(key)):
+        limit = offer["limit_per_purchase"]
+        result["glenn_temporary_offer"] = {
+            **offer, "total_dough_if_available": units * offer["unit_dough"],
+            "purchases_if_available": (units + limit - 1) // limit if limit else None,
+        }
     return result
 
 

@@ -21,8 +21,8 @@ from pydantic import AwareDatetime, Field, StrictBool
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
-from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
-                                request_collection, saved_check_in)
+from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress,
+                                refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
@@ -236,6 +236,7 @@ def get_saved_planet(uid: str | None = None, server: str | None = None, complete
 async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict[str, Any]:
     """Refresh now when accurate right-now data matters, then read the updated results.
     Use market before a live sale, planet_card after progress or a Neighbor change, web_check_in for reward status only.
+    For a refreshed web check-in, use reading to report whether HoYoLAB showed a claim at that observation time.
     Follow readings_to_open for new records when provided. Check timestamps and source coverage.
     With partial market results, skip missing_boards. For an unconfirmed refresh, check get_connection_status for
     new timestamps before retrying. The collector may still be working unless finished_at marks a completed visit.
@@ -263,16 +264,18 @@ async def _refresh_in_browser(directory: Path, source: str) -> dict:
         before = reading_times(connection_status(directory), source)
         result = await refresh_once(directory, channel, source)
         if result["status"] == "refreshed":
-            return {**result, **refresh_progress(before, connection_status(directory), source),
-                    "read_with": reader}
+            status = connection_status(directory, include_web_status=source == "web_check_in")
+            # Report the reading that actually reached the journal, rather than the browser attempt.
+            result.pop("reading", None)
+            return {**result, **refresh_progress(before, status, source), "read_with": reader}
     if result.get("action"):
         return result
     actions = {"not_connected": "Use petit-connect on the collector host.",
                "browser_unavailable": "Check the dedicated browser installation and close an open connector window.",
-               "browser_extra_required": "Install this package with its browser extra.",
-               "no_complete_observation": "Reopen the connector and check sign-in and role selection."}
-    if result["status"] in actions:
-        return {**result, "action": actions[result["status"]]}
+               "browser_extra_required": "Install this package with its browser extra."}
+    action = actions.get(result["status"]) or refresh_recovery_action(source, result["status"])
+    if action:
+        return {**result, "action": action}
     return {**result, "read_with": reader}
 
 
@@ -386,7 +389,8 @@ async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0
                            days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
     reward, use a player count, live status or a dated same-month browser estimate, in that order.
-    Refresh web_check_in first for current status. Never claims rewards."""
+    Refresh web_check_in first for current status. Use the dated browser reading to answer as of that observation
+    when only the browser collector is connected. Never claims rewards."""
     book = journal()
     browser = saved_check_in(book)
     overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
@@ -520,7 +524,7 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict[str, Any]:
     """Look up birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available. Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
-    Report category_hint_matches as guide leads, preserving any likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
+    Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
     return await neighbors.visit(slug, language, candidates)
 
@@ -631,6 +635,8 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
                          language: Language = "eng") -> dict[str, Any]:
     """Find a furniture piece by exact catalogue name or public furniture ID. Show where the catalogue says to get it
     and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
+    For a Giftarium redemption use giftarium_offer for the published voucher cost for that quantity.
+    Treat glenn_temporary_offer as a published conditional price and check the offer in game.
     Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
     return await recipes.furniture_acquisition(item, quantity, language)
 
@@ -769,18 +775,32 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
 
+async def _museum_plan(reports: list[hunting.MuseumReport], language: Language,
+                       planet: PlanetRole | None, islet_outing: hunting.MuseumOuting | None) -> dict:
+    plan = await hunting.museum_donations(reports, language)
+    if planet is not None:
+        book = journal()
+        plan["bag"] = hunting.museum_bag(plan, planet, book.ingredient_counts(planet.uid, planet.server),
+                                         visits.GiftReports(book.gift_times(planet.uid, planet.server)))
+    if islet_outing is not None:
+        await hunting.include_museum_outing(plan, islet_outing, language)
+    return plan
+
+
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_museum_donations(reports: hunting.DonationReports, source: hunting.DonationSource = "player_report",
                                 observed_at: AwareDatetime | None = None, language: Language = "eng",
-                                islet_outing: hunting.MuseumOuting | None = None) -> dict[str, Any]:
+                                islet_outing: hunting.MuseumOuting | None = None,
+                                planet: PlanetRole | None = None) -> dict[str, Any]:
     """Group visible Omni-Gallery donations by exhibit and find catch clues for creatures marked not donated.
     Map each readable creature name or exact catalogue ID to donated or not_donated. For a screenshot, give its capture
     time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation.
-    When asked where to find undonated creatures together, pass islet_outing with any known in-game conditions, or {}.
+    Pass planet to check its dated bag first. When asked where to find remaining creatures together, pass islet_outing
+    with any known in-game conditions, or {}. An unchecked bag entry does not establish a missing creature.
     Only on request, save journal_draft with remember_journal_page in the selected planet's journal. In a later chat,
     search the same journal for Omni-Gallery donation report and use compare_museum_reports for multiple observations."""
-    plan = await hunting.museum_donations([hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)],
-                                           language, islet_outing=islet_outing)
+    observation = hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)
+    plan = await _museum_plan([observation], language, planet, islet_outing)
     captured = observed_at.isoformat() if observed_at else None
     result = {**plan, "report_source": source, "report_observed_at": captured}
     if plan["exhibits"]:
@@ -802,13 +822,9 @@ async def compare_museum_reports(reports: hunting.MuseumReports, language: Langu
     Search that planet's journal for Omni-Gallery donation report and include any player corrections.
     Use capture time with timezone when known. Leave unknown times empty. Equally dated and undated conflicts need checking.
     Pass islet_outing with any known in-game conditions, or {}, to group reported undonated creatures into Starsea stops.
-    Pass planet when asked which undonated creatures can be brought from that planet's saved bag.
+    Pass planet to check its saved bag. Bring saved positive counts first and check unclear counts before hunting.
     Send only reports for the same planet. Omitted creatures are unknown. This comparison does not save anything."""
-    plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
-    if planet is not None:
-        book = journal()
-        plan["bag"] = hunting.museum_bag(plan, planet, book.ingredient_counts(planet.uid, planet.server),
-                                         visits.GiftReports(book.gift_times(planet.uid, planet.server)))
+    plan = await _museum_plan(reports, language, planet, islet_outing)
     return {**plan, "reports_compared": len(reports)}
 
 
@@ -849,7 +865,9 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
 async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
                         include_crafting: bool = False) -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
-    For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+    For missing furniture, use its acquisition clue. Giftarium budgets separate recorded shortages from the cost if
+    unchecked pieces are missing. Check temporary Glenn's Goods offers in game before finishing. Set include_crafting
+    to find exact recipes and compare their
     materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
     Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
     For a screenshot checklist use plan_setup_requirements instead."""
@@ -1421,7 +1439,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                reserve_goal_ids: list[GoalId] | None = None,
                                pack_round_gifts: bool = False,
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
-                               lowest_favor_first: bool = False, use_saved_checklist: bool = True) -> PrivatePlayPlan:
+                               lowest_favor_first: bool = False, use_saved_checklist: bool = True,
+                               gifted_since: AwareDatetime | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
@@ -1437,7 +1456,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
     Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
-    Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
+    For a gift task, give gifted_since instead of visits_since to skip only gifts reported since that time.
+    Set pack_round_gifts with either start time to set aside gifts before cooking and pricing the recorded bag.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -1509,9 +1529,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_times(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
+    gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
-        lowest_favor_first=lowest_favor_first)
+        lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports)
     shopping = None
     seed_board = {}
     if seed_order is not None:

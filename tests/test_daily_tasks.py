@@ -100,6 +100,11 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("set_number", wheel["matches"][0]["checklist_task"])
             self.assertEqual(wheel["matches"][0]["set_choices"],
                              [task("footprints", "Wheel", set_number=n) for n in (1, 3)])
+            pond, = (await server.search_daily_tasks("pond"))["matches"]
+            self.assertEqual(pond["checklist_task"], task("footprints", "Pond"))
+            self.assertEqual(pond["set_choices"], [task("footprints", "Pond", set_number=1)])
+            numbered = await daily_tasks.plan(daily_tasks.Checklist(tasks=pond["set_choices"]), "eng")
+            self.assertEqual(numbered["activities"][0]["tasks"][0]["listed_sets"], [1])
             exact, = (await server.search_daily_tasks("set 3"))["matches"]
             self.assertEqual(exact["checklist_task"], task("footprints", "Wheel", set_number=3))
             self.assertEqual(exact["listed_sets"], [3])

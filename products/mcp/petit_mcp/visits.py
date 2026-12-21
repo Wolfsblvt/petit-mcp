@@ -160,26 +160,34 @@ def round_names(itinerary: dict, birthdays: dict | None) -> tuple[list[str], lis
 
 
 def include(suggestions: list[dict], latest: list[dict], roster: dict, since: datetime | None,
-            birthdays: dict | None, *, lowest_favor_first: bool = False) -> dict | None:
-    """Keep the one-stop default. An explicit round shows names without visit notes or gift history."""
-    itinerary = plan(latest, roster, None, since, None if since else 1, lowest_favor_first=lowest_favor_first)
+            birthdays: dict | None, *, lowest_favor_first: bool = False, gifted_since: datetime | None = None,
+            gift_reports: dict[str, str] | None = None) -> dict | None:
+    """Keep the one-stop default. A dated round shows names without private visit notes."""
+    start = since or gifted_since
+    itinerary = plan(latest, roster, None, since, None if start else 1, lowest_favor_first=lowest_favor_first,
+                     gifted_since=gifted_since, gift_reports=gift_reports)
     if not (birthdays or {}).get("suggestions") and (visit := first_visit(itinerary)):
         suggestions.append(visit)
-    if since is None:
+    if start is None:
         return None
     remaining, birthday_names = round_names(itinerary, birthdays)
     levels = {row["name"]: row["favor_level"] for row in itinerary["suggestions"] if "favor_level" in row}
     return {"since": itinerary["since"], "candidate_source": itinerary["candidate_source"],
+            **({"gifted_since": itinerary["gifted_since"]} if gifted_since is not None else {}),
             **({"lowest_favor_first": True} if lowest_favor_first else {}),
             **({"favor_levels": levels} if levels else {}),
             "roster_observed_at": itinerary["roster_observed_at"],
             "unnamed_rows": roster_names(roster)[1] if roster.get("status") == "observed" else 0,
             "birthdays": birthday_names, "remaining": remaining,
-            "reported": [row["name"] for row in itinerary["already_visited_since"]]}
+            "reported": [row["name"] for row in (
+                itinerary["already_gifted_since"] if gifted_since is not None else itinerary["already_visited_since"])]}
 
 
 def first_visit(itinerary: dict) -> dict | None:
     """Offer one stop in a general play plan using only the facts needed for that suggestion."""
+    if not itinerary["suggestions"] and itinerary.get("already_gifted_count"):
+        return {"action": "Check the gift task in Footprints.", "source": "player visit journal",
+                "reason": f"Every named candidate has a gift recorded since {itinerary['gifted_since']}."}
     if not itinerary["suggestions"] and itinerary["already_visited_count"]:
         return {"action": "Wrap up your Neighbor round.", "source": "player visit journal",
                 "reason": f"Every named candidate has a visit recorded since {itinerary['since']}."}
@@ -191,6 +199,7 @@ def first_visit(itinerary: dict) -> dict | None:
               if stamp else f"Your dated roster includes {stop['name']}, and your journal has no visit recorded for them.")
     if "favor_level" in stop:
         reason += f" The Planet Card reported favor level {stop['favor_level']}."
-    return {"action": f"Look for {stop['name']} for a Neighbor visit.", "reason": reason,
+    purpose = "a gift" if itinerary.get("gifted_since") else "a Neighbor visit"
+    return {"action": f"Look for {stop['name']} for {purpose}.", "reason": reason,
             "source": itinerary["candidate_source"], "neighbor": stop["name"],
             "roster_observed_at": itinerary["roster_observed_at"], "last_reported_visit_at": stamp}

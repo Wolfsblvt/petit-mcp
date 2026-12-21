@@ -1812,7 +1812,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Review invitation", in: app)
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+        guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
         let exportPicker = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
@@ -2119,10 +2119,11 @@ final class JournalNavigationTests: XCTestCase {
         }
         let browse = app.buttons["Browse other locations…"]
         if browse.exists { browse.tap() }
-        // Files may show the saved card without its extension.
+        // Select the Files cell. Its filename text can be visible without accepting a tap.
         let baseName = (filename as NSString).deletingPathExtension
-        let file = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ OR label == %@", filename, baseName
+        let file = app.cells.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@ OR label == %@ OR label == %@",
+            filename + ",", filename + ",", filename, baseName
         )).firstMatch
         if file.waitForExistence(timeout: 5), file.isHittable {
             file.tap()
@@ -2131,10 +2132,18 @@ final class JournalNavigationTests: XCTestCase {
         // Files can leave a newly saved card out of Recents until its first open.
         let locations = app.buttons["Browse"].firstMatch
         if locations.isHittable && !locations.isSelected { locations.tap() }
+        // The importer can reopen inside Dear Planet even when the exporter used its parent.
+        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
+        let backInFiles = app.buttons["DOC.navBarButton.backInHistory"].firstMatch
+        if !file.isHittable && currentFolder.isHittable && backInFiles.isHittable {
+            backInFiles.tap()
+            if locations.isHittable && !locations.isSelected { locations.tap() }
+        }
         let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
         if !file.isHittable && onDevice.isHittable { onDevice.tap() }
         let appFolder = journalFilesFolder(in: app)
-        if !file.isHittable && appFolder.isHittable { appFolder.tap() }
+        if !file.waitForExistence(timeout: 5) && appFolder.isHittable { appFolder.tap() }
         let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
         guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
             return XCTFail("Could not find \(filename) in Files.\nSave picker:\n\(exportPicker)\nImport picker:\n\(app.debugDescription)")

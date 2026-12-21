@@ -21,11 +21,16 @@ COLLECTOR_RECONNECT = (
 )
 
 
-def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+def refresh_recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    """Explain what to check for a known source and refresh outcome."""
     if source == "planet_card" and status == "no_complete_observation":
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB Planet Card {where} and check the selected planet and region. "
                 "Check saved readings again once a complete Card has been collected.")
+    if source == "market" and status == "no_complete_observation":
+        where = "on its configured collector" if imported else "in the local connector"
+        return (f"Open the Starmigo market {where} and check that your home shop loads. "
+                "Use the saved reading dates until a new reading arrives.")
     if source == "web_check_in" and status == "no_personal_reading":
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB web check-in {where} and confirm the rewards page shows your personal reward status. "
@@ -53,7 +58,7 @@ def refresh_warnings(book: Journal, **observations: str | None) -> dict:
         if observed_at and datetime.fromisoformat(observed_at) >= datetime.fromisoformat(latest["finished_at"]):
             continue
         imported = bool(latest.pop("imported"))
-        action = _recovery_action(source, latest["status"], imported=imported) or (
+        action = refresh_recovery_action(source, latest["status"], imported=imported) or (
             "Check get_connection_status before retrying. Treat saved readings as dated observations."
         )
         warnings[source] = {**latest, "observed_at": observed_at, "action": action}
@@ -67,7 +72,7 @@ def saved_check_in(book: Journal) -> dict | None:
         return checkin.saved(db)
 
 
-def connection_status(directory: Path, *, include_section_dates: bool = False) -> dict:
+def connection_status(directory: Path, *, include_section_dates: bool = False, include_web_status: bool = False) -> dict:
     """Summarize private observations and separate local and upstream refresh receipts."""
     book = Journal(directory / "companion.sqlite3")
     roles = book.saved_roles() if book.path.is_file() else []
@@ -128,7 +133,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
             if attempt["status"] != "refreshed" and observed and observed >= datetime.fromisoformat(attempt["finished_at"]):
                 # Importing a fresh observation does not overwrite the receipt for an earlier failed attempt.
                 attempt["reading_after_attempt"] = True
-            elif action := _recovery_action(source, attempt["status"], imported=imported):
+            elif action := refresh_recovery_action(source, attempt["status"], imported=imported):
                 attempt["action"] = action
         signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"
                       and not attempts[source].get("reading_after_attempt")]
@@ -141,6 +146,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
             reconnect.append({"attempts": name, "sources": signed_out, "action": action})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream, **observations, "local_refresh": local,
+            **({"web_check_in_reading": web} if include_web_status and web is not None else {}),
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
             "refresh_options": refresh,
             **({"reconnect_actions": reconnect} if reconnect else {}),
@@ -181,6 +187,8 @@ def refresh_progress(before: dict[str, str], status: dict, source: str) -> dict:
                      for server, uid in (key.split("/", 1) for key in advanced)]
         else:
             calls = [{"tool": "get_web_check_in", "arguments": {}}]
+            if reading := status.get("web_check_in_reading"):
+                answer["reading"] = reading
         return {**answer, "status": "refreshed", "readings_to_open": calls}
     return {**answer, "status": "refresh_unconfirmed",
             "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}
@@ -200,7 +208,7 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
                 "action": "The collector did not receive this request. Check the collector and use dated readings."}
     deadline = asyncio.get_running_loop().time() + wait_seconds
     while True:
-        status = connection_status(directory)
+        status = connection_status(directory, include_web_status=source == "web_check_in")
         answer = refresh_progress(before, status, source)
         if answer["status"] != "refresh_unconfirmed":
             return answer

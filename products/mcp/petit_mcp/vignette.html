@@ -99,6 +99,15 @@
           if (row.short !== 0) {
             const clues = row.count?.acquisition_clues ?? (row.count?.clue ? [row.count.clue] : []);
             for (const clue of clues.slice(0, 2)) tile.append(vignetteEvidence("From the almanac", clue));
+            const vouchers = row.count?.giftarium_offer?.unit_omni_vouchers;
+            if (Number.isSafeInteger(vouchers) && vouchers > 0) {
+              tile.append(vignetteEvidence("From the almanac", `Giftarium · ${vouchers} Omni-Vouchers each`));
+            }
+            const temporaryOffer = row.count?.glenn_temporary_offer?.unit_dough;
+            if (Number.isSafeInteger(temporaryOffer) && temporaryOffer > 0) {
+              const offers = `Glenn’s Goods · ${temporaryOffer} Dough each if the offer is open. Check before finishing.`;
+              tile.append(vignetteEvidence("From the almanac", offers));
+            }
           }
           const options = recipes.get(row.item.ref) ?? [];
           if (options.length === 1) {
@@ -114,8 +123,20 @@
       const estimate = report.gathering?.shopping_estimate;
       const shopping = byId("vignette-shopping");
       const subtotal = estimate?.subtotal_dough;
-      shopping.textContent = Number.isSafeInteger(subtotal) && subtotal > 0
-        ? `${estimate.shop} · ${subtotal} Dough for the priced shortages. Check price and stock in game.` : "";
+        const prices = [];
+        if (Number.isSafeInteger(subtotal) && subtotal > 0) {
+          prices.push(`${estimate.shop} · ${subtotal} Dough for the priced shortages.`);
+        }
+        const redemption = report.gathering?.giftarium_estimate;
+        const known = redemption?.known_shortage_omni_vouchers;
+        const ifMissing = redemption?.if_unchecked_items_missing_omni_vouchers;
+        if (Number.isSafeInteger(known) && known > 0) {
+          prices.push(`Giftarium · ${known} Omni-Vouchers for recorded shortages.`);
+        }
+        if (Number.isSafeInteger(ifMissing) && ifMissing > 0) {
+          prices.push(`Giftarium · ${ifMissing} Omni-Vouchers total if the unchecked pieces are missing.`);
+        }
+        shopping.textContent = prices.length ? `${prices.join(" ")} Check price and stock in game.` : "";
       shopping.hidden = !shopping.textContent;
 
       const rules = byId("vignette-rules");

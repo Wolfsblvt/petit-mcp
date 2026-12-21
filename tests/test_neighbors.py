@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,6 +9,30 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_source_categories_compare_public_candidates_without_assigning_a_reaction(self):
+        entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster", "extra": [
+            {"label": {"eng": "Also likes"}, "value": {"eng": "Grilled dishes, Black", "deu": "Grillgerichte, Schwarz"}},
+            {"label": {"eng": "Also dislikes"}, "value": {"eng": "Drinks", "deu": "Getränke"}},
+        ]}
+        items = [
+            {"id": "recipe.1", "name": {"deu": "Grillgemüse"}, "extra": [
+                {"label": {"eng": "Dish type"}, "value": {"eng": "Grilled Dish · Simple", "deu": "Grillgericht"}}]},
+            {"id": "recipe.2", "name": {"deu": "Tee"}, "extra": [
+                {"label": {"eng": "Dish type"}, "value": {"eng": "Drink · Simple", "deu": "Getränk"}}]},
+        ]
+        with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "source": "fixture", "data": entry}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": items}) as lookup:
+            result = await server.show_neighbor_gift_comparison("aster", ["recipe.1", "recipe.2"], language="deu")
+        grill, tea = result["gifts"]["unlisted"]
+        self.assertEqual(grill["catalogue_category_matches"], {
+            "likes": [{"hint": "Grilled dishes", "trait": "dish type"}], "avoids": []})
+        self.assertEqual(tea["catalogue_category_matches"], {
+            "likes": [], "avoids": [{"hint": "Drinks", "trait": "dish type"}]})
+        self.assertEqual(result["neighbor_profile"]["facts"]["also likes"], "Grillgerichte, Schwarz")
+        self.assertIsNone(result["suggestion"])
+        self.assertIsNone(result["category_hints"])
+        lookup.assert_awaited_once_with("/entities", ids="recipe.1,recipe.2", langs="deu,eng")
+
     async def test_cooking_gifts_uses_only_exact_favorites_and_the_selected_planet(self):
         role = {"uid": "42", "server": "garden"}
         resident = {"id": "neighbor.1", "kind": "neighbor", "name": "Aster", "slug": "aster",
@@ -235,6 +259,19 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
                 with self.assertRaises(neighbors.GiftGuideUnavailable):
                     await server.what_should_i_do_next(**choices)
+
+            server.record_neighbor_visit(**role, name="Vale", visited_at=since, gift="Earlier gift")
+            server.record_neighbor_visit(**role, name="Vale", visited_at=since + timedelta(minutes=5))
+            gifting = await server.what_should_i_do_next(
+                **role, birthdays_on=day, gifted_since=since, pack_round_gifts=True)
+            route, bag = gifting["neighbor_round"], gifting["recorded_harvest"]
+            self.assertEqual(route["gifted_since"], since.isoformat())
+            self.assertEqual(route["remaining"], ["Brook"])
+            self.assertEqual(route["reported"], ["Vale"])
+            self.assertEqual([item["id"] for item in bag["round_reserve"]], ["crop.1"])
+            self.assertIn("Birthday gifts already recorded", gifting["birthday_plan"]["message"])
+            self.assertNotIn("Keep this private", str(gifting))
+            self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts(**role)], [1, 1])
 
     async def test_gift_after_count_follows_the_stack_until_recount_or_correction(self):
         counted = datetime.fromisoformat("2026-03-01T10:00:00+00:00")

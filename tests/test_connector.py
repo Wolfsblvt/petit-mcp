@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch
 from petit_mcp.connect import (CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources,
                                reserve_browser_profile, sign_in_browser)
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
-from petit_mcp.connection_status import REFRESH_SOCKET, refresh_warnings, request_collection
+from petit_mcp.connection_status import REFRESH_SOCKET, connection_status, refresh_warnings, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
@@ -244,6 +244,56 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 unchanged = await refresh_player_data("market")
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
+
+            with patch("petit_mcp.connect.refresh_once", new_callable=AsyncMock) as visit:
+                visit.return_value = {"source": "market", "status": "no_complete_observation"}
+                incomplete = await refresh_player_data("market")
+                self.assertEqual(incomplete["status"], "no_complete_observation")
+                self.assertIn("home shop loads", incomplete["action"])
+                self.assertIn("local connector", incomplete["action"])
+
+    async def test_upstream_web_refresh_returns_only_the_new_saved_account_reading(self):
+        from petit_mcp.transfer import ingest_packet, player_packet
+        with tempfile.TemporaryDirectory() as root:
+            collector = Path(root) / "collector"
+            collector.mkdir()
+            path = Path(root) / "receiver"
+            path.mkdir()
+            reading = {"observed_at": "2026-03-02T10:00:00.000000+00:00",
+                       "checked_in": False, "days_claimed": 1}
+            with Journal(collector / "companion.sqlite3").open() as db:
+                checkin.remember(db, reading)
+            packet, _ = player_packet(collector, readings_only=True)
+            with patch("petit_mcp.connection_status.socket") as transport:
+                sender = transport.socket.return_value.__enter__.return_value
+                sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
+                ready = await request_collection(path, "web_check_in", wait_seconds=0)
+                unchanged = await request_collection(path, "web_check_in", wait_seconds=0)
+            self.assertEqual(ready["status"], "refreshed")
+            self.assertEqual(ready["reading"], reading)
+            self.assertEqual(ready["observed_at"], {"web_check_in": reading["observed_at"]})
+            self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            self.assertNotIn("reading", unchanged)
+            self.assertNotIn("web_check_in_reading", connection_status(path))
+
+    async def test_local_web_refresh_requires_the_reading_to_reach_the_journal(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            reading = {"observed_at": "2026-03-02T10:00:00.000000+00:00",
+                       "checked_in": True, "days_claimed": 2}
+            receipt = {"status": "refreshed", "reading": reading}
+
+            async def visit(directory, channel, source):
+                with Journal(directory / "companion.sqlite3").open() as db:
+                    checkin.remember(db, reading)
+                return receipt.copy()
+
+            with patch.dict(os.environ, {"PETIT_STATE_DIR": root}), patch("petit_mcp.connect.refresh_once", side_effect=visit):
+                ready = await refresh_player_data("web_check_in")
+                duplicate = await refresh_player_data("web_check_in")
+        self.assertEqual(ready["reading"], reading)
+        self.assertEqual(duplicate["status"], "refresh_unconfirmed")
+        self.assertNotIn("reading", duplicate)
 
     async def test_current_upstream_attempt_explains_an_unconfirmed_refresh(self):
         from petit_mcp.transfer import ingest_packet
@@ -475,6 +525,18 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 recovered = get_connection_status()
             self.assertTrue(recovered["collector_refresh"]["web_check_in"]["reading_after_attempt"])
             self.assertNotIn("reconnect_actions", recovered)
+
+            packet["collector_refresh"]["market"] = {
+                "status": "no_complete_observation", "finished_at": "2026-03-02T10:05:00Z"}
+            ingest_packet(packet, path, from_pipe=True)
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                incomplete = get_connection_status()
+            market = incomplete["collector_refresh"]["market"]
+            self.assertEqual(market["status"], "no_complete_observation")
+            self.assertIn("home shop loads", market["action"])
+            warnings = refresh_warnings(book, market="2026-03-01T10:00:00Z")
+            self.assertEqual(warnings["refresh_warnings"]["market"]["action"], market["action"])
+            self.assertNotIn("reconnect_actions", incomplete)
 
     def test_new_market_board_does_not_confirm_personal_shop_reconnect(self):
         from petit_mcp.transfer import ingest_packet

@@ -171,17 +171,22 @@
       return start;
     }
     function roundToday(role) {
-      choose("today’s Neighbor round", {...role, visits_since: localMidnight().toISOString()}, byId("round"));
+      choose("today’s Neighbor round", {...role, ...roundStartArgs(localMidnight().toISOString())}, byId("round"));
+    }
+    function roundStartArgs(since, giftsOnly = Boolean(toolArguments?.gifted_since)) {
+      if (giftsOnly) return {visits_since: null, gifted_since: since};
+      return {...(toolArguments?.gifted_since ? {gifted_since: null} : {}), visits_since: since};
     }
     document.getElementById("apply-round").addEventListener("click", () => {
       if (!roundStart.reportValidity()) return;
       // Keep seconds and the original offset when reapplying a round supplied by the assistant.
-      const unchanged = toolArguments.visits_since && roundStart.value === roundStart.defaultValue;
-      const start = unchanged ? toolArguments.visits_since : new Date(roundStart.value).toISOString();
-      choose("your Neighbor round", {visits_since: start}, byId("round"));
+      const currentStart = toolArguments.gifted_since ?? toolArguments.visits_since;
+      const unchanged = currentStart && roundStart.value === roundStart.defaultValue;
+      const start = unchanged ? currentStart : new Date(roundStart.value).toISOString();
+      choose("your Neighbor round", roundStartArgs(start), byId("round"));
     });
     document.getElementById("clear-round").addEventListener("click", () => {
-      choose("all Neighbors", {visits_since: null});
+      choose("all Neighbors", roundStartArgs(null));
     });
     function categoryClues(hints) {
       if (!hints) return "";
@@ -210,10 +215,10 @@
       return [alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
-    function packRoundButton(role, since, packed) {
+    function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since)) {
       const button = element("button", packed ? "Stop packing round gifts" : "Pack gifts and price surplus", "goal-choice");
       button.type = "button";
-      button.onclick = () => choose("your bag", {...role, visits_since: since, pack_round_gifts: !packed});
+      button.onclick = () => choose("your bag", {...role, ...roundStartArgs(since, giftsOnly), pack_round_gifts: !packed});
       return button;
     }
 
@@ -231,7 +236,8 @@
       button.addEventListener("click", () => {
         pack.remove();
         feedback.textContent = "Checking gifts…";
-        const args = {...role, candidates: names, since, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
+        const cutoff = toolArguments.gifted_since ? {gifted_since: since} : {since};
+        const args = {...role, candidates: names, ...cutoff, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
         callCardTool("plan_neighbor_gift_round", args, data => {
           for (const hint of list.querySelectorAll(".gift-hint")) hint.remove();
           if (!data || !Array.isArray(data.suggestions)) {
@@ -294,6 +300,11 @@
               list.append(row);
             }
             result.append(list);
+            if (data.gift_status === "planned" && waiting.some(stop => stop.gift) && !toolArguments.harvest && !toolArguments.crop) {
+              const pack = packRoundButton(role, since, false, true);
+              pack.textContent = "Pack remaining gifts and price surplus";
+              result.append(pack);
+            }
           }
           if (given.length) result.append(element("p", "Gifts recorded · " + given.map(row => row.name).join(", "), "source"));
           result.append(element("p", "Based on your reports since " + seenAt(since) +
@@ -311,7 +322,8 @@
       panel.hidden = !editable && !plan;
       panel.querySelector("fieldset").hidden = !editable;
       panel.open = false;
-      const since = toolArguments?.visits_since ?? plan?.since;
+      const giftsOnly = Boolean(plan?.gifted_since ?? toolArguments?.gifted_since);
+      const since = toolArguments?.gifted_since ?? plan?.gifted_since ?? toolArguments?.visits_since ?? plan?.since;
       const start = since ? new Date(since) : new Date();
       const today = byId("round-today");
       today.hidden = !editable || !role;
@@ -321,6 +333,7 @@
       roundStart.value = roundStart.defaultValue;
       const summary = panel.querySelector("summary");
       if (!since) summary.textContent = "Plan a Neighbor round";
+      else if (giftsOnly) summary.textContent = "Gift round";
       else if (start.getTime() === localMidnight().getTime()) summary.textContent = "Today’s round";
       else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
@@ -332,7 +345,8 @@
           list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "") + favor));
         }
         if (list.childElementCount) stops.append(list);
-        else stops.append(element("p", plan.reported.length ? "Every named stop has a visit report." : "No named stops yet."));
+        else stops.append(element("p", plan.reported.length
+          ? (giftsOnly ? "Every named stop has a gift report." : "Every named stop has a visit report.") : "No named stops yet."));
         if (plan.lowest_favor_first) {
           stops.append(element("p", (plan.birthdays.length ? "Birthdays first, then lowest favor." : "Lowest favor first.") +
             " Unknown levels come last.", "source"));
@@ -340,7 +354,7 @@
         if (editable && role && since && (plan.lowest_favor_first || (plan.favor_levels && plan.remaining.length > 1))) {
           const order = element("button", plan.lowest_favor_first ? "Use visit history" : "Lowest favor first", "goal-choice");
           order.type = "button";
-          order.onclick = () => choose("your Neighbor round", {...role, visits_since: since,
+          order.onclick = () => choose("your Neighbor round", {...role, ...roundStartArgs(since, giftsOnly),
             lowest_favor_first: !plan.lowest_favor_first}, byId("round"));
           stops.append(order);
         }
@@ -355,7 +369,7 @@
             " stops before cooking and selling. Confirm eligibility in game.", "source"));
           if (editable && role && since) {
             const actions = element("div", "", "options");
-            actions.append(packRoundButton(role, since, true));
+            actions.append(packRoundButton(role, since, true, giftsOnly));
             stops.append(actions);
             if (plan.birthdays.length) stops.append(element("p", "Birthday gifts stay in the birthday plan.", "source"));
           }
@@ -364,24 +378,26 @@
           else stops.append(element("p", "Ask your assistant to check gifts for up to 100 stops at a time.", "source"));
         }
         const namedStops = [...new Set([...plan.remaining, ...plan.reported])];
-        if (editable && role && since && plan.reported.length && namedStops.length <= 100) {
+        if (!giftsOnly && editable && role && since && plan.reported.length && namedStops.length <= 100) {
           stops.append(dailyGiftPreview(role, namedStops, since));
         }
-        if (plan.reported.length) stops.append(element("p", "Recorded this round · " + plan.reported.join(", ")));
+        if (plan.reported.length) stops.append(element("p", (giftsOnly ? "Gifts recorded · " : "Recorded this round · ") + plan.reported.join(", ")));
         if (plan.unnamed_rows) stops.append(element("p", "Unnamed residents · " + plan.unnamed_rows));
         const date = plan.roster_observed_at ? " · " + new Date(plan.roster_observed_at).toLocaleString() : "";
         stops.append(element("p", "Based on " + plan.candidate_source + date + ". Check who’s here in game.", "source"));
       }
       byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone +
-        " time. Today starts at local midnight. Pick a different start to skip visits recorded since then, including birthdays. Your assistant receives the start time. Your journal stays unchanged.";
+        " time. Today starts at local midnight. Pick a different start to skip " +
+        (giftsOnly ? "gifts" : "visits") + " recorded since then, including birthdays. Your assistant receives the start time. Your journal stays unchanged.";
       byId("clear-round").hidden = !since;
     }
     const birthdayDate = document.getElementById("birthday-date");
     document.getElementById("check-birthdays").addEventListener("click", () => {
       if (!birthdayDate.reportValidity()) return;
       const options = {birthdays_on: birthdayDate.value};
-      if (toolArguments?.birthdays_on && toolArguments.birthdays_on !== birthdayDate.value && toolArguments.visits_since) {
-        options.visits_since = null;
+      if (toolArguments?.birthdays_on && toolArguments.birthdays_on !== birthdayDate.value &&
+          (toolArguments.visits_since || toolArguments.gifted_since)) {
+        Object.assign(options, roundStartArgs(null));
       }
       choose("birthday visits", options);
     });
@@ -431,9 +447,11 @@
       const stops = byId("birthday-stops");
       stops.replaceChildren();
       const names = plan?.suggestions ?? [];
-      if (toolArguments?.visits_since && editable) {
+      if ((toolArguments?.visits_since || toolArguments?.gifted_since) && editable) {
         const note = toolArguments.birthdays_on ? " Changing the date removes this filter." : "";
-        stops.append(element("p", "Skipping visits recorded since " + toolArguments.visits_since + "." + note, "source"));
+        const activity = toolArguments.gifted_since ? "gifts" : "visits";
+        const since = toolArguments.gifted_since ?? toolArguments.visits_since;
+        stops.append(element("p", "Skipping " + activity + " recorded since " + since + "." + note, "source"));
       }
       if (names.length) {
         const list = element("ul", "");

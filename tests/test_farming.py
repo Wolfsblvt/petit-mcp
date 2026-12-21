@@ -18,6 +18,13 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
                 {"crop": wheat, "variant": [aqua], "color": {"eng": "Green", "deu": "Grün"}, "base": 0, "boosted": 40},
                 {"crop": wheat, "variant": [red], "color": "Red", "base": 30, "boosted": 40}]},
             {"id": "fertilizers", "rows": [{"level": 3, "fertilizer": [fertilizer]}]},
+            {"id": "yield", "rows": [
+                {"crops": {"eng": "Wheat, Rice"}, "points": 50,
+                 "effect": {"eng": "More produce", "deu": "Mehr Ertrag"}},
+                {"crops": {"eng": "Tomato"}, "points": 100, "effect": "Other crop"}]},
+            {"id": "pests", "rows": [
+                {"crops": {"eng": "Wheat, Rice"}, "points": 15, "chance": 0},
+                {"crops": {"eng": "Tomato"}, "points": 15, "chance": 10.0}]},
             {"id": "composter-materials", "rows": [
                 {"material": {"eng": "Grass", "deu": "Gras"}, "adds": {"eng": "Yield", "deu": "Ertrag"},
                  "favors": [fertilizer]},
@@ -39,6 +46,8 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["crop"]["name"], "Weizen")
         self.assertEqual(answer["crop"]["seeds"], [{"name": "Wheat Seed"}])
         self.assertEqual(answer["crop"]["listed_seed_purchase_limit"], 20)
+        self.assertEqual(answer["crop"]["yield_steps"], [{"yield_points": 50, "effect": "Mehr Ertrag"}])
+        self.assertEqual(answer["crop"]["pest_risk_steps"], [{"pest_points": 15, "chance_percent": 0}])
         harvest, = answer["crop"]["harvest_reference"]
         self.assertEqual(harvest["item"]["ref"], "forage.10")
         self.assertEqual(harvest["base_sell_dough"], 225)
@@ -83,6 +92,7 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((earlier["target"]["skill_status"], earlier["care_now"]), ("higher_level_needed", []))
             fresh = await farming.plan("private plot name", "stunted", 3, False, True, "eng")
             self.assertEqual(fresh["crop"]["status"], "choose_crop")
+            self.assertNotIn("yield_steps", fresh["crop"])
             self.assertEqual(fresh["next_listed_skill_level"]["unlocked_items"], [])
             self.assertEqual(fresh["care_now"], [])
             self.assertEqual([row["required_skill"] for row in fresh["fertilizers_at_reported_skill"]], [3])

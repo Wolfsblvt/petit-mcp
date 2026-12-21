@@ -1277,7 +1277,9 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
                             include_crafting: bool = False) -> dict[str, Any]:
         """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources.
-        For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+        For missing furniture, use its acquisition clue. Giftarium budgets separate recorded shortages from the cost if
+        unchecked pieces are missing. Check temporary Glenn's Goods offers in game before finishing. Set include_crafting
+        to find exact recipes and compare their
         materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
         On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()
@@ -1333,14 +1335,17 @@ def application(settings: CommunitySettings, keys=None):
                                      islet_outing: hunting.MuseumOuting | None = None,
                                      planet: PlanetRole | None = None) -> dict[str, Any]:
         """Combine Omni-Gallery reports for one planet. Keep unknown dates and conflicting reports unconfirmed.
-        Pass planet to check its saved bag for undonated creatures. Use islet_outing for in-game catch conditions.
+        Pass planet to check its saved bag and bring saved positive counts first. Use islet_outing for in-game
+        catch conditions. Check unclear counts before hunting.
         This comparison does not save anything."""
         player = player_subject() if planet is not None else None
-        plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
+        plan = await hunting.museum_donations(reports, language)
         if planet is not None:
             records = await journal.ingredient_counts(player, planet.uid, planet.server)
             gifts = visits.GiftReports(await journal.gift_times(player, planet.uid, planet.server))
             plan["bag"] = hunting.museum_bag(plan, planet, records, gifts)
+        if islet_outing is not None:
+            await hunting.include_museum_outing(plan, islet_outing, language)
         return {**plan, "reports_compared": len(reports)}
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -1865,7 +1870,8 @@ def application(settings: CommunitySettings, keys=None):
                                     reserve_goal_ids: list[GoalId] | None = None,
                                     pack_round_gifts: bool = False,
                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
-                                    lowest_favor_first: bool = False) -> WorkspacePlayPlan:
+                                    lowest_favor_first: bool = False,
+                                    gifted_since: AwareDatetime | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
@@ -1889,7 +1895,8 @@ def application(settings: CommunitySettings, keys=None):
         recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
         Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
-        Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
+        For a gift task, give gifted_since instead of visits_since to skip only gifts reported since that time.
+        Set pack_round_gifts with either start time to set aside gifts before cooking and pricing the recorded bag.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
         Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour.
@@ -1921,13 +1928,16 @@ def application(settings: CommunitySettings, keys=None):
         gift_times = {}
         if records and (pricing_bag or birthdays_on is not None):
             gift_times = await journal.gift_times(player, roles[0]["uid"], roles[0]["server"])
-        roster, latest = {}, []
+        roster, latest, gift_reports = {}, [], None
         if len(roles) == 1:
-            roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
-            latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
+            role = roles[0]
+            roster = await journal.roster(player, role["uid"], role["server"])
+            latest = await journal.latest_visits(player, role["uid"], role["server"])
+            if gifted_since is not None:
+                gift_reports = await journal.gifted_neighbors_since(player, role["uid"], role["server"], gifted_since)
         birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
             roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
-            lowest_favor_first=lowest_favor_first)
+            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
