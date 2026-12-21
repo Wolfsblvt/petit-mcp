@@ -245,6 +245,13 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(unchanged["status"], "refresh_unconfirmed")
                 self.assertEqual(unchanged["updated"], [])
 
+            with patch("petit_mcp.connect.refresh_once", new_callable=AsyncMock) as visit:
+                visit.return_value = {"source": "market", "status": "no_complete_observation"}
+                incomplete = await refresh_player_data("market")
+                self.assertEqual(incomplete["status"], "no_complete_observation")
+                self.assertIn("home shop loads", incomplete["action"])
+                self.assertIn("local connector", incomplete["action"])
+
     async def test_current_upstream_attempt_explains_an_unconfirmed_refresh(self):
         from petit_mcp.transfer import ingest_packet
         with tempfile.TemporaryDirectory() as root:

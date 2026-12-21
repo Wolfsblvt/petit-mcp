@@ -21,8 +21,8 @@ from pydantic import AwareDatetime, Field, StrictBool
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
-from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
-                                request_collection, saved_check_in)
+from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress,
+                                refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
@@ -269,10 +269,10 @@ async def _refresh_in_browser(directory: Path, source: str) -> dict:
         return result
     actions = {"not_connected": "Use petit-connect on the collector host.",
                "browser_unavailable": "Check the dedicated browser installation and close an open connector window.",
-               "browser_extra_required": "Install this package with its browser extra.",
-               "no_complete_observation": "Reopen the connector and check sign-in and role selection."}
-    if result["status"] in actions:
-        return {**result, "action": actions[result["status"]]}
+               "browser_extra_required": "Install this package with its browser extra."}
+    action = actions.get(result["status"]) or refresh_recovery_action(source, result["status"])
+    if action:
+        return {**result, "action": action}
     return {**result, "read_with": reader}
 
 
