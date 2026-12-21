@@ -724,15 +724,18 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
                                   cookware: recipes.Cookware | None = None, language: Language = "eng",
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                   ingredient_id: recipes.IngredientId | None = None,
-                                  category: recipes.DishCategory | None = None) -> dict[str, Any]:
+                                  category: recipes.DishCategory | None = None,
+                                  learned_only: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-    Optionally filter by category or a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+    Set learned_only when asked for recipes already marked discovered in this planet's journal.
+    Optionally filter by category or a forage ingredient ID. Follow next_offset with the same filters. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
     book = journal()
     return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, reports=visits.GiftReports(book.gift_times(uid, server)))
+                                   category=category, reports=visits.GiftReports(book.gift_times(uid, server)),
+                                   learned_only=learned_only)
 
 
 @mcp.tool(annotations=READ_SOURCE)
