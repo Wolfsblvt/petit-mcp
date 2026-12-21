@@ -28,7 +28,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import community_pages
+from . import community_events, community_pages
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -92,6 +92,9 @@ class PlayerTokenVerifier:
     async def verify_token(self, token: str) -> AccessToken | None:
         try:
             claims = await asyncio.to_thread(self.decode, token)
+        except jwt.PyJWKClientConnectionError:
+            community_events.emit("oauth.signing_keys", "unavailable")
+            return None
         except (ValueError, jwt.PyJWTError):
             return None
         if not claims or not all(isinstance(claims[k], str) and claims[k] for k in ("sub", "scope", "client_id")):
@@ -153,8 +156,12 @@ def player_subject(*, write: bool = False) -> str:
     """Only take the workspace identity from the SDK's verified request context."""
     token = get_access_token()
     if not token or not token.subject or READ not in token.scopes:
+        community_events.emit("workspace.authorization", "denied", reason="read_scope_required")
         raise PermissionError("Authorize player read access.")
     if write and WRITE not in token.scopes:
+        context = community_events.request_context.get()
+        owner = workspace_id(context[1], token.subject) if context else None
+        community_events.emit("workspace.authorization", "denied", workspace=owner, reason="write_scope_required")
         raise PermissionError("Authorize planet.write to change your companion plans.")
     return token.subject
 
@@ -188,7 +195,8 @@ class CommunityJournal:
         try:
             async with await psycopg.AsyncConnection.connect(self.settings.database, row_factory=dict_row) as conn:
                 yield conn
-        except psycopg.Error:
+        except psycopg.Error as error:
+            community_events.emit("database.operation", "unavailable", error_type=type(error).__name__)
             raise RuntimeError("The community journal is temporarily unavailable.") from None
 
     async def prepare(self):
@@ -1412,15 +1420,25 @@ def application(settings: CommunitySettings, keys=None):
     async def export_workspace_data() -> dict:
         """Export workspace records, including journal text, picture references, notes and visit codes.
         For original picture bytes use open_journal_picture before clearing the workspace."""
-        return await journal.workspace_data(player_subject(), include_records=True)
+        player = player_subject()
+        result = await journal.workspace_data(player, include_records=True)
+        community_events.emit("workspace.export", "success", workspace=workspace_id(settings.issuer, player))
+        return result
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def clear_workspace_data(expected_workspace: str, reviewed_revision: str) -> dict:
         """Permanently remove reviewed hosted data. Show get_workspace(include_data_summary=true) and obtain the player's explicit confirmation first."""
         player = player_subject(write=True)
-        if expected_workspace != workspace_id(settings.issuer, player):
+        owner = workspace_id(settings.issuer, player)
+        if expected_workspace != owner:
+            community_events.emit("workspace.clear", "denied", workspace=owner, reason="workspace_mismatch")
             raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
-        return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        result = await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        if result["status"] == "cleared_reviewed_data":
+            community_events.emit("workspace.clear", "success", workspace=owner)
+        else:
+            community_events.emit("workspace.clear", "rejected", workspace=owner, reason="workspace_changed")
+        return result
 
     @app.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
     async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
@@ -2192,15 +2210,18 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
     async def desktop_collector(request):
         return JSONResponse(collector, headers={"Cache-Control": "public, max-age=3600"})
     app.router.routes.append(Route(DOCUMENT_PATH, desktop_collector, methods=["GET"]))
+    app.add_middleware(community_events.RequestEvents, issuer=settings.issuer)
     return app
 
 
 def main():
+    community_events.configure()
     try:
         settings = CommunitySettings(*(os.environ[k] for k in (
             "PETIT_OAUTH_ISSUER", "PETIT_OAUTH_JWKS", "PETIT_PUBLIC_URL", "PETIT_DATABASE_URL")),
             offline_access=os.environ.get("PETIT_OIDC_OFFLINE_ACCESS") == "1")
         asyncio.run(CommunityJournal(settings).prepare())
+        community_events.emit("database.prepared", "success")
     except (KeyError, ValueError, ImportError):
         raise SystemExit("Install the community extra and configure the OAuth issuer, JWKS, resource and PostgreSQL.") from None
     uvicorn.run(application(settings), host="127.0.0.1", port=int(os.environ.get("PETIT_PORT", "8187")),

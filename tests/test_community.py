@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ import jwt
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
+from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application, workspace_id
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -71,6 +72,67 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    async def test_denials_record_safe_correlated_operational_events(self):
+        player = "private-fixture-subject"
+        access = self.token(player, READ)
+        with self.assertLogs("petit_mcp.community.events") as captured:
+            async with self.running():
+                response = await self.http.post("/mcp", json={})
+                self.assertEqual(response.status_code, 401)
+                result = await self.call(access, "save_goal", {"id": "garden", "title": "private fixture title"})
+                self.assertTrue(result["isError"])
+
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        denied = next(event for event in events if event["event"] == "http.authorization")
+        scope = next(event for event in events if event["event"] == "workspace.authorization")
+        self.assertEqual(denied["http_status"], 401)
+        self.assertEqual(scope["reason"], "write_scope_required")
+        self.assertEqual(scope["workspace_id"], workspace_id(self.settings.issuer, player))
+        self.assertTrue(denied["request_id"])
+        self.assertTrue(scope["request_id"])
+        self.assertNotEqual(denied["request_id"], scope["request_id"])
+        for private in (player, access, "private fixture title", "player@example.test"):
+            self.assertNotIn(private, str(events))
+
+    @unittest.skipUnless(find_spec("psycopg"), "requires the community extra")
+    async def test_database_failure_event_omits_provider_message(self):
+        import psycopg
+
+        with patch("psycopg.AsyncConnection.connect", side_effect=psycopg.OperationalError("private database detail")):
+            with self.assertLogs("petit_mcp.community.events") as captured:
+                with self.assertRaisesRegex(RuntimeError, "temporarily unavailable"):
+                    async with CommunityJournal(self.settings).connect():
+                        self.fail("Unavailable connection should not yield")
+
+        event = json.loads(captured.records[0].getMessage())
+        self.assertEqual(event["event"], "database.operation")
+        self.assertEqual(event["outcome"], "unavailable")
+        self.assertEqual(event["error_type"], "OperationalError")
+        self.assertNotIn("private database detail", captured.output[0])
+
+    async def test_workspace_export_and_clear_report_confirmed_outcomes(self):
+        player = "private-fixture-subject"
+        owner = workspace_id(self.settings.issuer, player)
+        access = self.token(player, f"{READ} {WRITE}")
+        revision = "private-fixture-revision"
+        results = [{"records": {"note": "private fixture note"}}, {"status": "workspace_changed"},
+                   {"status": "cleared_reviewed_data"}]
+        with patch.object(CommunityJournal, "workspace_data", side_effect=results):
+            with self.assertLogs("petit_mcp.community.events") as captured:
+                async with self.running():
+                    await self.call(access, "export_workspace_data")
+                    await self.call(access, "clear_workspace_data", {"expected_workspace": "other-workspace", "reviewed_revision": revision})
+                    for _ in range(2):
+                        await self.call(access, "clear_workspace_data", {"expected_workspace": owner, "reviewed_revision": revision})
+
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertEqual([(event["event"], event["outcome"]) for event in events],
+                         [("workspace.export", "success"), ("workspace.clear", "denied"),
+                          ("workspace.clear", "rejected"), ("workspace.clear", "success")])
+        self.assertTrue(all(event["workspace_id"] == owner for event in events))
+        for private in (player, revision, "private fixture note", "other-workspace"):
+            self.assertNotIn(private, str(events))
 
     async def test_discovery_and_optional_write_consent(self):
         async with self.running():
