@@ -43,6 +43,39 @@ def _cookware_guidance(cookware) -> dict:
     }}
 
 
+async def _include_recipe_teachers(locked: list[dict], language: str) -> dict:
+    """Match public Secret Recipe labels without passing any player book contents to the catalogue."""
+    guide = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
+    residents = guide.pop("data", None)
+    if guide["status"] != "ok":
+        return guide
+    if not isinstance(residents, list):
+        return {**guide, "status": "source_schema_changed"}
+    teachers = {}
+    for resident in residents:
+        if not isinstance(resident, dict) or resident.get("kind") != "neighbor" or not resident.get("id"):
+            continue
+        fields = resident.get("extra")
+        if not isinstance(fields, list):
+            continue
+        teacher = catalogue.item_summary(resident, language)
+        for field in fields:
+            if not isinstance(field, dict) or localized(field.get("label"), "eng") != "Secret Recipe":
+                continue
+            title = localized(field.get("value"), language)
+            if not title:
+                continue
+            prefix, sep, remainder = title.partition(":")
+            if sep and catalogue.name_key(prefix) == catalogue.name_key(localized(field.get("label"), language)):
+                title = remainder.strip()
+            teachers.setdefault(catalogue.name_key(title), {})[teacher["id"]] = teacher
+    for row in locked:
+        if matches := teachers.get(catalogue.name_key(row["name"])):
+            row["listed_recipe_teachers"] = list(matches.values())
+    return {**guide, "coverage": "Exact titles listed under a Neighbor’s Secret Recipe. Check their event in game for the unlock. "
+                                "An absent match leaves the source unknown."}
+
+
 async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bool = False) -> dict:
     """Resolve visible recipe labels and retain conflicting marks without writing collection state."""
     result = await catalogue.match_names(list(marks), language, kind="recipe")
@@ -71,6 +104,9 @@ async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bo
             if unlock := dish.get("cookware_unlock"):
                 locked[dish["recipe_id"]]["cookware_unlock"] = unlock
         result["cooking_reference"] = reference
+        without_level = [row for row in locked.values() if row.get("listed_cooking", {}).get("chef_level") is None]
+        if without_level:
+            result["recipe_teacher_reference"] = await _include_recipe_teachers(without_level, language)
     return {**result, "recipes": list(by_id.values()), "learned_entries_to_review": discovered,
             "coverage": "Only the supplied marks are compared. An unshown or unclear recipe may already be learned. "
                         "A locked mark does not make the dish a wanted entry. This comparison saves nothing."}

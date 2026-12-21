@@ -9,6 +9,30 @@ from petit_mcp import recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_locked_recipe_book_lists_the_neighbor_teacher_for_an_exact_translated_title(self):
+        tea = {"id": "recipe.1", "kind": "recipe", "slug": "sample-tea", "name": "Beispieltee"}
+        table = {"sections": [{"id": "dishes", "rows": [{
+            "dish": [{"ref": "recipe.1", "name": {"deu": "Beispieltee"}}],
+            "category": {"eng": "Secret", "deu": "Geheim"},
+        }]}]}
+        teacher = {"id": "neighbor.1", "kind": "neighbor", "slug": "sample-vale", "name": {"deu": "Vale"},
+                   "extra": [{"label": {"eng": "Secret Recipe", "deu": "Geheimrezept"},
+                              "value": {"deu": "Geheimrezept: Beispieltee", "eng": "Sample Tea"}}]}
+        sources = {"/search-index": [tea], "/datasets/cooking": table, "/neighbor": [teacher]}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
+                "status": "ok", "source": "fixture", "data": sources[path]}) as fetch:
+            _, answer = await server.mcp.call_tool("compare_recipe_book", {
+                "marks": {"Beispieltee": "locked"}, "language": "deu", "include_unlocks": True})
+
+        locked, = answer["recipes"]
+        self.assertEqual(locked["reported_state"], "locked")
+        self.assertIsNone(locked["listed_cooking"]["chef_level"])
+        self.assertEqual([row["name"] for row in locked["listed_recipe_teachers"]], ["Vale"])
+        self.assertEqual(answer["recipe_teacher_reference"]["source"], "fixture")
+        self.assertEqual(fetch.await_args_list[-1].args, ("/neighbor",))
+        self.assertEqual(fetch.await_args_list[-1].kwargs, {"langs": "deu,eng"})
+
     async def test_recipe_plan_finds_a_localized_appliance_without_guessing_an_unlock_level(self):
         dish = {"kind": "recipe", "name": {"deu": "Beispielgericht"},
                 "dish": {"cookware": {"deu": "Entsafter", "eng": "Blender"}}}
