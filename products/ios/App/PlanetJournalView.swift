@@ -91,6 +91,7 @@ struct PlanetJournalView: View {
     private let phoneDockInset: CGFloat = 16
     private let phoneDockPlanetTarget: CGFloat = 48
     private let phoneDockPlanetSize: CGFloat = 40
+    private let phoneTodayOpenDistance: CGFloat = 72
     @GestureState private var todayPull: CGFloat = 0
     @GestureState private var todayClosePull: CGFloat = 0
 
@@ -1484,6 +1485,12 @@ struct PlanetJournalView: View {
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
                 } else if firstEvening {
                     VStack(alignment: .leading, spacing: 8) {
+                        if openingHeight != nil {
+                            Capsule().fill(.white.opacity(todayPull >= phoneTodayOpenDistance ? 0.9 : 0.45))
+                                .frame(width: 32, height: 4)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityHidden(true)
+                        }
                         Text("Which little world is yours?")
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
@@ -1511,6 +1518,8 @@ struct PlanetJournalView: View {
                     }
                     .padding(12)
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
+                    .contentShape(RoundedRectangle(cornerRadius: 18))
+                    .simultaneousGesture(pullOpenToday(enabled: openingHeight != nil), including: openingHeight == nil ? .none : .all)
                 } else if let initial {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
@@ -1561,11 +1570,10 @@ struct PlanetJournalView: View {
     }
 
     private func compactOrbitRooms(selected: BookRoom? = nil) -> some View {
-        let openDistance: CGFloat = 72
         let shape = RoundedRectangle(cornerRadius: 28)
         let rooms = VStack(spacing: 0) {
             if selected == nil {
-                Capsule().fill(.white.opacity(todayPull >= openDistance ? 0.9 : 0.45))
+                Capsule().fill(.white.opacity(todayPull >= phoneTodayOpenDistance ? 0.9 : 0.45))
                     .frame(width: 32, height: 4).frame(height: 12)
                     .accessibilityHidden(true)
             }
@@ -1601,17 +1609,21 @@ struct PlanetJournalView: View {
         }
         .offset(y: reduceMotion ? 0 : -min(todayPull * 0.25, 18))
         .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 14)
+        .simultaneousGesture(pullOpenToday(enabled: selected == nil))
+    }
+
+    private func pullOpenToday(enabled: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 14)
             .updating($todayPull) { value, state, _ in
                 let rise = -value.translation.height
-                state = selected == nil && !loading && !importing && rise > abs(value.translation.width) ? rise : 0
+                state = enabled && !loading && !importing && rise > abs(value.translation.width) ? rise : 0
             }
             .onEnded { value in
                 let rise = -value.translation.height
-                if selected == nil, !loading, !importing, rise >= openDistance, rise > abs(value.translation.width) {
+                if enabled, !loading, !importing, rise >= phoneTodayOpenDistance, rise > abs(value.translation.width) {
                     setPhoneRoom(.today)
                 }
-            })
+            }
     }
 
     private func reloadPictures() {

@@ -317,10 +317,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask Sprout"].exists)
     }
 
-    func testPullOrbitRoomsUpOpensTodayAndKeepsTheTodayButton() throws {
+    func testPullOpeningCardUpOpensTodayAndKeepsTheTodayButton() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
 
         let today = app.buttons["Today"].firstMatch
@@ -332,7 +334,9 @@ final class JournalNavigationTests: XCTestCase {
         cover.name = "Orbit before opening Today"
         cover.lifetime = .keepAlways
         add(cover)
-        let start = today.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let invitation = app.staticTexts["Which little world is yours?"]
+        XCTAssertTrue(invitation.isHittable, app.debugDescription)
+        let start = invitation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -116)))
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
