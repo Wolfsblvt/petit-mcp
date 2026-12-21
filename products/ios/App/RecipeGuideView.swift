@@ -481,15 +481,20 @@ private struct CookingIngredientPicker: View {
     }
 }
 
+private enum CookingField: Hashable {
+    case level, effect
+}
+
 private struct CookingFilters: View {
     @Binding var level: String
     @Binding var station: String
     @Binding var ingredient: CookingIngredient?
+    @Binding var mealEffect: String
     let sample: Bool
-    let editing: FocusState<Bool>.Binding
+    let editing: FocusState<CookingField?>.Binding
 
     var body: some View {
-        TextField("Chef Level (optional)", text: $level).keyboardType(.numberPad).focused(editing)
+        TextField("Chef Level (optional)", text: $level).keyboardType(.numberPad).focused(editing, equals: .level)
         Picker("Cookware", selection: $station) {
             Text("Any").tag("")
             ForEach(["Cooking Pot", "Oven", "Blender"], id: \.self) { Text($0).tag($0) }
@@ -500,6 +505,9 @@ private struct CookingFilters: View {
             LabeledContent("Ingredient", value: ingredient?.name ?? "Any")
         }
         .accessibilityIdentifier("choose-cooking-ingredient")
+        if !sample {
+            TextField("Meal effect (optional)", text: $mealEffect).focused(editing, equals: .effect)
+        }
         if !level.isEmpty && (Int(level) ?? 0) <= 0 {
             Text("Enter a positive whole number or leave the level empty.")
         }
@@ -516,16 +524,18 @@ struct DishDiscoveryView: View {
     @State private var ingredient: CookingIngredient?
     @State private var level = ""
     @State private var station = ""
+    @State private var mealEffect = ""
     @State private var failure: String?
     @State private var attempt = 0
     @State private var saving = false
     @State private var found: CollectionNote?
-    @FocusState private var editing: Bool
+    @FocusState private var editing: CookingField?
 
     var body: some View {
         List {
             Section {
-                CookingFilters(level: $level, station: $station, ingredient: $ingredient, sample: sample, editing: $editing)
+                CookingFilters(level: $level, station: $station, ingredient: $ingredient, mealEffect: $mealEffect,
+                               sample: sample, editing: $editing)
             } footer: {
                 Text(sample ? "Try the sample dishes offline. Changes stay with the sample planet."
                             : "Miracle Parade recipes matched by name to this planet’s Dishes notes. Unrecorded dishes may already be known in game.")
@@ -543,7 +553,7 @@ struct DishDiscoveryView: View {
                 }
                 if level.isEmpty || (Int(level) ?? 0) > 0 {
                     let ideas = table.ideas(in: plan, chefLevel: Int(level), cookware: station.isEmpty ? nil : station,
-                                            ingredient: ingredient)
+                                            ingredient: ingredient, mealEffect: mealEffect)
                     Section("Dishes to try · \(ideas.count)") {
                         if ideas.isEmpty { Text("No more dishes to suggest with these filters.") }
                         ForEach(ideas) { idea in row(idea) }
@@ -569,6 +579,9 @@ struct DishDiscoveryView: View {
     private func row(_ idea: DishGuide.Idea) -> some View {
         DisclosureGroup {
             if let note = idea.entry?.note, !note.isEmpty { Text(note) }
+            ForEach(idea.dish.mealEffects.indices, id: \.self) { index in
+                Text(idea.dish.mealEffects[index].report).font(.footnote)
+            }
             if idea.conditionsUnknown { Text("Check the missing conditions in game.") }
             if idea.ingredientLead != nil { Text("Check the ingredient options before cooking. A match can refer to a group of items.") }
             if let slug = idea.dish.slug {
@@ -594,7 +607,7 @@ struct DishDiscoveryView: View {
     }
 
     private func record(_ title: String, replacing previous: CollectionNote?, as state: CollectionNote.State) {
-        editing = false
+        editing = nil
         saving = true
         failure = nil
         Task { @MainActor in
@@ -656,12 +669,13 @@ struct PantryView: View {
     @State private var failed = false
     @State private var level = ""
     @State private var station = ""
+    @State private var mealEffect = ""
     @State private var page: PantryMenu?
     @State private var ingredient: CookingIngredient?
     @State private var offset = 0
     @State private var requested: Int?
     @State private var failure: String?
-    @FocusState private var editing: Bool
+    @FocusState private var editing: CookingField?
 
     var body: some View {
         List {
@@ -704,7 +718,7 @@ struct PantryView: View {
             defer { if !Task.isCancelled { requested = nil } }
             do {
                 let menu = try await RecipeGuide.shared.menu(chefLevel: Int(level),
-                    cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient)
+                    cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient, mealEffect: mealEffect)
                 try Task.checkCancellation()
                 page = menu
                 offset = start
@@ -719,15 +733,19 @@ struct PantryView: View {
             Text(choice.dish.recipe.title).font(.headline)
             if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions).font(.subheadline) }
             if let evidence = choice.dish.ingredientEvidence { Text(evidence).font(.footnote) }
+            ForEach(choice.dish.mealEffects.indices, id: \.self) { index in
+                Text(choice.dish.mealEffects[index].report).font(.footnote)
+            }
             Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder private func publicMenu(_ plan: PlayGoals) -> some View {
         Section {
-            CookingFilters(level: $level, station: $station, ingredient: $ingredient, sample: false, editing: $editing)
+            CookingFilters(level: $level, station: $station, ingredient: $ingredient, mealEffect: $mealEffect,
+                           sample: false, editing: $editing)
             if level.isEmpty || (Int(level) ?? 0) > 0 {
-                Button("Check the menu") { editing = false; requested = 0 }
+                Button("Check the menu") { editing = nil; requested = 0 }
             }
         } header: { Text("More dishes") } footer: {
             Text("Check five recipes at a time from Miracle Parade. Your counts stay here. Check your unlocks and any missing level or cookware in game.")
@@ -736,6 +754,7 @@ struct PantryView: View {
         .onChange(of: level) { _ in page = nil; failure = nil }
         .onChange(of: station) { _ in page = nil; failure = nil }
         .onChange(of: ingredient?.id) { _ in page = nil; failure = nil }
+        .onChange(of: mealEffect) { _ in page = nil; failure = nil }
         if requested != nil { ProgressView("Checking ingredients…") }
         if let failure { Text(failure) }
         if let page {

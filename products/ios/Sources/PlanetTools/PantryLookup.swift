@@ -8,19 +8,21 @@ enum PantryLookup {
         "description": "Use an English ingredient name or exact forage ID. Recipe links and label matches are leads, not proof of stock."
     ]
     static let tool = Tool(name: "find_dishes_from_my_bag", title: "What can I cook from this bag?",
-        description: "Compare saved dishes offline by default, including completed goals. Set browse to true to check five public menu entries at a time with optional chef_level, cookware and offset. Each dish independently uses this planet’s dated counts.",
+        description: "Compare saved dishes offline by default, including completed goals. Set browse to true to check five public menu entries at a time with optional chef_level, cookware, ingredient, meal_effect and offset. Each dish independently uses this planet’s dated counts.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["browse": ["type": "boolean"], "chef_level": ["type": "integer", "minimum": 1],
                                      "ingredient": ingredientSchema,
+                                     "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
                                      "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let discover = Tool(name: "plan_dish_discoveries", title: "Which new dish should I try?",
-        description: "Suggest dishes without bag counts. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
+        description: "Suggest dishes without bag counts. Optionally filter by a listed meal effect name such as Power Spread. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["chef_level": ["type": "integer", "minimum": 1],
                                      "ingredient": ingredientSchema,
+                                     "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
                                      "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -30,10 +32,10 @@ enum PantryLookup {
         var filters = arguments
         let browsing = discoveries ? Value.bool(true) : filters.removeValue(forKey: "browse") ?? .bool(false)
         guard case .bool(let browse) = browsing,
-              filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "offset"].contains($0) }),
+              filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "meal_effect", "offset"].contains($0) }),
               case .int(let offset) = filters["offset"] ?? .int(0), offset >= 0,
               browse || filters.isEmpty else {
-            throw MCPError.invalidParams(discoveries ? "Give chef_level, cookware, ingredient or a nonnegative offset."
+            throw MCPError.invalidParams(discoveries ? "Give chef_level, cookware, ingredient, meal_effect or a nonnegative offset."
                                                     : "Set browse to true for menu filters or a nonnegative offset.")
         }
         var level: Int?
@@ -49,6 +51,13 @@ enum PantryLookup {
                 throw MCPError.invalidParams("Give the cookware name.")
             }
             station = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var mealEffect: String?
+        if let value = arguments["meal_effect"] {
+            guard case .string(let name) = value, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Give the listed meal effect name.")
+            }
+            mealEffect = name.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var ingredient: CookingIngredient?
         if let value = arguments["ingredient"] {
@@ -67,7 +76,7 @@ enum PantryLookup {
             let table: DishGuide
             if sample { table = .sample }
             else { table = try await guide.dishGuide() }
-            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient)
+            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient, mealEffect: mealEffect)
             let page = ideas.dropFirst(offset).prefix(8)
             let source = sample ? "Sample menu" : "Miracle Parade"
             var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
@@ -80,13 +89,17 @@ enum PantryLookup {
                 if idea.conditionsUnknown { line += " · filter unconfirmed" }
                 if let clue = idea.entry?.note, !clue.isEmpty { line += "\nYour note: " + clue }
                 lines.append(line)
+                lines += idea.dish.mealEffects.map(\.report)
             }
             let end = offset + page.count
             if end < ideas.count { lines.append("Next offset: \(end). Keep the same filters.") }
             return lines.joined(separator: "\n")
         }
         let menu: PantryMenu
-        if browse { menu = try await guide.menu(chefLevel: level, cookware: station, offset: offset, ingredient: ingredient) }
+        if browse {
+            menu = try await guide.menu(chefLevel: level, cookware: station, offset: offset, ingredient: ingredient,
+                                        mealEffect: mealEffect)
+        }
         else { menu = .saved(in: plan) }
         var lines = [browse ? "Miracle Parade · \(menu.total) possible dishes across all pages."
                             : "Offline · \(menu.total) saved cooking goals, including completed ones."]
@@ -99,6 +112,7 @@ enum PantryLookup {
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug
             let parts = [dish.recipe.title, key, dish.conditions, dish.ingredientEvidence ?? "", choice.packing.nextAction]
             lines.append(parts.filter { !$0.isEmpty }.joined(separator: " · "))
+            lines += dish.mealEffects.map(\.report)
         }
         if !menu.unavailable.isEmpty { lines.append("Missing details: " + menu.unavailable.joined(separator: ", ")) }
         if let next = menu.nextOffset { lines.append("Next offset: \(next). Keep the same filters and browse enabled.") }
