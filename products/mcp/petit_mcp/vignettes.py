@@ -63,6 +63,23 @@ def _names(items: list[dict]) -> dict[str, str]:
             if isinstance(item.get("ref"), str) and isinstance(item.get("name"), str)}
 
 
+def _item_aliases(groups: list[dict], language: str) -> dict[str, set[str]]:
+    """Keep public localized and English labels indexed by exact item ID, independent of display language."""
+    aliases = {}
+    for group in groups:
+        for row in group["rows"]:
+            items = row.get("items") if isinstance(row, dict) else None
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict) or not isinstance(item.get("ref"), str):
+                    continue
+                names = {name for lang in (language, "eng")
+                         if isinstance(name := catalogue.localized(item.get("name"), lang), str) and name.strip()}
+                aliases.setdefault(item["ref"], set()).update(names)
+    return aliases
+
+
 def _flexible_requirement(row: dict, language: str, unresolved: list[dict]) -> str | None:
     value = catalogue.localized(row.get("other"), language)
     if isinstance(value, str) and value.strip():
@@ -82,10 +99,10 @@ def _interest_matches(value, interest: str | None, language: str) -> list[dict]:
 
 
 def _candidate(row: dict, section: str | None, counts: dict[str, dict], language: str, reports: GiftReports,
-               planet: dict, observed: list[ObservedSetupStatus]) -> dict:
+               planet: dict, observed: list[ObservedSetupStatus], aliases: dict[str, set[str]]) -> dict:
     items, targets, unresolved = specific_requirements(row, language)
     names = _names(items)
-    compared = gathering.compare_counts(targets, counts, reports=reports, names=names)
+    compared = gathering.compare_counts(targets, counts, reports=reports, aliases=aliases)
     known = [item for item in compared.values() if item["needed"] is not None]
     uncertain = [item for item in compared.values() if item["needed"] is None]
     flexible = _flexible_requirement(row, language, unresolved)
@@ -164,6 +181,7 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
             unresolved_observations.append({**observation.model_dump(mode="json"), "matches": len(matches)})
 
     counts = {row["item_id"]: row for row in records}
+    aliases = _item_aliases(groups, language)
     ranked = []
     excluded_completed = 0
     for index, (section, row) in enumerate(rows):
@@ -175,7 +193,7 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
         if {observation.status for observation in observed} == {"completed"}:
             excluded_completed += 1
             continue
-        summary = _candidate(row, section, counts, language, reports, planet, observed)
+        summary = _candidate(row, section, counts, language, reports, planet, observed, aliases)
         ranked.append({**summary, "matching_creatures": creature_matches, "matching_rewards": reward_matches})
 
     ranked.sort(key=_rank)
@@ -264,6 +282,11 @@ async def plan(name: str, records: list[dict], language: str, reports: GiftRepor
                 requirements.append({"name": item["name"], "quantity": quantity, "item_id": ref})
     result["unresolved_specific_items"] = unresolved
     flexible = result["vignette"]["other_requirement"]
+    if not targets and not unresolved and not flexible:
+        unresolved.append({"reason": "no_countable_published_requirements"})
+    if unresolved:
+        result["status"] = "partial"
+        result["coverage"] += " Some published requirements are unavailable or unclear. Check the in-game checklist before setup."
     flexible_rows = []
     if flexible:
         for part in flexible.split(";"):
@@ -285,8 +308,14 @@ async def plan(name: str, records: list[dict], language: str, reports: GiftRepor
             result["save_note"] = "If the player asks to save this goal, pass setup_draft as setup to save_goal and retain size, placement rules and rewards in its note."
     if targets:
         names = _names(items)
-        result["gathering"] = await gathering.plan(targets, records, language, reports=reports, names=names)
-        for item in result["gathering"]["items"]:
+        comparison = await gathering.plan(targets, records, language, reports=reports, aliases=_item_aliases(groups, language))
+        if unresolved:
+            if comparison["status"] == "covered_by_recorded_counts":
+                comparison["status"] = "partial"
+            comparison["coverage"] = (comparison.get("coverage", "") +
+                                      " Only comparable exact requirements are included. Check the incomplete checklist in game.").strip()
+        result["gathering"] = comparison
+        for item in comparison["items"]:
             item["name"] = item.get("name") or names.get(item["item_id"])
     if include_crafting:
         items = result.get("gathering", {}).get("items", [])

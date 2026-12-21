@@ -6,6 +6,7 @@
       <h1 id="vignette-title"></h1>
       <p id="vignette-source" class="source"></p>
       <div id="vignette-choices" class="inline-check-actions" aria-label="Choose a Vignette" hidden></div>
+      <p id="vignette-incomplete" class="inline-check-reason" role="status" hidden>Some published requirements are unavailable or unclear. Check the in-game checklist.</p>
       <ol id="vignette-checklist" class="inline-check-list" aria-label="Setup requirements"></ol>
       <p id="vignette-shopping" class="source" hidden></p>
       <p id="vignette-rules" class="source" hidden></p>
@@ -56,11 +57,13 @@
       activeVignette = {report, args};
       const data = report.vignette;
       const choosing = report.status === "choose_vignette";
+      const incomplete = report.status === "partial" || (report.unresolved_specific_items ?? []).length > 0;
       const rows = vignetteRows(report);
       const missing = rows.filter(row => row.short > 0);
       const check = rows.filter(row => row.short === null);
       const title = byId("vignette-title");
       title.textContent = choosing ? "Which Vignette do you mean?"
+        : incomplete ? "Check the incomplete checklist."
         : missing.length === 1 ? `You’re ${missing[0].short} short on ${missing[0].name}.`
         : missing.length > 1 ? `${missing.length} requirements are short.`
         : check.length ? "Check what’s still missing."
@@ -68,6 +71,7 @@
       byId("vignette-name").textContent = data ? data.name : "Vignette checklist";
       byId("vignette-size").textContent = data?.size ? `${data.size} area` : "";
       byId("vignette-source").textContent = report.observed_at ? "Miracle Parade · Catalogue read " + seenAt(report.observed_at) : "";
+      byId("vignette-incomplete").hidden = !incomplete;
 
       const choices = byId("vignette-choices");
       choices.replaceChildren();
@@ -161,7 +165,7 @@
       craft.textContent = beforeCrafting ? "Undo crafting check" : "Check crafting";
       craft.onclick = beforeCrafting ? restoreVignette : () => readVignette({...args, include_crafting: true}, "Checking recipes…");
       const save = byId("vignette-save");
-      save.hidden = !report.setup_draft || !hostCapabilities.message?.text;
+      save.hidden = incomplete || !report.setup_draft || !hostCapabilities.message?.text;
       save.dataset.primary = String(!canCraft);
       save.onclick = () => requestVignetteSave(args.name);
       byId("vignette-followup").textContent = choosing ? "You can also say the exact name in chat."
@@ -177,7 +181,7 @@
       vignetteFeedback(feedback);
       callCardTool(toolName, args, report => {
         if (activeVignette !== prior) return;
-        if (!vignetteMatches(report, args) || report.status !== "ok" || !report.vignette
+        if (!vignetteMatches(report, args) || !["ok", "partial"].includes(report.status) || !report.vignette
             || (args.include_crafting && !["ok", "no_outstanding_specific_furniture"].includes(report.crafting?.status))) {
           vignetteFeedback("Couldn’t confirm the requested update. The previous checklist is still here.");
           return;
@@ -191,7 +195,8 @@
 
     function shareVignette(report) {
       if (hostCapabilities.updateModelContext?.structuredContent) send({id: nextId++, method: "ui/update-model-context",
-        params: {structuredContent: {vignette: report.vignette, role: report.role,
+        params: {structuredContent: {vignette: report.vignette, role: report.role, status: report.status,
+                                      unresolved_specific_items: report.unresolved_specific_items ?? [], coverage: report.coverage,
                                       setup_draft: report.setup_draft, crafting: report.crafting ?? null}}});
     }
 
@@ -218,7 +223,7 @@
       const report = result?.structuredContent;
       beforeCrafting = null;
       if (result?.isError || !vignetteMatches(report, toolArguments)) return status("Couldn’t confirm this Vignette plan. Ask your assistant to reopen it.");
-      if (!(report.status === "ok" && report.vignette) && report.status !== "choose_vignette")
+      if (!(["ok", "partial"].includes(report.status) && report.vignette) && report.status !== "choose_vignette")
         return status("No Vignette checklist is available for this name. Try another game name or check the original source.");
       drawVignettePlan(report, toolArguments);
     }

@@ -9,6 +9,50 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_vignette_gift_aliases_and_incomplete_rows_survive_the_named_plan(self):
+        role = {"uid": "42", "server": "one"}
+        stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
+        gifted = datetime.fromisoformat("2026-12-17T10:00:00+00:00")
+        table = {"sections": [{"id": "story", "rows": [
+            {"name": {"eng": "Gift Park", "deu": "Geschenkpark"}, "items": [
+                {"ref": "furniture.1", "name": {"eng": "Sample Bench", "deu": "Beispielbank"}, "qty": 2}]},
+            {"name": "Incomplete Park", "items": [{"ref": "furniture.2", "name": "Sample Chair", "qty": 1}, None]},
+        ]}]}
+
+        def fetch(path, **params):
+            data = table if path == "/datasets/vignettes" else []
+            return {"status": "ok", "data": data, "observed_at": stamp.isoformat()}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch) as source:
+            server.record_bag_counts(**role, counts={"furniture.1": 2, "furniture.2": 1}, observed_at=stamp)
+            server.record_neighbor_visit(**role, name="Sample Neighbor", gift="Sample Bench", visited_at=gifted)
+            for language, name in (("eng", "Gift Park"), ("deu", "Geschenkpark")):
+                with self.subTest(language=language):
+                    source.reset_mock()
+                    _, report = await server.mcp.call_tool("discover_vignettes", {**role, "language": language})
+                    source.assert_awaited_once_with("/datasets/vignettes", langs="eng" if language == "eng" else "deu,eng")
+                    candidate = next(row for row in report["candidates"] if row["name"] == name)
+                    item, = candidate["specific_items"]
+                    self.assertIsNone(item["needed"])
+                    self.assertEqual(datetime.fromisoformat(item["recount"]["gifted_at"]), gifted)
+                    self.assertEqual((candidate["recorded_available_quantity"], candidate["unknown_count_quantity"]), (0, 2))
+                    _, named = await server.mcp.call_tool("plan_vignette", candidate["plan_arguments"])
+                    compared, = named["gathering"]["items"]
+                    self.assertIsNone(compared["needed"])
+                    self.assertEqual(compared["recount"], item["recount"])
+                    self.assertEqual([call.args for call in source.await_args_list], [
+                        ("/datasets/vignettes",), ("/datasets/vignettes",), ("/entities",)])
+                    self.assertEqual(source.await_args_list[1].kwargs, source.await_args_list[0].kwargs)
+
+            incomplete = next(row for row in report["candidates"] if row["name"] == "Incomplete Park")
+            _, plan = await server.mcp.call_tool("plan_vignette", incomplete["plan_arguments"])
+            self.assertEqual(plan["status"], "partial")
+            self.assertEqual(plan["unresolved_specific_items"], incomplete["unresolved_specific_items"])
+            self.assertEqual(plan["gathering"]["items"][0]["needed"], 0)
+            self.assertEqual(plan["gathering"]["status"], "partial")
+            self.assertNotIn("setup_draft", plan)
+
     async def test_vignette_discovery_ranks_local_evidence_and_pages_to_named_plan(self):
         role = {"uid": "42", "server": "one"}
         stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")

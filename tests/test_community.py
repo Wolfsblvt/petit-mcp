@@ -152,6 +152,55 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(call.args, ("/datasets/vignettes",))
                     self.assertEqual(call.kwargs, {"langs": "eng"})
 
+    async def test_vignette_gift_aliases_and_partial_named_plan_in_authenticated_workspace(self):
+        role = {"uid": "42", "server": "test"}
+        stamp = "2026-12-17T09:00:00+00:00"
+        gift_time = datetime.fromisoformat("2026-12-17T10:00:00+00:00")
+        table = {"sections": [{"id": "story", "rows": [
+            {"name": {"eng": "Gift Park", "deu": "Geschenkpark"}, "items": [
+                {"ref": "furniture.1", "name": {"eng": "Sample Bench", "deu": "Beispielbank"}, "qty": 2}]},
+            {"name": "Incomplete Park", "items": [{"ref": "furniture.2", "name": "Sample Chair", "qty": 1}, None]},
+        ]}]}
+        records = [{"item_id": "furniture.1", "quantity": 2, "observed_at": stamp},
+                   {"item_id": "furniture.2", "quantity": 1, "observed_at": stamp}]
+        async with self.running():
+            reader = self.token("alice", READ)
+            async def answer(tool, arguments):
+                result = await self.call(reader, tool, arguments)
+                self.assertFalse(result["isError"], result["content"])
+                return result["structuredContent"]
+
+            with patch.object(CommunityJournal, "ingredient_counts", return_value=records) as bag, \
+                    patch.object(CommunityJournal, "gift_times", return_value={"Sample Bench": gift_time}) as gifts, \
+                    patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
+                        "status": "ok", "data": table if path == "/datasets/vignettes" else [], "observed_at": stamp}) as source:
+                for language, name in (("eng", "Gift Park"), ("deu", "Geschenkpark")):
+                    with self.subTest(language=language):
+                        source.reset_mock()
+                        report = await answer("discover_vignettes", {**role, "language": language})
+                        source.assert_awaited_once_with("/datasets/vignettes", langs="eng" if language == "eng" else "deu,eng")
+                        candidate = next(row for row in report["candidates"] if row["name"] == name)
+                        item, = candidate["specific_items"]
+                        self.assertIsNone(item["needed"])
+                        self.assertEqual((candidate["recorded_available_quantity"], candidate["unknown_count_quantity"]), (0, 2))
+                        plan = await answer("plan_vignette", candidate["plan_arguments"])
+                        compared, = plan["gathering"]["items"]
+                        self.assertIsNone(compared["needed"])
+                        self.assertEqual(compared["recount"], item["recount"])
+                        self.assertEqual(datetime.fromisoformat(compared["recount"]["gifted_at"]), gift_time)
+                        self.assertEqual([call.args for call in source.await_args_list], [
+                            ("/datasets/vignettes",), ("/datasets/vignettes",), ("/entities",)])
+                        bag.assert_awaited_with("alice", role["uid"], role["server"])
+                        gifts.assert_awaited_with("alice", role["uid"], role["server"])
+
+                candidate = next(row for row in report["candidates"] if row["name"] == "Incomplete Park")
+                plan = await answer("plan_vignette", candidate["plan_arguments"])
+                self.assertEqual(plan["status"], "partial")
+                self.assertEqual(plan["unresolved_specific_items"], candidate["unresolved_specific_items"])
+                self.assertEqual(plan["gathering"]["items"][0]["needed"], 0)
+                self.assertEqual(plan["gathering"]["status"], "partial")
+                self.assertNotIn("setup_draft", plan)
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_recipe_book_write_consent_isolation_and_reviewed_erase(self):
         journal = CommunityJournal(self.settings)

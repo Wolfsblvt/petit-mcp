@@ -124,7 +124,7 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
 
 
 def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports: GiftReports | None = None,
-                   names: dict[str, str] | None = None) -> dict[str, dict]:
+                   aliases: dict[str, set[str]] | None = None) -> dict[str, dict]:
     """Compare dated absolute counts without consulting catalogue locations or assuming current stock."""
     if any(not catalogue.PUBLIC_ITEM.fullmatch(key) for key in targets):
         raise ValueError("Choose public catalogue item IDs for the gathering list.")
@@ -132,8 +132,9 @@ def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports:
     for key, target in targets.items():
         count = counts.get(key)
         missing = max(0, target - count["quantity"]) if count else None
-        name = (count.get("name") or (names or {}).get(key)) if count else None
-        gifted = reports.after_count(key, name, count["observed_at"]) if reports and count and count["quantity"] else None
+        gifted = None
+        if reports and count and count["quantity"]:
+            gifted = reports.after_count(key, count.get("name"), count["observed_at"], aliases=(aliases or {}).get(key, ()))
         if gifted:
             missing = None
         items[key] = {"item_id": key, "target": target, "recorded": count["quantity"] if count else None,
@@ -146,9 +147,9 @@ def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports:
 
 
 async def plan(targets: dict[str, int], records: list[dict], language: str, *, reports: GiftReports | None = None,
-               names: dict[str, str] | None = None) -> dict:
+               aliases: dict[str, set[str]] | None = None) -> dict:
     """Group outstanding targets by listed location while keeping unchecked stacks uncertain."""
-    items = compare_counts(targets, {row["item_id"]: row for row in records}, reports=reports, names=names)
+    items = compare_counts(targets, {row["item_id"]: row for row in records}, reports=reports, aliases=aliases)
     outstanding = [key for key, item in items.items() if item["needed"] != 0]
     if not outstanding:
         return {"status": "covered_by_recorded_counts", "items": list(items.values()), "places": []}

@@ -5365,6 +5365,44 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert "Pocket Park" in message["params"]["content"][0]["text"]
                     await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": message["id"], "result": {"isError": False}})
                     await frame.get_by_text("Your chat accepted the save request.", exact=True).wait_for()
+
+                    # The directory omitted a row even though the one readable exact requirement is covered.
+                    await page.set_viewport_size({"width": 390, "height": 844})
+                    await iframe.evaluate("f=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme:'light'}},'*')")
+                    incomplete = {**vignette_report, "status": "partial",
+                                  "vignette": {**vignette, "other_requirement": None},
+                                  "unresolved_specific_items": [{"reason": "unreadable_specific_row", "row_index": 1}],
+                                  "gathering": {"status": "partial", "items": [
+                                      {"item_id": "furniture.1", "target": 2, "recorded": 2, "needed": 0, "observed_at": stamp}]}}
+                    incomplete.pop("setup_draft")
+                    await deliver(incomplete)
+                    await frame.get_by_role("heading", name="Check the incomplete checklist.").wait_for()
+                    assert await frame.locator("#vignette-incomplete").is_visible()
+                    assert await frame.get_by_text("Covered by recorded counts", exact=False).is_visible()
+                    assert await frame.get_by_text("Your recorded bag covers the listed pieces.", exact=True).count() == 0
+                    assert await frame.get_by_role("button", name="Add to my play plan").is_hidden()
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview:
+                        await frame.locator("main").screenshot(path=str(preview.with_name("vignette-incomplete.png")))
+
+                    shortage = {**incomplete, "gathering": {"status": "planned", "items": [
+                        {"item_id": "furniture.1", "target": 2, "recorded": 1, "needed": 1, "observed_at": stamp}]}}
+                    await deliver(shortage)
+                    await page.evaluate("window.updates=[]")
+                    await frame.get_by_role("button", name="Check crafting").click()
+                    await page.wait_for_function("calls.length===1")
+                    craft_call = await page.evaluate("calls.shift()")
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", "id": craft_call["id"],
+                        "result": {"structuredContent": {**shortage, "crafting": with_crafting["crafting"]}}})
+                    await frame.get_by_text("Crafting comparison updated.").wait_for()
+                    assert await frame.locator("#vignette-incomplete").is_visible()
+                    await page.wait_for_function("window.updates.length>0")
+                    updated = await page.evaluate("window.updates.at(-1).params.structuredContent")
+                    assert updated["status"] == "partial"
+                    assert updated["unresolved_specific_items"] == incomplete["unresolved_specific_items"]
+                    await frame.get_by_role("button", name="Undo crafting check").click()
+                    await frame.get_by_text("Previous checklist restored.").wait_for()
+                    assert await frame.locator("#vignette-incomplete").is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()
