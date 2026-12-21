@@ -1196,10 +1196,18 @@ final class JournalNavigationTests: XCTestCase {
         // Files can leave a newly saved card out of Recents until its first open.
         let locations = app.buttons["Browse"].firstMatch
         if locations.isHittable && !locations.isSelected { locations.tap() }
+        // The importer can reopen inside Dear Planet even when the exporter used its parent.
+        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
+        let backInFiles = app.buttons["DOC.navBarButton.backInHistory"].firstMatch
+        if !file.isHittable && currentFolder.isHittable && backInFiles.isHittable {
+            backInFiles.tap()
+            if locations.isHittable && !locations.isSelected { locations.tap() }
+        }
         let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
         if !file.isHittable && onDevice.isHittable { onDevice.tap() }
         let appFolder = journalFilesFolder(in: app)
-        if !file.isHittable && appFolder.isHittable { appFolder.tap() }
+        if !file.waitForExistence(timeout: 5) && appFolder.isHittable { appFolder.tap() }
         let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
         guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
             return XCTFail("Could not find \(filename) in Files.\nSave picker:\n\(exportPicker)\nImport picker:\n\(app.debugDescription)")
