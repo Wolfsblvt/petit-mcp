@@ -9,6 +9,62 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_cooking_gifts_uses_only_exact_favorites_and_the_selected_planet(self):
+        role = {"uid": "42", "server": "garden"}
+        resident = {"id": "neighbor.1", "kind": "neighbor", "name": "Aster", "slug": "aster",
+                    "lovedGifts": [{"id": "recipe.1"}, {"id": "recipe.3"}, {"id": "recipe.4"}],
+                    "likedGifts": [{"id": "recipe.2"}], "dislikedGifts": [{"id": "recipe.4"}]}
+        rows = [{"dish": [{"ref": f"recipe.{i}", "name": f"Dish {i}"}], "cookware": "Oven"} for i in (1, 2, 4, 5)]
+
+        async def detail(kind, slug, language):
+            if kind == "neighbor":
+                return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": resident}
+            i = slug.removeprefix("dish-")
+            return {"status": "ok", "data": {"kind": "recipe", "id": f"recipe.{i}", "dish": {
+                "source": {"type": "neighbor", "neighbor": {"id": "neighbor.1", "name": {"eng": "Aster"}}},
+                "slots": [
+                {"label": "Fruit", "qty": 2, "options": [{"fits": [{"id": f"forage.{i}"}]}]}
+            ]}}}
+
+        def table(path, **params):
+            self.assertEqual(path, "/datasets/cooking")
+            return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+
+        def descriptions(refs, language):
+            return {row["id"]: {"id": row["id"], "slug": row["id"].replace("recipe.", "dish-"),
+                                "name": row["id"]} for row in refs}
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.detail", side_effect=detail), \
+                patch("petit_mcp.catalogue.fetch", side_effect=table) as lookup, \
+                patch("petit_mcp.catalogue.describe_items", side_effect=descriptions):
+            server.record_bag_counts(**role, counts={"forage.1": 2, "forage.2": 0},
+                                     observed_at=datetime.fromisoformat("2026-03-01T10:00:00Z"))
+            server.record_bag_counts(**{**role, "server": "hill"}, counts={"forage.2": 5})
+            server.record_collection_entry(**role, entry_id="recipe.1", name="Dish 1", state="discovered")
+            request = {**role, "slug": "aster"}
+            _, basic = await server.mcp.call_tool("plan_neighbor_gift_from_journal", request)
+            lookup.assert_not_awaited()
+            _, included = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "include_cooking": True})
+            _, learned = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+            _, other = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {
+                **request, "server": "hill", "learned_only": True})
+            server.record_neighbor_visit(**role, name="Sample Neighbor", gift="forage.1",
+                                         visited_at=datetime.fromisoformat("2026-03-01T12:00:00Z"))
+            _, after_gift = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+        self.assertNotIn("cooking", basic)
+        ready, short = included["cooking"]["dishes"]
+        self.assertEqual((ready["recipe_id"], ready["reaction"], ready["journal_state"], ready["stock_status"]),
+                         ("recipe.1", "loved", "discovered", "covered_by_recorded_counts"))
+        self.assertEqual(ready["recipe_source"]["neighbor"]["id"], "neighbor.1")
+        self.assertEqual((short["recipe_id"], short["reaction"], short["journal_state"], short["stock_status"]),
+                         ("recipe.2", "liked", "unrecorded", "need_more_ingredients"))
+        self.assertEqual([dish["recipe_id"] for dish in learned["cooking"]["dishes"]], ["recipe.1"])
+        self.assertEqual(learned["cooking"]["suggested_recipe_id"], "recipe.1")
+        self.assertEqual(other["cooking"]["status"], "no_learned_recipe_gifts_recorded")
+        self.assertEqual(after_gift["cooking"]["dishes"][0]["stock_status"], "check_recent_gifts")
+        self.assertIsNone(after_gift["cooking"]["suggested_recipe_id"])
+
     async def test_explicit_candidates_show_catalogue_traits_without_confirming_reaction(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
                  "lovedGifts": [{"id": "recipe.1"}], "likedGifts": [], "dislikedGifts": []}
@@ -23,6 +79,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             unlisted, = result["gifts"]["unlisted"]
             self.assertEqual(unlisted["name"], "Sample Table")
             self.assertEqual(unlisted["catalogue_traits"], {"color": "White, Black", "material": "Wood"})
+            self.assertEqual(unlisted["category_hint_matches"], {
+                "likes": [{"hint": "white", "trait": "color"}, {"hint": "black", "trait": "color"}], "avoids": []})
             self.assertIsNone(result["suggestion"])
             lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
             lookup.reset_mock()
@@ -32,6 +90,28 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3}], {})
             self.assertIsNone(journal["suggestion"])
             lookup.assert_awaited_once_with("/entities", ids="recipe.1", langs="eng")
+
+    async def test_translated_candidate_keeps_positive_and_negative_category_evidence_without_promoting_a_gift(self):
+        entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "harpeno", "name": "Sample Neighbor"}
+        hints = {"likes": ["multicolored items", "wood"], "avoids": ["glass", "laptops"]}
+        card = {"id": "furniture.1", "kind": "furniture", "name": {"deu": "Beispielstuhl"}, "extra": [
+            {"label": {"eng": "Color"}, "value": {"eng": "Multicolor", "deu": "Bunt"}},
+            {"label": {"eng": "Material"}, "value": {"eng": "Wood, Glass", "deu": "Holz, Glas"}},
+            {"label": {"eng": "Type"}, "value": {"eng": "Laptop stands", "deu": "Laptop-Ständer"}},
+        ]}
+        with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": entry}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [card]}) as fetch, \
+                patch("petit_mcp.neighbors.category_hints", return_value=hints):
+            _, result = await server.mcp.call_tool("plan_neighbor_visit", {
+                "slug": "harpeno", "candidates": ["furniture.1"], "language": "deu"})
+        item, = result["gifts"]["unlisted"]
+        self.assertEqual(item["catalogue_traits"]["material"], "Holz, Glas")
+        self.assertEqual(item["category_hint_matches"], {
+            "likes": [{"hint": "multicolored items", "trait": "color"}, {"hint": "wood", "trait": "material"}],
+            "avoids": [{"hint": "glass", "trait": "material"}]})
+        self.assertNotIn("comparison_traits", item)
+        self.assertIsNone(result["suggestion"])
+        fetch.assert_awaited_once_with("/entities", ids="furniture.1", langs="deu,eng")
 
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
@@ -324,6 +404,18 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             reversed_route = await server.plan_neighbor_gift_round("42", "one", ["Aster", "Cove", "Brook"], keep_order=True)
             self.assertEqual([s.get("gift", {}).get("id") for s in reversed_route["suggestions"]],
                              ["forage.1", "forage.2", None])
+            later = datetime.fromisoformat("2026-03-01T10:15:00Z")
+            server.record_neighbor_visit("42", "one", "Aster", at, gift="forage.2")
+            server.record_neighbor_visit("42", "one", "aster", later)
+            server.record_neighbor_visit("42", "other", "Cove", later, gift="forage.4")
+            legacy = datetime.fromisoformat("2026-03-01T09:59:59Z")
+            server.record_neighbor_visit("42", "one", "Brook", legacy, gift="forage.1")
+            daily = await server.plan_neighbor_gift_round("42", "one", ["Cove", "Aster", "Brook"],
+                                                         keep_order=True, gifted_since=at)
+            self.assertEqual([stop["name"] for stop in daily["suggestions"]], ["Cove", "Brook"])
+            self.assertEqual(daily["already_gifted_since"], [{"name": "Aster", "last_reported_gift_at": "2026-03-01T10:00:00.000000+00:00"}])
+            self.assertEqual(daily["already_visited_since"], [])
+            self.assertEqual(daily["already_gifted_count"], 1)
 
     async def test_use_a_spare_liked_gift_before_a_loved_one_that_needs_recounting(self):
         vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",

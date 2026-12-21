@@ -4,9 +4,10 @@
       <p id="menu-summary"></p>
       <div class="options">
         <button id="mode" class="goal-choice" type="button"></button>
+        <button id="learned-recipes" class="goal-choice" type="button" hidden></button>
       </div>
       <details id="dish-filters">
-        <summary>Ingredient, Chef Level and cookware</summary>
+        <summary>Dish filters</summary>
         <form id="menu-form">
           <fieldset id="counts" class="goal-choice">
             <label for="ingredient">Ingredient name or forage ID</label>
@@ -14,6 +15,15 @@
             <label>Chef Level <input id="chef" type="number" inputmode="numeric" min="1" step="1" placeholder="Any"></label>
             <label for="cookware">Cookware</label>
             <input id="cookware" maxlength="100" placeholder="Any cookware">
+            <label for="dish-category">Dish tier</label>
+            <select id="dish-category">
+              <option value="">Any tier</option>
+              <option>Simple</option>
+              <option>Signature</option>
+              <option>Banquet</option>
+              <option>Secret</option>
+              <option>Miracle Feast</option>
+            </select>
             <div class="options"><button type="submit">Apply filters</button></div>
             <div id="ingredients" class="options"></div>
           </fieldset>
@@ -28,8 +38,7 @@
       </fieldset>
       <p class="source" id="coverage"></p>
     </section>
-    <section id="recipe-answer" hidden>
-      <p class="label">Recipe check · Miracle Parade</p>
+    <section id="recipe-answer" class="inline-check-card" hidden>
       <div id="recipe-comparison"></div>
       <p id="recipe-feedback" role="status" class="source"></p>
     </section>
@@ -61,6 +70,9 @@
       options.replaceChildren();
       const filters = {...menu, offset: 0, chef_level: byId("chef").valueAsNumber || null,
         cookware: byId("cookware").value.trim() || null};
+      const category = byId("dish-category").value;
+      if (category) filters.category = category;
+      else delete filters.category;
       const apply = id => changeMenu(role, {...filters, ingredient_id: id}, cooking);
       if (query && query === originalIngredient) return apply(menu.ingredient_id);
       if (!query || /^forage\.[0-9]{1,24}$/.test(query)) return apply(query || null);
@@ -120,6 +132,8 @@
       };
     }
 
+    let activeRecipeView;
+
     function validRecipeAnswer(result, role, crafts) {
       const stock = result?.stock_comparison;
       return stock?.role && (!role || samePlanet(stock.role, role)) && result.crafts === crafts &&
@@ -134,22 +148,34 @@
       }
       const output = byId("recipe-comparison");
       const feedback = byId("recipe-feedback");
+      const view = activeRecipeView = Symbol();
       const editable = Boolean(hostCapabilities.serverTools && input?.slug);
       const {role} = result.stock_comparison;
       const slug = input?.slug;
       let counts = input?.counts_for_this_check ?? {};
+      let active = result;
+      let undo = null;
+      let pending = false;
 
       function readAgain(next, findStops = false) {
+        if (pending) return;
+        pending = true;
         const args = {...role, slug, crafts};
         if (input.language) args.language = input.language;
         if (Object.keys(next).length) args.counts_for_this_check = next;
         if (findStops) args.find_stops = true;
         feedback.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
         callCardTool("plan_recipe_from_journal", args, refreshed => {
-          if (!validRecipeAnswer(refreshed, role, crafts) || refreshed.recipe_id !== result.recipe_id) {
-            feedback.textContent = "Couldn’t check those quantities. The earlier comparison is still shown.";
+          if (activeRecipeView !== view) return;
+          pending = false;
+          if (!validRecipeAnswer(refreshed, role, crafts) || refreshed.recipe_id !== result.recipe_id ||
+              (findStops && !refreshed.gathering)) {
+            feedback.textContent = findStops ? "Gathering stops weren’t available. The earlier comparison is still shown."
+              : "Couldn’t check those quantities. The earlier comparison is still shown.";
             return;
           }
+          undo = {active, counts};
+          active = refreshed;
           counts = next;
           draw(refreshed);
           feedback.textContent = "Recipe checked again.";
@@ -158,12 +184,66 @@
 
       function draw(data) {
         const stock = data.stock_comparison;
-        showComparison(output, stock, "h1");
-        output.append(element("p", crafts + " × " + (data.name || data.recipe_id || "this recipe")));
+        const headline = {
+          covered_by_recorded_counts: "Your counts cover this batch.",
+          check_ingredient_grades: "Check the ingredient grades before cooking.",
+          check_unrecorded_counts: "Check your bag for the missing counts.",
+          need_more_ingredients: "You’re short on ingredients for this batch.",
+          incomplete_recipe: "The published recipe is incomplete.",
+        };
+        const header = element("header", "", "inline-check-header");
+        header.append(element("p", crafts + " × " + (data.name || data.recipe_id || "this recipe"), "source"));
+        header.append(element("p", "Miracle Parade", "source"));
+        const answer = element("h1", stock.recount_before_cooking?.length ? "Recount ingredients used for recent gifts."
+          : headline[stock.status] ?? "Check the ingredients in game.");
+        output.replaceChildren(header, answer);
+        appendRecipeEvidence(output, data, input?.language ?? "eng");
         const requirements = data.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
-        appendSlots(output, stock, requirements);
-        if (editable) offerCountPreview(output, requirements, counts, readAgain);
-        finishComparison(output, data.gathering, [{slug, requirements}], editable ? () => readAgain(counts, true) : null);
+        const toCheck = requirements.filter(row => row.stock.unfilled !== 0);
+        const covered = requirements.filter(row => row.stock.unfilled === 0);
+        appendSlots(output, stock, [...toCheck, ...covered].slice(0, 3));
+        const gap = toCheck.length === 1 ? toCheck[0] : null;
+        const uncounted = gap?.stock.unrecorded_options ?? [];
+        const choice = uncounted.length === 1 && gap.alternatives.find(item => item.id === uncounted[0]);
+        if (editable && choice?.name && gap.stock.unfilled > 0) {
+          const quick = element("div", "", "inline-check-actions");
+          quick.setAttribute("role", "group");
+          quick.setAttribute("aria-label", `Count ${choice.name} for this check`);
+          for (const amount of [0, gap.stock.unfilled]) {
+            const button = element("button", `${amount} × ${choice.name}`);
+            button.type = "button";
+            button.onclick = () => readAgain({...counts, [choice.id]: amount});
+            quick.append(button);
+          }
+          output.append(quick);
+        }
+        for (const warning of stock.recount_before_cooking ?? []) output.append(element("p", warning.action, "source"));
+        if (data.gathering) appendGatheringStops(output, data.gathering);
+        const actions = element("div", "", "inline-check-actions");
+        if (editable && !data.gathering && toCheck.some(row => row.stock.unfilled > 0 && row.alternatives.length)) {
+          const stops = element("button", "Find gathering stops");
+          stops.type = "button";
+          stops.dataset.primary = "true";
+          stops.onclick = () => readAgain(counts, true);
+          actions.append(stops);
+        }
+        if (undo || Object.keys(counts).length) {
+          const back = element("button", undo ? "Undo" : "Use saved counts");
+          back.type = "button";
+          back.onclick = () => {
+            if (pending) return;
+            if (!undo) return readAgain({});
+            ({active, counts} = undo);
+            undo = null;
+            draw(active);
+            feedback.textContent = "Previous comparison restored.";
+          };
+          actions.append(back);
+        }
+        if (actions.childElementCount) output.append(actions);
+        const more = requirements.length > 3 ? ` ${requirements.length - 3} more slots are in the full recipe.` : "";
+        output.append(element("p", "Check grades and unlocks in game." + more +
+          " You can tell your assistant what you have or ask for the full list.", "source"));
       }
 
       feedback.textContent = "";
@@ -173,6 +253,7 @@
     }
 
     function render(result, cooking) {
+      activeRecipeView = null;
       const data = result?.isError ? null : result?.structuredContent;
       byId("recipe-answer").hidden = byId("card").hidden = true;
       if (data?.stock_comparison || toolArguments?.slug) return renderRecipeAnswer(data, toolArguments);
@@ -192,16 +273,31 @@
       byId("card").hidden = false;
       byId("kitchen-source").textContent = "Miracle Parade · " + role.uid + " · " + role.server;
       byId("menu-title").textContent = bag ? "What can I cook?" : "Discover a dish";
-      const filters = [ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level, menu.cookware].filter(Boolean);
-      byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately, including known dishes."
+      const filters = [menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level, menu.cookware].filter(Boolean);
+      if (menu.learned_only) filters.unshift("Learned recipes from your journal");
+      byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately with your bag."
         : "Wanted dishes come first among confirmed matches."].join(" · ");
       const mode = byId("mode");
       mode.hidden = byId("dish-filters").hidden = !editable;
       mode.textContent = bag ? "Show discovery ideas" : "Compare with my bag";
-      mode.onclick = () => changeMenu(role, {...menu, compare_bag: !bag, offset: 0, limit: bag ? 8 : 6}, cooking);
+      mode.onclick = () => {
+        const nextMenu = {...menu, compare_bag: !bag, offset: 0, limit: bag ? 8 : 6};
+        delete nextMenu.learned_only;
+        changeMenu(role, nextMenu, cooking);
+      };
+      const learned = byId("learned-recipes");
+      learned.hidden = !editable || !bag;
+      learned.textContent = menu.learned_only ? "Compare all recipes" : "Only learned recipes";
+      learned.onclick = () => {
+        const nextMenu = {...menu, offset: 0};
+        if (menu.learned_only) delete nextMenu.learned_only;
+        else nextMenu.learned_only = true;
+        changeMenu(role, nextMenu, cooking);
+      };
       byId("ingredient").value = ingredient ?? "";
       byId("chef").value = menu.chef_level ?? "";
       byId("cookware").value = menu.cookware ?? "";
+      byId("dish-category").value = menu.category ?? "";
       byId("ingredients").replaceChildren();
       byId("dish-filters").open = false;
       byId("menu-form").oninput = () => byId("ingredients").replaceChildren();
@@ -219,6 +315,6 @@
       byId("next").hidden = data.next_offset == null;
       byId("previous").onclick = () => changeMenu(role, {...menu, offset: Math.max(0, menu.offset - menu.limit)}, cooking);
       byId("next").onclick = () => changeMenu(role, {...menu, offset: data.next_offset}, cooking);
-      byId("coverage").textContent = data.coverage ?? "";
+      byId("coverage").textContent = [data.coverage, data.recipe_coverage].filter(Boolean).join(" ");
     }
     </script>

@@ -487,6 +487,15 @@ class Journal:
                 SELECT *,ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY visited_at DESC) AS position
                 FROM neighbor_visits WHERE uid=? AND server=?) WHERE position=1""", (uid, server))]
 
+    def gifted_neighbors_since(self, uid, server, since: datetime) -> dict[str, str]:
+        """Keep a reported gift even when a later visit was just a chat."""
+        cutoff = utc_instant(since.isoformat())
+        with self.open() as db:
+            rows = db.execute("""SELECT name_key,MAX(utc_instant(visited_at)) FROM neighbor_visits
+                WHERE uid=? AND server=? AND TRIM(gift)<>'' AND utc_instant(visited_at)>=? GROUP BY name_key""",
+                (uid, server, cutoff))
+            return dict(rows.fetchall())
+
     def planning_roles(self):
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations

@@ -26,6 +26,22 @@
       return source + (item.observed_at ? " · " + seenAt(item.observed_at) : "");
     }
 
+    function appendRecipeEvidence(output, recipe, language) {
+      const {station, recipe_source: source, recipe_journal: record} = recipe;
+      const name = source?.type === "neighbor" ? source.neighbor?.name : null;
+      const teacher = typeof name === "string" ? name : name?.[language] ?? name?.eng;
+      if (typeof station === "string" && station.trim()) {
+        output.append(element("p", "Listed cookware · " + station, "source"));
+      }
+      if (typeof teacher === "string" && teacher.trim()) {
+        output.append(element("p", "Catalogue recipe source · " + teacher, "source"));
+      }
+      const labels = {discovered: "You recorded this recipe as discovered", wanted: "On your wanted list",
+        unrecorded: "No recipe entry in your journal. Check the unlock in game."};
+      const label = record?.source === "player collection journal" && labels[record.state];
+      if (label) output.append(element("p", label + (record.observed_at ? " · " + seenAt(record.observed_at) : ""), "source"));
+    }
+
     function appendSlots(output, stock, requirements) {
       const records = new Map(stock.records_used.map(item => [item.item_id, item]));
       const list = element("ul", "", "recipe-evidence-list");

@@ -22,7 +22,8 @@
       const {compare_bag, ...filters} = menu;
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
       callCardTool(operation, {...role, ...filters}, data => {
-        if (!samePlanet(data?.role, role) || !data.menu || !["ok", "needs_bag_counts"].includes(data.status) ||
+        if (!samePlanet(data?.role, role) || !data.menu ||
+            !["ok", "needs_bag_counts", "needs_learned_recipes"].includes(data.status) ||
             Object.entries(menu).some(([key, value]) => data.menu[key] !== value)) {
           receive(null);
           return;
@@ -157,6 +158,7 @@
             return;
           }
           showComparison(output, stock);
+          appendRecipeEvidence(output, result, menu.language);
           if (menu.ingredient_id) {
             const listed = result.requirements.some(row => row.alternatives.some(item => item.id === menu.ingredient_id));
             lead.textContent = listed ? "Recipe lists this ingredient as an option." : "Check this ingredient in game.";

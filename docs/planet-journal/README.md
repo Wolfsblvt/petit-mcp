@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. Look for **Dear Planet** on your Home Screen. Older development builds may still show **Planet Journal**. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
+Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version of Dear Little Planet for iPhone and iPad. Look for Dear Planet on the Home Screen or Planet Journal in earlier builds. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
 [Dear Little Planet support](support.md) · [Privacy and data](privacy.md)
 

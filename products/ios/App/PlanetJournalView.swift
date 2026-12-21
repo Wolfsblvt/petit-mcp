@@ -1732,7 +1732,7 @@ struct JournalImportButton: View {
             NavigationStack {
                 List {
                     Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
-                    Section("This app’s folder") {
+                    Section("Journal folder in Files") {
                         ForEach(folder.files, id: \.self) { url in
                             Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
                         }

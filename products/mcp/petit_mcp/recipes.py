@@ -2,12 +2,13 @@
 
 import re
 from collections import Counter
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
 from . import catalogue
 from .catalogue import localized
+from .collection import Name
 from .planning import is_open_goal
 from .ingredients import available_counts, largest_batch, plan_from_records
 from .visits import GiftReports
@@ -17,13 +18,84 @@ MAX_RECIPES = 20
 CraftingList = Annotated[dict[RecipeSlug, Annotated[int, Field(ge=1, strict=True)]], Field(min_length=1, max_length=MAX_RECIPES)]
 ChefLevel = Annotated[int, Field(ge=1, strict=True)]
 Cookware = Annotated[str, Field(min_length=1, max_length=100)]
+DishCategory = Literal["Simple", "Signature", "Banquet", "Secret", "Miracle Feast"]
 IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
+RecipeMarks = Annotated[dict[Name, Literal["learned", "locked", "unknown"]], Field(min_length=1, max_length=200)]
+
+
+async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bool = False) -> dict:
+    """Resolve visible recipe labels and retain conflicting marks without writing collection state."""
+    result = await catalogue.match_names(list(marks), language, kind="recipe")
+    if result["status"] != "ok":
+        return {**result, "reported_marks": marks}
+    matched = result.pop("matched")
+    by_id = {}
+    for label, item in matched.items():
+        row = by_id.setdefault(item["id"], {"recipe_id": item["id"], "name": item["name"],
+                                           "slug": item.get("slug"), "marks": {}})
+        row["marks"][label] = marks[label]
+    discovered = {}
+    locked = {}
+    for row in by_id.values():
+        known = set(row["marks"].values()) - {"unknown"}
+        row["reported_state"] = "conflicting" if len(known) > 1 else next(iter(known), "unknown")
+        if row["reported_state"] == "learned":
+            discovered[row["recipe_id"]] = row["name"]
+        elif row["reported_state"] == "locked":
+            locked[row["recipe_id"]] = row
+    if include_unlocks and locked:
+        reference = await discoveries({}, None, None, language, len(locked), 0,
+                                      recipe_ids=set(locked), known_items=locked)
+        for dish in reference.pop("dishes", []):
+            locked[dish["recipe_id"]]["listed_cooking"] = {key: dish[key] for key in ("chef_level", "cookware", "category")}
+        result["cooking_reference"] = reference
+    return {**result, "recipes": list(by_id.values()), "learned_entries_to_review": discovered,
+            "coverage": "Only the supplied marks are compared. An unshown or unclear recipe may already be learned. "
+                        "A locked mark does not make the dish a wanted entry. This comparison saves nothing."}
+
+
+async def chef_progress(level: int, language: str) -> dict:
+    """Return the published milestones immediately around the player's reported level."""
+    result = await catalogue.fetch("/datasets/cooking", langs=language)
+    if result["status"] != "ok":
+        return result
+    data = result.pop("data")
+    sections = data.get("sections") if isinstance(data, dict) else None
+    table = next((section for section in sections if isinstance(section, dict)
+                  and section.get("id") == "chef-levels"), None) if isinstance(sections, list) else None
+    rows = table.get("rows") if table else None
+    if not isinstance(rows, list) or not rows:
+        return {**result, "status": "source_schema_changed"}
+    milestones = {}
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("level")) is not int or row["level"] < 1:
+            continue
+        rank = row["level"]
+        milestones[rank] = {"level": rank, "title": localized(row.get("title"), language),
+                            "requirement": localized(row.get("requirement"), language),
+                            "unlocks": localized(row.get("unlocks"), language)}
+    if not milestones:
+        return {**result, "status": "source_schema_changed"}
+    return {**result, "reported_level": level, "current": milestones.get(level),
+            "next": milestones.get(level + 1), "highest_listed_level": max(milestones),
+            "coverage": "The level is player-reported. Requirements describe reaching the listed level. "
+                        "A missing row or requirement is unknown. Check your actual progress in game."}
+
+
+def journal_evidence(page: dict) -> dict:
+    """Report the state and date of an exact recipe entry without including its notes."""
+    entries = page["entries"]
+    if not entries:
+        return {"source": page["source"], "state": "unrecorded"}
+    entry = entries[0]
+    return {"source": page["source"], "state": entry["state"], "observed_at": entry["observed_at"]}
 
 
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
-                      ingredient_id: IngredientId | None = None) -> dict:
+                      ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
+                      recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
@@ -46,6 +118,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
         if not isinstance(row, dict) or not isinstance(row.get("dish"), list):
             skipped += 1
             continue
+        if category and localized(row.get("category"), "eng") != category:
+            continue
         station = localized(row.get("cookware"), language)
         english_station = localized(row.get("cookware"), "eng")
         known_stations = {name.casefold() for name in (station, english_station) if isinstance(name, str) and name}
@@ -55,6 +129,10 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
         level = level if type(level) is int and level > 0 else None
         if chef_level is not None and level is not None and chef_level < level:
             continue
+        dish_category = localized(row.get("category"), language)
+        dish_type = localized(row.get("type"), language)
+        strength = row.get("strength")
+        strength = strength if type(strength) is int and strength >= 0 else None
         unknown = []
         if chef_level is not None and level is None:
             unknown.append("chef_level")
@@ -65,17 +143,22 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
             if not isinstance(key, str) or not re.fullmatch(r"recipe\.[0-9]+", key):
                 skipped += 1
                 continue
+            if recipe_ids is not None and key not in recipe_ids:
+                continue
             state = states.get(key, "unrecorded")
             if links is not None and key not in links:
                 continue
             if state == "discovered" and not include_discovered:
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
-                            "cookware": station, "journal_state": state, "unconfirmed_conditions": unknown})
+                            "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
+                            "journal_state": state, "unconfirmed_conditions": unknown})
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
-    names = links if links is not None else await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
+    names = links if links is not None else known_items
+    if names is None:
+        names = await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
     for choice in page:
         detail = names[choice["recipe_id"]]
         if links is not None:
@@ -115,6 +198,77 @@ async def reward_dish(states: dict[str, str], language: str, records: list[dict]
 
 def quantity(value, crafts: int) -> int | None:
     return value * crafts if type(value) is int and value > 0 else None
+
+
+async def output_options(item_ids: set[str], language: str) -> dict:
+    """Find recipes whose published output is an exact requested item."""
+    source = await catalogue.fetch("/recipe", langs=language)
+    if source["status"] != "ok":
+        return source
+    data = source.pop("data")
+    if not isinstance(data, list):
+        return {**source, "status": "source_schema_changed"}
+    options = {key: {} for key in item_ids}
+    for row in data:
+        output = row.get("output") if isinstance(row, dict) else None
+        key = output.get("id") if isinstance(output, dict) else None
+        if not isinstance(key, str) or key not in options:
+            continue
+        slug, count = row.get("slug"), row.get("outputQty")
+        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
+            continue
+        per_craft = quantity(count, 1)
+        choice = {"slug": slug, "name": localized(row.get("name"), language), "output_per_craft": per_craft}
+        prior = options[key].setdefault(slug, choice)
+        if prior["output_per_craft"] != per_craft:
+            prior["output_per_craft"] = None
+    return {**source, "outputs": {key: list(choices.values()) for key, choices in options.items()}}
+
+
+async def furniture_acquisition(item: str, units: int, language: str) -> dict:
+    """Resolve one furniture piece and return published purchase or crafting information."""
+    if re.fullmatch(r"furniture\.[0-9]{1,24}", item):
+        key = item
+    else:
+        match = await catalogue.match_names([item], language, kind="furniture", inventory_only=True)
+        if match["status"] != "ok":
+            return match
+        if item not in match["matched"]:
+            return {**match, "status": "choose_furniture"}
+        key = match["matched"][item]["id"]
+
+    langs = f"{language},eng" if language != "eng" else language
+    reference = await catalogue.fetch("/entities", ids=key, langs=langs)
+    if reference["status"] != "ok":
+        return reference
+    rows = reference.pop("data")
+    if not isinstance(rows, list):
+        return {**reference, "status": "source_schema_changed"}
+    entity = next((row for row in rows if isinstance(row, dict) and row.get("id") == key
+                   and row.get("kind") == "furniture"), None)
+    if entity is None:
+        return {**reference, "status": "furniture_not_found"}
+    details = []
+    for row in entity.get("extra") or []:
+        if not isinstance(row, dict) or localized(row.get("label"), "eng") not in {"How to get", "Obtained from"}:
+            continue
+        if value := localized(row.get("value"), language):
+            details.append(value)
+    buy_price = entity.get("buyPrice")
+    listed_value = buy_price.get("value") if isinstance(buy_price, dict) else None
+    options = await output_options({key}, language)
+    choices = options.pop("outputs", {}).get(key, [])
+    for choice in choices:
+        if count := choice["output_per_craft"]:
+            choice["crafts_for_quantity"] = (units + count - 1) // count
+    result = {**reference, "furniture": catalogue.item_summary(entity, language), "quantity": units,
+              "acquisition_clues": details, "listed_buy_value": listed_value, "recipe_catalogue": options,
+              "crafting_options": choices,
+              "coverage": "Acquisition clues and values come from the public catalogue. Check the currency, "
+                          "price, availability and recipe unlock in game. An empty recipe list leaves other sources unknown."}
+    if len(choices) == 1 and (crafts := choices[0].get("crafts_for_quantity")):
+        result["materials"] = await plan(choices[0]["slug"], crafts, language)
+    return result
 
 
 async def plan(slug: str, crafts: int, language: str) -> dict:
@@ -223,27 +377,39 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
 
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
-                    *, reports: GiftReports | None = None) -> dict:
+                    *, category: DishCategory | None = None, reports: GiftReports | None = None,
+                    learned_only: bool = False) -> dict:
     """Keep the menu’s planet and applied filters with the result, including an empty bag."""
     if records is None:
-        page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id)
+        page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
+                                 category=category)
     else:
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   reports=reports)
+                                   category=category, reports=reports, learned_only=learned_only)
     return {**page, "role": {"uid": uid, "server": server},
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
-                     "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id}}
+                     "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id,
+                     **({"category": category} if category is not None else {}),
+                     **({"learned_only": True} if learned_only else {})}}
 
 
 async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
-                        ingredient_id: IngredientId | None = None, *, reports: GiftReports | None = None) -> dict:
+                        ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
+                        reports: GiftReports | None = None, learned_only: bool = False) -> dict:
     """Compare alternative dishes separately against one planet's recorded bag."""
+    recipe_ids = None
+    if learned_only:
+        recipe_ids = {key for key, state in states.items() if state == "discovered"}
+        if not recipe_ids:
+            return {"status": "needs_learned_recipes",
+                    "action": "Mark recipes you have learned as discovered in this planet’s journal, "
+                              "or compare all recipes."}
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
-                             ingredient_id=ingredient_id)
+                             ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids)
     if page["status"] != "ok":
         return page
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,
@@ -251,7 +417,9 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "
-                        "unlocks in game. Continue at next_offset for more dishes."}
+                        "unlocks in game. Continue at next_offset for more dishes.",
+            **({"recipe_coverage": "Only recipes recorded as discovered in this planet’s journal. "
+                                   "The game may have additional learned recipes."} if learned_only else {})}
 
 
 async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,
@@ -282,6 +450,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                   **({"swap_to_check": row["swap_to_check"]} if "swap_to_check" in row else {}),
                   "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"]}
                  for row in comparison["slots"]]
+        if recipe_source := detail.get("recipe_source"):
+            candidate = {**candidate, "recipe_source": recipe_source}
         alternatives.append({**candidate, "stock_status": status, "check_grades_for": grades, "slots": slots,
                              "counts_used": comparison["records_used"]})
         if first_covered and status == "covered_by_recorded_counts":

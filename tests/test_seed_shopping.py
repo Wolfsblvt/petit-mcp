@@ -2,13 +2,33 @@
 
 from contextlib import redirect_stdout
 from io import StringIO
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import play, seed_shopping
+from petit_mcp import play, seed_shopping, server
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
+    async def test_planting_prices_only_checked_shortages_and_keeps_unknown_stacks_out(self):
+        rows = [{"crop": name, "seed_price": price} for name, price in [("Wheat", 2), ("Rice", 3), ("Mint", 8)]]
+        table = {"sections": [{"id": "crops", "rows": rows}]}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}) as fetch:
+            _, answer = await server.mcp.call_tool("plan_seed_planting", {
+                "targets": {"Wheat": 5, "Rice": 1, "Mint": 4, "Peas": 2},
+                "seed_counts": {"wheat": 3, "Rice": 0, "Mint": 4}, "available_dough": 10,
+            })
+            _, covered = await server.mcp.call_tool("plan_seed_planting", {
+                "targets": {"Mint": 4, "Peas": 2}, "seed_counts": {"Mint": 4},
+            })
+        self.assertEqual(answer["purchase_quantities"], {"Wheat": 2, "Rice": 1})
+        self.assertEqual([row["seeds_to_buy"] for row in answer["targets"]], [2, 1, 0, None])
+        self.assertEqual(answer["shopping"]["estimated_total_dough"], 7)
+        self.assertEqual(covered["purchase_quantities"], {})
+        self.assertIsNone(covered["shopping"])
+        fetch.assert_awaited_once_with("/datasets/crop-grades", langs="eng")
+
     async def test_filtered_board_preserves_home_and_seen_rows_without_claiming_unchecked_stock(self):
         shelf = {"facts": {"seeds": [{"name": "Mint", "id": "42"}, {"name": "Rice", "id": "042"}]}}
         board = {"facts": {"filter_item_id": "042", "entries": [

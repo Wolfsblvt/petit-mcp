@@ -1,13 +1,99 @@
 """Verify scaled shopping lists with alternative ingredients or partially named materials."""
 
 from datetime import datetime
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import recipes, visits
+from petit_mcp import recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_recipe_book_keeps_locked_unknown_and_conflicting_marks_out_of_learned_entries(self):
+        index = [
+            {"id": "recipe.1", "kind": "recipe", "name": "Pear Tart", "slug": "pear-tart"},
+            {"id": "recipe.2", "kind": "recipe", "name": "Toast", "slug": "toast"},
+            {"id": "recipe.3", "kind": "recipe", "name": "Stew", "alt": "Soup", "slug": "stew"},
+            {"id": "recipe.4", "kind": "recipe", "name": "Cake", "slug": "cake"},
+            {"id": "recipe.5", "kind": "recipe", "name": "Cake", "slug": "other-cake"},
+            {"id": "recipe.6", "kind": "recipe", "name": "Pie"},
+        ]
+        marks = {"Pear Tart": "learned", "Toast": "locked", "Stew": "learned", "Soup": "locked",
+                 "Cake": "learned", "Pie": "unknown", "Unreadable title": "unknown"}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}) as fetch:
+            _, answer = await server.mcp.call_tool("compare_recipe_book", {"marks": marks})
+        fetch.assert_awaited_once_with("/search-index", lang="eng")
+        self.assertEqual(answer["learned_entries_to_review"], {"recipe.1": "Pear Tart"})
+        self.assertEqual({row["name"]: row["reported_state"] for row in answer["recipes"]},
+                         {"Pear Tart": "learned", "Toast": "locked", "Stew": "conflicting", "Pie": "unknown"})
+        self.assertEqual([(row["name"], row["reason"]) for row in answer["unresolved"]],
+                         [("Cake", "ambiguous"), ("Unreadable title", "no_exact_match")])
+        self.assertIsNone(answer["report_observed_at"])
+
+        table = {"sections": [{"id": "dishes", "rows": [
+            {"dish": [{"ref": "recipe.2", "name": "Toast"}], "chef": 3, "cookware": "Pan", "category": "Simple"},
+            {"dish": [{"ref": "recipe.3", "name": "Stew"}], "chef": 5, "cookware": "Pot"},
+        ]}]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
+                                                           {"status": "ok", "data": table}]) as fetch:
+            _, answer = await server.mcp.call_tool("compare_recipe_book", {"marks": marks, "include_unlocks": True})
+        self.assertEqual([call.args for call in fetch.await_args_list], [("/search-index",), ("/datasets/cooking",)])
+        cooking = {row["name"]: row["listed_cooking"] for row in answer["recipes"] if "listed_cooking" in row}
+        self.assertEqual(cooking, {"Toast": {"chef_level": 3, "cookware": "Pan", "category": "Simple"}})
+        self.assertEqual(answer["learned_entries_to_review"], {"recipe.1": "Pear Tart"})
+
+    async def test_furniture_acquisition_resolves_exact_pieces_and_keeps_buy_value_separate_from_crafting(self):
+        bench = {"id": "furniture.1", "kind": "furniture", "name": "Sample Bench"}
+        index = [bench, {"id": "furniture.2", "kind": "furniture", "name": "Sample Seat"},
+                 {"id": "furniture.3", "kind": "furniture", "name": "Sample Seat"}]
+        entity = {**bench, "buyPrice": {"value": 21}, "extra": [
+            {"label": {"eng": "Obtained from", "deu": "Bezugsquelle"},
+             "value": {"eng": "Town shop", "deu": "Laden"}}]}
+        output = [{"slug": "bench", "output": {"id": "furniture.1"}, "outputQty": 2},
+                  {"slug": "lookalike", "output": {"id": "furniture.4"}, "outputQty": 1}]
+
+        def fetch(path, **params):
+            if params.get("ids") == "forage.10":
+                return {"status": "ok", "data": [{"id": "forage.10", "name": "Fixture wood"}]}
+            data = {"/search-index": index, "/entities": [entity], "/recipe": output}
+            return {"status": "ok", "source": "fixture", "data": data[path]}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as lookup, \
+                patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": {
+                    "kind": "recipe", "outputQty": 2, "materials": [{"qty": 3, "item": {"id": "forage.10"}}]}}) as detail:
+            _, answer = await server.mcp.call_tool("plan_furniture", {"item": "Sample Bench", "quantity": 3, "language": "deu"})
+            _, ambiguous = await server.mcp.call_tool("plan_furniture", {"item": "Sample Seat"})
+        self.assertEqual(answer["furniture"]["id"], "furniture.1")
+        self.assertEqual((answer["acquisition_clues"], answer["listed_buy_value"]), (["Laden"], 21))
+        recipe, = answer["crafting_options"]
+        self.assertEqual((recipe["slug"], recipe["crafts_for_quantity"]), ("bench", 2))
+        self.assertEqual(answer["materials"]["requirements"][0]["quantity"], 6)
+        detail.assert_awaited_once_with("recipe", "bench", "deu")
+        self.assertEqual(ambiguous["status"], "choose_furniture")
+        self.assertEqual([call.args[0] for call in lookup.await_args_list],
+                         ["/search-index", "/entities", "/recipe", "/entities", "/search-index"])
+        self.assertTrue(all("Sample Bench" not in str(call) for call in lookup.await_args_list))
+
+    async def test_chef_progress_uses_the_next_levels_requirement_and_does_not_skip_missing_levels(self):
+        rows = [
+            {"level": 4, "requirement": "Current requirement", "unlocks": "Current unlock"},
+            {"level": 5, "requirement": "Next requirement", "unlocks": "Next unlock"},
+            {"level": 7, "unlocks": "Later unlock"},
+        ]
+        def table(path, **params):
+            self.assertEqual((path, params), ("/datasets/cooking", {"langs": "eng"}))
+            return {"status": "ok", "source": "fixture",
+                    "data": {"sections": [{"id": "chef-levels", "rows": rows}]}}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=table):
+            _, answer = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 4})
+            _, missing = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 5})
+        self.assertEqual(answer["next"], {"level": 5, "title": None, "requirement": "Next requirement",
+                                          "unlocks": "Next unlock"})
+        self.assertEqual(answer["current"]["requirement"], "Current requirement")
+        self.assertIsNone(missing["next"])
+        self.assertEqual(missing["highest_listed_level"], 7)
+
     async def test_pantry_compares_each_dish_against_the_same_counts(self):
         foods = ["stew", "tea", "cakes", "pie", "toast"]
         rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
@@ -37,6 +123,38 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             answer = await recipes.pantry_dishes({}, [{"item_id": "crop.1", "quantity": 0}], "42", "test", None, None, "eng", 4, 0)
             self.assertEqual(answer["status"], "needs_bag_counts")
             lookup.assert_not_awaited()
+
+    async def test_bag_menu_filters_to_this_planets_learned_recipes_before_paging(self):
+        foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]
+        rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, name in enumerate(foods, 1)]
+        catalogue = {"status": "ok", "source": "fixture",
+                     "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+        items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name}
+                 for i, name in enumerate(foods, 1)}
+        args = {"uid": "42", "server": "one", "limit": 1, "learned_only": True}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: dict(catalogue)) as fetch, \
+                patch("petit_mcp.catalogue.describe_items", return_value=items), \
+                patch("petit_mcp.recipes.plan", return_value={"status": "ok", "requirements": []}):
+            server.record_collection_entry("42", "one", "recipe.1", "Apple Pie", "wanted")
+            server.record_collection_entry("42", "two", "recipe.2", "Berry Pie", "discovered")
+            _, empty = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            self.assertEqual(empty["status"], "needs_learned_recipes")
+            fetch.assert_not_awaited()
+
+            server.record_collection_entry("42", "one", "recipe.3", "Fruit Tea", "discovered")
+            server.record_collection_entry("42", "one", "recipe.4", "Squash Soup", "discovered")
+            server.record_ingredient_count("42", "one", "forage.1", 2)
+            _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
+            _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
+
+        self.assertTrue(first["menu"]["learned_only"])
+        self.assertEqual(first["matching_or_unconfirmed"], 2)
+        self.assertEqual([dish["slug"] for dish in first["dishes"] + second["dishes"]], ["dish-3", "dish-4"])
+        self.assertIsNone(second["next_offset"])
+        self.assertEqual(all_recipes["matching_or_unconfirmed"], 4)
 
     async def test_reward_checks_undiscovered_dishes_until_one_fits_and_preserves_known_zero(self):
         foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]

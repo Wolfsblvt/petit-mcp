@@ -1,8 +1,130 @@
+from datetime import datetime
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 from petit_mcp import hunting, server
+
+
+class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_museum_brings_only_undonated_creatures_with_a_valid_saved_stack(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 6)]
+        reports = [{"reports": {**{f"Fixture {i}": "not_donated" for i in range(1, 5)}, "Fixture 5": "donated"}}]
+        planet = {"uid": "42", "server": "garden"}
+        count_time = datetime.fromisoformat("2026-03-01T10:00:00Z")
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+            server.record_bag_counts(**planet, counts={"critter.1": 2, "critter.2": 1, "critter.3": 0, "critter.5": 3},
+                                     observed_at=count_time, source="screenshot")
+            server.record_bag_counts(uid="42", server="other", counts={"critter.4": 4})
+            server.record_neighbor_visit(**planet, name="Sample Neighbor", gift="Fixture 2",
+                                         visited_at=datetime.fromisoformat("2026-03-01T11:00:00Z"))
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {"reports": reports, "planet": planet})
+        fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertEqual(answer["bag"]["role"], planet)
+        self.assertEqual(answer["bag"]["bring_from_saved_bag"], ["critter.1"])
+        bag = {row["catalogue_id"]: row.get("bag") for group in answer["exhibits"] for row in group["creatures"]}
+        first = bag["critter.1"]
+        self.assertEqual((first["status"], first["quantity"], first["source"]), ("in_saved_bag", 2, "screenshot"))
+        self.assertEqual(datetime.fromisoformat(first["observed_at"]), count_time)
+        self.assertEqual(bag["critter.2"]["status"], "check_after_gift")
+        self.assertEqual(bag["critter.3"]["status"], "counted_zero")
+        self.assertEqual(bag["critter.4"], {"status": "unrecorded"})
+        self.assertIsNone(bag["critter.5"])
+
+    async def test_islet_outing_uses_only_resolved_undonated_creatures_and_game_conditions(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}",
+                 "spawn": [{"biomes": [{"id": hunting.STARSEA_ISLETS}], "seasons": [season], "hours": [[8, 18]]}]}
+                for i, season in enumerate(("summer", "summer", "winter", "summer"), 1)]
+        islets = [{"id": "islet.1", "kind": "islet", "name": "Fixture Islet", "creatures": refs}]
+        reports = [{"reports": {"Fixture 1": "not_donated", "Fixture 2": "donated", "Fixture 3": "not_donated"}}]
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": refs},
+                                                           {"status": "ok", "data": islets}]) as fetch:
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {
+                "reports": reports, "islet_outing": {"season": "summer", "planet_hour": 12}})
+        outing = answer["islet_outing"]
+        self.assertEqual(outing["targets_checked"], 2)
+        stop, = outing["stops"]
+        self.assertEqual(stop["targets"], ["critter.1"])
+        self.assertEqual(stop["matching_conditions"], ["critter.1"])
+        self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/islet",)])
+        self.assertNotIn("journal_draft", answer)
+
+    async def test_report_comparison_uses_capture_time_and_keeps_unordered_conflicts_unknown(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 5)]
+        reports = [
+            {"observed_at": "2026-03-02T09:00:00Z", "source": "screenshot",
+             "reports": {"Fixture 1": "donated", "critter.2": "not_donated", "critter.3": "donated"}},
+            {"observed_at": "2026-03-01T10:00:00Z", "reports": {"critter.1": "not_donated"}},
+            {"observed_at": "2026-03-02T10:00:00+01:00", "reports": {"critter.2": "donated"}},
+            {"reports": {"Fixture 3": "not_donated"}},
+        ]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {"reports": reports})
+        fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertEqual(answer["reports_compared"], 4)
+        creature, = answer["exhibits"][0]["creatures"]
+        self.assertEqual((creature["catalogue_id"], creature["donation_status"], creature["sources"]),
+                         ("critter.1", "donated", ["screenshot"]))
+        self.assertIn("2026-03-02T09:00:00", creature["observed_at"])
+        self.assertEqual([(r["catalogue_id"], r["reason"]) for r in answer["unresolved"]],
+                         [("critter.2", "conflicting_status"), ("critter.3", "conflicting_status")])
+        self.assertNotIn("journal_draft", answer)
+
+    async def test_only_confirmed_catalogue_matches_enter_the_exhibit_checklist(self):
+        exhibit = {"label": {"eng": "Exhibit"}, "value": {"eng": "Aquarium · Lake", "deu": "Aquarium · See"}}
+        activity = [{"seasons": ["summer"], "hours": [[8, 18]]}]
+        refs = [
+            {"id": "critter.1", "kind": "critter", "name": {"eng": "Silver fin", "deu": "Silberflosse"}, "extra": [exhibit]},
+            {"id": "critter.2", "kind": "critter", "name": {"eng": "Blue fin", "deu": "Blauflosse"},
+             "extra": [exhibit], "spawn": activity},
+            {"id": "critter.3", "kind": "critter", "name": {"eng": "River fin", "deu": "Flussflosse"}},
+            {"id": "critter.4", "kind": "critter", "name": {"eng": "Darter"}},
+            {"id": "critter.5", "kind": "critter", "name": {"eng": "Darter"}},
+        ]
+        request = {"reports": {"Silver fin": "donated", "critter.2": "not_donated", "critter.3": "donated",
+                               "Flussflosse": "not_donated", "Darter": "not_donated", "Private label": "donated"},
+                   "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z", "language": "deu"}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}) as fetch:
+            _, answer = await server.mcp.call_tool("plan_museum_donations", request)
+        fetch.assert_awaited_once_with("/critter", langs="deu,eng")
+        group, = answer["exhibits"]
+        self.assertEqual(group["exhibit"], "Aquarium · See")
+        needed, donated = group["creatures"]
+        self.assertEqual((needed["name"], needed["donation_status"], needed["spawn"]), ("Blauflosse", "not_donated", activity))
+        self.assertEqual((donated["name"], donated["donation_status"]), ("Silberflosse", "donated"))
+        self.assertEqual(answer["report_observed_at"], "2026-03-01T10:00:00+00:00")
+        self.assertCountEqual([row["reason"] for row in answer["unresolved"]], ["unmatched", "ambiguous_name", "conflicting_status"])
+
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "60"}):
+            _, unavailable = await server.mcp.call_tool("plan_museum_donations", {"reports": {"Silver fin": "donated"}})
+        self.assertEqual(unavailable["catalogue"]["retry_after"], "60")
+        self.assertEqual(unavailable["unresolved"][0]["reason"], "catalogue_unavailable")
+        self.assertEqual(unavailable["unresolved"][0]["donation_status"], "donated")
+        self.assertNotIn("journal_draft", unavailable)
+
+    async def test_report_draft_saves_only_on_request_and_recalls_by_planet(self):
+        planet = {"uid": "42", "server": "garden"}
+        ref = {"id": "critter.2", "kind": "critter", "name": "Fixture fin"}
+        args = {"reports": {"Fixture fin": "not_donated", "Unclear label": "donated"},
+                "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [ref]}):
+            _, answer = await server.mcp.call_tool("plan_museum_donations", args)
+            query = {"planet": planet, "query": "Omni-Gallery donation report"}
+            _, before = await server.mcp.call_tool("search_journal_pages", query)
+            self.assertEqual(before["pages"], [])
+            draft = answer["journal_draft"]
+            await server.mcp.call_tool("remember_journal_page", {**draft, "entry_id": str(uuid4()), "planet": planet})
+            _, recalled = await server.mcp.call_tool("search_journal_pages", query)
+            _, other = await server.mcp.call_tool("search_journal_pages", {**query, "planet": {**planet, "server": "hill"}})
+        page, = recalled["pages"]
+        self.assertEqual(page["happened_at"], "2026-03-01T10:00:00+00:00")
+        self.assertIn("Screenshot transcription", page["agent_note"])
+        self.assertIn("Fixture fin [critter.2] — not donated", page["agent_note"])
+        self.assertNotIn("Unclear label", page["agent_note"])
+        self.assertEqual(other["pages"], [])
 
 
 class CreatureSighting(unittest.IsolatedAsyncioTestCase):
@@ -108,11 +230,18 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
                     {"id": "critter.2", "kind": "critter", "spawn": [
                         {"seasons": ["summer"], "hours": [[6, 18]]}, {"seasons": ["fall"], "hours": [[18, 6]]}]}]
             data[0]["extra"] = [{"label": {"eng": "Shadow size", "deu": "Schattengröße"},
-                                 "value": {"eng": "Large", "deu": "Groß"}}]
+                                 "value": {"eng": "Large", "deu": "Groß"}},
+                                {"label": {"eng": "Exhibit", "deu": "Ausstellung"},
+                                 "value": {"eng": "Aquarium · Sample Zone", "deu": "Aquarium · Beispielzone"}}]
             islets = [{"kind": "islet", "id": "islet.lake", "name": {"deu": "Seeinsel"},
                        "creatures": [{"id": "critter.1"}, {"id": "critter.2"}, {"id": "critter.3"}]}]
+            attractions = {"sections": [{"id": "garden", "rows": [
+                {"name": {"deu": "Blütenbeet"}, "attracts": [{"ref": "critter.1"}]},
+                {"name": {"deu": "Teichgarten"}, "attracts": [{"ref": "critter.2"}, {"ref": "critter.1"}, {"ref": "critter.3"}]},
+                {"name": {"deu": "Anderer Teich"}, "attracts": [{"ref": "critter.11"}, {"ref": "critter.4"}]},
+            ]}]}
             def public(path, **params):
-                return {"status": "ok", "data": {"/critter": data, "/islet": islets}[path]}
+                return {"status": "ok", "data": {"/critter": data, "/islet": islets, "/datasets/vignettes": attractions}[path]}
             with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
                 answer = await server.plan_creature_outing("42", "one", season="summer", planet_hour=22, language="deu")
             args, places = fetch.await_args_list
@@ -123,9 +252,20 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([(t["entry_id"], t["fit"]) for t in answer["targets"]],
                              [("critter.1", "matches"), ("local.secret", "unconfirmed"), ("critter.2", "outside")])
             self.assertEqual(answer["targets"][0]["habitat"], "River")
-            self.assertEqual(answer["targets"][0]["catch_clues"], {"shadow_size": "Groß"})
+            self.assertEqual(answer["targets"][0]["catch_clues"],
+                             {"shadow_size": "Groß", "exhibit": "Aquarium · Beispielzone"})
             stop, = answer["islet_stops"]["stops"]
             self.assertEqual((stop["name"], stop["targets"], stop["matching_conditions"]), ("Seeinsel", ["critter.1"], ["critter.1"]))
+            with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+                enriched = await server.plan_creature_outing("42", "one", season="summer", planet_hour=22,
+                                                             language="deu", include_vignettes=True)
+                self.assertEqual(fetch.await_args.args, ("/datasets/vignettes",))
+                self.assertEqual(fetch.await_args.kwargs, {"langs": "deu,eng"})
+            self.assertEqual(enriched["vignette_attractions"]["setups"], [
+                {"name": "Teichgarten", "section": "garden", "creature_ids": ["critter.1", "critter.2"]},
+                {"name": "Blütenbeet", "section": "garden", "creature_ids": ["critter.1"]},
+            ])
+            self.assertEqual(enriched["targets"], answer["targets"])
             with patch("petit_mcp.catalogue.fetch", side_effect=public):
                 open_trip = await server.plan_creature_outing("42", "one")
             self.assertEqual(open_trip["islet_stops"]["stops"][0]["targets"], ["critter.1", "critter.2"])

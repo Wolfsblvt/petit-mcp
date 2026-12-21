@@ -182,6 +182,7 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
         entry = entries.get(key, {})
         facts = []
         shop_prices = set()
+        acquisition = []
         clue = None
         for row in entry.get("extra") or []:
             if not isinstance(row, dict):
@@ -190,6 +191,8 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
             value = catalogue.localized(row.get("value"), language)
             facts.append({"label": label, "value": value})
             field = catalogue.localized(row.get("label"), "eng")
+            if field in {"How to get", "Obtained from"} and isinstance(value, str) and value.strip():
+                acquisition.append(value)
             if field == "How to get":
                 # Only this acquisition clue names a supported shop and currency. Ignore sellPrice.
                 offer = catalogue.localized(row.get("value"), "eng") or ""
@@ -197,7 +200,7 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
                     shop_prices.add(int(match[1]))
             if clue or not value:
                 continue
-            if field == "How to get":
+            if field in {"How to get", "Obtained from"}:
                 clue = value
             elif field in {"Picked from", "Grows on", "Grown from", "Found in"}:
                 clue = f"{label} {value}"
@@ -210,6 +213,8 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
                         "location_ids": list(locations)}
         if clue:
             details[key]["clue"] = clue
+        if acquisition:
+            details[key]["acquisition_clues"] = list(dict.fromkeys(acquisition))
         if len(shop_prices) == 1:
             details[key]["glenn_unit_dough"] = shop_prices.pop()
     return reference, details, await catalogue.describe_items(list(places.values()), language)

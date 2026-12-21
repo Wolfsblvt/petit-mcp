@@ -587,7 +587,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("Recount forage.1", after["recommendations"][0]["reason"])
                 self.assertEqual((await answer(reader, "plan_neighbor_gift_round", role))["suggestions"][0]["gift_status"],
                                  "recount_before_packing")
+                check = {**role, "gifted_since": "2026-03-01T09:00:00Z", "candidates": ["Guest", "Vale"]}
+                gifted = await answer(reader, "plan_neighbor_gift_round", check)
+                self.assertEqual([stop["name"] for stop in gifted["suggestions"]], ["Vale"])
+                self.assertEqual([stop["name"] for stop in gifted["already_gifted_since"]], ["Guest"])
+                self.assertEqual((await answer(other, "plan_neighbor_gift_round", check))["already_gifted_count"], 0)
                 await answer(writer, "forget_neighbor_visit", report)
+                self.assertEqual((await answer(reader, "plan_neighbor_gift_round", check))["already_gifted_count"], 0)
                 corrected = await answer(reader, "plan_resident_birthdays", week)
                 self.assertNotIn("recount", corrected["packing_list"][0])
                 await answer(writer, "record_neighbor_visit", {**role, "name": "Vale", "visited_at": visit["visits_since"]})
@@ -1372,6 +1378,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(mine["gathering"]["items"][0]["needed"])
                 self.assertEqual(theirs["gathering"]["items"][0]["needed"], 3)
                 await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
+                specimen = {**role, "item_id": "critter.1"}
+                await answer(bob, "record_ingredient_count", {**specimen, "quantity": 1})
+                try:
+                    reports = [{"reports": {"Fixture fin": "not_donated"}}]
+                    ref = {"id": "critter.1", "name": "Fixture fin", "kind": "critter"}
+                    with patch("petit_mcp.catalogue.fetch",
+                               side_effect=lambda *a, **k: {"status": "ok", "data": [ref]}):
+                        unscoped = await answer(reader, "compare_museum_reports", {"reports": reports})
+                        mine = await answer(reader, "compare_museum_reports", {"reports": reports, "planet": role})
+                        theirs = await answer(bob, "compare_museum_reports", {"reports": reports, "planet": role})
+                    self.assertNotIn("bag", unscoped)
+                    self.assertEqual(mine["bag"]["bring_from_saved_bag"], [])
+                    self.assertEqual(theirs["bag"]["bring_from_saved_bag"], ["critter.1"])
+                finally:
+                    await answer(bob, "forget_ingredient_count", specimen)
                 def gift_reference(*_):
                     return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
                             "data": {"kind": "neighbor", "name": {"eng": "Fixture"}, "lovedGifts": [{"id": item["item_id"]}]}}
@@ -1402,10 +1423,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         theirs = await answer(bob, "plan_dish_discoveries", role)
                         empty = await answer(reader, "find_dishes_from_my_bag", role)
                         prepared = await answer(bob, "find_dishes_from_my_bag", role)
+                        exact = {**role, "slug": "fixture-tea"}
+                        to_try = await answer(reader, "plan_recipe_from_journal", exact)
+                        learned = await answer(bob, "plan_recipe_from_journal", exact)
                         filtered = {**role, "ingredient_id": "forage.5"}
                         leads = await answer(reader, "plan_dish_discoveries", filtered)
                         known = await answer(bob, "plan_dish_discoveries", filtered)
                         grade = await answer(bob, "find_dishes_from_my_bag", filtered)
+                    self.assertEqual(to_try["recipe_journal"]["state"], "wanted")
+                    self.assertEqual(learned["recipe_journal"]["state"], "discovered")
                     self.assertEqual(leads["dishes"][0]["ingredient_match"], "recipe_link")
                     self.assertFalse(leads["menu"]["compare_bag"])
                     self.assertEqual(leads["role"], role)

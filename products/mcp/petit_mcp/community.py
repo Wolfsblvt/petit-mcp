@@ -32,7 +32,7 @@ from . import community_pages
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -44,7 +44,9 @@ from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, fi
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
-                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, search_catalogue, search_game_guides,
+                     compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
+                     plan_museum_donations, plan_neighbor_visit,
+                     plan_recipe, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
 READ = "planet.read"
@@ -391,6 +393,14 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY name_key,visited_at DESC""",
                 (self.settings.issuer, player, uid, server))
             return self.visit_rows(await result.fetchall())
+
+    async def gifted_neighbors_since(self, player, uid, server, since: datetime) -> dict[str, str]:
+        """Keep a reported gift even when a later visit was just a chat."""
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT name_key,MAX(visited_at) AS gifted_at FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>'' AND visited_at>=%s GROUP BY name_key""",
+                (self.settings.issuer, player, uid, server, since))
+            return {row["name_key"]: row["gifted_at"].isoformat() for row in await result.fetchall()}
 
     async def planning_roles(self, player):
         owner = (self.settings.issuer, player)
@@ -1005,8 +1015,11 @@ def application(settings: CommunitySettings, keys=None):
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
-    for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
-                 plan_crop_care, plan_memo, search_daily_tasks, search_game_guides, get_game_calendar, get_game_news, lookup_game_reference, narrow_creature_sighting):
+    for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
+                 compare_recipe_book, plan_chef_progress, plan_crop_care, plan_memo,
+                 plan_museum_donations, search_daily_tasks,
+                 search_game_guides, get_game_calendar,
+                 get_game_news, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
     app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": GIFT_VIEW}})
@@ -1043,12 +1056,15 @@ def application(settings: CommunitySettings, keys=None):
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
+            "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
             "Use get_event_calendar with the player's game date for published reward and event deadlines. "
             "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
+            "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
+            "Journaled gifts can guide the next stop. The game shows the task counter. "
             "Use plan_snowfall_keepsake to budget for a seasonal reward using the player's stage, balance and open Footprints. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
             "use the matching write tool when the player requests it and the connection offers it. "
@@ -1076,23 +1092,27 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                  keep_order: bool = False, lowest_favor_first: bool = False) -> dict:
-        """Plan from names, a shared roster or journaled Neighbors. Give since to skip visits. Use keep_order for a
-        supplied route or lowest_favor_first to prioritize low shared Card levels, unknown last."""
+                                  keep_order: bool = False, lowest_favor_first: bool = False,
+                                  gifted_since: AwareDatetime | None = None) -> dict:
+        """Plan from names, a shared roster or journaled Neighbors. Use since to skip visits or gifted_since for gifts.
+        Use keep_order for a supplied route or lowest_favor_first to prioritize low shared Card levels, unknown last."""
         player = player_subject()
         latest = await journal.latest_visits(player, uid, server)
         roster = await journal.roster(player, uid, server) if candidates is None or lowest_favor_first else {}
+        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
         return visits.plan(latest, roster, candidates, since, limit,
-                           keep_order=keep_order, lowest_favor_first=lowest_favor_first)
+                           keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                                        language: Language = "eng", keep_order: bool = False,
-                                       lowest_favor_first: bool = False) -> dict[str, Any]:
-        """Pack favorites from the recorded bag. Give since to skip visits. Use keep_order for a supplied route
+                                       lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None) -> dict[str, Any]:
+        """Pack favorites from the recorded bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
+        to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce."""
-        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first)
+        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first,
+                                             gifted_since=gifted_since)
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await neighbors.pack_round(itinerary, records, language, await journal.gift_times(player, uid, server))
@@ -1160,36 +1180,46 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                     cookware: recipes.Cookware | None = None, language: Language = "eng",
                                     limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
-                                    ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
-        """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
+                                    ingredient_id: recipes.IngredientId | None = None,
+                                    category: recipes.DishCategory | None = None) -> dict[str, Any]:
+        """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
+        or by a forage ingredient ID. An unrecorded dish may already be known in game.
         Check ingredient labels against plan_recipe before assuming a grade fits."""
         states = await journal.recipe_collection_states(player_subject(), uid, server)
-        return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
+        return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
+                                       category=category)
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
-                                      ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
+                                      ingredient_id: recipes.IngredientId | None = None,
+                                      category: recipes.DishCategory | None = None,
+                                      learned_only: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-        Optionally filter by a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+        Set learned_only when asked for recipes already marked discovered in this planet's journal.
+        Optionally filter by category or a forage ingredient ID. Follow next_offset with the same filters. For several dishes at once,
         use plan_crafting_session to check them together against one bag."""
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                       reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
+                                       category=category, reports=visits.GiftReports(await journal.gift_times(player, uid, server)),
+                                       learned_only=learned_only)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                                   season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
-                                  weather: hunting.Weather | None = None, query: Name | None = None) -> dict[str, Any]:
-        """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows."""
+                                   weather: hunting.Weather | None = None, query: Name | None = None,
+                                   include_vignettes: bool = False) -> dict[str, Any]:
+        """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows.
+        Set include_vignettes when looking for setups that attract the wanted creatures. Use plan_vignette with a setup's
+        returned name to compare requirements with the player's bag. Check actual catch conditions in game."""
         page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset,
                                                 creatures_only=True, query=query)
-        trip = await hunting.outing(page, biome, season, planet_hour, language, weather)
+        trip = await hunting.outing(page, biome, season, planet_hour, language, weather, include_vignettes=include_vignettes)
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -1244,12 +1274,17 @@ def application(settings: CommunitySettings, keys=None):
         return await gathering.plan(targets, records, language)
 
     @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
-    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
-        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources. On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
+    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
+                            include_crafting: bool = False) -> dict[str, Any]:
+        """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources.
+        For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+        materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
+        On request, pass the returned setup_draft to save_goal. Use the screenshot setup tool for a visible checklist."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_times(player, uid, server)
-        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server})
+        result = await vignettes.plan(name, records, language, visits.GiftReports(gifts), planet={"uid": uid, "server": server},
+                                      include_crafting=include_crafting)
         return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
     @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
@@ -1273,12 +1308,40 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
+    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
+                                              include_cooking: bool = False,
+                                              cooking_offset: Annotated[int, Field(ge=0)] = 0,
+                                              learned_only: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
-        this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown."""
+        this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
+        Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
+        If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+        Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
+        Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients."""
         player = player_subject()
-        return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
-                                                await journal.gift_times(player, uid, server))
+        records = await journal.ingredient_counts(player, uid, server)
+        gift_times = await journal.gift_times(player, uid, server)
+        result = await neighbors.gift_from_records(slug, language, records, gift_times)
+        if (include_cooking or learned_only) and result["status"] == "ok":
+            states = await journal.recipe_collection_states(player, uid, server)
+            result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
+                states, records, gift_times, language, cooking_offset, learned_only=learned_only)
+        return result
+
+    @app.tool(annotations=READ_SOURCE)
+    async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng",
+                                     islet_outing: hunting.MuseumOuting | None = None,
+                                     planet: PlanetRole | None = None) -> dict[str, Any]:
+        """Combine Omni-Gallery reports for one planet. Keep unknown dates and conflicting reports unconfirmed.
+        Pass planet to check its saved bag for undonated creatures. Use islet_outing for in-game catch conditions.
+        This comparison does not save anything."""
+        player = player_subject() if planet is not None else None
+        plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
+        if planet is not None:
+            records = await journal.ingredient_counts(player, planet.uid, planet.server)
+            gifts = visits.GiftReports(await journal.gift_times(player, planet.uid, planet.server))
+            plan["bag"] = hunting.museum_bag(plan, planet, records, gifts)
+        return {**plan, "reports_compared": len(reports)}
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
@@ -1286,6 +1349,7 @@ def application(settings: CommunitySettings, keys=None):
                                        find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:
         """Compare a recipe with dated counts. If the player gives a count in follow-up, pass it by catalogue item ID
         in counts_for_this_check to use it for this answer without saving it. Zero is a reported count.
+        Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
         Set find_stops for missing ingredient locations."""
         player = player_subject()
         recipe = await recipes.plan(slug, crafts, language)
@@ -1294,6 +1358,9 @@ def application(settings: CommunitySettings, keys=None):
         plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts,
                                  reports=visits.GiftReports(await journal.gift_times(player, uid, server)),
                                  counts_for_this_check=counts_for_this_check)
+        if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
+            page = await journal.collection_entries(player, uid, server, None, None, 1, 0, entry_id=recipe_id)
+            plan["recipe_journal"] = recipes.journal_evidence(page)
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan
@@ -1609,6 +1676,16 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         records = await journal.ingredient_counts(player, planet.uid, planet.server) if planet and available_dough is None else []
         return await seed_plan(player, shop_label, crops, language, available_dough, records)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: seed_shopping.SeedCounts,
+                                 shop_label: ShopLabel | None = None, language: Language = "eng",
+                                 available_dough: ItemCount | None = None, planet: Role | None = None) -> dict[str, Any]:
+        """Subtract checked seed counts from planting targets before pricing. Use the same names in both inputs.
+        Zero is a reported count. Omit an unchecked stack. Only known shortages are priced, with optional shared shop sightings."""
+        review, purchases = seed_shopping.planting_review(targets, seed_counts)
+        shopping = await plan_seed_shopping(purchases, shop_label, language, available_dough, planet) if purchases else None
+        return {**review, "purchase_quantities": purchases, "shopping": shopping}
 
     async def seed_plan(player, shop_label, crops, language, available_dough, records):
         shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}

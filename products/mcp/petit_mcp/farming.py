@@ -55,7 +55,8 @@ def rows(table: dict, section_id: str) -> list[dict]:
 def named(value, language: str) -> list[dict]:
     if not isinstance(value, list):
         return []
-    return [{"name": catalogue.localized(row.get("name"), language), **{k: row[k] for k in ("ref", "qty") if k in row}}
+    return [{"name": catalogue.localized(row.get("name"), language),
+             **{k: row[k] for k in ("ref", "qty", "itemId") if k in row}}
             for row in value if isinstance(row, dict)]
 
 
@@ -73,7 +74,7 @@ def plot_checks(care: list[dict], watered: bool | None, pests: bool | None, lang
     return checks
 
 
-def crop_details(table: dict, crop: str, grade: str, language: str) -> dict:
+def crop_details(table: dict, crop: str, grade: str, language: str, *, variant_ids: set[str] | None = None) -> dict:
     key = crop.strip().casefold()
     options = rows(table, "crops")
     matches = [r for r in options if key in {str(catalogue.localized(r.get("crop"), lang) or "").casefold()
@@ -85,11 +86,52 @@ def crop_details(table: dict, crop: str, grade: str, language: str) -> dict:
     name = catalogue.localized(row.get("crop"), "eng")
     section = next((s for s in table["sections"] if isinstance(s, dict) and name and
                     catalogue.localized(s.get("title"), "eng") == name and s.get("id") != "crops"), {})
-    variants = [item for variant in rows(table, section.get("id", "")) if
-                str(catalogue.localized(variant.get("grade"), "eng") or "").casefold() == grade
-                for item in named(variant.get("item"), language)]
+    variants = []
+    harvests = []
+    for variant in rows(table, section.get("id", "")):
+        if str(catalogue.localized(variant.get("grade"), "eng") or "").casefold() != grade:
+            continue
+        for item in named(variant.get("item"), language):
+            variants.append(item)
+            if not variant_ids or item.get("ref") in variant_ids:
+                harvests.append({"item": item, "base_sell_dough": variant.get("sell"),
+                                 "greenmarket_low_dough": variant.get("market_low"),
+                                 "greenmarket_high_dough": variant.get("market_high"),
+                                 "mature_plants": named(variant.get("plant"), language)})
     return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "seeds": named(row.get("seed"), language),
-            "seed_price_dough": row.get("seed_price"), "growth_stages": row.get("stages"), "listed_target_variants": variants}
+            "seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
+            "growth_stages": row.get("stages"), "listed_target_variants": variants, "harvest_reference": harvests}
+
+
+def radiant_choices(table: dict, query: str, language: str) -> tuple[str, list[dict]]:
+    """Resolve a crop or an exact Radiant Crown variant using the farming table."""
+    key = catalogue.name_key(query)
+    colors = rows(table, "radiant-colors")
+    matches = [row for row in colors if key in catalogue.title_keys(row.get("crop"), language)]
+    if not matches:
+        matches = [row for row in colors if any(
+            key == item.get("ref") or key in catalogue.title_keys(item["name"], language)
+            for lang in {language, "eng"} for item in named(row.get("variant"), lang))]
+    crop_names = {catalogue.localized(row.get("crop"), "eng") for row in matches}
+    if len(crop_names) != 1:
+        return query, []
+    crop, = crop_names
+    if not isinstance(crop, str) or not crop:
+        return query, []
+    choices = [{"variants": named(row.get("variant"), language),
+                "nearby_plant_color": catalogue.localized(row.get("color"), language),
+                "base_weight": row.get("base"), "weight_with_color": row.get("boosted")}
+               for row in matches]
+    return crop, choices
+
+
+def compost_materials(table: dict, fertilizer: dict, language: str) -> list[dict]:
+    """Show materials whose published composter contribution favors this fertilizer."""
+    names = {item["name"] for item in named(fertilizer.get("fertilizer"), "eng") if item["name"]}
+    return [{"material": catalogue.localized(row.get("material"), language),
+             "contribution": catalogue.localized(row.get("adds"), language)}
+            for row in rows(table, "composter-materials") if
+            names.intersection(item["name"] for item in named(row.get("favors"), "eng"))]
 
 
 async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered: bool | None,
@@ -118,18 +160,30 @@ async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered:
                           "Meeting growing conditions does not guarantee a particular harvest."}
     if next_level:
         answer["next_listed_skill_level"] = {"level": next_level["level"], "goal": catalogue.localized(next_level.get("goal"), language),
-            "perk": catalogue.localized(next_level.get("perk"), language), "rewards": named(next_level.get("reward"), language)}
+            "perk": catalogue.localized(next_level.get("perk"), language), "rewards": named(next_level.get("reward"), language),
+            "unlocked_items": named(next_level.get("unlockedItems"), language)}
     fertilizers = rows(table, "fertilizers")
     if skill_level is not None and fertilizers:
         answer["fertilizers_at_reported_skill"] = [
             {"items": named(row.get("fertilizer"), language), "required_skill": row["level"],
              "effect": catalogue.localized(row.get("effect"), language), "limits": catalogue.localized(row.get("limits"), language),
-             "materials": catalogue.localized(row.get("mix"), language)}
+             "materials": catalogue.localized(row.get("mix"), language),
+             "composter_materials": compost_materials(table, row, language)}
             for row in fertilizers if type(row.get("level")) is int and row["level"] <= skill_level
         ]
     if crop is not None:
+        variant_ids = None
+        if grade == "radiant_crown":
+            crop, variants = radiant_choices(table, crop, language)
+            if variants:
+                variant_ids = {item["ref"] for row in variants for item in row["variants"]
+                               if isinstance(item.get("ref"), str)}
+                answer["radiant_variants"] = variants
+                answer["coverage"] += " Radiant Crown color weights compare variants. They are relative weights, not harvest percentages."
         crops = await catalogue.fetch("/datasets/crop-grades", langs=langs)
         crop_table = crops.pop("data", {})
         answer["crop_reference"] = crops
-        answer["crop"] = crop_details(crop_table, crop, grade_key, language) if crops["status"] == "ok" else {"status": crops["status"]}
+        answer["crop"] = (crop_details(crop_table, crop, grade_key, language, variant_ids=variant_ids)
+                          if crops["status"] == "ok" else {"status": crops["status"]})
+        answer["coverage"] += " Seed limits and harvest values are catalogue reference, not current shop stock or market bids."
     return answer

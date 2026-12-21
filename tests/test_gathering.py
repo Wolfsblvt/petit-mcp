@@ -9,31 +9,74 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_vignette_crafting_uses_exact_outputs_and_one_bag_for_all_known_shortages(self):
+        role = {"uid": "42", "server": "one"}
+        items = [{"ref": f"furniture.{i}", "name": f"Furniture {i}", "qty": 3} for i in range(1, 5)]
+        table = {"sections": [{"id": "story", "rows": [{"name": "Sample Garden", "items": items}]}]}
+        index = [
+            {"slug": slug, "output": {"id": f"furniture.{i}"}, "outputQty": 2}
+            for i, slug in ((1, "bench"), (2, "planter"), (3, "uncounted"), (4, "arch"), (4, "other-arch"), (5, "lookalike"))
+        ]
+
+        def fetch(path, **params):
+            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index}
+            return {"status": "ok", "source": "fixture", "data": payload[path]}
+
+        def detail(kind, slug, language):
+            self.assertIn(slug, ("bench", "planter"))
+            return {"status": "ok", "data": {"kind": "recipe", "outputQty": 2,
+                    "materials": [{"qty": 2, "item": {"id": "forage.10", "name": "Wood"}}]}}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch), \
+                patch("petit_mcp.catalogue.detail", side_effect=detail):
+            server.record_bag_counts(**role, counts={"furniture.1": 0, "furniture.2": 1, "furniture.4": 0, "forage.10": 5})
+            _, answer = await server.mcp.call_tool("plan_vignette", {**role, "name": "Sample Garden", "include_crafting": True})
+
+        crafting = answer["crafting"]
+        self.assertEqual([[r["slug"] for r in i["recipes"]] for i in crafting["items"]],
+                         [["bench"], ["planter"], ["uncounted"], ["arch", "other-arch"]])
+        self.assertIsNone(crafting["items"][2]["needed"])
+        self.assertNotIn("crafts_for_recorded_shortage", crafting["items"][2]["recipes"][0])
+        plan = crafting["material_plan"]
+        self.assertEqual([(r["slug"], r["crafts"]) for r in plan["recipes"]], [("bench", 2), ("planter", 1)])
+        self.assertEqual(plan["stock_comparison"]["allocated_counts"], {"forage.10": 5})
+        self.assertEqual(sum(r["requirements"][0]["stock"]["unfilled"] for r in plan["recipes"]), 1)
+
     async def test_vignette_compares_only_exact_published_items_against_selected_bag(self):
         stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
         row = {"name": {"eng": "Sample Garden"}, "size": {"eng": "4 x 4"}, "stars": 2,
                "items": [{"ref": "furniture.10", "name": {"eng": "Sample Bench"}, "qty": 2},
                          {"ref": "furniture.11", "name": {"eng": "Sample Arch"}, "qty": 1}],
-               "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}]}
+               "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}],
+               "attracts": [{"ref": "critter.10", "name": {"eng": "Sample Beetle"}}]}
         category_only = {"name": {"eng": "Sample Thicket"}, "other": {"eng": "Shrub x4"}}
         table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}, category_only]}]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table, "observed_at": stamp.isoformat()},
-                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"}}]},
+                    {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"},
+                        "buyPrice": {"value": 100}, "extra": [{"label": {"eng": "Obtained from"},
+                            "value": {"eng": "Redeemed at Giftarium"}}, {"label": {"eng": "How to get"},
+                            "value": {"eng": "Listed festival exchange"}}]}]},
                     {"status": "ok", "data": table, "observed_at": stamp.isoformat()}]) as source:
             server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
             server.record_bag_counts("43", "one", {"furniture.11": 20}, stamp)
             _, answer = await server.mcp.call_tool("plan_vignette", {"name": "Sample Garden", "uid": "42", "server": "one"})
             self.assertEqual(answer["vignette"]["other_requirement"], "Flower Plant x4")
             self.assertEqual(answer["vignette"]["size"], "4 x 4")
+            self.assertEqual(answer["vignette"]["attracts"], [{"ref": "critter.10", "name": "Sample Beetle"}])
             first, second = answer["gathering"]["items"]
             self.assertEqual((first["name"], first["needed"]), ("Sample Bench", 0))
             self.assertIsNone(second["recorded"])
             self.assertIsNone(second["needed"])
+            self.assertEqual(second["clue"], "Redeemed at Giftarium")
+            self.assertEqual(second["acquisition_clues"], ["Redeemed at Giftarium", "Listed festival exchange"])
+            self.assertNotIn("glenn_unit_dough", second)
             self.assertEqual(source.await_args_list[0].args, ("/datasets/vignettes",))
             self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
             _, category = await server.mcp.call_tool("plan_vignette", {"name": "Sample Thicket", "uid": "42", "server": "one"})
             self.assertEqual(category["vignette"]["other_requirement"], "Shrub x4")
+            self.assertEqual(category["vignette"]["attracts"], [])
             self.assertNotIn("gathering", category)
             draft = category["setup_draft"]
             self.assertEqual(draft["planet"], {"uid": "42", "server": "one"})

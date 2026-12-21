@@ -4,11 +4,12 @@ import re
 from collections import Counter
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
-from . import catalogue
+from . import catalogue, vignettes
 from .collection import Name
-from .ingredients import ItemId
+from .ingredients import ItemId, PlanetRole
+from .visits import GiftReports
 
 Season = Literal["spring", "summer", "autumn", "winter"]
 Weather = Literal["rain", "snow", "dry"]
@@ -17,12 +18,34 @@ Habitat = Literal["InlandRiver", "Sea", "IntertidalZone", "Highlake", "Lowlake",
 Shadow = Literal["Small", "Medium", "Large"]
 Biome = Literal["planetoid.hexia", "planetoid.tafa", "planetoid.starsea"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
+DonationReports = Annotated[dict[Name, Literal["donated", "not_donated"]], Field(min_length=1, max_length=500)]
+DonationSource = Literal["player_report", "screenshot"]
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
                  "Highlake": "High lake", "Lowlake": "Low lake"}
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
-                "Catch difficulty": "catch_difficulty"}
+                "Catch difficulty": "catch_difficulty", "Exhibit": "exhibit"}
+
+
+class MuseumReport(BaseModel):
+    """One view or player report, with its observation time when known."""
+
+    reports: DonationReports
+    source: DonationSource = "player_report"
+    observed_at: AwareDatetime | None = None
+
+
+MuseumReports = Annotated[list[MuseumReport], Field(min_length=1, max_length=12)]
+
+
+class MuseumOuting(BaseModel):
+    """Optional in-game conditions for finding undonated creatures on Starsea islets."""
+
+    model_config = ConfigDict(extra="forbid")
+    season: Season | None = None
+    planet_hour: Hour | None = None
+    weather: Weather | None = None
 
 
 class Outing(BaseModel):
@@ -169,7 +192,7 @@ def next_check(rules: list, biome: str | None, season: Season | None, hour: int,
 
 
 def catch_clues(ref: dict, language: str) -> dict:
-    """Keep the catalogue's localized field notes that help a player find or recognize the catch."""
+    """Keep the catalogue's localized notes for finding a catch and locating its exhibit."""
     clues = {}
     for row in ref.get("extra") or []:
         if not isinstance(row, dict):
@@ -354,14 +377,15 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
         return source, {row["id"]: row for row in rows if isinstance(row, dict) and row.get("kind") == "critter"
                         and isinstance(row.get("id"), str) and PUBLIC_ID.fullmatch(row["id"])}
 
-    if names:
+    # A full museum report can include every catalogue ID. Keep the requested URL bounded.
+    if names or len(ids) > 50:
         source, refs = await read("/critter")
         if source["status"] == "ok":
             for key, ref in refs.items():
                 for label in catalogue.title_keys(ref.get("name"), language) & names.keys():
                     names[label].add(key)
             return source, refs, names
-        if not ids:
+        if not ids or len(ids) > 50:
             return source, {}, {}
     # A missing directory must not break lookups for explicitly selected creatures.
     direct, refs = await read("/entities", ids=",".join(ids))
@@ -370,8 +394,97 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
     return direct, refs, {}
 
 
+async def museum_donations(reports: list[MuseumReport], language: str, *, islet_outing: MuseumOuting | None = None) -> dict:
+    """Group explicit donation observations by exhibit using resolved creature IDs."""
+    labels = dict.fromkeys(label for report in reports for label in report.reports)
+    entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in labels]
+    reference, refs, names = await creature_references(entries, language)
+    matched = {}
+    unresolved = []
+    for report in reports:
+        for label, state in report.reports.items():
+            observation = {"label": label, "donation_status": state, "source": report.source,
+                           "observed_at": report.observed_at}
+            if PUBLIC_ID.fullmatch(label):
+                options = {label} if label in refs else set()
+                lookup = reference
+            else:
+                options = names.get(catalogue.name_key(label), set())
+                lookup = reference.get("name_lookup", reference)
+            if len(options) == 1:
+                key, = options
+                matched.setdefault(key, []).append(observation)
+            else:
+                reason = "ambiguous_name" if options else "unmatched" if lookup["status"] == "ok" else "catalogue_unavailable"
+                unresolved.append({**observation, "reason": reason, "candidate_ids": sorted(options)})
+
+    exhibits = {}
+    for key, observations in matched.items():
+        latest = max((row["observed_at"] for row in observations if row["observed_at"] is not None), default=None)
+        current = [row for row in observations if row["observed_at"] in (latest, None)]
+        states = {report["donation_status"] for report in current}
+        ref = refs[key]
+        if len(states) != 1:
+            unresolved.append({"catalogue_id": key, "reason": "conflicting_status", "reports": current})
+            continue
+        state, = states
+        clues = catch_clues(ref, language)
+        exhibit = clues.pop("exhibit", None)
+        name = catalogue.localized(ref.get("name"), language)
+        entry = {"catalogue_id": key, "name": name if isinstance(name, str) and name else key,
+                 "donation_status": state, "catalogue_slug": ref.get("slug"),
+                 "observed_at": latest, "sources": sorted({row["source"] for row in current if row["observed_at"] == latest})}
+        if state == "not_donated":
+            entry.update(habitat=catalogue.localized(ref.get("habitat"), language), catch_clues=clues,
+                         spawn=ref.get("spawn") if isinstance(ref.get("spawn"), list) else [])
+        exhibits.setdefault(exhibit, []).append(entry)
+
+    for entries in exhibits.values():
+        entries.sort(key=lambda entry: (entry["donation_status"] != "not_donated", entry["name"].casefold()))
+    by_exhibit = sorted(exhibits, key=lambda name: (name is None, name or ""))
+    result = {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
+              "unresolved": unresolved,
+              "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
+                          "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
+    if islet_outing is not None:
+        targets = [{"entry_id": row["catalogue_id"], "spawn": row["spawn"]}
+                   for group in exhibits.values() for row in group if row["donation_status"] == "not_donated"]
+        stops = await islet_stops(targets, STARSEA_ISLETS, islet_outing.season, islet_outing.planet_hour,
+                                  language, islet_outing.weather)
+        result["islet_outing"] = {**stops, "conditions": islet_outing.model_dump(),
+                                   "targets_checked": len(targets),
+                                   "coverage": "Only creatures reported as not donated are included. Check whether you already "
+                                               "have them, and confirm the islet access and catch conditions in game."}
+    return result
+
+
+def museum_bag(plan: dict, planet: PlanetRole, records: list[dict], gifts: GiftReports) -> dict:
+    """Compare only resolved undonated creatures with exact, dated bag stacks."""
+    counts = {row["item_id"]: row for row in records}
+    bring = []
+    for group in plan["exhibits"]:
+        for creature in group["creatures"]:
+            if creature["donation_status"] != "not_donated":
+                continue
+            key = creature["catalogue_id"]
+            if (count := counts.get(key)) is None:
+                creature["bag"] = {"status": "unrecorded"}
+                continue
+            evidence = {field: count[field] for field in ("quantity", "observed_at", "source")}
+            if not count["quantity"]:
+                creature["bag"] = {"status": "counted_zero", **evidence}
+                continue
+            if gifted_at := gifts.after_count(key, creature["name"], count["observed_at"]):
+                creature["bag"] = {"status": "check_after_gift", "gifted_at": gifted_at, **evidence}
+                continue
+            creature["bag"] = {"status": "in_saved_bag", **evidence}
+            bring.append(key)
+    return {"role": planet.model_dump(), "bring_from_saved_bag": bring,
+            "coverage": "Saved bag counts and donation reports are dated. Check what is still in the bag before donating."}
+
+
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
-                 language: str, weather: Weather | None = None) -> dict:
+                 language: str, weather: Weather | None = None, *, include_vignettes: bool = False) -> dict:
     entries = page["entries"]
     source, refs, names = await creature_references(entries, language)
     # Keep every note visible, but count a catch only once per page. Prefer its explicit ID.
@@ -404,7 +517,7 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
     distinct = [row for row in targets if "duplicate_of" not in row]
     later = earliest_check(distinct)
     rank = {"matches": 0, "unconfirmed": 1, "outside": 2}
-    return {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
+    trip = {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
             "islet_stops": await islet_stops(distinct, biome, season, hour, language, weather, later),
             **({"next_check": later} if later else {}),
             "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
@@ -413,6 +526,11 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
                         "published spawn rules. A next check is an in-game hour inside a listed window if the other "
                         "reported conditions hold. Confirm access, local conditions and sightings in game."}
+    if include_vignettes:
+        ids = {row.get("catalogue_id", row["entry_id"]) for row in distinct}
+        ids = {item_id for item_id in ids if PUBLIC_ID.fullmatch(item_id)}
+        trip["vignette_attractions"] = await vignettes.attractions(ids, language) if ids else {"status": "no_matched_creatures"}
+    return trip
 
 
 def field_note(target: dict) -> str | None:

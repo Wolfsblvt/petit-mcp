@@ -45,6 +45,8 @@ instructions = (
     "Call out sign-in failures only when the latest attempt has no newer saved reading for that source. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
+    "Journaled gifts can guide the next stop. The game shows the task counter. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
@@ -53,6 +55,7 @@ instructions = (
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
     "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
+    "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
@@ -463,6 +466,7 @@ async def lookup_game_reference(table: Annotated[str, Field(pattern=r"^[a-z0-9][
                                 offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
     """Browse and search Miracle Parade's public game tables. Omit table to discover available keys.
     For a specific table, search by its row text (e.g. bond-levels, query 'Heyu'), and optionally choose a returned section ID.
+    Use omni-gallery for published museum galleries and zones. Species counts describe the exhibit, not the player's donations.
     Search text stays local. Keep query, table and section unchanged when paging with next_offset. Use personal readings separately."""
     return await reference_tables.browse(table, query, section, language, limit, offset)
 
@@ -477,6 +481,18 @@ async def match_catalogue_names(names: Annotated[list[Name], Field(min_length=1,
     if result["status"] == "ok":
         result["entries"] = {row["id"]: row["name"] for row in result["matched"].values()}
     return result
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDatetime | None = None,
+                              language: Language = "eng", include_unlocks: bool = False) -> dict[str, Any]:
+    """Compare a cooking book screenshot or a written list. Map each readable label to learned, locked or unknown.
+    Give the screenshot capture time when known. Do not treat omitted cards, unreadable labels or unverified dimming
+    as locked. Use returned recipe slugs with plan_recipe or plan_recipe_from_journal for published unlock and ingredient clues.
+    Set include_unlocks to show listed Chef Levels and cookware for the locked recipes. These are catalogue clues.
+    Save confirmed learned entries only on request with record_collection_page, category dishes and state discovered."""
+    return {**await recipes.compare_book(marks, language, include_unlocks=include_unlocks),
+            "report_observed_at": observed_at.isoformat() if observed_at else None}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -504,7 +520,7 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict[str, Any]:
     """Look up birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available. Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
-    Use those traits with category hints as possible leads. An unlisted reaction remains unknown. If the catalogue is
+    Report category_hint_matches as guide leads, preserving any likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
     return await neighbors.visit(slug, language, candidates)
 
@@ -514,7 +530,8 @@ async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | No
                                         language: Language = "eng") -> dict[str, Any]:
     """Open an interactive gift comparison for a named Neighbor. Use catalogue slugs and public item IDs.
     The reference reactions and dated hints are the same as plan_neighbor_visit. Unknown reactions stay unknown;
-    the comparison does not read or change the player's bag or record a visit."""
+    the comparison does not read or change the player's bag or record a visit. Keep the chat acknowledgement brief.
+    For a follow-up that changes the candidate list, call this card again with the same Neighbor and the updated IDs."""
     return await plan_neighbor_visit(slug, candidates, language)
 
 
@@ -549,13 +566,15 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 @mcp.tool(annotations=READ_LOCAL)
 def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                         since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                        keep_order: bool = False, lowest_favor_first: bool = False) -> dict:
-    """Plan a round from names, roster or reports. Give since to skip visits. Use keep_order for a supplied route
-    or lowest_favor_first for the lowest dated Card levels first, unknown last."""
+                        keep_order: bool = False, lowest_favor_first: bool = False,
+                        gifted_since: AwareDatetime | None = None) -> dict:
+    """Plan a round from names, roster or reports. Give since to skip visits or gifted_since to skip reported gifts.
+    Use keep_order for a supplied route or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
     roster = get_observed_neighbors(uid, server) if candidates is None or lowest_favor_first else {}
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
     route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
-                        keep_order=keep_order, lowest_favor_first=lowest_favor_first)
+                        keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
     return {**route, **_card_warnings(roster)}
 
 
@@ -563,10 +582,12 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                    since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                                    language: Language = "eng", keep_order: bool = False,
-                                   lowest_favor_first: bool = False) -> dict[str, Any]:
-    """Pack favorites from your dated bag. Give since to skip visits. Use keep_order for a supplied route
+                                   lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None) -> dict[str, Any]:
+    """Pack favorites from your dated bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
+    to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first to prioritize low Card levels when gifts are scarce."""
-    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first)
+    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first,
+                                    gifted_since=gifted_since)
     book = journal()
     return await neighbors.pack_round(itinerary, book.ingredient_counts(uid, server), language, book.gift_times(uid, server))
 
@@ -584,12 +605,34 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
+async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
+                                          include_cooking: bool = False,
+                                          cooking_offset: Annotated[int, Field(ge=0)] = 0,
+                                          learned_only: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
+    Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
+    If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+    Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
+    Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
     If only dated category hints are available, do not treat them as confirmation of any exact gift or bag choice."""
     book = journal()
-    return await neighbors.gift_from_records(slug, language, book.ingredient_counts(uid, server), book.gift_times(uid, server))
+    records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
+    result = await neighbors.gift_from_records(slug, language, records, gift_times)
+    if (include_cooking or learned_only) and result["status"] == "ok":
+        result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
+            book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset,
+            learned_only=learned_only)
+    return result
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
+                         language: Language = "eng") -> dict[str, Any]:
+    """Find a furniture piece by exact catalogue name or public furniture ID. Show where the catalogue says to get it
+    and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
+    Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
+    return await recipes.furniture_acquisition(item, quantity, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -659,30 +702,44 @@ def list_collection_entries(uid: PlanetUid | None = None, server: Region | None 
     return {**page, "category": category, "state": state, "offset": offset}
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_chef_progress(chef_level: recipes.ChefLevel, language: Language = "eng") -> dict[str, Any]:
+    """Find what it takes to reach the next Chef Level and what it unlocks. Use the level the player sees in game.
+    For particular undiscovered dishes, follow with plan_dish_discoveries using their current level and cookware."""
+    return await recipes.chef_progress(chef_level, language)
+
+
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
-                                ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
-    """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
+                                ingredient_id: recipes.IngredientId | None = None,
+                                category: recipes.DishCategory | None = None) -> dict[str, Any]:
+    """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
+    or by a forage ingredient ID. An unrecorded dish may already be known in game.
     Check ingredient labels against plan_recipe before assuming a grade fits."""
     states = journal().recipe_collection_states(uid, server)
-    return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
+    return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
+                                   category=category)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                   cookware: recipes.Cookware | None = None, language: Language = "eng",
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
-                                  ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
+                                  ingredient_id: recipes.IngredientId | None = None,
+                                  category: recipes.DishCategory | None = None,
+                                  learned_only: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-    Optionally filter by a forage ingredient ID. Follow next_offset for more options. For several dishes at once,
+    Set learned_only when asked for recipes already marked discovered in this planet's journal.
+    Optionally filter by category or a forage ingredient ID. Follow next_offset with the same filters. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
     book = journal()
     return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   reports=visits.GiftReports(book.gift_times(uid, server)))
+                                   category=category, reports=visits.GiftReports(book.gift_times(uid, server)),
+                                   learned_only=learned_only)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -702,11 +759,57 @@ async def narrow_creature_sighting(habitat: hunting.Habitat, shadow_size: huntin
 async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
-                              weather: hunting.Weather | None = None, query: Name | None = None) -> dict[str, Any]:
-    """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows."""
+                               weather: hunting.Weather | None = None, query: Name | None = None,
+                               include_vignettes: bool = False) -> dict[str, Any]:
+    """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows.
+    Set include_vignettes when looking for setups that attract the wanted creatures. Use plan_vignette with a setup's
+    returned name to compare requirements with the player's bag. Check actual catch conditions in game."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True, query=query)
-    trip = await hunting.outing(page, biome, season, planet_hour, language, weather)
+    trip = await hunting.outing(page, biome, season, planet_hour, language, weather, include_vignettes=include_vignettes)
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_museum_donations(reports: hunting.DonationReports, source: hunting.DonationSource = "player_report",
+                                observed_at: AwareDatetime | None = None, language: Language = "eng",
+                                islet_outing: hunting.MuseumOuting | None = None) -> dict[str, Any]:
+    """Group visible Omni-Gallery donations by exhibit and find catch clues for creatures marked not donated.
+    Map each readable creature name or exact catalogue ID to donated or not_donated. For a screenshot, give its capture
+    time with timezone when known. Omitted, ambiguous and conflicting entries need confirmation.
+    When asked where to find undonated creatures together, pass islet_outing with any known in-game conditions, or {}.
+    Only on request, save journal_draft with remember_journal_page in the selected planet's journal. In a later chat,
+    search the same journal for Omni-Gallery donation report and use compare_museum_reports for multiple observations."""
+    plan = await hunting.museum_donations([hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)],
+                                           language, islet_outing=islet_outing)
+    captured = observed_at.isoformat() if observed_at else None
+    result = {**plan, "report_source": source, "report_observed_at": captured}
+    if plan["exhibits"]:
+        heading = "Screenshot transcription" if source == "screenshot" else "Player-reported donations"
+        lines = [f"- {row['name']} [{row['catalogue_id']}] — {row['donation_status'].replace('_', ' ')}"
+                 for group in plan["exhibits"] for row in group["creatures"]]
+        timing = f"Observed {captured}." if captured else "Observation time unknown."
+        result["journal_draft"] = {"title": "Omni-Gallery donation report", "happened_at": captured,
+                                   "agent_note": "\n".join([heading, timing, "", *lines, "",
+                                                             "Other creatures have unknown donation status."])}
+    return result
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def compare_museum_reports(reports: hunting.MuseumReports, language: Language = "eng",
+                                 islet_outing: hunting.MuseumOuting | None = None,
+                                 planet: PlanetRole | None = None) -> dict[str, Any]:
+    """Combine Omni-Gallery observations for one planet and find creatures still reported as not donated.
+    Search that planet's journal for Omni-Gallery donation report and include any player corrections.
+    Use capture time with timezone when known. Leave unknown times empty. Equally dated and undated conflicts need checking.
+    Pass islet_outing with any known in-game conditions, or {}, to group reported undonated creatures into Starsea stops.
+    Pass planet when asked which undonated creatures can be brought from that planet's saved bag.
+    Send only reports for the same planet. Omitted creatures are unknown. This comparison does not save anything."""
+    plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
+    if planet is not None:
+        book = journal()
+        plan["bag"] = hunting.museum_bag(plan, planet, book.ingredient_counts(planet.uid, planet.server),
+                                         visits.GiftReports(book.gift_times(planet.uid, planet.server)))
+    return {**plan, "reports_compared": len(reports)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -743,13 +846,16 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
 
 
 @mcp.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
-async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng") -> dict[str, Any]:
+async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
+                        include_crafting: bool = False) -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
+    For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+    materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
     Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
     For a screenshot checklist use plan_setup_requirements instead."""
     book = journal()
     result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
-                                  planet={"uid": uid, "server": server})
+                                  planet={"uid": uid, "server": server}, include_crafting=include_crafting)
     return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
 
@@ -800,6 +906,7 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:
     """Compare a recipe with dated counts. If the player gives a count in follow-up, pass it by catalogue item ID
     in counts_for_this_check to use it for this answer without saving it. Zero is a reported count.
+    Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
     Set find_stops for missing ingredient locations."""
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
@@ -807,6 +914,9 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
     book = journal()
     plan = plan_from_records(recipe, uid, server, book.ingredient_counts(uid, server), batch_size=crafts,
                              reports=visits.GiftReports(book.gift_times(uid, server)), counts_for_this_check=counts_for_this_check)
+    if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
+        page = book.collection_entries(uid, server, None, None, 1, 0, entry_id=recipe_id)
+        plan["recipe_journal"] = recipes.journal_evidence(page)
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
@@ -1030,6 +1140,19 @@ async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Langua
     return with_market_warning(result, shop, board)
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: seed_shopping.SeedCounts,
+                             language: Language = "eng", available_dough: ItemCount | None = None,
+                             planet: PlanetRole | None = None) -> dict[str, Any]:
+    """Plan seed purchases for planting targets. Give checked seed counts keyed by the same crop names as targets.
+    Use zero when the player counted none and omit an unchecked stack. The shopping estimate covers known shortages.
+    Give a trip budget or select a planet for its recorded Dough. Open plan_seed_shopping with the returned
+    purchase_quantities if the player wants an interactive estimate. This check saves nothing."""
+    review, purchases = seed_shopping.planting_review(targets, seed_counts)
+    shopping = await plan_seed_shopping(purchases, language, available_dough, planet) if purchases else None
+    return {**review, "purchase_quantities": purchases, "shopping": shopping}
+
+
 def collector_refresh_available(directory: Path) -> bool:
     """Whether this private companion can ask its collector to read again."""
     return not sample_active.get() and (
@@ -1090,8 +1213,11 @@ def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
 async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
                          target_grade: farming.Grade = "regular", farming_skill: farming.SkillLevel | None = None,
                          watered_this_stage: bool | None = None, pests_present: bool | None = None,
-                         language: Language = "eng") -> dict:
-    """Plan crop care, a target grade and the next Farming Skill unlock. Supply conditions actually seen on the plot."""
+                         language: Language = "eng") -> dict[str, Any]:
+    """Give just the current Farming Skill for the next goal, rewards, and listed unlocks. Add a crop and
+    target grade for growing advice. For a Radiant Crown, use the base crop or exact variant name with
+    target_grade radiant_crown. Harvest values and seed limits are catalogue entries; use the market tools for live
+    bids and shop sightings. Supply only conditions actually seen on the plot."""
     return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
 
 

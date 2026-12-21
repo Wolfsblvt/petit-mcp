@@ -96,10 +96,13 @@ def compare_rosters(earlier: dict, latest: dict) -> dict:
 
 
 def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None,
-         limit: int | None, *, keep_order: bool = False, lowest_favor_first: bool = False) -> dict:
+         limit: int | None, *, keep_order: bool = False, lowest_favor_first: bool = False,
+         gifted_since: datetime | None = None, gift_reports: dict[str, str] | None = None) -> dict:
     """Choose visit order before applying the stop limit or allocating gifts."""
     if lowest_favor_first and keep_order:
         raise ValueError("Choose either lowest_favor_first or keep_order for this round.")
+    if since is not None and gifted_since is not None:
+        raise ValueError("Choose either since for visits or gifted_since for gifts.")
     records = {row["name"].casefold(): row for row in latest}
     if candidates is not None:
         names, source = candidates, "player-selected names"
@@ -114,13 +117,17 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
             by_name.setdefault(name.strip().casefold(), name.strip())
     options = []
     already_visited = []
+    already_gifted = []
+    gift_reports = gift_reports or {}
     levels = favor_levels(roster) if candidates is None or lowest_favor_first else {}
     for key, name in by_name.items():
         last = records.get(key)
         row = {"name": name, "last_reported_visit": last}
         if key in levels:
             row["favor_level"] = levels[key]
-        if last and since is not None and datetime.fromisoformat(last["visited_at"]) >= since:
+        if gift_time := gift_reports.get(key):
+            already_gifted.append({"name": name, "last_reported_gift_at": gift_time})
+        elif last and since is not None and datetime.fromisoformat(last["visited_at"]) >= since:
             already_visited.append(row)
         else:
             options.append(row)
@@ -130,12 +137,15 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
         # Stable sort retains the usual visit order within a level and among unknowns.
         options.sort(key=lambda row: ("favor_level" not in row, row.get("favor_level", 0)))
     already_visited.sort(key=lambda row: row["name"].casefold())
+    already_gifted.sort(key=lambda row: row["name"].casefold())
     return {"status": "planned" if by_name else "no_named_candidates", "candidate_source": source,
             "roster_observed_at": roster.get("observed_at") if roster.get("status") == "observed" else None,
             **({"order": "Lowest reported favor first, unknown levels last. Ties follow visit history."}
                if lowest_favor_first else {}),
             "since": since.isoformat() if since else None, "suggestions": options[:limit], "eligible_count": len(options),
             "already_visited_since": already_visited[:limit], "already_visited_count": len(already_visited),
+            **({"gifted_since": gifted_since.isoformat(), "already_gifted_since": already_gifted[:limit],
+                "already_gifted_count": len(already_gifted)} if gifted_since is not None else {}),
             "coverage": "Visits are player reports matched by name on this planet. Check presence in game. "
                         "Favor levels are dated Planet Card readings. Today's visits, gift eligibility and encounters require confirmation."}
 

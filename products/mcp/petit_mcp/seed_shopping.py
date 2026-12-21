@@ -11,6 +11,31 @@ from .market import board_item_filter, period
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
+SeedCounts = Annotated[dict[SeedName, ItemCount], Field(max_length=100)]
+
+
+def planting_review(targets: ShoppingList, seed_counts: SeedCounts) -> tuple[dict, dict[str, int]]:
+    """Subtract player-confirmed quantities for the same crop and keep absent counts unknown."""
+    counts = {}
+    for name, quantity in seed_counts.items():
+        key = catalogue.name_key(name)
+        if not key or key in counts:
+            raise ValueError("Give one checked count for each named crop.")
+        counts[key] = quantity
+    keys = [catalogue.name_key(name) for name in targets]
+    if not all(keys) or len(set(keys)) != len(keys):
+        raise ValueError("Combine planting targets that use the same crop name.")
+    rows = []
+    purchases = {}
+    for name, target in targets.items():
+        count = counts.get(catalogue.name_key(name))
+        missing = max(0, target - count) if count is not None else None
+        rows.append({"crop": name, "target_seeds": target, "counted_seeds": count, "seeds_to_buy": missing})
+        if missing:
+            purchases[name] = missing
+    return {"targets": rows,
+            "coverage": "Only counts reported for this plan reduce the order. The shopping estimate covers known shortages. "
+                        "Check uncounted seeds before buying. The plan does not consume stock or save counts."}, purchases
 
 
 class Order(BaseModel):

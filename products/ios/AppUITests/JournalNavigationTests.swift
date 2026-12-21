@@ -1579,7 +1579,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Explore a sample planet", in: app)
         openJournalRow("Plan this planet visit", in: app)
         openJournalRow("Transfer play plan", in: app)
-        openJournalRow("Save both files to this app’s folder", in: app)
+        openJournalRow("Save both files in the journal folder", in: app)
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10),
               let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
@@ -2458,7 +2458,7 @@ final class JournalNavigationTests: XCTestCase {
             return XCTFail(app.debugDescription)
         }
         transfer.tap()
-        let saveBoth = app.buttons["Save both files to this app’s folder"]
+        let saveBoth = app.buttons["Save both files in the journal folder"]
         if !saveBoth.isHittable { app.swipeUp() }
         saveBoth.tap()
         let receipt = app.staticTexts["plan-file-feedback"]

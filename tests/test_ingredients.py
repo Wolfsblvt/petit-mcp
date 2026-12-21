@@ -18,14 +18,19 @@ def slot(label, count, *items, partial=False):
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
     async def test_recipe_uses_temporary_counts_without_replacing_dated_stacks(self):
         role = {"uid": "42", "server": "garden"}
-        recipe = {"status": "ok", "requirements": [slot("Wheat", 4, "crop.1"), slot("Eggs", 2, "pantry.2")]}
+        recipe = {"status": "ok", "recipe_id": "recipe.9",
+                  "requirements": [slot("Wheat", 4, "crop.1"), slot("Eggs", 2, "pantry.2")]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch.object(recipes, "plan", return_value=recipe):
             server.record_bag_counts(**role, counts={"crop.1": 4})
             server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.fromisoformat("2099-01-01T10:00:00Z"), gift="crop.1")
             before = server.list_ingredient_counts(**role)
             args = {**role, "slug": "loaf"}
+            observed = datetime.fromisoformat("2026-03-01T10:00:00Z")
+            server.record_collection_entry(**{**role, "server": "hill"}, entry_id="recipe.9", name="Loaf",
+                                           state="discovered", observed_at=observed)
             checked = await server.plan_recipe_from_journal(**args, counts_for_this_check={"pantry.2": 2, "crop.9": 1})
+            self.assertEqual(checked["recipe_journal"], {"source": "player collection journal", "state": "unrecorded"})
             stock = checked["stock_comparison"]
             self.assertEqual(stock["status"], "covered_by_recorded_counts")
             self.assertEqual([row["item_id"] for row in stock["recount_before_cooking"]], ["crop.1"])
@@ -33,7 +38,11 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                              {"crop.1": "player_report", "pantry.2": "this_check"})
             zero = await server.plan_recipe_from_journal(**args, counts_for_this_check={"pantry.2": 0})
             self.assertEqual(zero["stock_comparison"]["status"], "need_more_ingredients")
+            server.record_collection_entry(**role, entry_id="recipe.9", name="Loaf", state="discovered",
+                                           observed_at=observed, note="Private recipe note")
             saved = await server.plan_recipe_from_journal(**args)
+            self.assertEqual(saved["recipe_journal"], {"source": "player collection journal", "state": "discovered",
+                             "observed_at": "2026-03-01T10:00:00.000000+00:00"})
             self.assertEqual(saved["stock_comparison"]["status"], "check_unrecorded_counts")
             self.assertEqual(server.list_ingredient_counts(**role), before)
 
@@ -429,6 +438,9 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             return {"dish": [{"ref": f"recipe.{n}", "name": {"eng": f"Dish {n}"}}],
                     "chef": level, "cookware": {"eng": station, "deu": "Topf" if station == "Cooking Pot" else "Ofen"}}
         rows = [row(1, 1), row(2, 1), row(3, 2), row(4, 3), row(5, 1, "Oven"), row(6, None)]
+        rows[1]["category"] = {"eng": "Signature"}
+        rows[2].update(category={"eng": "Simple", "deu": "Einfach"}, type={"eng": "Soup"}, strength=30)
+        rows[5]["category"] = {"eng": "Simple"}
         calls = []
         async def catalogue_read(path, **params):
             calls.append((path, params))
@@ -444,12 +456,26 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["recipe_id"] for r in result["dishes"]], ["recipe.3", "recipe.2"])
             self.assertEqual(result["dishes"][0]["journal_state"], "wanted")
             self.assertEqual(result["dishes"][0]["slug"], "dish-three")
+            self.assertEqual(result["dishes"][0]["category"], "Einfach")
+            self.assertEqual(result["dishes"][0]["dish_type"], "Soup")
+            self.assertEqual(result["dishes"][0]["strength"], 30)
             self.assertEqual(result["dishes"][1]["journal_state"], "unrecorded")
+            self.assertEqual(result["dishes"][1]["category"], "Signature")
+            self.assertIsNone(result["dishes"][1]["strength"])
             self.assertEqual(result["matching_or_unconfirmed"], 3)
             self.assertEqual(calls, [("/datasets/cooking", {"langs": "deu"}), ("/entities", {"ids": "recipe.3,recipe.2", "langs": "deu"})])
             page = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", offset=result["next_offset"])
             self.assertEqual(page["dishes"][0]["unconfirmed_conditions"], ["chef_level"])
             self.assertIsNone(page["next_offset"])
+            first = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", limit=1, category="Simple")
+            self.assertEqual((first["menu"]["category"], first["matching_or_unconfirmed"]), ("Simple", 2))
+            self.assertEqual(first["dishes"][0]["category"], "Einfach")
+            second = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", limit=1,
+                                                       offset=first["next_offset"], category="Simple")
+            self.assertEqual([dish["recipe_id"] for dish in second["dishes"]], ["recipe.6"])
+            self.assertIsNone(second["next_offset"])
+            bag = await server.find_dishes_from_my_bag("42", "one", category="Signature")
+            self.assertEqual((bag["status"], bag["menu"]["category"]), ("needs_bag_counts", "Signature"))
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "20"}):
             answer = await server.recipes.discoveries({}, 2, None, "eng", 8, 0)
             self.assertEqual(answer["retry_after"], "20")
