@@ -1385,6 +1385,26 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await page.evaluate("requests[8].params.arguments") == {**selection, "pack_round_gifts": False}
                     await deliver(id=await page.evaluate("requests[8].id"), error={"code": -32603, "message": "offline"})
                     await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    gift_check = panel.get_by_role("button", name="Check gifts still needed")
+                    await gift_check.click()
+                    await page.wait_for_function("requests.length === 10")
+                    daily_request = await page.evaluate("requests[9]")
+                    assert daily_request["params"] == {"name": "plan_neighbor_gift_round", "arguments": {
+                        **planets[0], "gifted_since": since, "candidates": ["Vale", "Rue", "June"],
+                        "limit": 3, "keep_order": True, "language": "eng"}}
+                    day = {"gift_status": "planned", "gifted_since": "2026-03-01T08:00:41Z",
+                           "suggestions": [{"name": "Rue"}, {"name": "June", "gift": wheat}],
+                           "already_gifted_since": [{"name": "Vale", "last_reported_gift_at": "2026-03-01T09:00:00Z"}]}
+                    await deliver(id=daily_request["id"], result={"structuredContent": day})
+                    await panel.get_by_role("heading", name="2 still without a gift report").wait_for()
+                    await panel.get_by_text("Gifts recorded · Vale", exact=True).wait_for()
+                    assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
+                    await gift_check.click()
+                    await page.wait_for_function("requests.length === 11")
+                    await deliver(id=await page.evaluate("requests[10].id"), result={"structuredContent": {
+                        **day, "gifted_since": "2026-03-02T08:00:41Z"}})
+                    await panel.get_by_text("Couldn’t confirm the gifts for this round. Try again.").wait_for()
+                    assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
                     await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
