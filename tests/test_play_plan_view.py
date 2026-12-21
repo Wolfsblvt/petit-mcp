@@ -3834,7 +3834,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     count = frame.get_by_label("Claims this month", exact=True)
                     await frame.get_by_text("How many have you claimed?").wait_for()
                     assert await count.input_value() == ""
-                    await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
+                    await frame.get_by_role("heading", level=1, name="Today’s check-in status is unknown.").wait_for()
                     await frame.get_by_text("Web check-in refresh failed. Sign back in to HoYoLAB.").wait_for()
                     open_check_in = frame.get_by_role("button", name="Open HoYoLAB check-in")
                     await open_check_in.click()
@@ -3876,7 +3876,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await frame.locator("#last-reading").is_hidden()
                     await count.fill("0")
                     await frame.get_by_role("heading", name="1 × Tea").wait_for()
-                    await frame.get_by_text("Checked in today · 1 claimed this month").wait_for()
+                    await frame.get_by_role("heading", level=1, name="You checked in today.").wait_for()
+                    await frame.get_by_text("1 claimed this month", exact=False).wait_for()
                     unavailable = {**live, "calendar": None, "history": [{"amount": 1, "name": "Tea", "claimed_at": observed}]}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": unavailable})
                     await frame.get_by_text("Monthly calendar unavailable").wait_for()
