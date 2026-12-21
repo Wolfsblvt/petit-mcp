@@ -27,11 +27,14 @@
     }
 
     function appendRecipeEvidence(output, recipe, language) {
-      const {station, recipe_source: source, recipe_journal: record} = recipe;
+      const {station, cookware_unlock: unlock, recipe_source: source, recipe_journal: record} = recipe;
       const name = source?.type === "neighbor" ? source.neighbor?.name : null;
       const teacher = typeof name === "string" ? name : name?.[language] ?? name?.eng;
       if (typeof station === "string" && station.trim()) {
         output.append(element("p", "Listed cookware · " + station, "source"));
+        if (unlock?.talk_to && unlock?.memo_query) {
+          output.append(element("p", `Still need the ${station}? Talk to ${unlock.talk_to} during “${unlock.memo_query}.”`, "source"));
+        }
       }
       if (typeof teacher === "string" && teacher.trim()) {
         output.append(element("p", "Catalogue recipe source · " + teacher, "source"));

@@ -8,6 +8,39 @@ from petit_mcp import hunting, server
 
 
 class MuseumDonations(unittest.IsolatedAsyncioTestCase):
+    async def test_museum_outing_subtracts_the_dated_bag_and_marks_counts_to_check(self):
+        refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 5)]
+        islets = [{"id": "islet.1", "kind": "islet", "name": "Fixture Islet", "creatures": refs}]
+        reports = [{"reports": {f"Fixture {i}": "not_donated" for i in range(1, 5)}}]
+        planet = {"uid": "42", "server": "garden"}
+        count_time = datetime.fromisoformat("2026-03-01T10:00:00Z")
+
+        async def catalogue_fixture(path, **params):
+            return {"status": "ok", "data": {"/critter": refs, "/islet": islets}[path]}
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=catalogue_fixture) as fetch:
+            server.record_bag_counts(**planet, counts={"critter.1": 2, "critter.2": 1, "critter.3": 0},
+                                     observed_at=count_time)
+            server.record_neighbor_visit(**planet, name="Sample Neighbor", gift="Fixture 2",
+                                         visited_at=datetime.fromisoformat("2026-03-01T11:00:00Z"))
+            _, answer = await server.mcp.call_tool("compare_museum_reports", {
+                "reports": reports, "planet": planet, "islet_outing": {}})
+            _, screenshot = await server.mcp.call_tool("plan_museum_donations", {
+                "reports": reports[0]["reports"], "source": "screenshot", "planet": planet, "islet_outing": {}})
+        self.assertEqual([call.args for call in fetch.await_args_list], [("/critter",), ("/islet",)] * 2)
+        self.assertEqual(len(answer["exhibits"][0]["creatures"]), 4)
+        outing = answer["islet_outing"]
+        self.assertEqual(outing["targets_checked"], 3)
+        self.assertEqual(outing["bring_first_from_saved_bag"], ["critter.1"])
+        self.assertEqual(outing["check_bag_before_hunting"], ["critter.2", "critter.4"])
+        stop, = outing["stops"]
+        self.assertEqual(stop["targets"], ["critter.2", "critter.3", "critter.4"])
+        self.assertEqual(screenshot["bag"], answer["bag"])
+        self.assertEqual(screenshot["islet_outing"], outing)
+        self.assertIn("Screenshot transcription", screenshot["journal_draft"]["agent_note"])
+        self.assertNotIn("in_saved_bag", screenshot["journal_draft"]["agent_note"])
+
     async def test_museum_brings_only_undonated_creatures_with_a_valid_saved_stack(self):
         refs = [{"id": f"critter.{i}", "kind": "critter", "name": f"Fixture {i}"} for i in range(1, 6)]
         reports = [{"reports": {**{f"Fixture {i}": "not_donated" for i in range(1, 5)}, "Fixture 5": "donated"}}]

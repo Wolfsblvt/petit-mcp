@@ -20,7 +20,19 @@ HINT_CATEGORIES = {
 }
 HINT_ALIASES = {"multicolor": "multicolored items", "natural fiber": "natural fibers", "classic": "classic styles",
                 "sporty": "sporty styles", "bathtub": "bathtubs", "laptop": "laptops", "plush toy": "plush toys",
-                "dessert": "desserts", "drink": "drinks", "grilled dish": "grilled food", "stew": "stews"}
+                "dessert": "desserts", "drink": "drinks", "grilled dish": "grilled food", "grilled dishes": "grilled food",
+                "stew": "stews"}
+INGREDIENT_HINTS = {
+    "fish": "dishes containing fish",
+    "freshwater fish": "dishes containing fish",
+    "saltwater fish": "dishes containing fish",
+    "seafood": "dishes containing seafood",
+    "crab": "dishes containing seafood",
+    "lobster": "dishes containing seafood",
+    "sea urchin": "dishes containing seafood",
+    "shellfish": "dishes containing seafood",
+    "shrimp": "dishes containing seafood",
+}
 
 
 def category_hints(slug: str) -> dict | None:
@@ -57,14 +69,23 @@ def preferences_for(entry):
 
 def category_matches(traits: dict, hints: dict) -> dict:
     """Compare documented traits with exact guide categories without assigning a reaction."""
+    def category_key(label: str) -> str:
+        key = catalogue.name_key(label)
+        return HINT_ALIASES.get(key, key)
+
     matches = {}
     for field, categories in HINT_CATEGORIES.items():
-        labels = (catalogue.name_key(token) for token in re.split(r"[,·;]", traits.get(field, "")))
-        for label in labels:
-            category = HINT_ALIASES.get(label, label)
+        for token in re.split(r"[,·;]", traits.get(field, "")):
+            category = category_key(token)
             if category in categories:
                 matches.setdefault(category, field)
-    return {direction: [{"hint": hint, "trait": matches[hint]} for hint in hints[direction] if hint in matches]
+    for slot in traits.get("ingredients", "").split("+"):
+        # Match complete required slot labels so alternatives do not imply an ingredient.
+        ingredient = re.sub(r" \((?:common|uncommon|rare|stellar)\)$", "", catalogue.name_key(slot))
+        if hint := INGREDIENT_HINTS.get(ingredient):
+            matches[hint] = "ingredients"
+    return {direction: [{"hint": hint, "trait": matches[key]} for hint in hints[direction]
+                        if (key := category_key(hint)) in matches]
             for direction in ("likes", "avoids")}
 
 
@@ -115,12 +136,17 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     if parsed is None:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     refs, preferences = parsed
+    profile = neighbor_profile(entry, language)
     hints = None if practice else category_hints(entry.get("slug", slug))
+    source_hints = None
     if not practice and candidates is not None:
         # Explicit public item lookups can describe unlisted candidates. Journal gift planning
         # never passes its private recorded bag here.
         public_candidates = [key for key in dict.fromkeys(candidates) if catalogue.PUBLIC_ITEM.fullmatch(key)]
         if public_candidates:
+            facts = (profile if language == "eng" else neighbor_profile(entry, "eng")).get("facts", {})
+            source_hints = {direction: [part.strip() for part in re.split(r"[,·;]", facts.get(label, "")) if part.strip()]
+                            for direction, label in (("likes", "also likes"), ("avoids", "also dislikes"))}
             selected_refs = [ref for ref in refs if ref["id"] in candidates]
             selected_refs.extend({"id": key} for key in public_candidates if key not in preferences)
             descriptions = await catalogue.describe_items(selected_refs, language, include_gift_traits=True)
@@ -136,6 +162,10 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
             matches = category_matches(comparison_traits, hints)
             if any(matches.values()):
                 info["category_hint_matches"] = matches
+        if source_hints and comparison_traits:
+            matches = category_matches(comparison_traits, source_hints)
+            if any(matches.values()):
+                info["catalogue_category_matches"] = matches
         labels = preferences.get(key, set())
         if len(labels) == 1:
             preference, = labels
@@ -146,7 +176,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
         ranked[preference].append(info)
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
-            "neighbor_profile": neighbor_profile(entry, language),
+            "neighbor_profile": profile,
             "category_hints": hints,
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
@@ -196,7 +226,8 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
 
 
 async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records: list[dict],
-                        gift_times: dict[str, datetime], language: str, offset: int, *, learned_only: bool = False) -> dict:
+                        gift_times: dict[str, datetime], language: str, offset: int, *, learned_only: bool = False,
+                        gift_effect: str | None = None) -> dict:
     """Check only unambiguous listed favorites that also appear in the cooking table."""
     reactions = {item["id"]: item["reaction"] for field in ("recorded_choices", "check_bag_for", "recorded_zero")
                  for item in gifts[field] if item["id"].startswith("recipe.")}
@@ -210,7 +241,10 @@ async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records
                     "action": "No listed favorite dishes are marked learned for this planet. "
                               "Review a cooking book screenshot or compare all listed dishes."}
     page = await recipes.discoveries(states, None, None, language, 8, offset,
-                                     include_discovered=True, recipe_ids=recipe_ids)
+                                     include_discovered=True, recipe_ids=recipe_ids,
+                                     meal_effect=gift_effect, gifted_effects_only=gift_effect is not None)
+    if gift_effect:
+        page["gift_effect"] = gift_effect
     if page["status"] != "ok":
         return page
     candidates = [{**dish, "reaction": reactions[dish["recipe_id"]]} for dish in page["dishes"]]
@@ -222,6 +256,7 @@ async def cooking_gifts(gifts: dict, role: dict, states: dict[str, str], records
         if dish["journal_state"] == "discovered" and dish["stock_status"] == "covered_by_recorded_counts"), None)
     page["coverage"] = ("Dishes are individually listed as loved or liked and compared separately against dated counts. "
                         "A suggested recipe is marked learned and its counted ingredients cover one batch. "
+                        "A listed gift effect is separate from the Neighbor's reaction. "
                         "Verify current quantities, cookware and gift eligibility in game.")
     return page
 

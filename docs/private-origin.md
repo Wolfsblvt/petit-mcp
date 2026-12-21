@@ -32,6 +32,16 @@ Choose **Refresh check-in** when your private collector is available. If it is s
 
 Ask “Compare these possible gifts for Heyu” and name the items. The assistant can open **Compare gifts for a Neighbor** with those catalogue choices. Each tile shows the individual published reaction and available item traits. The dated gift clues remain visible beside them. **Find item** lets you add another public catalogue item and **Remove** narrows the comparison. In a compatible host the updated selection is available to your assistant. An unlisted gift remains unknown, even when one of its traits matches a general clue. This comparison leaves the saved bag and visit records alone. Ask for a bag-based gift plan separately when you want to use the counts you recorded.
 
+### Plan today's Neighbor round
+
+Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts a dated visit with a named gift as a reported gift. A chat or visit without a recorded gift still leaves that Neighbor on the gift round. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
+
+When your play plan offers **Plan gift round**, it uses the start you already chose or local midnight. Choose **Check gifts for this round** to compare the remaining stops with your recorded bag. If a screenshot shows the task title but its completion mark is unclear, the play plan points you back to that counter for confirmation.
+
+To keep the round useful in the next conversation, ask the assistant to record whom you visited, when, and what you gave. Confirm the task and reward in the game. Web check-in is a separate activity on [HoYoLAB](#find-a-web-reward).
+
+If you're working toward a secret recipe, ask “I’m at Bond Level 2 with this Neighbor. Which Memo should I check next?” Use the level on the in-game Bond screen. The companion can name the published requirement for the next level. Check the active Memo stage in the game before you set out.
+
 ## Plan a Vignette
 
 Ask “What do I need to build Omni Garden?” The Vignette card shows the published area and reward, exact required items, dated bag comparisons and gathering clues. Flexible categories stay open until you confirm suitable items in game. **Add to my play plan** sends a save request to your assistant in a compatible host. Check the actual setup screen for current requirements, which can differ from the community reference.
@@ -45,11 +55,15 @@ Ask “Which events end soon?” and give the date in your game. The calendar ca
 
 Ask “What new dish could I try with Egg on this planet?” In a client that supports MCP Apps, the **Discover a dish** card lets you change the ingredient, Chef Level and cookware. Choose **Compare with my bag** to include dishes you already know and check each one against the same recorded stacks. **Show discovery ideas** works even with an empty bag.
 
+Ask “What can I cook for Power Spread?” or enter **Power Spread** under **Dish filters → Meal effect**. Open a dish for its listed trigger, chance and duration. If you’re cooking for a Neighbor, ask “Which dish can I cook for this Neighbor that gives me Strength back when gifted?” The gift planner can look for **Spreading Joy** among their listed favorites and check your recorded ingredients. An unchecked or empty bag count can still change what you can cook. [Cooking data and coverage](source-coverage.md#cooking-and-crafting)
+
 Choose **Browse dish ideas** on a Dishes suggestion to check recipes without leaving the visit. If you have saved recipes and the plan suggests other activities, the same menu appears under **Recipes on open goals**. A reward suggestion can also offer one dish to check directly. The menu uses the whole counted bag for each individual estimate. To make several dishes, enter the number of crafts for each and choose **Add to cooking list**. The list stays with you as you page through the menu. Adding the same dish again replaces its quantity. **Check one bag for all** shares the stacks across the whole list. Choose **Find gathering stops** there to see which dishes each stop helps with. The list lasts only for this card. In a play plan, **Keep these before selling** sends the recipe quantities to your assistant and recalculates the sale from your bag. These crafts add to existing batches and scheduled cooking goals. Use **Restore original crafts** to undo the extra batches. An explicitly entered harvest stays separate. Repeated ingredients have a slot number so you can match each gap to its gathering clues.
 
 To keep a picnic in mind as you browse, choose **Include saved goals** in the cooking list on either the dish guide or the play plan. Pick the picnic and tap **Check one bag for all**. The list adds to the saved quantities. With two tarts saved and two on the list, the card checks four. You can try fewer extras without changing the picnic. [Check, pack or undo the combined list](community-origin.md#check-a-cooking-list-with-saved-goals).
 
 Open a dish, enter how many times you want to make it and choose **Check my bag**. A recipe that names fruit might allow several substitutes. The result shows the stacks used in this estimate, their dates and any unfilled quantities. An uncounted stack could still cover a gap. Choose **Find gathering stops** to see where substitutes might be available. If two places offer fruit for the same tart, you only need to fill that gap once. The comparison leaves your counts and discoveries alone.
+
+For a recipe you haven’t learned, attach its cooking book page and ask “Read the visible locked dishes and group the next unlock steps by cookware and Neighbor.” Tell the assistant what the locked marker looks like if the screenshot is unclear. The comparison can show a listed Chef Level, a named secret recipe teacher, or the Memo for getting the Oven or Blender. A single recipe card shows the appliance Memo when it is available. The [recipe source guide](source-coverage.md#cooking-and-crafting) explains what the comparison can establish.
 
 ## Read a play plan
 

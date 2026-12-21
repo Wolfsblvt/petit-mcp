@@ -8,6 +8,7 @@
       <ol id="gift-list" class="inline-check-list" aria-label="Gift comparison"></ol>
       <div id="gift-clues" class="inline-gift-clues source" hidden></div>
       <p id="gift-reason" class="inline-check-reason" hidden></p>
+      <div id="gift-bond" class="source" hidden></div>
       <p id="gift-feedback" class="source" role="status" hidden></p>
       <div class="inline-check-actions">
         <button id="gift-action" class="goal-choice" data-primary="true" type="button" hidden></button>
@@ -42,6 +43,13 @@
       return line;
     }
 
+    function listedBondStep(report, args) {
+      const step = report.next_bond;
+      return step?.status === "listed" && Number.isInteger(args.bond_level)
+        && step.reported_bond_level === args.bond_level && step.target_bond_level === args.bond_level + 1
+        && step.requirements?.length ? step : null;
+    }
+
     function drawGiftComparison(report, args) {
       const name = report.neighbor?.name || args.slug;
       const rows = giftRows(report);
@@ -65,6 +73,11 @@
         row.append(reaction === "unlisted" ? giftEvidence("Not known", "how they’ll react")
           : giftEvidence("From the almanac", label));
         if (reaction === "loved" || reaction === "liked") row.append(giftEvidence("Not known", "whether it’s in your bag"));
+        const catalogueClues = item.catalogue_category_matches;
+        if (catalogueClues?.likes?.length) row.append(giftEvidence("Catalogue category",
+          "May like " + catalogueClues.likes.map(match => match.hint).join(", ")));
+        if (catalogueClues?.avoids?.length) row.append(giftEvidence("Catalogue category",
+          "May avoid " + catalogueClues.avoids.map(match => match.hint).join(", ")));
         const matches = item.category_hint_matches;
         if (matches?.likes?.length) row.append(giftEvidence("From the guide",
           "May like " + matches.likes.map(match => match.hint).join(", ")));
@@ -87,6 +100,11 @@
       const reason = byId("gift-reason");
       reason.textContent = best ? `Because the catalogue lists it as ${best.label.toLowerCase()} by ${name}. Check your bag before gifting.` : "";
       reason.hidden = !best;
+      const step = listedBondStep(report, args);
+      const bond = byId("gift-bond");
+      bond.replaceChildren();
+      if (step) bond.append(giftEvidence(`To reach Bond Level ${step.target_bond_level}`, step.requirements.join(" / ")));
+      bond.hidden = !step;
       byId("gift-followup").textContent = rows.length > visible.length
         ? `${rows.length - visible.length} more in this comparison. Ask in chat to see them or compare another item.`
         : "To compare another gift, say its name in chat.";
@@ -145,7 +163,8 @@
       giftFeedback("Previous comparison restored.");
       send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: {
         neighbor_gift_comparison: {slug: args.slug, candidates: args.candidates ?? null,
-                                   gifts: report.gifts, observed_at: report.observed_at}
+                                   gifts: report.gifts, observed_at: report.observed_at,
+                                   next_bond: listedBondStep(report, args)}
       }}});
       const answer = byId("gift-answer");
       answer.tabIndex = -1;
@@ -170,7 +189,8 @@
       }
       const prior = activeGiftComparison;
       const changed = prior?.args.slug === args.slug
-        && JSON.stringify(prior.args.candidates ?? null) !== JSON.stringify(args.candidates ?? null);
+        && (JSON.stringify(prior.args.candidates ?? null) !== JSON.stringify(args.candidates ?? null)
+          || (prior.args.bond_level ?? null) !== (args.bond_level ?? null));
       previousGiftComparison = changed && prior.report.status === "ok" && hostCapabilities.updateModelContext?.structuredContent
         ? prior : null;
       activeGiftComparison = {report, args};

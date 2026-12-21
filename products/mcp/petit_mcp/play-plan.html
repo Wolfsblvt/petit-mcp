@@ -323,6 +323,7 @@
       panel.querySelector("fieldset").hidden = !editable;
       panel.open = false;
       const giftsOnly = Boolean(plan?.gifted_since ?? toolArguments?.gifted_since);
+      byId("apply-round").textContent = giftsOnly ? "Skip recorded gifts" : "Skip recorded visits";
       const since = toolArguments?.gifted_since ?? plan?.gifted_since ?? toolArguments?.visits_since ?? plan?.since;
       const start = since ? new Date(since) : new Date();
       const today = byId("round-today");
@@ -2121,6 +2122,19 @@
       const estimate = !plan.target_dough && !plan.seed_plan && !row.watch_summary ? harvestEstimate(row, sale) : null;
       if (estimate) block.append(estimate);
       else if (row.reason) block.append(element("p", row.watch_summary ?? row.reason));
+      if (row.follow_up?.tool === "plan_neighbor_gift_round" && !plan.neighbor_round?.gifted_since &&
+          hostCapabilities.serverTools && toolArguments !== null) {
+        const role = collectionPlanet(plan);
+        if (role) {
+          const button = element("button", "Plan gift round", "goal-choice");
+          button.type = "button";
+          const start = toolArguments.gifted_since ?? toolArguments.visits_since;
+          button.onclick = () => choose("your gift round",
+            {...role, ...roundStartArgs(start ?? localMidnight().toISOString(), true)}, byId("round"));
+          block.append(button, element("p", start ? "Skips gifts recorded since your round started."
+            : "Skips gifts recorded since local midnight.", "source"));
+        }
+      }
       if (row.neighbor && !plan.neighbor_round && hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);
         if (role) {
