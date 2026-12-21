@@ -444,6 +444,7 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(general.contains("Conflicting recipe book and collection reports"), general)
         let learned = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"meal_effect":"Sample Joy","learned_only":true}"#)
         XCTAssertFalse(learned.contains("Fruit Tart"), learned)
+        XCTAssertTrue(learned.contains("No dishes on this page have uncontradicted learned evidence."), learned)
         let gifts = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"tart-friend","include_cooking":true}"#)
         XCTAssertTrue(gifts.contains("conflicting reports; check in game"), gifts)
         let learnedGifts = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"tart-friend","learned_only":true}"#)

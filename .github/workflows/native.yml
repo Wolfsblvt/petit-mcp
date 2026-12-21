@@ -25,10 +25,10 @@ on:
         default: ''
   push:
     branches: [main]
-    paths: ['products/ios/**', '.github/workflows/native.yml']
+    paths: ['products/ios/**', '.github/workflows/native.yml', 'tests/native_player_transfer.py', 'products/mcp/petit_mcp/transfer.py']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['products/ios/**', '.github/workflows/native.yml']
+    paths: ['products/ios/**', '.github/workflows/native.yml', 'tests/native_player_transfer.py', 'products/mcp/petit_mcp/transfer.py']
 
 # Let a running main suite finish for its candidate. Keep the newest pending run and independent manual checks.
 concurrency:

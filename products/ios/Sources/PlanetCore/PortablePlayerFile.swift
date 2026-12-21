@@ -159,15 +159,17 @@ extension PlayGoalJournal {
         if !plan.cropBag.isEmpty { omitted.append("\(plan.cropBag.count) market-grade crop stacks stay in the native plan.") }
         var collection: [[String: Any]] = []
         for note in plan.collectionNotes {
-            guard PortablePlayerPacket.name(note.name), PortablePlayerPacket.note(note.note) else {
-                omitted.append("Collection · \(note.name): name or note exceeds the portable format.")
+            let entryID = note.portableEntryID ?? PortablePlayerPacket.collectionID(note)
+            guard PortablePlayerPacket.name(note.name), PortablePlayerPacket.note(note.note),
+                  PortablePlayerPacket.itemID(entryID) else {
+                omitted.append("Collection · \(note.name): name, note or identity cannot be represented in the portable format.")
                 continue
             }
             if note.screenshotCapturedAt != nil {
                 omitted.append("Collection · \(note.name): portable export uses the capture date; the separate report date stays in the native plan.")
             }
             collection.append(["uid": role.uid, "server": role.server,
-                               "entry_id": note.portableEntryID ?? PortablePlayerPacket.collectionID(note),
+                               "entry_id": entryID,
                                "name": note.name, "state": note.state.rawValue, "category": note.category.rawValue,
                                "note": note.note, "observed_at": PlanetReading.exportTimestamp(note.screenshotCapturedAt ?? note.reportedAt)])
         }
@@ -184,7 +186,10 @@ extension PlayGoalJournal {
             "observations": [], "markets": [:], "goals": [], "crop_watches": [], "ingredient_counts": ingredients,
             "collection_entries": collection, "play_preferences": [:], "home_price_history": [], "home_stock_history": [],
             "neighbor_visits": visits, "journal_pages": [], "saved_task_boards": [], "recipe_book_entries": book]
-        included += ["\(book.count) recipe marks", "\(ingredients.count) ingredient counts", "\(collection.count) collection notes", "\(visits.count) visit reports"]
+        included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
+                     "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
+                     "\(collection.count) collection note\(collection.count == 1 ? "" : "s")",
+                     "\(visits.count) visit report\(visits.count == 1 ? "" : "s")"]
         return PortablePlayerExport(data: try JSONSerialization.data(withJSONObject: packet, options: [.prettyPrinted, .sortedKeys]),
                                     included: included, omitted: omitted)
     }

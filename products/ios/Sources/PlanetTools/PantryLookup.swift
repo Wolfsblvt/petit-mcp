@@ -109,12 +109,14 @@ enum PantryLookup {
         if menu.dishes.isEmpty {
             lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
         }
+        var shown = 0
         for choice in menu.choices(in: plan) {
             let dish = choice.dish
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
             let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID)
             let knowledge = PlayGoals.recipeKnowledge(observation, legacy: legacy)
             if learnedOnly && knowledge != .learned { continue }
+            shown += 1
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug
             let parts = [dish.recipe.title, key, dish.conditions, dish.ingredientEvidence ?? "", choice.packing.nextAction]
             lines.append(parts.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -123,6 +125,7 @@ enum PantryLookup {
             if let legacy { lines.append("Collection report: " + legacy.description) }
             lines += dish.mealEffects.map(\.report)
         }
+        if learnedOnly && shown == 0 { lines.append("No dishes on this page have uncontradicted learned evidence.") }
         if !menu.unavailable.isEmpty { lines.append("Missing details: " + menu.unavailable.joined(separator: ", ")) }
         if let next = menu.nextOffset { lines.append("Next offset: \(next). Keep the same filters and browse enabled.") }
         return lines.joined(separator: "\n")

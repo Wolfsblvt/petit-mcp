@@ -277,6 +277,7 @@ private struct PlayPlanFiles: View {
             if let portablePreview {
                 Section("Review player import") {
                     Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
+                    LabeledContent("Exported", value: portablePreview.plan.exportedAt.formatted())
                     Text("Existing records are kept. Only the listed new records will be added to this planet.")
                     ForEach(Array(portablePreview.added.enumerated()), id: \.offset) { _, item in Text(item) }
                     if portablePreview.added.isEmpty { Text("No new supported records to import.") }
@@ -388,7 +389,7 @@ private struct PlayPlanFiles: View {
                     Text("The file contains this plan’s goals, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
                 }
                 if scope.role != nil {
-                    Section("Desktop companion transfer") {
+                    Section {
                         Button("Preview portable player export") {
                             busy = true
                             Task {
@@ -398,6 +399,8 @@ private struct PlayPlanFiles: View {
                             }
                         }
                         JournalImportButton(title: "Import player records from Files", select: readPortablePlayer)
+                    } header: {
+                        Text("Desktop companion transfer")
                     } footer: {
                         Text("Transfer recipe marks, collection notes, ingredient counts and simple visit reports with the desktop companion. Review other records that stay in the source file before importing. Keep native backups for the full journal.")
                     }
