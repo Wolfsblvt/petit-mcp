@@ -895,13 +895,11 @@ final class JournalNavigationTests: XCTestCase {
         let exportPicker = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
-        let destination = app.staticTexts["Saved " + filename].firstMatch.value as? String ?? "Export destination unavailable"
-        XCTContext.runActivity(named: destination) { _ in }
         app.buttons["Done"].firstMatch.tap()
         let open = app.buttons["Open an invitation from Files"]
         for _ in 0..<4 where !open.isHittable { app.swipeDown() }
         openJournalRow("Open an invitation from Files", in: app)
-        openExportedCard(filename, in: app, exportPicker: destination + "\n" + exportPicker)
+        openExportedCard(filename, in: app, exportPicker: exportPicker)
         enter("I picked the river bench.", in: "invitation-reply")
         openJournalSheetRow("Review invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
