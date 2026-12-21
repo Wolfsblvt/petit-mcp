@@ -2156,7 +2156,8 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
         // The first-evening cover can expose its actions before there is a collection in the book.
         let coverRow = app.buttons[name].firstMatch
-        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card"].contains(name),
+        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card",
+            "Open saved Planet Card", "Open imported readings"].contains(name),
            coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
             coverRow.tap()
             return
@@ -5852,7 +5853,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
         let orbitName = app.staticTexts["orbit-planet-name"]
         XCTAssertTrue(orbitName.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertEqual(orbitName.label, "Quiet Landing")
+        XCTAssertEqual(orbitName.label, "Dear Quiet Landing,")
         app.terminate()
 
         try launchCard(name: "Wrong Region", region: "other_region", instant: "2026-12-02T10:00:00Z", dishes: 6)
@@ -5888,7 +5889,7 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 8), app.debugDescription)
         for _ in 0..<4 where !orbitName.isHittable { app.swipeDown() }
-        let renamed = NSPredicate(format: "label == %@", "Lantern Landing")
+        let renamed = NSPredicate(format: "label == %@", "Dear Lantern Landing,")
         expectation(for: renamed, evaluatedWith: orbitName)
         waitForExpectations(timeout: 8)
     }
@@ -5970,7 +5971,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        let savedCard = "saved-card-\(uid)-\(region)"
+        let savedCard = "Open saved Planet Card"
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
 
