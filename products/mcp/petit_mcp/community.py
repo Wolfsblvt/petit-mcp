@@ -1324,7 +1324,9 @@ def application(settings: CommunitySettings, keys=None):
         Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
         If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
         Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
-        Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients."""
+        Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
+        Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
+        They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gift_times = await journal.gift_times(player, uid, server)

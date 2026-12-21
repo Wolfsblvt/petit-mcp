@@ -187,9 +187,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await server.show_neighbor_gift_comparison("heyu", ["furniture.2"]), result)
             lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
             lookup.reset_mock()
-            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3}], {})
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3,
+                "observed_at": "2026-03-01T10:00:00Z"}], {})
             self.assertIsNone(journal["suggestion"])
-            lookup.assert_awaited_once_with("/entities", ids="recipe.1", langs="eng")
+            self.assertTrue(journal["category_candidates"][0]["plausible"])
+            self.assertEqual(journal["category_candidates"][0]["exact_reaction"], "unknown")
+            self.assertEqual(lookup.await_args_list[0].kwargs["ids"], "recipe.1")
+            self.assertTrue(all(call.kwargs == {"langs": "eng"} for call in lookup.await_args_list[1:]))
 
     async def test_translated_candidate_keeps_positive_and_negative_category_evidence_without_promoting_a_gift(self):
         entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "harpeno", "name": "Sample Neighbor"}
@@ -213,6 +217,42 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result["suggestion"])
         fetch.assert_awaited_once_with("/entities", ids="furniture.1", langs="deu,eng")
 
+    async def test_saved_round_clues_share_public_corpus_and_never_reserve(self):
+        residents = [
+            {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster",
+             "dislikedGifts": [{"id": "furniture.2"}],
+             "extra": [{"label": "Also likes", "value": "White, Flowers"}]},
+            {"id": "neighbor.2", "kind": "neighbor", "slug": "brook", "name": "Brook",
+             "extra": [{"label": "Also likes", "value": "White"}, {"label": "Also dislikes", "value": "Metal"}]},
+        ]
+        items = [{"id": f"furniture.{i}", "kind": "furniture", "name": f"Fixture {i}",
+                  "extra": [{"label": "Color", "value": "White"}, {"label": "Material", "value": material}]}
+                 for i, material in ((1, "Wood"), (2, "Metal"), (3, "Wood"))]
+        at = "2026-03-01T10:00:00+00:00"
+        records = [{"item_id": key, "quantity": quantity, "observed_at": at}
+                   for key, quantity in (("furniture.1", 2), ("furniture.2", 1), ("furniture.3", 0), ("private.42", 7))]
+
+        async def public(path, **params):
+            return {"status": "ok", "source": "fixture", "observed_at": at,
+                    "data": residents if path == "/neighbor" else items if path == "/furniture" else []}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+            result = await neighbors.pack_round({"suggestions": [{"name": name} for name in ("Aster", "Brook", "Private alias")]},
+                records, "eng", {"furniture.1": datetime.fromisoformat("2026-03-01T11:00:00+00:00")})
+        aster, brook, private = result["suggestions"]
+        self.assertEqual(result["packing_list"], [])
+        self.assertEqual([row["id"] for row in aster["category_candidates"]], ["furniture.1", "furniture.2"])
+        self.assertTrue(aster["category_candidates"][0]["recount"])
+        self.assertEqual(aster["category_candidates"][1]["exact_reaction"], "disliked")
+        self.assertFalse(aster["category_candidates"][1]["plausible"])
+        self.assertEqual(aster["unsupported_category_hints"], ["Flowers"])
+        self.assertFalse(brook["category_candidates"][1]["plausible"])
+        self.assertEqual(private["gift_status"], "unmatched_name")
+        self.assertEqual(sum(call.args == ("/furniture",) for call in fetch.await_args_list), 1)
+        self.assertNotIn("private.42", str(fetch.await_args_list))
+        self.assertNotIn("Private alias", str(fetch.await_args_list))
+        self.assertNotIn("furniture.1", str(fetch.await_args_list))
+
     async def test_category_advice_cannot_promote_an_unlisted_gift(self):
         entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
                  "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": [],
@@ -222,7 +262,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                            {"label": {"eng": "Voyage skills"}, "value": {"eng": "Expert: Harvesting"}}]}
         with patch("petit_mcp.catalogue.detail", side_effect=lambda *a: {
                 "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
-        }), patch("petit_mcp.catalogue.describe_items", return_value={}):
+        }), patch("petit_mcp.catalogue.describe_items", return_value={}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": []}):
             visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
             self.assertEqual(visit["category_hints"]["likes"], ["white", "black", "desserts"])
             self.assertEqual(visit["category_hints"]["avoids"], ["dishes containing fish", "dishes containing seafood"])
