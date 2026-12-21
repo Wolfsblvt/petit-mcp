@@ -8,7 +8,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationErro
 
 from . import catalogue, vignettes
 from .collection import Name
-from .ingredients import ItemId
+from .ingredients import ItemId, PlanetRole
+from .visits import GiftReports
 
 Season = Literal["spring", "summer", "autumn", "winter"]
 Weather = Literal["rain", "snow", "dry"]
@@ -455,6 +456,31 @@ async def museum_donations(reports: list[MuseumReport], language: str, *, islet_
                                    "coverage": "Only creatures reported as not donated are included. Check whether you already "
                                                "have them, and confirm the islet access and catch conditions in game."}
     return result
+
+
+def museum_bag(plan: dict, planet: PlanetRole, records: list[dict], gifts: GiftReports) -> dict:
+    """Compare only resolved undonated creatures with exact, dated bag stacks."""
+    counts = {row["item_id"]: row for row in records}
+    bring = []
+    for group in plan["exhibits"]:
+        for creature in group["creatures"]:
+            if creature["donation_status"] != "not_donated":
+                continue
+            key = creature["catalogue_id"]
+            if (count := counts.get(key)) is None:
+                creature["bag"] = {"status": "unrecorded"}
+                continue
+            evidence = {field: count[field] for field in ("quantity", "observed_at", "source")}
+            if not count["quantity"]:
+                creature["bag"] = {"status": "counted_zero", **evidence}
+                continue
+            if gifted_at := gifts.after_count(key, creature["name"], count["observed_at"]):
+                creature["bag"] = {"status": "check_after_gift", "gifted_at": gifted_at, **evidence}
+                continue
+            creature["bag"] = {"status": "in_saved_bag", **evidence}
+            bring.append(key)
+    return {"role": planet.model_dump(), "bring_from_saved_bag": bring,
+            "coverage": "Saved bag counts and donation reports are dated. Check what is still in the bag before donating."}
 
 
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
