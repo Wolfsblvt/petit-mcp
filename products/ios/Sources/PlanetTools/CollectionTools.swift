@@ -10,7 +10,7 @@ enum CollectionTools {
     private static let stateSchema: Value = ["type": "string", "enum": ["wanted", "discovered"]]
 
     static let list = Tool(name: "list_collection_entries", title: "What am I looking for?",
-        description: "Find reports on this planet by name, category or written clue. Use query for a literal phrase. Filter by state, category and reports strictly after since. Edits count as reports. For more matches, keep filters and pass the last report number as offset.",
+        description: "Find reports on this planet by name, category or written clue. For recipes the player marked learned, use category dishes and state discovered before checking the bag. Use query for a literal phrase. Filter by state, category and reports strictly after since. Edits count as reports. For more matches, keep filters and pass the last report number as offset.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
             "query": ["type": "string", "minLength": 1],

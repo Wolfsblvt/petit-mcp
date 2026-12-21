@@ -115,6 +115,7 @@ public struct ScreenshotText: Sendable {
         case placement = "Placement preview"
         case quest = "Quest"
         case taskBoard = "Daily task board"
+        case cookingBook = "Cooking book"
         case tradingRack = "Trading Rack"
         case settings = "Settings"
         case other = "Reference"
@@ -132,6 +133,7 @@ public struct ScreenshotText: Sendable {
            headings.contains(where: { $0.contains("rotate 90") }) { return .placement }
         if headings.contains("stop tracking") || (headings.contains("current area") && headings.contains("story")) { return .quest }
         if !headings.isDisjoint(with: ["blueprint", "blueprints", "bauplan", "baupläne"]) { return .blueprint }
+        if !headings.isDisjoint(with: ["cooking book", "recipe book"]) { return .cookingBook }
         if !headings.isDisjoint(with: ["settings", "einstellungen"]) { return .settings }
         if backpackBalanceSuggestion != nil { return .inventory }
         // “Backpack” is always visible on the desktop HUD, even when the bag is closed.
