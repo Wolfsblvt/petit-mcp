@@ -19,7 +19,16 @@ public actor RecipeGuide {
         private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish, materials }
         public var title: String { name.eng ?? slug }
         public var ingredients: String? { fact("Ingredients") }
-        public var station: String? { fact("Cooked in") }
+        public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
+        public var neighborTeacher: String? { dish?.neighborTeacher }
+        public var cookwareMemo: String? {
+            // These Memos name an appliance explicitly. Recipe discovery levels are separate.
+            switch station?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "oven": "Try Out New Kitchen Appliances"
+            case "blender": "More New Kitchen Appliances"
+            default: nil
+            }
+        }
         public var quality: String? { fact("Quality") }
         public var isMaterialCraft: Bool { dish == nil && materials?.isEmpty == false }
         public var materialRequirements: [RecipeRequirement] {
@@ -40,6 +49,19 @@ public actor RecipeGuide {
         private struct Fact: Decodable, Sendable { let label, value: LocalText }
         public struct Dish: Decodable, Sendable {
             public let slots: [Slot]?
+            fileprivate let cookware: LocalText?
+            private let source: Source?
+            fileprivate var neighborTeacher: String? {
+                guard source?.type == "neighbor" else { return nil }
+                return source?.neighbor?.name?.eng
+            }
+
+            private struct Source: Decodable, Sendable {
+                let type: String?
+                let neighbor: Neighbor?
+                struct Neighbor: Decodable, Sendable { let name: LocalText? }
+            }
+
             public struct Slot: Decodable, Sendable {
                 private let label: LocalText
                 public let qty: Int?

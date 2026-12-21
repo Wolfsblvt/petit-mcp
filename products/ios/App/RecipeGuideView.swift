@@ -118,6 +118,19 @@ private struct RecipeDetailView: View {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
+                if let teacher = recipe.neighborTeacher {
+                    LabeledContent("Recipe teacher", value: teacher)
+                }
+                if !sample, let memo = recipe.cookwareMemo {
+                    NavigationLink {
+                        MemoGuideView(journal: journal, scope: scope, sample: false, initialQuery: memo)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text("Getting this cookware")
+                            Text(memo).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             if !recipe.isMaterialCraft {
                 Section("Ingredients") {

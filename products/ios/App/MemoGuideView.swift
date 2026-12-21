@@ -6,12 +6,19 @@ struct MemoGuideView: View {
     let scope: PlayGoalScope
     let sample: Bool
     @State private var guide: MemoGuide?
-    @State private var query = ""
+    @State private var query: String
     @State private var neighbor = ""
     @State private var failure: String?
     @State private var attempt = 0
     @State private var draft: MemoGuide.Entry?
     @State private var saved = Set<String>()
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, initialQuery: String = "") {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+        _query = State(initialValue: initialQuery)
+    }
 
     var body: some View {
         List {
