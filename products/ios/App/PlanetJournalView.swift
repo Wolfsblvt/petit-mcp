@@ -69,6 +69,7 @@ struct PlanetJournalView: View {
     }
     @State private var orbitDestination: OrbitDestination?
     @State private var bookRoom: BookRoom = .today
+    @StateObject private var todayDraft = TodayVisitDraft()
     @State private var bookRoomWasOpened = false
     @State private var wideBookWindow: Bool?
     private enum BookScreenshotReview {
@@ -1306,7 +1307,8 @@ struct PlanetJournalView: View {
             } else {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, planChanged: { orbitReadingRevision += 1 },
-                              openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus })
+                              openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
+                              sharedDraft: todayDraft)
             }
         case .journal:
             journalRoom(planets: planets) { scope, name, place in
@@ -1322,6 +1324,7 @@ struct PlanetJournalView: View {
 
     private func setPhoneRoom(_ room: BookRoom?) {
         guard orbitDestination == nil, bookScreenshotReview == nil else { return }
+        if room == .today && savedCards.isEmpty && roles.isEmpty { preferOfflineTabletVisit = true }
         let duration = reduceMotion ? 0.16 : 0.42
         let animation = Animation.easeInOut(duration: duration)
         if !reduceMotion, (phoneRoom == nil) != (room == nil), let phoneOrbitFrame, !phoneOrbitFrame.isEmpty {
@@ -1362,7 +1365,8 @@ struct PlanetJournalView: View {
         return VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
-                              inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus })
+                              inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
+                              sharedDraft: todayDraft)
                     .tag(BookRoom.today)
                 journalRoom(planets: planets)
                     .tag(BookRoom.journal)

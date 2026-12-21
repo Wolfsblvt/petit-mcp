@@ -561,6 +561,45 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testDuoTodayKeepsVisitAcrossHinge() throws {
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
+        device.orientation = .portrait
+        hinge.angle = 0
+        defer { hinge.angle = 0 }
+        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launch()
+        let window = app.windows.firstMatch
+        func checkToday(wide: Bool) {
+            let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.exists && (window.frame.width >= 600) == wide
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 15), .completed, app.debugDescription)
+            let budget = app.textFields["Minutes for this visit"]
+            XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(budget.value as? String, "15")
+            XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = wide ? "Duo · Today unfolded" : "Duo · Today folded"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
+        app.buttons["Today"].firstMatch.tap()
+        let time = app.buttons["Quick visit times"]
+        XCTAssertTrue(time.waitForExistence(timeout: 10), app.debugDescription)
+        time.tap()
+        app.buttons["15 minutes"].tap()
+        checkToday(wide: false)
+        hinge.angle = .pi
+        checkToday(wide: true)
+        hinge.angle = 0
+        checkToday(wide: false)
+    }
+
+    @MainActor
     func testDuoKeepsAnOpenScreenshotDraftAcrossHinge() throws {
         continueAfterFailure = false
         let device = XCUIDevice.shared
