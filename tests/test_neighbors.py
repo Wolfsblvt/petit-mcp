@@ -146,6 +146,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             server.record_neighbor_visit(**role, name="Sample Neighbor", gift="forage.1",
                                          visited_at=datetime.fromisoformat("2026-03-01T12:00:00Z"))
             _, after_gift = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**role, "recipe_id": "recipe.2", "name": "Dish 2", "mark": "learned",
+                 "observed_at": "2026-03-02T10:00:00Z"}]})
+            _, with_book = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
+            self.assertEqual({dish["recipe_id"] for dish in with_book["cooking"]["dishes"]}, {"recipe.1", "recipe.2"})
+            dish = next(row for row in with_book["cooking"]["dishes"] if row["recipe_id"] == "recipe.2")
+            self.assertEqual(dish["recipe_evidence"]["recipe_book"]["mark"], "learned")
         self.assertNotIn("cooking", basic)
         ready, short = included["cooking"]["dishes"]
         self.assertEqual((ready["recipe_id"], ready["reaction"], ready["journal_state"], ready["stock_status"]),

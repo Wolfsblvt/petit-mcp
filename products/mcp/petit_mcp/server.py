@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -56,6 +56,8 @@ instructions = (
     "Use plan_vignette for a named published setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
     "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
+    "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
+    "Use list_recipe_book for remembered marks and keep collection goals independent. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. "
@@ -492,14 +494,44 @@ async def match_catalogue_names(names: Annotated[list[Name], Field(min_length=1,
 
 @mcp.tool(annotations=READ_SOURCE)
 async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDatetime | None = None,
-                              language: Language = "eng", include_unlocks: bool = False) -> dict[str, Any]:
+                              language: Language = "eng", include_unlocks: bool = False,
+                              uid: PlanetUid | None = None, server: Region | None = None) -> dict[str, Any]:
     """Compare a cooking book screenshot or a written list. Map each readable label to learned, locked or unknown.
     Give the screenshot capture time when known. Do not treat omitted cards, unreadable labels or unverified dimming
     as locked. Use returned recipe slugs with plan_recipe or plan_recipe_from_journal for published unlock and ingredient clues.
     Set include_unlocks for listed Chef Levels, cookware, appliance Memos and named Secret Recipe teachers.
-    Save confirmed learned entries only on request with record_collection_page, category dishes and state discovered."""
-    return {**await recipes.compare_book(marks, language, include_unlocks=include_unlocks),
-            "report_observed_at": observed_at.isoformat() if observed_at else None}
+    Supply both uid and server and the observation time for saveable recipe_book_entries. Save only confirmed
+    entries on the player's request with record_recipe_book. This comparison writes nothing."""
+    if (uid is None) != (server is None):
+        raise ValueError("Give both uid and server for the selected planet.")
+    result = await recipes.compare_book(marks, language, include_unlocks=include_unlocks)
+    entries = []
+    if uid is not None and observed_at is not None:
+        entries = [recipe_book.RecipeBookEntry(uid=uid, server=server, recipe_id=row["recipe_id"],
+                    name=row["name"], mark=row["reported_state"], observed_at=observed_at).model_dump(mode="json")
+                   for row in result.get("recipes", []) if row["reported_state"] in ("learned", "locked")]
+    return {**result, "report_observed_at": observed_at.isoformat() if observed_at else None,
+            "recipe_book_entries": entries}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
+    """Save confirmed learned or locked marks for one selected planet at their observation time.
+    Use canonical IDs from compare_recipe_book. Never infer marks from omitted or unreadable cards.
+    Confirm a contradictory mark at the same time only after checking with the player."""
+    return journal().record_recipe_book(entries, confirm_conflicts)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_recipe_book(uid: PlanetUid, server: Region, mark: recipe_book.Mark | None = None) -> dict[str, Any]:
+    """Read the selected planet's dated recipe-book marks, optionally filtered by learned or locked."""
+    return journal().list_recipe_book(uid, server, mark)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_book.RecipeId) -> dict[str, Any]:
+    """Remove a particular recipe-book observation on request. Saved collection entries remain independent."""
+    return journal().forget_recipe_book_entry(uid, server, recipe_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -639,7 +671,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     result = await neighbors.gift_from_records(slug, language, records, gift_times)
     if (include_cooking or learned_only or gift_effect is not None) and result["status"] == "ok":
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
-            book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset,
+            book.recipe_planning_evidence(uid, server), records, gift_times, language, cooking_offset,
             learned_only=learned_only, gift_effect=gift_effect)
     return result
 
@@ -742,7 +774,7 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
     by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
     An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
     Check ingredient labels against plan_recipe before assuming a grade fits."""
-    states = journal().recipe_collection_states(uid, server)
+    states = journal().recipe_planning_evidence(uid, server)
     return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, meal_effect=meal_effect)
 
@@ -756,12 +788,12 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
                                   learned_only: bool = False, meal_effect: Name | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-    Set learned_only when asked for recipes already marked discovered in this planet's journal.
+    Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
     book = journal()
-    return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
+    return await recipes.dish_page(book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, reports=visits.GiftReports(book.gift_times(uid, server)),
                                    learned_only=learned_only, meal_effect=meal_effect)
@@ -954,6 +986,9 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
     if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
         page = book.collection_entries(uid, server, None, None, 1, 0, entry_id=recipe_id)
         plan["recipe_journal"] = recipes.journal_evidence(page)
+        evidence = book.recipe_planning_evidence(uid, server).get(recipe_id, {})
+        if "recipe_book" in evidence:
+            plan["recipe_evidence"] = evidence
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
@@ -1675,7 +1710,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
             role = reward["role"]
-            states = book.recipe_collection_states(role["uid"], role["server"])
+            states = book.recipe_planning_evidence(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
             dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"],
                                              reports=visits.GiftReports(book.gift_times(role["uid"], role["server"])))

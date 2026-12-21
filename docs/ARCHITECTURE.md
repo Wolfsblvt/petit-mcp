@@ -13,6 +13,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `catalogue.py` | Read Miracle Parade reference data, share simultaneous identical public lookups within the server, honor source cache lifetimes and report request failures |
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
+| `recipe_book.py` | Validate dated learned and locked marks for a selected planet, reconcile them with legacy discovery evidence and preserve both sources in recipe advice |
 | `arbor.py` | Match a dated tree level to its next reward and compare named milestones with a player's Luca budget |
 | `memos.py` | Find Memo instructions, match explicitly named prerequisites to their feature unlocks and filter by Neighbor |
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
@@ -27,6 +28,8 @@ The Python application serves a single player's journal over stdio or authentica
 MCP clients can read `what_should_i_do_next` from `structuredContent` using its advertised output schema. Each recommendation includes the action, reason and source, alongside evidence specific to that activity. The session budget and settings describe which goal estimates fit and where the player's preferences came from. A client reading the JSON text still receives the existing plan. In the structured result, a null optional reward or harvest field means that comparison was not supplied.
 
 The private installation uses SQLite and a directory for one player's dedicated browser connection. A remote origin can instead receive normalized readings from that collector. The [private HTTP guide](private-origin.md) describes the access boundary. A community service for unrelated players also needs per-player authorization, storage isolation, revocation and an operated endpoint.
+
+Recipe-book observations occupy their own SQLite and PostgreSQL tables keyed by planet and canonical recipe ID. Community rows also carry the authenticated issuer and player. Both save paths reject observations more than two minutes in the future, preserve a newer mark and require explicit confirmation to replace a contradictory mark at the same instant. Recipe planners join the dated marks and original collection entries in one read. Full v20 player files retain the marks, and the community workspace's export and reviewed erase include them. Reading-only transfer leaves them in the player's journal.
 
 ## Selected native architecture
 

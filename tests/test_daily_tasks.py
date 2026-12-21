@@ -78,7 +78,7 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("done", changed["checklist"]["tasks"][1])
                 backup = root / "backup.json"
                 receipts = transfer.export_player(source, backup)
-                self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["format"], "petit-player-v18")
+                self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["format"], "petit-player-v20")
                 self.assertEqual(transfer.restore_player(backup, restored), receipts)
                 readings, _ = transfer.player_packet(source, readings_only=True)
                 self.assertNotIn("saved_task_boards", readings)

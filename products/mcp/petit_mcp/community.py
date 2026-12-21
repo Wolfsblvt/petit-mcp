@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from hashlib import sha256
 import json
 import os
@@ -28,11 +28,11 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import community_pages
+from . import community_pages, recipe_book
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, observation_time, plan_from_records
+from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -170,12 +170,6 @@ def workspace_identity(issuer: str) -> dict:
     return {"workspace_id": key, "display": key[:12], "write_allowed": WRITE in token.scopes}
 
 
-def check_observation_time(stamp: datetime) -> None:
-    """Allow small clock differences without letting a future reading outrank subsequent visits."""
-    if stamp > datetime.now(UTC) + timedelta(minutes=2):
-        raise ValueError("Check your device clock. A reading cannot be more than two minutes in the future.")
-
-
 class CommunityJournal:
     def __init__(self, settings: CommunitySettings):
         self.settings = settings
@@ -240,6 +234,10 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 entry_id text NOT NULL, name text NOT NULL, state text NOT NULL, category text, note text NOT NULL,
                 observed_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server,entry_id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_recipe_book_entries (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                recipe_id text NOT NULL, name text NOT NULL, mark text NOT NULL, observed_at timestamptz NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server,recipe_id))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_neighbor_visits (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 name_key text NOT NULL, visited_at timestamptz NOT NULL, name text NOT NULL, gift text, note text NOT NULL,
@@ -337,12 +335,48 @@ class CommunityJournal:
             rows = await result.fetchall()
             return collection_results(rows, role, limit, offset)
 
-    async def recipe_collection_states(self, player, uid, server):
+    async def record_recipe_book(self, player: str, entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict:
+        recipe_book.validate_batch(entries)
+        owner = (self.settings.issuer, player)
+        receipts = []
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT entry_id,state FROM petit_collection_entries
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id LIKE 'recipe.%%'""",
-                (self.settings.issuer, player, uid, server))
-            return {r["entry_id"]: r["state"] for r in await result.fetchall()}
+            for entry in sorted(entries, key=lambda row: row.recipe_id):
+                result = await conn.execute("""INSERT INTO petit_recipe_book_entries VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(issuer,player,uid,server,recipe_id) DO UPDATE SET name=excluded.name,mark=excluded.mark,
+                    observed_at=excluded.observed_at WHERE excluded.observed_at > petit_recipe_book_entries.observed_at
+                    OR (excluded.observed_at = petit_recipe_book_entries.observed_at
+                        AND (excluded.mark = petit_recipe_book_entries.mark OR %s))""",
+                    (*owner, *entry.values(), confirm_conflicts))
+                previous = None
+                if not result.rowcount:
+                    row = await conn.execute("""SELECT uid,server,recipe_id,name,mark,observed_at FROM petit_recipe_book_entries
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND recipe_id=%s""", (*owner, *entry.values()[:3]))
+                    previous = await row.fetchone()
+                receipts.append(recipe_book.receipt(entry, bool(result.rowcount), previous))
+        return {"entries": receipts}
+
+    async def list_recipe_book(self, player: str, uid: str, server: str, mark: recipe_book.Mark | None = None) -> dict:
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT uid,server,recipe_id,name,mark,observed_at FROM petit_recipe_book_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR mark=%s)
+                ORDER BY recipe_id""", (self.settings.issuer, player, uid, server, mark, mark))
+            return {"entries": recipe_book.rows_for_transfer(await rows.fetchall())}
+
+    async def forget_recipe_book_entry(self, player: str, uid: str, server: str, recipe_id: str) -> dict:
+        async with self.connect() as conn:
+            deleted = await conn.execute("""DELETE FROM petit_recipe_book_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND recipe_id=%s""",
+                (self.settings.issuer, player, uid, server, recipe_id))
+            return {"recipe_id": recipe_id, "removed": bool(deleted.rowcount)}
+
+    async def recipe_planning_evidence(self, player: str, uid: str, server: str) -> dict:
+        scope = (self.settings.issuer, player, uid, server)
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT entry_id AS recipe_id,name,state AS mark,observed_at,'collection' AS source
+                FROM petit_collection_entries WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id LIKE 'recipe.%%'
+                UNION ALL SELECT recipe_id,name,mark,observed_at,'recipe_book' AS source
+                FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (*scope, *scope))
+            return recipe_book.planning_evidence(await rows.fetchall())
 
     async def forget_collection(self, player, uid, server, entry_id):
         async with self.connect() as conn:
@@ -408,12 +442,13 @@ class CommunityJournal:
             result = await conn.execute("""SELECT uid,server,MAX(card_at) AS last_seen FROM (
                 SELECT uid,server,observed_at AS card_at FROM petit_submitted_cards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner, *owner))
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -955,6 +990,9 @@ class CommunityJournal:
             data = {"goals": await self._goal_rows(goals), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
             data["collection_entries"] = await entries.fetchall()
+            book = await conn.execute("""SELECT uid,server,recipe_id,name,mark,observed_at FROM petit_recipe_book_entries
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,recipe_id""", owner)
+            data["recipe_book_entries"] = recipe_book.rows_for_transfer(await book.fetchall())
             reports = await conn.execute("""SELECT uid,server,name,visited_at,gift,note FROM petit_neighbor_visits
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,name_key,visited_at""", owner)
             data["neighbor_visits"] = self.visit_rows(await reports.fetchall())
@@ -990,6 +1028,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_journal_pages WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s", owner)
@@ -1057,6 +1096,8 @@ def application(settings: CommunitySettings, keys=None):
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
             "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
+            "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
+            "Use list_recipe_book for remembered marks and keep collection goals independent. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
@@ -1129,6 +1170,23 @@ def application(settings: CommunitySettings, keys=None):
         return await neighbors.birthdays(roster, await journal.ingredient_counts(player, uid, server), starting, days,
                                          language, await journal.gift_times(player, uid, server))
 
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
+        """Save confirmed learned or locked marks for one selected planet at their observation time.
+        Use canonical IDs from compare_recipe_book. Never infer marks from omitted or unreadable cards.
+        Confirm a contradictory mark at the same time only after checking with the player."""
+        return await journal.record_recipe_book(player_subject(write=True), entries, confirm_conflicts)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_recipe_book(uid: PlanetUid, server: Region, mark: recipe_book.Mark | None = None) -> dict[str, Any]:
+        """Read the selected planet's dated recipe-book marks, optionally filtered by learned or locked."""
+        return await journal.list_recipe_book(player_subject(), uid, server, mark)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_book.RecipeId) -> dict[str, Any]:
+        """Remove a particular recipe-book observation on request. Saved collection entries remain independent."""
+        return await journal.forget_recipe_book_entry(player_subject(write=True), uid, server, recipe_id)
+
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
                                       category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict[str, Any]:
@@ -1187,7 +1245,7 @@ def application(settings: CommunitySettings, keys=None):
         by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
         An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
         Check ingredient labels against plan_recipe before assuming a grade fits."""
-        states = await journal.recipe_collection_states(player_subject(), uid, server)
+        states = await journal.recipe_planning_evidence(player_subject(), uid, server)
         return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                        category=category, meal_effect=meal_effect)
 
@@ -1200,12 +1258,12 @@ def application(settings: CommunitySettings, keys=None):
                                       learned_only: bool = False, meal_effect: Name | None = None) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
-        Set learned_only when asked for recipes already marked discovered in this planet's journal.
+        Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
         use plan_crafting_session to check them together against one bag."""
         player = player_subject()
-        states = await journal.recipe_collection_states(player, uid, server)
+        states = await journal.recipe_planning_evidence(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                        category=category, reports=visits.GiftReports(await journal.gift_times(player, uid, server)),
@@ -1332,7 +1390,7 @@ def application(settings: CommunitySettings, keys=None):
         gift_times = await journal.gift_times(player, uid, server)
         result = await neighbors.gift_from_records(slug, language, records, gift_times)
         if (include_cooking or learned_only or gift_effect is not None) and result["status"] == "ok":
-            states = await journal.recipe_collection_states(player, uid, server)
+            states = await journal.recipe_planning_evidence(player, uid, server)
             result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
                     states, records, gift_times, language, cooking_offset, learned_only=learned_only, gift_effect=gift_effect)
         return result
@@ -1373,6 +1431,9 @@ def application(settings: CommunitySettings, keys=None):
         if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
             page = await journal.collection_entries(player, uid, server, None, None, 1, 0, entry_id=recipe_id)
             plan["recipe_journal"] = recipes.journal_evidence(page)
+            evidence = (await journal.recipe_planning_evidence(player, uid, server)).get(recipe_id, {})
+            if "recipe_book" in evidence:
+                plan["recipe_evidence"] = evidence
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan
@@ -2050,7 +2111,7 @@ def application(settings: CommunitySettings, keys=None):
             dish = None
             if reward.get("nearest_known_collection_rewards") == ["dishes"]:
                 uid, server = reward["role"]["uid"], reward["role"]["server"]
-                states = await journal.recipe_collection_states(player, uid, server)
+                states = await journal.recipe_planning_evidence(player, uid, server)
                 counts = await journal.ingredient_counts(player, uid, server)
                 dish = await recipes.reward_dish(states, language, counts, uid, server,
                                                  reports=visits.GiftReports(await journal.gift_times(player, uid, server)))

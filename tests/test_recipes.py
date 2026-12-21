@@ -1,14 +1,59 @@
 """Verify scaled shopping lists with alternative ingredients or partially named materials."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import recipes, server, visits
+import httpx
+
+from petit_mcp import catalogue, recipes, server, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_opposite_saved_marks_leave_public_entity_selection_unchanged(self):
+        entries = [{"id": f"recipe.{i}", "kind": "recipe", "slug": f"dish-{i}", "name": f"Dish {i}"}
+                   for i in (1, 2)]
+        table = {"sections": [{"id": "dishes", "rows": [
+            {"chef": 1, "dish": [{"ref": row["id"], "name": row["name"]}]} for row in entries]}]}
+        requests = []
+
+        def respond(request):
+            requests.append((request.url.path, dict(request.url.params)))
+            if request.url.path == "/v1/datasets/cooking":
+                return httpx.Response(200, json=table)
+            if request.url.path == "/v1/entities":
+                return httpx.Response(200, json=entries)
+            self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
+            return httpx.Response(200, json={"kind": "recipe", "dish": {"slots": [
+                {"label": "Fruit", "qty": 1, "options": [{"fits": [{"id": "forage.1"}]}]}]}})
+
+        client = httpx.AsyncClient
+        role = {"uid": "42", "server": "sample"}
+        scopes = []
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "_responses", catalogue.OrderedDict()), patch.object(catalogue, "_retry_at", {}), \
+                patch.object(catalogue, "_in_flight", {}), \
+                patch.object(catalogue.httpx, "AsyncClient", side_effect=lambda **kwargs: client(
+                    transport=httpx.MockTransport(respond), **kwargs)):
+            server.record_ingredient_count(**role, item_id="forage.1", quantity=2)
+            for learned_id in ("recipe.1", "recipe.2"):
+                stamp = datetime.now(UTC).isoformat()
+                await server.mcp.call_tool("record_recipe_book", {"entries": [
+                    {**role, "recipe_id": row["id"], "name": row["name"], "observed_at": stamp,
+                     "mark": "learned" if row["id"] == learned_id else "locked"} for row in entries]})
+                requests.clear()
+                _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "learned_only": True})
+                dish, = menu["dishes"]
+                self.assertEqual(dish["recipe_id"], learned_id)
+                self.assertEqual(dish["stock_status"], "covered_by_recorded_counts")
+                _, discoveries = await server.mcp.call_tool("plan_dish_discoveries", role)
+                self.assertEqual(len(discoveries["dishes"]), 1)
+                self.assertNotEqual(discoveries["dishes"][0]["recipe_id"], learned_id)
+                scopes.append([request for request in requests if request[0] == "/v1/entities"])
+        expected = ("/v1/entities", {"ids": "recipe.1,recipe.2", "langs": "eng"})
+        self.assertEqual(scopes, [[expected, expected], [expected, expected]])
+
     async def test_meal_effect_filters_keep_gift_chance_and_localized_details(self):
         tea = {"ref": "recipe.1", "name": {"eng": "Sample Tea", "deu": "Beispieltee"}}
         stew = {"ref": "recipe.2", "name": {"eng": "Sample Stew"}}
@@ -94,6 +139,12 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(row["name"], row["reason"]) for row in answer["unresolved"]],
                          [("Cake", "ambiguous"), ("Unreadable title", "no_exact_match")])
         self.assertIsNone(answer["report_observed_at"])
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}):
+            _, answer = await server.mcp.call_tool("compare_recipe_book", {"marks": marks, "uid": "42", "server": "test",
+                "observed_at": "2026-03-01T10:00:00+02:00"})
+        self.assertEqual([(row["recipe_id"], row["mark"]) for row in answer["recipe_book_entries"]],
+                         [("recipe.1", "learned"), ("recipe.2", "locked")])
+        self.assertTrue(all(row["uid"] == "42" and row["server"] == "test" for row in answer["recipe_book_entries"]))
 
         table = {"sections": [{"id": "dishes", "rows": [
             {"dish": [{"ref": "recipe.2", "name": "Toast"}], "chef": 3, "cookware": "Oven", "category": "Simple"},
@@ -233,6 +284,19 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
             _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
+            captured = datetime.now(UTC) + timedelta(seconds=1)
+            entries = [{"uid": "42", "server": "one", "recipe_id": "recipe.1", "name": "Apple Pie",
+                        "mark": "learned", "observed_at": captured.isoformat()},
+                       {"uid": "42", "server": "one", "recipe_id": "recipe.3", "name": "Fruit Tea",
+                        "mark": "locked", "observed_at": captured.isoformat()}]
+            await server.mcp.call_tool("record_recipe_book", {"entries": entries})
+            _, learned = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "limit": 4})
+            _, discover = await server.mcp.call_tool("plan_dish_discoveries", {"uid": "42", "server": "one"})
+            self.assertEqual({row["recipe_id"] for row in learned["dishes"]}, {"recipe.1", "recipe.4"})
+            locked = next(row for row in discover["dishes"] if row["recipe_id"] == "recipe.3")
+            self.assertEqual(locked["journal_state"], "locked")
+            self.assertEqual(locked["recipe_evidence"]["collection"]["state"], "discovered")
+            self.assertEqual(locked["recipe_evidence"]["recipe_book"]["mark"], "locked")
 
         self.assertTrue(first["menu"]["learned_only"])
         self.assertEqual(first["matching_or_unconfirmed"], 2)
