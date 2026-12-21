@@ -258,6 +258,52 @@
       });
       return panel;
     }
+
+    function dailyGiftPreview(role, names, since) {
+      const panel = element("div", "");
+      const button = element("button", "Check gifts still needed", "goal-choice");
+      button.type = "button";
+      const feedback = element("p", "", "source");
+      feedback.setAttribute("role", "status");
+      const result = element("div", "");
+      panel.append(button, feedback, result);
+      const cutoff = Date.parse(since);
+      button.onclick = () => {
+        feedback.textContent = "Checking your gift reports and counted bag…";
+        callCardTool("plan_neighbor_gift_round", {...role, gifted_since: since, candidates: names,
+          keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"}, data => {
+          if (!panel.isConnected) return;
+          const waiting = data?.suggestions;
+          const given = data?.already_gifted_since;
+          const returned = [...(Array.isArray(waiting) ? waiting : []), ...(Array.isArray(given) ? given : [])];
+          const returnedNames = new Set(returned.map(row => row?.name));
+          if (Date.parse(data?.gifted_since) !== cutoff || !Array.isArray(waiting) || !Array.isArray(given) ||
+              returned.length !== names.length || names.some(name => !returnedNames.has(name)) ||
+              given.some(row => !(Date.parse(row.last_reported_gift_at) >= cutoff))) {
+            feedback.textContent = "Couldn’t confirm the gifts for this round. Try again.";
+            return;
+          }
+          result.replaceChildren(element("h3", waiting.length ? `${waiting.length} still without a gift report`
+            : "A gift is recorded for every named stop."));
+          if (waiting.length) {
+            const list = element("ul", "");
+            for (const stop of waiting) {
+              const row = element("li", stop.name);
+              const hint = data.gift_status === "planned" ? giftHint(stop) : categoryClues(stop.category_hints);
+              if (hint) row.append(element("p", hint, "source"));
+              list.append(row);
+            }
+            result.append(list);
+          }
+          if (given.length) result.append(element("p", "Gifts recorded · " + given.map(row => row.name).join(", "), "source"));
+          result.append(element("p", "Based on your reports since " + seenAt(since) +
+            ". Gift suggestions use the full recorded bag. Check task credit in Footprints.", "source"));
+          feedback.textContent = waiting.length && data.gift_status !== "planned" ? "Gift suggestions aren’t available right now." : "";
+        });
+      };
+      return panel;
+    }
+
     function showRound(plan, editable, role) {
       const panel = byId("round");
       const stops = byId("round-stops");
@@ -316,6 +362,10 @@
         } else if (editable && role && since && plan.remaining.length) {
           if (plan.remaining.length <= 100) stops.append(giftPreview(role, plan.remaining, since, list));
           else stops.append(element("p", "Ask your assistant to check gifts for up to 100 stops at a time.", "source"));
+        }
+        const namedStops = [...new Set([...plan.remaining, ...plan.reported])];
+        if (editable && role && since && plan.reported.length && namedStops.length <= 100) {
+          stops.append(dailyGiftPreview(role, namedStops, since));
         }
         if (plan.reported.length) stops.append(element("p", "Recorded this round · " + plan.reported.join(", ")));
         if (plan.unnamed_rows) stops.append(element("p", "Unnamed residents · " + plan.unnamed_rows));
