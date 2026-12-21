@@ -1195,11 +1195,28 @@ final class JournalNavigationTests: XCTestCase {
         let appLocation = picker.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
             "Dear Planet, Actions Menu", "Planet Journal, Actions Menu")).firstMatch
         let previousLocation = picker.buttons["DOC.navBarButton.backInHistory"]
+        var exportLocation: String?
         if appLocation.isHittable && previousLocation.isHittable {
             previousLocation.tap()
             if file.waitForExistence(timeout: 5), file.isHittable {
                 file.tap()
                 return
+            }
+            exportLocation = app.debugDescription
+            let search = picker.searchFields["Search"]
+            if !appLocation.isHittable && search.isHittable {
+                search.tap()
+                search.typeText(baseName)
+                if file.waitForExistence(timeout: 8), file.isHittable {
+                    file.tap()
+                    return
+                }
+                let screenshot = XCTAttachment(screenshot: app.screenshot())
+                screenshot.name = "Files search after exporting " + baseName
+                screenshot.lifetime = .keepAlways
+                add(screenshot)
+                return XCTFail("Files search did not return \(filename).\nSave picker:\n\(exportPicker)" +
+                    "\nImport location before search:\n\(exportLocation ?? "")\nSearch results:\n\(app.debugDescription)")
             }
         }
         // Files can leave a newly saved card out of Recents until its first open.
@@ -1211,7 +1228,8 @@ final class JournalNavigationTests: XCTestCase {
         if !file.isHittable && appFolder.isHittable { appFolder.tap() }
         let canOpen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in file.isHittable }, object: nil)
         guard XCTWaiter.wait(for: [canOpen], timeout: 12) == .completed else {
-            return XCTFail("Could not find \(filename) in Files.\nSave picker:\n\(exportPicker)\nImport picker:\n\(app.debugDescription)")
+            return XCTFail("Could not find \(filename) in Files.\nSave picker:\n\(exportPicker)" +
+                "\nImport location after Back:\n\(exportLocation ?? "Back was unavailable.")\nImport picker:\n\(app.debugDescription)")
         }
         file.tap()
     }
