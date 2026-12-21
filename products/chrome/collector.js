@@ -8,6 +8,9 @@ const injectionWaitMs = 6500;
 // The game record sometimes renders its account selection well after page load.
 const cardTabWaitMs = 60000;
 const cardInjectionWaitMs = 15000;
+// Home and both boards can each take six seconds. The boards run together.
+const marketTabWaitMs = 45000;
+const marketInjectionWaitMs = 15000;
 const pending = new Map();
 let refreshPort;
 
@@ -37,8 +40,16 @@ async function injectBefore(deadline, request, waitMs = injectionWaitMs) {
 
 async function readTab(page, reader, args, retry, findLogin) {
     const tab = await chrome.tabs.create({url: page, active: false});
-    const isCard = page === cardPage;
-    const deadline = Date.now() + (isCard ? cardTabWaitMs : tabWaitMs);
+    let loadWait = tabWaitMs;
+    let readerWait = injectionWaitMs;
+    if (page === cardPage) {
+        loadWait = cardTabWaitMs;
+        readerWait = cardInjectionWaitMs;
+    } else if (reader === readStarmigo) {
+        loadWait = marketTabWaitMs;
+        readerWait = marketInjectionWaitMs;
+    }
+    const deadline = Date.now() + loadWait;
     let handedOver = tab.active;
     const activated = ({tabId}) => {
         if (tabId === tab.id) handedOver = true;
@@ -52,7 +63,7 @@ async function readTab(page, reader, args, retry, findLogin) {
                 if (current.status === "complete") {
                     const [injection] = await injectBefore(deadline, {
                         target: {tabId: tab.id}, func: reader, args
-                    }, isCard ? cardInjectionWaitMs : injectionWaitMs);
+                    }, readerWait);
                     if (handedOver || (await chrome.tabs.get(tab.id)).active) return {status: "browser_in_use"};
                     if (!injection) return {status: "no_complete_observation"};
                     const result = injection?.result;

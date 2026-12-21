@@ -18,13 +18,17 @@ const market = {
 };
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
-                        cardStatus = "refreshed", cardDelay = 0, cardReadyAfter = 0, stallCard = false, requested = []} = {}) {
+                        cardStatus = "refreshed", cardDelay = 0, cardReadyAfter = 0, stallCard = false,
+                        waitForBothBoards = false, marketLatencyMs = 0, requested = []} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
     const activated = new Set();
     let nextTab = 7;
     let elapsed = 0;
+    let boardRequests = 0;
+    let releaseBoards;
+    const bothBoards = new Promise(resolve => { releaseBoards = resolve; });
     let sandbox;
     const event = name => ({
         addListener(callback) { actions[name] = callback; },
@@ -107,17 +111,24 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                 elapsed += ms;
                 return setTimeout(callback, 0);
             }
-            return setTimeout(callback, stallCard ? Math.min(ms, 20) : ms);
+            if (marketLatencyMs) return setTimeout(callback, ms / 10);
+            return setTimeout(callback, stallCard || waitForBothBoards ? Math.min(ms, 20) : ms);
         },
         async fetch(url, options) {
             calls.push(["fetch", url, options.method, options.redirect]);
+            if (marketLatencyMs && url.startsWith(market.api)) {
+                await new Promise(resolve => setTimeout(resolve, marketLatencyMs / 10));
+            }
             if (url === market.api + "/shop/home") {
                 return {ok: true, async json() {
                     return {retcode: 0, data: {crops: [{item_id: 1, name: "Wheat", price: 0, owner: "omit"}]}};
                 }};
             }
             if (url.startsWith(market.api)) {
-                if (url.includes("type=Crop")) throw new Error("Missing crop board");
+                if (waitForBothBoards) {
+                    if (++boardRequests === 2) releaseBoards();
+                    await bothBoards;
+                } else if (!marketLatencyMs && url.includes("type=Crop")) throw new Error("Missing crop board");
                 return {ok: true, async json() {
                     return {retcode: 0, data: {entries: []}};
                 }};
@@ -180,6 +191,23 @@ test("Starmigo keeps the home quote and the available board when the other board
     assert.equal(result.shop.crops[0].owner, undefined);
     assert.equal(result.crop_list, undefined);
     assert.equal(result.seed_list.entries.length, 0);
+});
+
+test("Starmigo starts both independent boards before either response is available", async () => {
+    const calls = await fixture({includeMarket: true, waitForBothBoards: true, requested: ["market"]});
+    const [, result] = calls.find(([operation]) => operation === "record_market");
+    assert.equal(result.status, "ok");
+    assert.equal(result.crop_list.entries.length, 0);
+    assert.equal(result.seed_list.entries.length, 0);
+});
+
+test("Starmigo retains its readings when individually timely requests exceed the old combined timeout", async () => {
+    const calls = await fixture({includeMarket: true, marketLatencyMs: 4000, requested: ["market"]});
+    const [, result] = calls.find(([operation]) => operation === "record_market");
+    assert.equal(result.status, "ok");
+    assert.ok(result.shop);
+    assert.ok(result.crop_list);
+    assert.ok(result.seed_list);
 });
 
 test("the verified Card gates a check-in status read and only the reward fields leave the page", async () => {
