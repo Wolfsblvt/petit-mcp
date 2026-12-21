@@ -4077,7 +4077,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     apple = {"id": "forage.8", "name": "Apple"}
                     batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear, apple]}],
                              "recipe_journal": {"state": "discovered", "source": "player collection journal", "observed_at": observed},
-                             "station": "Oven", "recipe_source": {"type": "neighbor", "neighbor": {"name": {"eng": "Vale"}}}}
+                             "station": "Oven", "cookware_unlock": {
+                                 "talk_to": "Mobai", "memo_query": "Try Out New Kitchen Appliances"},
+                             "recipe_source": {"type": "neighbor", "neighbor": {"name": {"eng": "Vale"}}}}
                     await deliver(id=request_id, result={"structuredContent": {**batch,
                         "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
                     await frame.get_by_text("Couldn’t confirm the recipe", exact=False).wait_for()
@@ -4147,6 +4149,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await answer.get_by_text("2 × Pear Tart", exact=True).wait_for()
                     await answer.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     await answer.get_by_text("Listed cookware · Oven", exact=True).wait_for()
+                    await answer.get_by_text("Still need the Oven?", exact=False).wait_for()
+                    assert await answer.get_by_text("Talk to Mobai during “Try Out New Kitchen Appliances.”", exact=False).count() == 1
                     await answer.get_by_text("Catalogue recipe source · Vale", exact=True).wait_for()
                     await answer.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
