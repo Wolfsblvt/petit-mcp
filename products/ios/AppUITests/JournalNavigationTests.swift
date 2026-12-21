@@ -594,6 +594,11 @@ final class JournalNavigationTests: XCTestCase {
             for _ in 0..<12 where !element.isHittable { list.swipeUp() }
             XCTAssertTrue(element.isHittable, app.debugDescription)
         }
+        func shows(_ selection: String, in picker: XCUIElement) -> Bool {
+            // SwiftUI can expose a menu picker as one combined label rather
+            // than a separate accessibility value, depending on its layout.
+            picker.label.contains(selection) || (picker.value as? String) == selection
+        }
         let picker = app.buttons["first-move-plan-picker"]
         let budget = app.textFields["Minutes for this visit"]
         let first = app.buttons["First choice · Place the bench"]
@@ -608,10 +613,13 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 15), .completed, app.debugDescription)
             XCTAssertTrue(list.waitForExistence(timeout: 15), app.debugDescription)
             reveal(picker)
-            XCTAssertEqual(picker.value as? String, "My device plan", app.debugDescription)
+            XCTAssertTrue(shows("My device plan", in: picker), app.debugDescription)
             reveal(budget)
             XCTAssertEqual(budget.value as? String, "15")
             reveal(first)
+            let finish = app.buttons["finish-first-goal"]
+            reveal(finish)
+            XCTAssertEqual(finish.label, "Finish and plan for 10 min", app.debugDescription)
             reveal(skipped)
             XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
             XCTAssertFalse(app.searchFields["Search page words and places"].firstMatch.isHittable)
@@ -619,9 +627,9 @@ final class JournalNavigationTests: XCTestCase {
             reveal(editor)
             XCTAssertEqual(editor.value as? String, "Move the lantern", app.debugDescription)
             reveal(stepTime)
-            XCTAssertEqual(stepTime.value as? String, expectedStepTime, app.debugDescription)
+            XCTAssertTrue(shows(expectedStepTime, in: stepTime), app.debugDescription)
             reveal(repeatChoice)
-            XCTAssertEqual(repeatChoice.value as? String, "Every week", app.debugDescription)
+            XCTAssertTrue(shows("Every week", in: repeatChoice), app.debugDescription)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = wide ? "Duo · Today unfolded" : "Duo · Today folded"
             screenshot.lifetime = .keepAlways
@@ -640,7 +648,7 @@ final class JournalNavigationTests: XCTestCase {
         today.tap()
         XCTAssertTrue(picker.waitForExistence(timeout: 15), app.debugDescription)
         let openedPlanet = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            (picker.value as? String)?.contains("Hinge Garden") == true
+            shows("Hinge Garden", in: picker)
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [openedPlanet], timeout: 15), .completed, app.debugDescription)
         picker.tap()
