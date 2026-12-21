@@ -196,7 +196,7 @@
         const answer = element("h1", stock.recount_before_cooking?.length ? "Recount ingredients used for recent gifts."
           : headline[stock.status] ?? "Check the ingredients in game.");
         output.replaceChildren(header, answer);
-        appendRecipeJournal(output, data.recipe_journal);
+        appendRecipeEvidence(output, data, input?.language ?? "eng");
         const requirements = data.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
         const toCheck = requirements.filter(row => row.stock.unfilled !== 0);
         const covered = requirements.filter(row => row.stock.unfilled === 0);
