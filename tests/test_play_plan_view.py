@@ -5188,7 +5188,9 @@ async def gift_browser_specimen(preview: Path | None = None):
 
     request = {"slug": "sample-neighbor", "language": "eng", "candidates": ["recipe.1", "furniture.2"]}
     loved = {"id": "recipe.1", "name": "Honey Cake", "catalogue_traits": {"dish type": "Dessert"}}
-    unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"}}
+    unknown = {"id": "furniture.2", "name": "White Stool", "catalogue_traits": {"color": "White", "material": "Wood"},
+               "category_hint_matches": {"likes": [{"hint": "white", "trait": "color"}],
+                                         "avoids": [{"hint": "wood", "trait": "material"}]}}
     lantern = {"id": "furniture.3", "name": "Blue Lantern", "catalogue_traits": {"color": "Blue"}}
     result = {"status": "ok", "source": "https://miracleparade.com", "observed_at": "2026-03-01T10:00:00Z",
               "neighbor": {"id": "sample.neighbor", "slug": request["slug"], "name": "Cove"}, "suggestion": loved,
@@ -5215,10 +5217,11 @@ async def gift_browser_specimen(preview: Path | None = None):
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
-                      <script>window.calls=[];window.updates=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
-                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
+                      <script>window.calls=[];window.updates=[];window.messages=[];onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                        jsonrpc:'2.0',id:m.id,result:{hostCapabilities:{serverTools:{},message:{text:{}},updateModelContext:{structuredContent:{}}},hostContext:{theme:'light'}}},'*');
                         else if(m.method==='ui/notifications/initialized')window.ready=true;
                         else if(m.method==='tools/call')calls.push(m);
+                        else if(m.method==='ui/message')messages.push(m);
                         else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
@@ -5236,56 +5239,54 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
                     frame = page.frame_locator("iframe")
-                    await frame.get_by_role("heading", name="Honey Cake · Loved", level=1).wait_for()
+                    await frame.get_by_role("heading", name="Honey Cake is a listed favorite.", level=1).wait_for()
+                    assert not failures, failures
                     assert await frame.get_by_text("Gifts for Cove", exact=True).count() == 1
                     assert await frame.get_by_text("Miracle Parade · Catalogue read", exact=False).count() == 1
-                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
-                    assert await frame.get_by_text("material: Wood").count() == 1
-                    assert await frame.get_by_text("May like Desserts, White.").count() == 1
+                    assert await frame.get_by_text("how they’ll react", exact=False).count() == 1
+                    assert await frame.get_by_text("May like white", exact=False).count() == 1
+                    assert await frame.get_by_text("May avoid wood", exact=False).count() == 1
+                    assert not await frame.get_by_role("searchbox").count()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview))
-                    await frame.get_by_role("searchbox", name="Public item name").fill("Lantern")
-                    await frame.get_by_role("button", name="Find item").click()
-                    await reply("search_catalogue", {"query": "Lantern", "language": "eng", "limit": 20},
-                                {"status": "ok", "matches": [lantern, {"id": "neighbor.9", "name": "Not an item"}]})
-                    add = frame.get_by_role("button", name="Add Blue Lantern furniture.3 to comparison")
-                    await add.wait_for()
-                    assert not await frame.get_by_role("button", name="Add Not an item", exact=False).count()
+                    await frame.get_by_role("button", name="Put this gift on today’s plan").click()
+                    await page.wait_for_function("messages.length===1")
+                    message = await page.evaluate("messages.shift()")
+                    assert "recipe.1" in message["params"]["content"][0]["text"]
+                    await deliver({"id": message["id"], "result": {}})
+                    await frame.get_by_text("Your chat accepted the request.", exact=False).wait_for()
                     more = {**request, "candidates": [*request["candidates"], "furniture.3"]}
-                    await add.click()
-                    await reply("plan_neighbor_visit", more, {**compared, "neighbor": {"slug": "different"}})
-                    await frame.get_by_text("Couldn’t confirm that comparison.", exact=False).wait_for()
-                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 1
-                    await add.click()
-                    await reply("plan_neighbor_visit", more, compared)
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": more}})
+                    await frame.get_by_text("Updating the comparison…").wait_for()
+                    assert await frame.get_by_role("heading", name="White Stool").is_visible()
+                    assert not await frame.get_by_role("button", name="Put this gift on today’s plan").is_enabled()
+                    await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": compared}})
                     await frame.get_by_role("heading", name="Blue Lantern").wait_for()
-                    await frame.get_by_text("Added Blue Lantern.").wait_for()
-                    assert await frame.get_by_text("Reaction unknown", exact=True).count() == 2
-                    await page.wait_for_function("updates.length===1")
-                    assert (await page.evaluate("updates.shift().params.structuredContent.neighbor_gift_comparison.candidates")) == more["candidates"]
+                    await frame.get_by_text("Comparison updated.").wait_for()
+                    assert await frame.get_by_text("how they’ll react", exact=False).count() == 2
                     await page.set_viewport_size({"width": 900, "height": 844})
                     await deliver({"method": "ui/notifications/host-context-changed", "params": {"theme": "dark"}})
                     await frame.locator("html[style*='dark']").wait_for()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name(preview.stem + "-dark.png")))
-                    await frame.get_by_role("button", name="Remove Blue Lantern").click()
-                    await reply("plan_neighbor_visit", request, result)
+                    await frame.get_by_role("button", name="Undo comparison").click()
                     await frame.get_by_role("heading", name="Blue Lantern").wait_for(state="detached")
-                    await frame.get_by_text("Removed Blue Lantern.").wait_for()
-                    await frame.get_by_role("button", name="Undo comparison change").click()
-                    await frame.get_by_role("heading", name="Blue Lantern").wait_for()
-                    await page.wait_for_function("updates.length===2")
+                    await frame.get_by_text("Previous comparison restored.").wait_for()
+                    await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("calls.length") == 0
-                    assert await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison.candidates") == more["candidates"]
+                    assert await page.evaluate("updates.pop().params.structuredContent.neighbor_gift_comparison.candidates") == request["candidates"]
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": {
                         "status": "source_unavailable", "category_hints": result["category_hints"]}}})
-                    await frame.get_by_text("The catalogue could not confirm individual reactions right now.").wait_for()
-                    assert await frame.get_by_text("May like Desserts, White.").count() == 1
+                    await frame.get_by_text("Individual gift reactions are unavailable.").wait_for()
+                    assert await frame.get_by_text("May like Desserts, White", exact=False).count() == 1
+                    await frame.get_by_role("button", name="Check catalogue again").click()
+                    await reply("plan_neighbor_visit", request, {**result, "neighbor": {"slug": "different"}})
+                    await frame.get_by_text("Couldn’t confirm a new reading.", exact=False).wait_for()
                     await frame.get_by_role("button", name="Check catalogue again").click()
                     await reply("plan_neighbor_visit", request, result)
-                    await frame.get_by_role("heading", name="Honey Cake · Loved", level=1).wait_for()
+                    await frame.get_by_role("heading", name="Honey Cake is a listed favorite.", level=1).wait_for()
                     board = {**compared, "gifts": {**compared["gifts"],
                              "liked": [{"id": "item.4", "name": "Sample Ribbon"}]}}
                     await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {
@@ -5294,8 +5295,8 @@ async def gift_browser_specimen(preview: Path | None = None):
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": board}})
                     await frame.get_by_role("heading", name="Sample Ribbon").wait_for()
                     assert await frame.get_by_role("heading", name="Blue Lantern").count() == 0
-                    await frame.get_by_role("button", name="Show all listed gifts").click()
-                    await frame.get_by_role("heading", name="Blue Lantern").wait_for()
+                    assert await frame.locator("#gift-list > li").count() == 3
+                    assert await frame.get_by_text("1 more in this comparison.", exact=False).is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()

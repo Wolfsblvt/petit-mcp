@@ -517,7 +517,8 @@ async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | No
                                         language: Language = "eng") -> dict[str, Any]:
     """Open an interactive gift comparison for a named Neighbor. Use catalogue slugs and public item IDs.
     The reference reactions and dated hints are the same as plan_neighbor_visit. Unknown reactions stay unknown;
-    the comparison does not read or change the player's bag or record a visit."""
+    the comparison does not read or change the player's bag or record a visit. Keep the chat acknowledgement brief.
+    For a follow-up that changes the candidate list, call this card again with the same Neighbor and the updated IDs."""
     return await plan_neighbor_visit(slug, candidates, language)
 
 
