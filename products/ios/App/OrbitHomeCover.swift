@@ -298,7 +298,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     private var planet: some View {
         GeometryReader { geometry in
-            let diameter = min(geometry.size.width * 0.76, geometry.size.height * 0.93)
+            let diameter = max(0, min(geometry.size.width * 0.76, geometry.size.height * 0.93))
             let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
             ZStack {
                 orbitRing(diameter: diameter, front: false)

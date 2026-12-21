@@ -283,6 +283,9 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var inlineStep: PersonalVisitStep?
     @State private var sheetStep: PersonalVisitStep?
     @State private var stepFailed = false
+    // Keep the first timeline entry stable when SwiftUI reevaluates the visit.
+    // Replacing an immediate entry on each layout pass can continuously invalidate the list.
+    @State private var visitClockAnchor = Date.now
 
     @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
         if saved.scope == .personal, let shop, let end = shop.endsAt {
@@ -777,16 +780,17 @@ private struct FirstMoveDetails<Controls: View>: View {
         let now = Date.now
         let priceUpdates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda(for: visit, at: now) : nil) ?? []
         let dayChange = saved != nil ? Calendar.current.dateInterval(of: .day, for: now)?.end : nil
-        TimelineView(.explicit([now] + (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.sorted())) { context in
-            let agenda = agenda(for: visit, at: context.date)
+        TimelineView(.explicit([visitClockAnchor] + (priceUpdates + [dayChange].compactMap { $0 }).filter { $0 > now }.sorted())) { context in
+            let date = max(now, context.date)
+            let agenda = agenda(for: visit, at: date)
             if inBook {
                 GeometryReader { book in
                     if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
                         HStack(alignment: .top, spacing: 6) {
                             List {
                                 controls(saved?.plan.minutes)
-                                suggestions(at: context.date, visit: visit, agenda: agenda)
-                                  personalSteps(at: context.date, agenda: agenda, inline: true)
+                                suggestions(at: date, visit: visit, agenda: agenda)
+                                personalSteps(at: date, agenda: agenda, inline: true)
                             }
                             .scrollContentBackground(.hidden)
                             .frame(width: book.size.width * 0.55)
@@ -794,16 +798,16 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 if let openReadingStatus {
                                     readingStatusButton(openReadingStatus)
                                 }
-                                bookReadings(at: context.date)
+                                bookReadings(at: date)
                             }
                             .scrollContentBackground(.hidden)
                         }
                     } else {
-                        visitList(at: context.date, visit: visit, agenda: agenda)
+                        visitList(at: date, visit: visit, agenda: agenda)
                     }
                 }
             } else {
-                visitList(at: context.date, visit: visit, agenda: agenda)
+                visitList(at: date, visit: visit, agenda: agenda)
             }
         }
         .toolbar {
@@ -963,6 +967,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
         }
         .scrollContentBackground(inBook ? .hidden : .automatic)
+        .accessibilityIdentifier("visit-plan")
     }
 
     @ViewBuilder private func compactVisitSources(at now: Date) -> some View {

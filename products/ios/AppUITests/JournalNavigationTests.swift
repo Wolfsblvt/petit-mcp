@@ -2223,6 +2223,19 @@ final class JournalNavigationTests: XCTestCase {
         row.tap()
     }
 
+    private func verifyNoSavedPlanetReadings(in app: XCUIApplication) {
+        openJournalRow("Almanac", in: app)
+        openJournalRow("Your planet", in: app)
+        openJournalSheetRow("Planet readings", in: app)
+        XCTAssertTrue(app.staticTexts["No planet readings have been kept here."].waitForExistence(timeout: 10),
+                      app.debugDescription)
+        goBack(in: app)
+        openJournalSheetRow("Close", in: app)
+        goBack(in: app)
+        XCTAssertFalse(app.buttons["Open imported readings"].exists)
+        XCTAssertFalse(app.buttons["Open saved Planet Card"].exists)
+    }
+
     private func planetCardResponse(uid: String, region: String, name: String, instant: String, dishes: Int) throws -> String {
         let response: [String: Any] = ["status": "ok", "reading": [
             "role": ["uid": uid, "server": region], "source": "HoYoLAB Planet Card", "observed_at": instant,
@@ -2572,7 +2585,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("planet-overview-copies", in: app)
         openJournalSheetRow("Import progress readings", in: app)
         openJournalSheetRow(readingsFile, in: app)
-        openJournalSheetRow("Close", in: app)
+        XCTAssertTrue(app.buttons["Open imported readings"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalRow("Today", in: app)
         let advice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
             "Open Dishes in your Omnidex. You have 7 of 8 discoveries.")).firstMatch
@@ -2672,7 +2685,6 @@ final class JournalNavigationTests: XCTestCase {
 
         // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
         let importedReadings = app.buttons["Open imported readings"]
-        let emptyReadings = app.staticTexts["No readings saved on this device."]
         app.terminate()
         app.launch()
         XCTAssertTrue(importedReadings.waitForExistence(timeout: 10), app.debugDescription)
@@ -2694,13 +2706,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
         app.navigationBars["Saved data"].buttons["Done"].tap()
         XCTAssertTrue(importedReadings.waitForNonExistence(timeout: 5), app.debugDescription)
-        openJournalRow("Almanac", in: app)
-        XCTAssertTrue(emptyReadings.waitForExistence(timeout: 10), app.debugDescription)
+        verifyNoSavedPlanetReadings(in: app)
         app.terminate()
         app.launch()
-        openJournalRow("Almanac", in: app)
-        XCTAssertTrue(emptyReadings.waitForExistence(timeout: 10), app.debugDescription)
-        goBack(in: app)
+        verifyNoSavedPlanetReadings(in: app)
         XCTAssertFalse(importedReadings.exists)
         openJournalRow("Find goals and clues", in: app)
         let field = searchField()
@@ -4277,8 +4286,9 @@ final class JournalNavigationTests: XCTestCase {
         guard includeBuyerBoard(in: app) else { return }
         app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
-        let units = app.textFields["Units of one crop (optional)"]
+        let units = app.textFields["home-crop-units"]
         revealHomeMarketRow(units, in: app)
+        XCTAssertTrue(units.isHittable, app.debugDescription)
         units.tap()
         units.typeText("8")
         let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "136 Dough for 8", "136 Dough for 8")).firstMatch
@@ -4299,9 +4309,12 @@ final class JournalNavigationTests: XCTestCase {
     private func revealHomeMarketRow(_ row: XCUIElement, in app: XCUIApplication) {
         let market = app.collectionViews["home-crop-bids"]
         guard market.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        // Loading or saving a display can retain the scroll position of the previous Market list.
-        for _ in 0..<4 where !row.isHittable { market.swipeDown() }
-        for _ in 0..<5 where !row.isHittable { market.swipeUp() }
+        // A full swipe in the compact book can jump past an entire input row.
+        // Drag within the actual market list in smaller increments.
+        let upper = market.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+        let lower = market.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        for _ in 0..<12 where !row.isHittable { upper.press(forDuration: 0.05, thenDragTo: lower) }
+        for _ in 0..<16 where !row.isHittable { lower.press(forDuration: 0.05, thenDragTo: upper) }
         XCTAssertTrue(row.isHittable, app.debugDescription)
     }
 
@@ -6157,9 +6170,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
-        openJournalRow("Almanac", in: app)
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
-        goBack(in: app)
+        verifyNoSavedPlanetReadings(in: app)
         let invitation = app.buttons["Explore a sample planet"]
         guard invitation.isHittable else { return XCTFail(app.debugDescription) }
         let home = XCTAttachment(screenshot: app.screenshot())
@@ -6213,7 +6224,6 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         goBack(in: app)
         goBack(in: app)
-        openJournalRow("Almanac", in: app)
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
+        verifyNoSavedPlanetReadings(in: app)
     }
 }

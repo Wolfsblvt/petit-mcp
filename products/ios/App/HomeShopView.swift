@@ -316,7 +316,9 @@ struct HomeShopView: View {
                 Section("Crop bids") {
                     if reading.bids.isEmpty { Text("No crops were listed at home.") }
                     if !reading.bids.isEmpty || !boardOnly.isEmpty {
-                        TextField("Units of one crop (optional)", text: $quantity).keyboardType(.numberPad)
+                        TextField("Units of one crop (optional)", text: $quantity)
+                            .keyboardType(.numberPad)
+                            .accessibilityIdentifier("home-crop-units")
                         if !quantity.isEmpty && (Int(quantity) ?? 0) <= 0 { Text("Enter a positive whole number.").font(.footnote) }
                     }
                     ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in

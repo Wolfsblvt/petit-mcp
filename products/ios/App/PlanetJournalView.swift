@@ -1461,7 +1461,11 @@ struct PlanetJournalView: View {
                        landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
                        planetCoordinateSpace: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        hidesPlanetArtwork: !bookNavigation && !reduceMotion && phonePlanetFlight != nil,
-                       planetFrameChanged: { phoneOrbitFrame = $0 },
+                       planetFrameChanged: { frame in
+                           guard frame.width.isFinite, frame.height.isFinite,
+                                 frame.width > 0, frame.height > 0 else { return }
+                           if atHome && phoneOrbitFrame != frame { phoneOrbitFrame = frame }
+                       },
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
                        prominentVisitCue: !reviewingPicture,
                        openToday: {
@@ -1698,6 +1702,8 @@ struct PlanetJournalView: View {
                 recentPlanet = receipt.imported.count == 1
                     ? receipt.imported.first.map { .init(origin: .files, role: $0) } : nil
                 orbitReadingRevision += 1
+                // Return to the newly imported planet after a successful import from Your planet.
+                if showingPlanetOverview { showingPlanetOverview = false }
             }
             catch {
                 if (error as NSError).code != NSUserCancelledError {
