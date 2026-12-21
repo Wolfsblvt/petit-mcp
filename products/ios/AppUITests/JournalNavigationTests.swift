@@ -3890,6 +3890,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 180
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         let now = Date.now
         let wheat = ["itemID": "test-wheat", "name": "Visit wheat", "unitPrice": 2] as [String: Any]
         let extra = ["itemID": "test-pear", "name": "Visit pear", "unitPrice": 3] as [String: Any]
@@ -3916,7 +3917,7 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Done"].tap()
         }
         changeSwitch(app.switches["Stay home this time"].firstMatch, to: "1")
-        openJournalRow("Read current Starmigo prices", in: app)
+        openJournalSheetRow("Read current Starmigo prices", in: app)
         openJournalSheetRow("Review crop bids", in: app)
         openJournalSheetRow("Save this display", in: app)
         XCTAssertTrue(app.navigationBars["Compare my harvest"].waitForExistence(timeout: 8), app.debugDescription)
