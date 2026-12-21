@@ -1176,7 +1176,8 @@ async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100
                          language: Language = "eng") -> dict[str, Any]:
     """Give just the current Farming Skill for the next goal, rewards, and listed unlocks. Add a crop and
     target grade for growing advice. For a Radiant Crown, use the base crop or exact variant name with
-    target_grade radiant_crown. Supply only conditions actually seen on the plot."""
+    target_grade radiant_crown. Harvest values and seed limits are catalogue entries; use the market tools for live
+    bids and shop sightings. Supply only conditions actually seen on the plot."""
     return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
 
 
