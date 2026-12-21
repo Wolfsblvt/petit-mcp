@@ -1,15 +1,16 @@
     <style>
       #card:has(#check-in-refresh button:last-child:not([hidden])) #open-check-in { display: none; }
     </style>
-    <section id="card" hidden>
-      <p class="label">HoYoLAB · Web check-in</p>
-      <div id="reward-result" role="status"></div>
-      <p id="account-status"></p>
+    <section id="card" class="inline-check-card" hidden>
+      <header class="inline-check-header"><p>HoYoLAB · Web check-in</p></header>
+      <h1 id="account-status"></h1>
+      <p id="claim-count" class="source" hidden></p>
       <p id="check-in-warning" hidden></p>
       <p id="last-reading" class="source" hidden></p>
       <button id="open-check-in" type="button" class="goal-choice" hidden>Open HoYoLAB check-in</button>
       <p id="check-in-link-feedback" class="source" role="status" hidden></p>
       <div id="check-in-refresh"></div>
+      <div id="reward-result" role="status"></div>
       <fieldset id="counts" hidden>
         <label>Claims this month
           <input id="claims" type="number" min="0" step="1" inputmode="numeric" placeholder="0–31">
@@ -26,7 +27,7 @@
         <summary>Recent claims</summary>
         <ul></ul>
       </details>
-      <p id="observed" class="source"></p>
+      <p class="source">Claim rewards on HoYoLAB.</p>
     </section>
     <script>
     const toolName = "get_web_check_in";
@@ -55,10 +56,12 @@
       byId("open-check-in").hidden = !hostCapabilities.openLinks;
       byId("open-check-in").onclick = openCheckIn;
       byId("check-in-link-feedback").hidden = true;
-      byId("observed").textContent = "Read " + seenAt(report.observed_at) + " · No reward was claimed here.";
       byId("account-status").textContent = today
-        ? (today.checked_in ? "Checked in" : "Not checked in") + " today · " + today.days_claimed + " claimed this month"
+        ? `You ${today.checked_in ? "checked" : "haven’t checked"} in today.`
         : "Today’s check-in status is unknown.";
+      const count = byId("claim-count");
+      count.hidden = !today;
+      count.textContent = today ? today.days_claimed + " claimed this month · Read " + seenAt(report.observed_at) : "";
       const warning = today ? null : report.refresh_warnings?.web_check_in;
       byId("check-in-warning").hidden = !warning;
       byId("check-in-warning").textContent = warning ? "Web check-in refresh failed. " + warning.action : "";
@@ -114,7 +117,7 @@
 
       function compare() {
         area.replaceChildren();
-        const headline = text => area.append(element("h1", text));
+        const headline = text => area.append(element("h2", text));
         if (!available) return headline("Monthly calendar unavailable");
         if (!countField.validity.valid) return headline("Enter a whole count from 0 to " + calendar.length);
         const known = countField.value !== "";
