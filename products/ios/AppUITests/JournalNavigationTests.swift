@@ -630,7 +630,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        openJournalRow("Today", in: app)
+        // Saving the Card dismisses its sheet and rebuilds Orbit's dock. Wait for
+        // that persistent control instead of searching the scrolling Orbit list.
+        let today = app.buttons["Today"].firstMatch
+        let dockReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            today.exists && today.isHittable && today.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [dockReady], timeout: 20), .completed, app.debugDescription)
+        today.tap()
         XCTAssertTrue(picker.waitForExistence(timeout: 15), app.debugDescription)
         let openedPlanet = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             (picker.value as? String)?.contains("Hinge Garden") == true
