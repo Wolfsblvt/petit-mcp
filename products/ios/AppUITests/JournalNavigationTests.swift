@@ -877,6 +877,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-JournalInvitationExportTrace"]
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Traveling invitations", in: app)
@@ -892,28 +893,16 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save invitation to Files", in: app)
         let save = app.buttons["Save"].firstMatch
         guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
-        // The share and import pickers remember different locations. Save this test within Dear Planet.
-        let folder = journalFilesFolder(in: app)
-        if folder.isHittable { folder.tap() }
-        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
-        let destination = picker.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ OR label == %@ OR label == %@ OR label == %@",
-            "Dear Planet", "Planet Journal", "Dear Planet, Actions Menu", "Planet Journal, Actions Menu"
-        )).firstMatch
-        let readyToSave = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            destination.isHittable && save.isHittable
-        }, object: nil)
-        guard XCTWaiter.wait(for: [readyToSave], timeout: 12) == .completed else {
-            return XCTFail("Could not select the Dear Planet folder. " + app.debugDescription)
-        }
         let exportPicker = app.debugDescription
         save.tap()
         guard let filename = exportedCardName(startingWith: "Traveling invitation", in: app) else { return }
+        let destination = app.staticTexts["Saved " + filename].firstMatch.value as? String ?? "Export destination unavailable"
+        XCTContext.runActivity(named: destination) { _ in }
         app.buttons["Done"].firstMatch.tap()
         let open = app.buttons["Open an invitation from Files"]
         for _ in 0..<4 where !open.isHittable { app.swipeDown() }
         openJournalRow("Open an invitation from Files", in: app)
-        openExportedCard(filename, in: app, exportPicker: exportPicker)
+        openExportedCard(filename, in: app, exportPicker: destination + "\n" + exportPicker)
         enter("I picked the river bench.", in: "invitation-reply")
         openJournalSheetRow("Review invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))

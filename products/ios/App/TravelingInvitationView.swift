@@ -121,6 +121,9 @@ private struct InvitationShare: View {
     @State private var saving = false
     @State private var saved: MemoryPage?
     @State private var message: String?
+    #if targetEnvironment(simulator)
+    @State private var exportLocation = ""
+    #endif
     @State private var pageID = UUID()
 
     private struct Picture {
@@ -165,7 +168,12 @@ private struct InvitationShare: View {
                             ReviewMemoryPage(scope: scope, page: saved)
                         }
                     }
-                    if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                    if let message {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                            #if targetEnvironment(simulator)
+                            .accessibilityValue(exportLocation)
+                            #endif
+                    }
                 }
             }
             .navigationTitle("Share invitation")
@@ -174,7 +182,15 @@ private struct InvitationShare: View {
             .fileExporter(isPresented: $exporting, document: file, contentType: .json,
                           defaultFilename: "Traveling invitation") { result in
                 switch result {
-                case .success(let url): message = "Saved " + url.lastPathComponent
+                case .success(let url):
+                    message = "Saved " + url.lastPathComponent
+                    #if targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("-JournalInvitationExportTrace") {
+                        let directory = url.deletingLastPathComponent()
+                        let readable = FileManager.default.isReadableFile(atPath: url.path)
+                        exportLocation = "Export destination folder: \(directory.lastPathComponent) · readable from app: \(readable)"
+                    }
+                    #endif
                 case .failure: message = "Couldn’t save the invitation to Files."
                 }
             }
