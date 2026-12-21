@@ -40,6 +40,9 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$app/Info.plist" >/dev/null
           share="$app/PlugIns/JournalShare.appex"
           test -x "$share/JournalShare"
+          plutil -lint "$share/PrivacyInfo.xcprivacy"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPIType' "$share/PrivacyInfo.xcprivacy")" = NSPrivacyAccessedAPICategoryFileTimestamp
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons:0' "$share/PrivacyInfo.xcprivacy")" = C617.1
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$share/Info.plist")" = com.wolfsblvt.petitplanet.journal.share
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$share/Info.plist")" = "$GITHUB_RUN_NUMBER"
           test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$share/Info.plist")" = com.apple.share-services
