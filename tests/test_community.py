@@ -1378,6 +1378,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(mine["gathering"]["items"][0]["needed"])
                 self.assertEqual(theirs["gathering"]["items"][0]["needed"], 3)
                 await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
+                specimen = {**role, "item_id": "critter.1"}
+                await answer(bob, "record_ingredient_count", {**specimen, "quantity": 1})
+                try:
+                    reports = [{"reports": {"Fixture fin": "not_donated"}}]
+                    ref = {"id": "critter.1", "name": "Fixture fin", "kind": "critter"}
+                    with patch("petit_mcp.catalogue.fetch",
+                               side_effect=lambda *a, **k: {"status": "ok", "data": [ref]}):
+                        unscoped = await answer(reader, "compare_museum_reports", {"reports": reports})
+                        mine = await answer(reader, "compare_museum_reports", {"reports": reports, "planet": role})
+                        theirs = await answer(bob, "compare_museum_reports", {"reports": reports, "planet": role})
+                    self.assertNotIn("bag", unscoped)
+                    self.assertEqual(mine["bag"]["bring_from_saved_bag"], [])
+                    self.assertEqual(theirs["bag"]["bring_from_saved_bag"], ["critter.1"])
+                finally:
+                    await answer(bob, "forget_ingredient_count", specimen)
                 def gift_reference(*_):
                     return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
                             "data": {"kind": "neighbor", "name": {"eng": "Fixture"}, "lovedGifts": [{"id": item["item_id"]}]}}
