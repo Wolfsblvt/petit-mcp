@@ -25,10 +25,10 @@ on:
         default: ''
   push:
     branches: [main]
-    paths: ['products/ios/**', '.github/workflows/native.yml']
+    paths: ['products/ios/**', '.github/workflows/native.yml', 'tests/native_player_transfer.py', 'products/mcp/petit_mcp/transfer.py']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['products/ios/**', '.github/workflows/native.yml']
+    paths: ['products/ios/**', '.github/workflows/native.yml', 'tests/native_player_transfer.py', 'products/mcp/petit_mcp/transfer.py']
 
 # Let a running main suite finish for its candidate. Keep the newest pending run and independent manual checks.
 concurrency:
@@ -54,7 +54,15 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          set -e
+          # Exercise both real persistence implementations with synthetic player files.
+          python3 -m venv "$RUNNER_TEMP/player-transfer-tools"
+          "$RUNNER_TEMP/player-transfer-tools/bin/python" -m pip install uv==0.13.14
+          export PETIT_NATIVE_TRANSFER_DIR="$RUNNER_TEMP/player-transfer"
+          uv_tool="$RUNNER_TEMP/player-transfer-tools/bin/uv"
+          "$uv_tool" run --project ../.. --locked --python 3.12 python ../../tests/native_player_transfer.py prepare "$PETIT_NATIVE_TRANSFER_DIR"
           swift test 2>&1 | tee "$RUNNER_TEMP/planet-swift.log"
+          "$uv_tool" run --project ../.. --locked --python 3.12 python ../../tests/native_player_transfer.py verify "$PETIT_NATIVE_TRANSFER_DIR"
       - name: Upload the Swift log on failure
         if: ${{ failure() && steps.core.outcome == 'failure' }}
         uses: actions/upload-artifact@v4

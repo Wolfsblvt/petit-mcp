@@ -317,16 +317,52 @@ final class JournalNavigationTests: XCTestCase {
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(subject.label.contains("Cooking book"), app.debugDescription)
         openJournalSheetRow("save-screenshot", in: app)
-        openJournalSheetRow("Review learned recipes", in: app)
-        let loaf = app.segmentedControls["recipe-mark-sample.loaf"]
+        openJournalSheetRow("Review recipe book", in: app)
+        let loaf = app.segmentedControls["recipe-mark-recipe.900001"]
         guard loaf.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
-        let crackers = app.segmentedControls["recipe-mark-sample.crackers"]
+        let crackers = app.segmentedControls["recipe-mark-recipe.900002"]
         for _ in 0..<4 where !crackers.isHittable { app.swipeUp() }
         crackers.buttons["Locked"].tap()
         for _ in 0..<4 where !loaf.isHittable { app.swipeDown() }
         loaf.buttons["Learned"].tap()
-        openJournalSheetRow("Save learned recipes", in: app)
-        XCTAssertTrue(app.staticTexts["Learned recipes saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+        let date = app.switches["I confirm this observation date"].firstMatch
+        let save = app.buttons["Save recipe book marks"].firstMatch
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        if !save.isEnabled {
+            for _ in 0..<3 where !date.isHittable { app.swipeDown() }
+            guard date.isHittable else { return XCTFail(app.debugDescription) }
+            if date.value as? String != "1" { changeSwitch(date, to: "1") }
+        }
+        XCTAssertTrue(save.isEnabled, app.debugDescription)
+        openJournalSheetRow("Save recipe book marks", in: app)
+        XCTAssertTrue(app.staticTexts["Recipe book observations saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPreviewPartialPlayerExportFromPlanetPlan() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        openJournalRow("My collection notes", in: app)
+        app.buttons["Add entry"].tap()
+        let entry = app.textFields["Entry name"]
+        guard entry.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        entry.tap()
+        entry.typeText("Sample moth")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["collection-wanted-creatures/sample moth"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Transfer play plan", in: app)
+        openJournalRow("Preview portable player export", in: app)
+        XCTAssertTrue(app.staticTexts["1 collection note"].waitForExistence(timeout: 10), app.debugDescription)
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "original pictures remain in their native stores")).firstMatch
+        for _ in 0..<4 where !remainder.exists { app.swipeUp() }
+        XCTAssertTrue(remainder.exists, app.debugDescription)
+        openJournalRow("Cancel export", in: app)
+        for _ in 0..<4 where !app.buttons["Export this plan to Files"].exists { app.swipeDown() }
+        XCTAssertTrue(app.buttons["Export this plan to Files"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {

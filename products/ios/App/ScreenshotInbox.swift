@@ -1091,7 +1091,7 @@ struct RecipeBookReviewButton: View {
     var body: some View {
         if scope.role != nil, page.allowsRecall, page.title == ScreenshotText.Subject.cookingBook.journalTitle,
            page.pictures.count == 1, let key = page.pictures.first {
-            Button("Review learned recipes") { reviewing = true }
+            Button("Review recipe book") { reviewing = true }
                 .sheet(isPresented: $reviewing) {
                     NavigationStack {
                         RecipeBookReview(scope: scope, page: page, key: key, recognizedLines: recognizedLines)
@@ -1124,7 +1124,10 @@ private struct RecipeBookReview: View {
     @State private var savedCount: Int?
     @State private var saving = false
 
-    private var learned: [DishGuide.Dish] { dishes?.filter { marks[$0.id] == .learned } ?? [] }
+    @State private var confirmConflict = false
+    @State private var suppliedCaptureDate = Date.now
+    @State private var dateConfirmed = false
+    private var reviewed: [DishGuide.Dish] { dishes?.filter { marks[$0.id] == .learned || marks[$0.id] == .locked } ?? [] }
 
     var body: some View {
         List {
@@ -1156,12 +1159,16 @@ private struct RecipeBookReview: View {
                     } header: {
                         Text("Visible recipes")
                     } footer: {
-                        Text("Check the marks in your picture. Sprout can use recipes you confirm as learned. Locked and unclear recipes stay unsaved.")
+                        Text("Check the marks in your picture. Learned and locked marks are saved with the capture date. Unclear cards stay unchanged.")
                     }
                     if let savedCount {
-                        Text(savedCount == 0 ? "These recipes were already in your journal." : "Learned recipes saved to this planet.")
+                        Text(savedCount == 0 ? "Existing observations kept." : "Recipe book observations saved to this planet.")
                     } else {
-                        Button("Save learned recipes") { save() }.disabled(learned.isEmpty || saving)
+                        if page.happenedAt == nil {
+                            DatePicker("When was this book visible?", selection: $suppliedCaptureDate, in: ...Date.now)
+                            Toggle("I confirm this observation date", isOn: $dateConfirmed)
+                        }
+                        Button("Save recipe book marks") { save() }.disabled(reviewed.isEmpty || saving || (page.happenedAt == nil && !dateConfirmed))
                     }
                 }
             } else if problem == nil {
@@ -1174,6 +1181,10 @@ private struct RecipeBookReview: View {
         }
         .task(id: attempt) { await load() }
         .interactiveDismissDisabled(saving)
+        .confirmationDialog("Replace contradictory marks from the same date?", isPresented: $confirmConflict) {
+            Button("Replace marks") { save(confirm: true) }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     private func mark(for dish: DishGuide.Dish) -> Binding<Mark> {
@@ -1204,16 +1215,25 @@ private struct RecipeBookReview: View {
         }
     }
 
-    private func save() {
-        let reviewed = learned
+    private func save(confirm: Bool = false) {
+        guard let role = scope.role, let capturedAt = page.happenedAt ?? (dateConfirmed ? suppliedCaptureDate : nil) else { return }
+        let entries = reviewed.compactMap { dish -> RecipeBookEntry? in
+            guard let name = dish.name, let mark = marks[dish.id] else { return nil }
+            return RecipeBookEntry(uid: role.uid, server: role.server, recipeID: dish.id, name: name,
+                                   mark: mark == .learned ? .learned : .locked, observedAt: PlanetReading.exportTimestamp(capturedAt))
+        }
         saving = true
         problem = nil
         Task {
             defer { saving = false }
             do {
-                savedCount = try await PlayGoalJournal.device.confirmLearnedDishes(reviewed, capturedAt: page.happenedAt, in: scope)
+                savedCount = try await PlayGoalJournal.device.recordRecipeBook(entries, in: scope, confirmConflict: confirm)
+            } catch PlayGoalJournal.InputError.conflictingRecipeBook {
+                confirmConflict = true
+            } catch PlayGoalJournal.InputError.futureRecipeBook {
+                problem = "This capture date is more than two minutes in the future. Check the device clock or correct the date on this journal page. No marks saved."
             } catch {
-                problem = "Couldn’t save the learned recipes. Try again."
+                problem = "Couldn’t save the recipe book marks. Try again."
             }
         }
     }
