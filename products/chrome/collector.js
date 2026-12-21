@@ -41,6 +41,7 @@ async function injectBefore(deadline, request, waitMs = injectionWaitMs) {
 
 const retainedCardKey = "retainedCard";
 let cardQueue = Promise.resolve();
+const relinquishingCards = new Set();
 
 function completeCard(result, role) {
     return result?.status === "ok" && result.reading?.role?.uid === role.uid
@@ -50,10 +51,12 @@ function completeCard(result, role) {
 
 async function readCardDocument(tab, role, checkIn, deadline) {
     try {
-        const [injection] = await injectBefore(deadline, {
-            target: {tabId: tab.id}, func: readDisplayedCard, args: [role, true, checkIn]
+        const readerDeadline = Math.min(deadline, Date.now() + cardInjectionWaitMs + (checkIn ? 6500 : 0));
+        if (Date.now() >= readerDeadline) return {status: "reader_timed_out"};
+        const [injection] = await injectBefore(readerDeadline, {
+            target: {tabId: tab.id}, func: readDisplayedCard, args: [role, true, checkIn, readerDeadline]
         }, cardInjectionWaitMs + (checkIn ? 6500 : 0));
-        if (!injection) return {status: "reader_timed_out"};
+        if (!injection || Date.now() >= readerDeadline) return {status: "reader_timed_out"};
         if (!isPage((await chrome.tabs.get(tab.id)).url, cardPage)) return {status: "card_changed"};
         const result = injection.result;
         if (result?.status === "ok" && (result.reading?.role?.uid !== role.uid
@@ -64,34 +67,45 @@ async function readCardDocument(tab, role, checkIn, deadline) {
     }
 }
 
-async function waitForCard(tab, role, checkIn, deadline, owned = false) {
+async function hasLoginControl(tabId, deadline) {
+    if (Date.now() >= deadline) return false;
+    const [check] = await injectBefore(deadline, {
+        target: {tabId},
+        func: () => [...document.querySelectorAll("button, a")].some(element =>
+            element.getClientRects().length && element.textContent.trim() === "Log In")
+    });
+    return !!check?.result && isPage((await chrome.tabs.get(tabId)).url, cardPage);
+}
+
+async function waitForCard(tab, role, checkIn, deadline, ownedActivations) {
     let last = {status: "page_load_timed_out"};
     try {
         while (Date.now() < deadline) {
             const current = await chrome.tabs.get(tab.id);
-            if (owned && current.active) return {status: "browser_in_use"};
+            if (ownedActivations && (current.active || ownedActivations.has(tab.id))) return {status: "browser_in_use"};
             if (!isPage(current.url, cardPage)) {
                 if (current.status === "complete") return {status: "browser_unavailable"};
-            } else if (current.status === "complete") {
+            } else if (!current.discarded && current.status === "complete") {
                 last = await readCardDocument(current, role, checkIn, deadline);
-                if (owned && (await chrome.tabs.get(tab.id)).active) return {status: "browser_in_use"};
+                if (ownedActivations && ((await chrome.tabs.get(tab.id)).active || ownedActivations.has(tab.id))) {
+                    return {status: "browser_in_use"};
+                }
                 if (!["no_card", "no_region"].includes(last.status)) return last;
+                if (last.status === "no_card" && deadline - Date.now() <= 1500) {
+                    const signedOut = await hasLoginControl(tab.id, deadline);
+                    if (ownedActivations && ((await chrome.tabs.get(tab.id)).active || ownedActivations.has(tab.id))) {
+                        return {status: "browser_in_use"};
+                    }
+                    if (signedOut) return {status: "sign_in_required"};
+                }
             }
             await new Promise(resolve => setTimeout(resolve, 750));
         }
-        // A visible login control is evidence of sign-out; blank/loading pages and
-        // failed requests are not. Never navigate the page to try to recover.
         const current = await chrome.tabs.get(tab.id);
-        if (current.status === "complete" && isPage(current.url, cardPage) && last.status === "no_card") {
-            const [check] = await injectBefore(Date.now() + injectionWaitMs, {
-                target: {tabId: tab.id},
-                func: () => [...document.querySelectorAll("button, a")].some(element =>
-                    element.getClientRects().length && element.textContent.trim() === "Log In")
-            });
-            if (check?.result && isPage((await chrome.tabs.get(tab.id)).url, cardPage)) {
-                return {status: "sign_in_required"};
-            }
-        }
+        if (ownedActivations && (current.active || ownedActivations.has(tab.id))) return {status: "browser_in_use"};
+        // An unloaded document cannot answer. Do not retry its reload during
+        // the same scheduled pass merely because it has not loaded yet.
+        if (current.discarded) return {status: "browser_unavailable"};
     } catch {
         return {status: "browser_unavailable"};
     }
@@ -100,7 +114,89 @@ async function waitForCard(tab, role, checkIn, deadline, owned = false) {
     return last;
 }
 
-async function collectCard(role, checkIn) {
+async function relinquishCard(id) {
+    const marker = await chrome.storage.session.get(retainedCardKey);
+    if (marker.retainedCard === id) await chrome.storage.session.remove(retainedCardKey);
+}
+
+async function recoverDiscardedCard(tab, role, checkIn, deadline, activations) {
+    let route = "retained_card";
+    try {
+        const {retainedCard} = await chrome.storage.session.get(retainedCardKey);
+        const current = await chrome.tabs.get(tab.id);
+        if (retainedCard !== tab.id || current.active || activations.has(tab.id) || relinquishingCards.has(tab.id)) {
+            await relinquishCard(tab.id);
+            return {result: {status: "browser_in_use"}, route};
+        }
+        if (!isPage(current.url, cardPage) || (current.pendingUrl && !isPage(current.pendingUrl, cardPage))) {
+            return {result: {status: "browser_unavailable"}, route};
+        }
+        if (Date.now() >= deadline) return {result: {status: "reader_timed_out"}, route};
+        // A tab ID recorded in extension session storage establishes custody
+        // only in this browser session. Never reload an unknown restored tab.
+        if (current.discarded) {
+            route = "reload_card";
+            await chrome.tabs.reload(current.id);
+        }
+        let result = await waitForCard(current, role, checkIn, deadline, activations);
+        if (result.status === "browser_in_use" || activations.has(tab.id)) {
+            await relinquishCard(tab.id);
+            result = {status: "browser_in_use"};
+        }
+        return {result, route};
+    } catch {
+        if (activations.has(tab.id)) {
+            await relinquishCard(tab.id);
+            return {result: {status: "browser_in_use"}, route};
+        }
+        return {result: {status: "browser_unavailable"}, route};
+    }
+}
+
+async function readExistingCards(tabs, retainedCard, role, checkIn, deadline) {
+    const unresolved = new Map(tabs.filter(tab => !tab.discarded).map(tab => [tab.id, {
+        route: tab.id === retainedCard ? "retained_card" : "existing_card",
+        result: {status: "page_load_timed_out"}
+    }]));
+    let incomplete, denied, mismatch;
+    while (unresolved.size && Date.now() < deadline) {
+        for (const [id, candidate] of unresolved) {
+            if (Date.now() >= deadline) break;
+            let current;
+            try { current = await chrome.tabs.get(id); } catch { /* The candidate closed. */ }
+            if (!current || !isPage(current.url, cardPage) || current.discarded) {
+                candidate.result = {status: "browser_unavailable"};
+            } else if (current.status !== "complete") {
+                continue;
+            } else {
+                candidate.result = await readCardDocument(current, role, checkIn, deadline);
+                if (completeCard(candidate.result, role)) return candidate;
+                if (candidate.result.status === "no_card" && deadline - Date.now() <= 1500) {
+                    try {
+                        if (await hasLoginControl(current.id, deadline)) candidate.result = {status: "sign_in_required"};
+                    } catch { /* A closed or changing page cannot establish sign-out. */ }
+                }
+                if (["no_card", "no_region"].includes(candidate.result.status)) continue;
+            }
+            unresolved.delete(id);
+            if (candidate.result.status === "sign_in_required") denied ??= candidate;
+            else if (candidate.result.status === "different_planet") mismatch ??= candidate;
+            else incomplete ??= candidate;
+        }
+        if (unresolved.size && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 750));
+    }
+    // A settled denial or wrong selection cannot describe a different Card
+    // whose rendering/read is still unresolved at the shared deadline.
+    for (const candidate of unresolved.values()) {
+        const status = candidate.result.status;
+        candidate.result = {status: status === "no_card" ? "card_not_displayed"
+            : status === "no_region" ? "card_region_unavailable" : "page_load_timed_out"};
+        incomplete ??= candidate;
+    }
+    return incomplete ?? denied ?? mismatch;
+}
+
+async function collectCard(role, checkIn, activations) {
     const deadline = Date.now() + cardTabWaitMs;
     const {retainedCard} = await chrome.storage.session.get(retainedCardKey);
     const tabs = (await chrome.tabs.query({url: cardPage + "*"})).filter(tab => isPage(tab.url, cardPage));
@@ -108,52 +204,30 @@ async function collectCard(role, checkIn) {
     // A worker wake retains the tab identity. Browser restart clears session storage;
     // a restored official document is discovered just like any other existing Card.
     if (!retained && retainedCard !== undefined) await chrome.storage.session.remove(retainedCardKey);
-    let last;
-    let denied;
-    let incomplete;
     const candidates = retained ? [retained, ...tabs.filter(tab => tab.id !== retained.id)] : tabs;
-    for (const tab of candidates) {
-        if (tab.status !== "complete" || Date.now() >= deadline) continue;
-        const result = await readCardDocument(tab, role, checkIn, deadline);
-        const route = tab.id === retainedCard ? "retained_card" : "existing_card";
-        if (completeCard(result, role)) return {result, route};
-        if (result.status === "sign_in_required") denied = {result, route};
-        if (result.status !== "different_planet" && result.status !== "sign_in_required") {
-            incomplete ??= {tab, result, route};
-        }
-        if (tab.id === retainedCard) last = result;
-    }
-    if (denied) return denied;
-    if (retained) {
-        const result = last && !["no_card", "no_region"].includes(last.status)
-            ? last : await waitForCard(retained, role, checkIn, deadline);
-        return {result, route: "retained_card"};
-    }
-    // A restored/loading page can become readable without launching another SDK.
-    const loading = tabs.find(tab => tab.status !== "complete");
-    if (loading) return {result: await waitForCard(loading, role, checkIn, deadline), route: "existing_card"};
-    // A transient failure in an existing document is not a reason to start
-    // another provider SDK. Retry the same loaded context instead.
-    if (incomplete) {
-        const {tab, result, route} = incomplete;
-        return {result: ["no_card", "no_region"].includes(result.status)
-            ? await waitForCard(tab, role, checkIn, deadline) : result, route};
-    }
+    const existing = await readExistingCards(candidates, retainedCard, role, checkIn, deadline);
+    if (existing && existing.result.status !== "different_planet") return existing;
+    if (retained?.discarded) return recoverDiscardedCard(retained, role, checkIn, deadline, activations);
+    if (retained && existing) return existing;
     // All loaded Cards identify another planet. Opening more copies of the
     // provider page cannot establish the player's intended selection, and can
     // accumulate after browser restarts. Wait for a matching official Card.
     if (Date.now() >= deadline) return {result: {status: "reader_timed_out"}, route: "existing_card"};
-    if (tabs.length && retainedCard === undefined) {
-        return {result: {status: "different_planet"}, route: "existing_card"};
-    }
+    if (existing && retainedCard === undefined) return existing;
     retained = await chrome.tabs.create({url: cardPage, active: false});
+    if (retained.active || activations.has(retained.id)) return {result: {status: "browser_in_use"}, route: "opened_card"};
     await chrome.storage.session.set({
         [retainedCardKey]: retained.id,
         lastCardRead: {route: "opened_card", outcome: "reading", observedAt: new Date().toISOString()}
     });
-    // No Card tab is navigated or closed by the collector, including after a
-    // failed read or player adoption. Later reads can use the same live document.
-    return {result: await waitForCard(retained, role, checkIn, deadline, true), route: "opened_card"};
+    // Unknown discarded tabs are left alone. Later reads use this live
+    // collector document, or reload it if Chrome discards it while still owned.
+    let result = await waitForCard(retained, role, checkIn, deadline, activations);
+    if (result.status === "browser_in_use" || activations.has(retained.id)) {
+        await relinquishCard(retained.id);
+        result = {status: "browser_in_use"};
+    }
+    return {result, route: "opened_card"};
 }
 
 async function saveReadOutcome(key, route, outcome) {
@@ -170,11 +244,16 @@ async function saveReadOutcome(key, route, outcome) {
 
 async function recordCard(settings, withCheckIn) {
     let result, route;
+    const activations = new Set();
+    const activated = ({tabId}) => activations.add(tabId);
+    chrome.tabs.onActivated.addListener(activated);
     try {
-        ({result, route} = await collectCard(settings.role, withCheckIn ? settings.check_in : null));
+        ({result, route} = await collectCard(settings.role, withCheckIn ? settings.check_in : null, activations));
     } catch {
         result = {status: "browser_unavailable"};
         route = "card_unavailable";
+    } finally {
+        chrome.tabs.onActivated.removeListener(activated);
     }
     const {checkIn, ...card} = result;
     const cardStatus = (await chrome.runtime.sendNativeMessage(nativeHost, {
@@ -319,8 +398,12 @@ async function schedule() {
 }
 
 chrome.tabs.onActivated.addListener(async ({tabId}) => {
-    const {retainedCard} = await chrome.storage.session.get(retainedCardKey);
-    if (retainedCard === tabId) await chrome.storage.session.remove(retainedCardKey);
+    relinquishingCards.add(tabId);
+    try {
+        await relinquishCard(tabId);
+    } finally {
+        relinquishingCards.delete(tabId);
+    }
 });
 chrome.runtime.onInstalled.addListener(schedule);
 chrome.runtime.onStartup.addListener(schedule);

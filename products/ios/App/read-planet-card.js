@@ -1,6 +1,7 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
 // Only return the fields shown in the review.
-async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn = null) {
+async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn = null, readDeadline = Infinity) {
+    if (Date.now() >= readDeadline) return {status: "reader_timed_out"};
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
     function displayedUID() {
@@ -90,14 +91,19 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
     // Chrome keeps the document alive across attempts. End stalled network
     // reads within its injection budget so an old attempt cannot start a
     // delayed event request long after the worker has moved on.
-    const signal = requireCurrentRoster ? AbortSignal.timeout(14000) : undefined;
+    const cardDeadline = Math.min(readDeadline, requireCurrentRoster ? Date.now() + 14000 : Infinity);
     for (const [section, target] of resources) {
+        const remaining = cardDeadline - Date.now();
+        if (remaining <= 0) break;
+        const signal = Number.isFinite(remaining) ? AbortSignal.timeout(remaining) : undefined;
         let data;
         try {
             const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store", signal});
+            if (Date.now() >= cardDeadline) break;
             if (requireCurrentRoster && response.status === 401) return {status: "sign_in_required"};
             if (!response.ok) continue;
             const body = await response.json();
+            if (Date.now() >= cardDeadline) break;
             if (requireCurrentRoster && body.retcode === -100) return {status: "sign_in_required"};
             if (body.retcode !== 0 || !body.data) continue;
             data = body.data;
@@ -129,6 +135,7 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
             }
         }
     }
+    if (Date.now() >= readDeadline) return {status: "reader_timed_out"};
     if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
     if (npcs || facts.omnidex || facts.profile) {
         const roster = residents(npcs ?? []);
@@ -156,13 +163,17 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
             }
             const url = new URL(info);
             url.search = new URLSearchParams({act_id: event, lang: "en-us"});
+            const remaining = Math.min(6000, readDeadline - Date.now());
+            if (remaining <= 0) return {status: "no_complete_observation"};
             const response = await fetch(url.href, {
                 method: "GET", credentials: "include", cache: "no-store", redirect: "error",
-                headers: {"x-rpc-signgame": "hyg"}, signal: AbortSignal.timeout(6000)
+                headers: {"x-rpc-signgame": "hyg"}, signal: AbortSignal.timeout(remaining)
             });
+            if (Date.now() >= readDeadline) return {status: "no_complete_observation"};
             if (response.status === 401) return {status: "sign_in_required"};
             if (!response.ok) return {status: "no_complete_observation"};
             const envelope = await response.json();
+            if (Date.now() >= readDeadline) return {status: "no_complete_observation"};
             if (envelope.retcode === -100) return {status: "sign_in_required"};
             const data = envelope.data;
             if (envelope.retcode !== 0 || typeof data?.is_sign !== "boolean"

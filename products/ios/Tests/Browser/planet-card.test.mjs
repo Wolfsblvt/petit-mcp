@@ -8,14 +8,16 @@ const read = new AsyncFunction("location", "document", "performance", "fetch", "
 const readExisting = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole",
     source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true)"));
 const readWithCheckIn = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", "checkIn",
-    source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true, checkIn)"));
+    "readDeadline", "Date", "AbortSignal",
+    source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true, checkIn, readDeadline)"));
 const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
 async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {}, reused = false,
                       residents = [], npcs, checkIn, eventDenied = false, changeDuringEvent = false, authDenied = false,
-                      eventFailure = false, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
+                      eventFailure = false, deadlineMs, cardRequestMs = 0, eventRequestMs = 0,
+                      codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
     card.querySelectorAll = selector => {
@@ -30,9 +32,14 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         name: api + section + "?region=" + region + "&uid=" + uid + "&unrelated=discard"
     })));
     const calls = [];
+    const budgets = [];
+    let elapsed = 0;
+    const clock = deadlineMs === undefined ? Date : class extends Date { static now() { return elapsed; } };
+    const abort = deadlineMs === undefined ? AbortSignal : {timeout(ms) { budgets.push(ms); return {}; }};
     async function fetch(url, options) {
         if (typeof url === "string") {
             calls.push(url);
+            elapsed += eventRequestMs;
             assert.equal(url, "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info?act_id=fixture&lang=en-us");
             assert.equal(options.method, "GET");
             assert.equal(options.credentials, "include");
@@ -45,6 +52,7 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
                 data: {is_sign: false, total_sign_day: 4, secret: "omit"}})};
         }
         calls.push(url.href);
+        elapsed += cardRequestMs;
         assert.deepEqual([...url.searchParams.keys()].sort(), ["region", "uid"]);
         assert.equal(options.redirect, "error");
         assert.equal(options.credentials, "include");
@@ -56,8 +64,8 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         return {ok: true, json: async () => ({retcode: authDenied ? -100 : declined ? -1 : 0, data})};
     }
     const result = await (checkIn ? readWithCheckIn : reused ? readExisting : read)(
-        origin, document, {getEntriesByType: () => resources}, fetch, expectedRole, checkIn);
-    return {result: JSON.parse(result), calls};
+        origin, document, {getEntriesByType: () => resources}, fetch, expectedRole, checkIn, deadlineMs, clock, abort);
+    return {result: JSON.parse(result), calls, ...(deadlineMs === undefined ? {} : {budgets})};
 }
 
 test("favor follows unique portraits across reordered lists without exporting assets or IDs", async () => {
@@ -116,6 +124,26 @@ test("the selected Card reads the exact check-in event using its own document", 
     const badEvent = await visit({...options, checkIn: {...checkIn, event: "different"}});
     assert.equal(badEvent.result.checkIn.status, "no_complete_observation");
     assert.equal(badEvent.calls.length, 2);
+});
+
+test("the absolute collector deadline caps each provider request and prevents a late event GET", async () => {
+    const checkIn = {page: "https://act.hoyolab.com/planet/mx-community/signin/index.html#/pages/index?act_id=fixture",
+        info: "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info", event: "fixture"};
+    const expectedRole = {uid, server: "test_region"};
+    const options = {checkIn, expectedRole, deadlineMs: 1000};
+    const late = await visit({...options, cardRequestMs: 600});
+    assert.equal(late.result.status, "reader_timed_out");
+    assert.equal(late.calls.length, 2);
+    assert.deepEqual(late.budgets, [1000, 400]);
+    const timely = await visit({...options, cardRequestMs: 400, eventRequestMs: 100});
+    assert.equal(timely.result.checkIn.status, "ok");
+    assert.deepEqual(timely.budgets, [1000, 600, 200]);
+    const stalledEvent = await visit({...options, cardRequestMs: 400, eventRequestMs: 300});
+    assert.equal(stalledEvent.result.checkIn.status, "no_complete_observation");
+    assert.deepEqual(stalledEvent.budgets, [1000, 600, 200]);
+    const expired = await visit({...options, deadlineMs: 0});
+    assert.equal(expired.calls.length, 0);
+    assert.equal(expired.result.status, "reader_timed_out");
 });
 
 test("the reviewed card contains the displayed role and only supported progress", async () => {

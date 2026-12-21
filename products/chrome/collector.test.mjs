@@ -21,12 +21,19 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                         cardStatus, cardStatuses = [], cardDelay = 0, cardReadyAfter = 0, stallCard = false,
                         waitForBothBoards = false, marketLatencyMs = 0, openCards = [], requested = [],
                         cycles = 1, suspend = false, closeBetween = false, restart = false, login = false,
-                        laterCards = []} = {}) {
+                        laterCards = [], discardAt = [], restartAt = [], discardOnRestart = false,
+                        reloadFails = false, reloadStaysDiscarded = false, adoptBeforeReload = false,
+                        adoptAt, retainedStatusAfterFirst, candidateReadyAfter = 0, spendOnRead = 0} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
-    openCards.forEach((card, index) => tabs.set(index + 1, {id: index + 1, active: true, url: cardPage,
-        status: "complete", readStatus: card}));
+    function addCard(card, index) {
+        const discarded = card === "discarded";
+        tabs.set(index + 1, {id: index + 1, active: !discarded, url: cardPage,
+            status: discarded ? "unloaded" : card === "loading_card" ? "loading" : "complete",
+            discarded, readStatus: card});
+    }
+    openCards.forEach(addCard);
     const activated = new Set();
     const storage = {};
     let nextTab = 7;
@@ -35,6 +42,15 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     let releaseBoards;
     const bothBoards = new Promise(resolve => { releaseBoards = resolve; });
     let sandbox;
+    let adopted = false;
+    const budgets = [];
+    function switchAway(tab) {
+        if (adopted) return;
+        adopted = true;
+        tab.active = true;
+        for (const listener of activated) listener({tabId: tab.id});
+        tab.active = false;
+    }
     const event = name => ({
         addListener(callback) { actions[name] = callback; },
         removeListener() { delete actions[name]; }
@@ -42,7 +58,10 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     const chrome = {
         storage: {session: {
             async get(key) { return {[key]: storage[key]}; },
-            async set(values) { Object.assign(storage, values); },
+            async set(values) {
+                Object.assign(storage, values);
+                if (adoptAt === "storage" && values.retainedCard !== undefined) switchAway(tabs.get(values.retainedCard));
+            },
             async remove(key) { delete storage[key]; }
         }},
         tabs: {
@@ -58,22 +77,54 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                 calls.push(["open", options.url, options.active]);
                 const tab = {id: nextTab++, active: false, url: options.url, status: "complete"};
                 tabs.set(tab.id, tab);
+                if (adoptAt === "creation" && tab.url === cardPage) switchAway(tab);
                 return tab;
             },
-            async get(id) { return tabs.get(id); },
+            async get(id) {
+                const tab = tabs.get(id);
+                if (tab?.readStatus === "loading_card" && elapsed >= candidateReadyAfter) {
+                    tab.status = "complete";
+                    tab.readStatus = "ok";
+                }
+                if (adoptBeforeReload && tab?.discarded && id === storage.retainedCard) {
+                    // The player activates and switches away before the get returns.
+                    // A final active check alone would miss this transfer.
+                    for (const listener of activated) listener({tabId: id});
+                }
+                return tab;
+            },
+            async reload(id) {
+                const tab = tabs.get(id);
+                assert.equal(id, storage.retainedCard);
+                assert.equal(tab.discarded, true);
+                assert.equal(tab.active, false);
+                calls.push(["reload", id]);
+                if (reloadFails) throw new Error("Reload unavailable");
+                if (reloadStaysDiscarded) return;
+                tab.discarded = false;
+                tab.status = "complete";
+                if (adoptAt === "reload") switchAway(tab);
+            },
             async remove(id) { calls.push(["close", id]); tabs.delete(id); }
         },
         scripting: {
             async executeScript(options) {
                 const tab = tabs.get(options.target.tabId);
+                assert.notEqual(tab.discarded, true, "an unloaded document cannot be injected into");
                 const openedPage = tab.url;
                 if (openedPage === checkIn.page || openedPage === market.page) {
                     sandbox.location = new URL(openedPage);
                     return [{result: await options.func(...options.args)}];
                 }
                 if (!options.args) return [{result: login}];
+                budgets.push({id: tab.id, now: elapsed, deadline: options.args[3]});
+                elapsed += spendOnRead;
                 if (tab.readStatus) {
                     calls.push(["read_existing", tab.id, options.args[0].uid, options.args[1]]);
+                    if (tab.readStatus === "delayed_card") {
+                        if (elapsed < candidateReadyAfter) return [{result: {status: "no_card"}}];
+                        tab.readStatus = "ok";
+                    }
                     if (tab.readStatus !== "ok") return [{result: {status: tab.readStatus}}];
                 }
                 if (!tab.readStatus) calls.push(["read", options.target.tabId, options.args[0].uid]);
@@ -82,6 +133,7 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                     tab.active = true;
                     for (const listener of activated) listener({tabId: tab.id});
                 }
+                if (adoptAt === "read") switchAway(tab);
                 if (stallCard) await new Promise(() => {});
                 if (cardDelay) await new Promise(resolve => setTimeout(resolve, cardDelay));
                 const result = {status: "ok", reading: {role, facts: {profile: {}, omnidex: {}}}};
@@ -133,11 +185,11 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     };
     sandbox = {
         chrome, URL, URLSearchParams, AbortSignal, clearTimeout, console: {info() {}}, importScripts() {}, readDisplayedCard() {},
-        Date: cardReadyAfter ? class extends Date { static now() { return elapsed; } } : Date,
+        Date: cardReadyAfter || reloadStaysDiscarded || candidateReadyAfter || spendOnRead
+            ? class extends Date { static now() { return elapsed; } } : Date,
         setTimeout(callback, ms) {
-            if (cardReadyAfter && ms === 750) {
-                elapsed += ms;
-                return setTimeout(callback, 0);
+            if ((cardReadyAfter || reloadStaysDiscarded || candidateReadyAfter || spendOnRead) && ms === 750) {
+                return setTimeout(() => { elapsed += ms; callback(); }, 0);
             }
             if (marketLatencyMs) return setTimeout(callback, ms / 10);
             return setTimeout(callback, stallCard || waitForBothBoards ? Math.min(ms, 20) : ms);
@@ -167,10 +219,18 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
         }
     };
     for (let cycle = 0; cycle < cycles; cycle++) {
-        if (cycle === 0 || suspend || restart) {
+        const restarting = restart || restartAt.includes(cycle);
+        if (cycle === 0 || suspend || restarting) {
             if (cycle > 0) {
                 activated.clear();
-                if (restart) for (const key of Object.keys(storage)) delete storage[key];
+                if (restarting) {
+                    for (const key of Object.keys(storage)) delete storage[key];
+                    if (discardOnRestart) for (const tab of tabs.values()) {
+                        tab.discarded = true;
+                        tab.active = false;
+                        tab.status = "unloaded";
+                    }
+                }
             }
             // A new worker global shares Chrome tabs and session storage.
             sandbox = {...sandbox};
@@ -178,12 +238,20 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
             runInNewContext(source, sandbox);
         }
         if (cycle > 0 && closeBetween) tabs.delete(storage.retainedCard);
-        if (cycle === 1) laterCards.forEach((card, index) => tabs.set(index + 1, {id: index + 1,
-            active: true, url: cardPage, status: "complete", readStatus: card}));
+        if (discardAt.includes(cycle)) {
+            const tab = tabs.get(storage.retainedCard);
+            assert.ok(tab, "expected a retained Card to discard");
+            tab.discarded = true;
+            tab.status = "unloaded";
+        }
+        if (cycle === 1) laterCards.forEach(addCard);
+        if (cycle === 1 && retainedStatusAfterFirst) tabs.get(storage.retainedCard).readStatus = retainedStatusAfterFirst;
         if (requested.length) await Promise.all(requested.map(source => actions.nativeMessage({source})));
         else await actions.alarm({name: "read-planet-card"});
     }
     Object.defineProperty(calls, "evidence", {value: {...storage}});
+    Object.defineProperty(calls, "tabs", {value: [...tabs.values()]});
+    Object.defineProperty(calls, "budgets", {value: budgets});
     return calls;
 }
 
@@ -244,6 +312,91 @@ test("a closed retained Card is replaced once, a restored Card after restart is 
     const restored = await fixture({cycles: 3, restart: true});
     assert.equal(restored.filter(([operation]) => operation === "open").length, 1);
     assert.equal(restored.evidence.lastCardRead.route, "existing_card");
+});
+
+test("a discarded owned Card is reloaded once across worker suspension and subsequent alarms reuse it", async () => {
+    const calls = await fixture({cycles: 5, suspend: true, discardAt: [1], includeCheckIn: true});
+    assert.deepEqual(calls.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 1);
+    assert.equal(calls.filter(([operation]) => operation === "record_check_in").length, 5);
+    assert.equal(calls.tabs.length, 1);
+    assert.equal(calls.evidence.lastCardRead.outcome, "refreshed");
+    const recovered = await fixture({cycles: 2, suspend: true, discardAt: [1]});
+    assert.equal(recovered.evidence.lastCardRead.route, "reload_card");
+});
+
+test("a loaded matching player Card takes precedence over reloading a discarded owned Card", async () => {
+    const calls = await fixture({cycles: 4, suspend: true, discardAt: [1], laterCards: ["ok"]});
+    assert.equal(calls.some(([operation]) => operation === "reload" || operation === "close"), false);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 1);
+    assert.equal(calls.evidence.lastCardRead.route, "existing_card");
+});
+
+test("unknown discarded Cards survive a restart and one new inactive Card serves later alarms", async () => {
+    const calls = await fixture({cycles: 5, suspend: true, restartAt: [1], discardOnRestart: true, includeCheckIn: true});
+    assert.equal(calls.some(([operation]) => operation === "reload" || operation === "close"), false);
+    assert.equal(calls.filter(([operation, page]) => operation === "open" && page === cardPage).length, 2);
+    assert.equal(calls.tabs.length, 2);
+    assert.equal(calls.tabs.find(tab => tab.id === 7).discarded, true);
+    assert.equal(calls.evidence.retainedCard, 8);
+    assert.equal(calls.evidence.lastCardRead.outcome, "refreshed");
+    const unknown = await fixture({openCards: ["discarded", "discarded", "ok"], cycles: 3, suspend: true});
+    assert.equal(unknown.some(([operation]) => ["open", "reload", "close"].includes(operation)), false);
+});
+
+test("discard recovery refuses player adoption and a failed reload does not launch a replacement", async () => {
+    const adopted = await fixture({cycles: 2, suspend: true, discardAt: [1], adoptBeforeReload: true});
+    assert.equal(adopted.some(([operation]) => operation === "reload" || operation === "close"), false);
+    assert.deepEqual(adopted.at(-1), ["record", "browser_in_use"]);
+    assert.equal(adopted.evidence.retainedCard, undefined);
+    const failed = await fixture({cycles: 2, suspend: true, discardAt: [1], reloadFails: true});
+    assert.deepEqual(failed.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    assert.equal(failed.filter(([operation]) => operation === "open").length, 1);
+    assert.deepEqual(failed.at(-1), ["record", "browser_unavailable"]);
+    assert.equal(failed.evidence.lastCardRead.route, "reload_card");
+    const stuck = await fixture({cycles: 2, suspend: true, discardAt: [1], reloadStaysDiscarded: true});
+    assert.deepEqual(stuck.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+    assert.deepEqual(stuck.at(-1), ["record", "browser_unavailable"]);
+});
+
+test("takeover during creation, storage assignment or reading prevents the owned visit from publishing", async () => {
+    for (const adoptAt of ["creation", "storage", "read"]) {
+        const calls = await fixture({adoptAt, includeCheckIn: true, cycles: 2, suspend: true});
+        assert.deepEqual(calls.filter(([operation]) => operation === "record"),
+            [["record", "browser_in_use"], ["record", "ok"]]);
+        assert.deepEqual(calls.filter(([operation]) => operation === "record_check_in").map(([, result]) => result.status),
+            ["planet_card_unverified", "ok"]);
+        assert.equal(calls.evidence.retainedCard, undefined);
+        assert.equal(calls.some(([operation]) => operation === "reload" || operation === "close"), false);
+        assert.equal(calls.filter(([operation]) => operation === "open").length, 1);
+    }
+    const reloaded = await fixture({adoptAt: "reload", includeCheckIn: true, cycles: 3, suspend: true, discardAt: [1]});
+    assert.deepEqual(reloaded.filter(([operation]) => operation === "record"),
+        [["record", "ok"], ["record", "browser_in_use"], ["record", "ok"]]);
+    assert.equal(reloaded.evidence.retainedCard, undefined);
+    assert.deepEqual(reloaded.filter(([operation]) => operation === "reload"), [["reload", 7]]);
+});
+
+test("a retained wrong role or denial does not mask an undecided or loading existing Card", async () => {
+    for (const retainedStatusAfterFirst of ["different_planet", "sign_in_required"]) {
+        for (const card of ["delayed_card", "loading_card"]) {
+            const calls = await fixture({cycles: 2, laterCards: [card], retainedStatusAfterFirst, candidateReadyAfter: 1500});
+            assert.deepEqual(calls.filter(([operation]) => operation === "record"), [["record", "ok"], ["record", "ok"]]);
+            assert.equal(calls.evidence.lastCardRead.route, "existing_card");
+            assert.equal(calls.filter(([operation]) => operation === "open").length, 1);
+        }
+    }
+    const unresolved = await fixture({cycles: 2, laterCards: ["delayed_card"], retainedStatusAfterFirst: "sign_in_required",
+        candidateReadyAfter: 120000, requested: ["planet_card"]});
+    assert.deepEqual(unresolved.at(-1), ["record", "card_not_displayed"]);
+});
+
+test("a late existing candidate receives only the remaining shared injection deadline", async () => {
+    const calls = await fixture({openCards: ["different_planet", "different_planet", "different_planet", "ok"],
+        includeCheckIn: true, requested: ["web_check_in"], spendOnRead: 19500});
+    assert.equal(calls.budgets[3].now, 58500);
+    assert.equal(calls.budgets[3].deadline, 60000);
+    assert.equal(calls.some(([operation]) => operation === "open"), false);
 });
 
 test("simultaneous Card and check-in requests share one retained Card without blocking market", async () => {
