@@ -153,7 +153,7 @@ Try “Find the screenshot with Wheat written on it.” Sprout can check visible
 
 To take a picture off one page, tap **Remove picture** beneath it. You can change your mind with **Keep picture** until you tap **Save changes** and confirm. Both voices stay on the page, including any comments about the picture. Other pages and earlier backups keep their copies.
 
-**Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or switch off **Write along** in this journal. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
+**Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or open **Journal settings** in the journal toolbar and switch off **Write along** for that book. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
 
 In personal on-device chat, type your words, choose **Picture** if you want to keep a screenshot and tap **Remember this**. Or start your message with “Remember this. I moved the bench for the sunset.” The send button changes to **Send and save** or **Send and save picture**. This saves directly even with Write along off. “Remember this?” stays a question.
 

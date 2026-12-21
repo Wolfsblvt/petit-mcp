@@ -717,9 +717,17 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         let writeAlong = app.switches["Write along"].firstMatch
-        let restoreWriteAlong = writeAlong.exists && writeAlong.value as? String == "1"
-        if restoreWriteAlong { changeSwitch(writeAlong, to: "0") }
-        let add = app.buttons["Add screenshots"].firstMatch
+        var restoreWriteAlong = false
+        if #available(iOS 27, *) {
+            let settings = openJournalSettings(in: app)
+            let loaded = NSPredicate { _, _ in writeAlong.exists && writeAlong.isEnabled }
+            expectation(for: loaded, evaluatedWith: writeAlong)
+            waitForExpectations(timeout: 10)
+            restoreWriteAlong = writeAlong.value as? String == "1"
+            if restoreWriteAlong { changeSwitch(writeAlong, to: "0") }
+            settings.buttons["Done"].tap()
+        }
+        let add = app.buttons["Add screenshots to this journal"].firstMatch
         guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
         add.tap()
         openJournalSheetRow("Use sample moment batch", in: app)
@@ -743,7 +751,12 @@ final class JournalNavigationTests: XCTestCase {
             openJournalSheetRow("Back to batch", in: app)
         }
         closeScreenshotImport(in: app)
-        if restoreWriteAlong { changeSwitch(writeAlong, to: "1") }
+        if restoreWriteAlong {
+            let settings = openJournalSettings(in: app)
+            XCTAssertTrue(app.staticTexts["Sprout only saves when you ask."].waitForExistence(timeout: 10))
+            changeSwitch(writeAlong, to: "1")
+            settings.buttons["Done"].tap()
+        }
     }
 
     func testMakingAnOutingPagePrivateRequiresStartingTheReplacement() {
@@ -1828,9 +1841,11 @@ final class JournalNavigationTests: XCTestCase {
 
     func testQuietJournalStaysQuietAfterRelaunch() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
-        let app = XCUIApplication()
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        _ = openJournalSettings(in: app)
         let toggle = app.switches["Write along"].firstMatch
         let enabled = app.staticTexts["Sprout can save milestones from pictures you send to this journal."]
         let quiet = app.staticTexts["Sprout only saves when you ask."]
@@ -1840,9 +1855,21 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        let settings = openJournalSettings(in: app)
         XCTAssertTrue(quiet.waitForExistence(timeout: 10), app.debugDescription)
         changeSwitch(toggle, to: "1")
         XCTAssertTrue(enabled.waitForExistence(timeout: 5), app.debugDescription)
+        settings.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["An afternoon harvest"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    private func openJournalSettings(in app: XCUIApplication) -> XCUIElement {
+        let button = app.buttons["Journal settings"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), app.debugDescription)
+        button.tap()
+        let settings = app.navigationBars["Journal settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)
+        return settings
     }
 
     func testFindScreenshotByVisibleTextAndOpenOriginal() {

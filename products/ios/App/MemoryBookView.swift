@@ -130,6 +130,7 @@ struct DatedPages: View {
     @State private var drafts: [MemoryPage] = []
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
+    @State private var showingSettings = false
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
@@ -249,11 +250,6 @@ struct DatedPages: View {
                 }
             }
             Section("Keep or share") {
-                #if canImport(FoundationModels) && compiler(>=6.4)
-                if #available(iOS 27, *) {
-                    WriteAlongSwitch(scope: scope, writing: $writing)
-                }
-                #endif
                 NavigationLink("Back up or restore pages") {
                     MemoryTransferView(scope: scope, name: name)
                 }
@@ -273,6 +269,13 @@ struct DatedPages: View {
                     placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
                     prompt: "Search page words and places")
         .toolbar {
+            #if canImport(FoundationModels) && compiler(>=6.4)
+            if #available(iOS 27, *) {
+                Button { showingSettings = true } label: {
+                    Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                }
+            }
+            #endif
             if let openScreenshotReview {
                 Button { openScreenshotReview(scope, name, place) } label: {
                     Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
@@ -283,6 +286,24 @@ struct DatedPages: View {
                     .accessibilityLabel("Add screenshots to this journal")
             }
         }
+        #if canImport(FoundationModels) && compiler(>=6.4)
+        .sheet(isPresented: $showingSettings) {
+            if #available(iOS 27, *) {
+                NavigationStack {
+                    Form {
+                        Section(name) { WriteAlongSwitch(scope: scope, writing: $writing) }
+                    }
+                    .navigationTitle("Journal settings")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingSettings = false }
+                        }
+                    }
+                }
+            }
+        }
+        #endif
         .alert("Rename this place", isPresented: $renamingPlace) {
             TextField("Place name", text: $newPlaceName)
             Button("Rename") {
