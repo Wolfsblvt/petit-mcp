@@ -631,6 +631,7 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
                          language: Language = "eng") -> dict[str, Any]:
     """Find a furniture piece by exact catalogue name or public furniture ID. Show where the catalogue says to get it
     and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
+    For a Giftarium redemption use giftarium_offer for the published voucher cost for that quantity.
     Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
     return await recipes.furniture_acquisition(item, quantity, language)
 
@@ -849,7 +850,8 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
 async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
                         include_crafting: bool = False) -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
-    For missing furniture, use its acquisition clue. Set include_crafting to find exact recipes and compare their
+    For missing furniture, use its acquisition clue. Giftarium voucher budgets distinguish recorded shortages from
+    the cost if unchecked pieces are missing. Set include_crafting to find exact recipes and compare their
     materials against one bag for known shortages. Check any uncounted furniture and pick among alternate recipes.
     Flexible categories and placement rules need in-game confirmation. On request, pass the returned setup_draft to save_goal.
     For a screenshot checklist use plan_setup_requirements instead."""

@@ -47,25 +47,32 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
         row = {"name": {"eng": "Sample Garden"}, "size": {"eng": "4 x 4"}, "stars": 2,
                "items": [{"ref": "furniture.10", "name": {"eng": "Sample Bench"}, "qty": 2},
-                         {"ref": "furniture.11", "name": {"eng": "Sample Arch"}, "qty": 1}],
+                         {"ref": "furniture.11", "name": {"eng": "Sample Arch"}, "qty": 1},
+                         {"ref": "furniture.12", "name": {"eng": "Sample Planter"}, "qty": 3}],
                "other": {"eng": "Flower Plant x4"}, "reward": [{"name": {"eng": "Footprint"}, "qty": 300}],
                "attracts": [{"ref": "critter.10", "name": {"eng": "Sample Beetle"}}]}
         category_only = {"name": {"eng": "Sample Thicket"}, "other": {"eng": "Shrub x4"}}
         table = {"sections": [{"id": "more", "rows": [row, {**row, "name": {"eng": "Sample Garden two"}}, category_only]}]}
+        redemption = {"label": {"eng": "Obtained from"}, "value": {"eng": "Redeemed at Giftarium"}}
+        offers = {"sections": [{"id": "giftarium", "rows": [
+            {"item": [{"ref": "furniture.11"}], "price": [{"qty": 15, "name": {"eng": "Omni-Voucher"}}]},
+            {"item": [{"ref": "furniture.12"}], "price": [{"qty": 12, "name": {"eng": "Omni-Voucher"}}]},
+        ]}]}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table, "observed_at": stamp.isoformat()},
                     {"status": "ok", "data": [{"id": "furniture.11", "name": {"eng": "Sample Arch"},
-                        "buyPrice": {"value": 100}, "extra": [{"label": {"eng": "Obtained from"},
-                            "value": {"eng": "Redeemed at Giftarium"}}, {"label": {"eng": "How to get"},
-                            "value": {"eng": "Listed festival exchange"}}]}]},
+                        "buyPrice": {"value": 100}, "extra": [redemption, {"label": {"eng": "How to get"},
+                            "value": {"eng": "Listed festival exchange"}}]},
+                        {"id": "furniture.12", "name": {"eng": "Sample Planter"}, "extra": [redemption]}]},
+                    {"status": "ok", "data": offers, "observed_at": stamp.isoformat()},
                     {"status": "ok", "data": table, "observed_at": stamp.isoformat()}]) as source:
-            server.record_bag_counts("42", "one", {"furniture.10": 2}, stamp)
+            server.record_bag_counts("42", "one", {"furniture.10": 2, "furniture.12": 1}, stamp)
             server.record_bag_counts("43", "one", {"furniture.11": 20}, stamp)
             _, answer = await server.mcp.call_tool("plan_vignette", {"name": "Sample Garden", "uid": "42", "server": "one"})
             self.assertEqual(answer["vignette"]["other_requirement"], "Flower Plant x4")
             self.assertEqual(answer["vignette"]["size"], "4 x 4")
             self.assertEqual(answer["vignette"]["attracts"], [{"ref": "critter.10", "name": "Sample Beetle"}])
-            first, second = answer["gathering"]["items"]
+            first, second, third = answer["gathering"]["items"]
             self.assertEqual((first["name"], first["needed"]), ("Sample Bench", 0))
             self.assertIsNone(second["recorded"])
             self.assertIsNone(second["needed"])
@@ -73,7 +80,14 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(second["acquisition_clues"], ["Redeemed at Giftarium", "Listed festival exchange"])
             self.assertNotIn("glenn_unit_dough", second)
             self.assertEqual(source.await_args_list[0].args, ("/datasets/vignettes",))
-            self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11")
+            self.assertEqual(source.await_args_list[1].kwargs["ids"], "furniture.11,furniture.12")
+            self.assertEqual(source.await_args_list[2].args, ("/datasets/neighbor-services",))
+            self.assertEqual(second["giftarium_offer"]["unit_omni_vouchers"], 15)
+            self.assertEqual(third["needed"], 2)
+            estimate = answer["gathering"]["giftarium_estimate"]
+            self.assertEqual(estimate["known_shortage_omni_vouchers"], 24)
+            self.assertEqual(estimate["if_unchecked_items_missing_omni_vouchers"], 39)
+            self.assertIsNone(estimate["items"][0]["subtotal_omni_vouchers"])
             _, category = await server.mcp.call_tool("plan_vignette", {"name": "Sample Thicket", "uid": "42", "server": "one"})
             self.assertEqual(category["vignette"]["other_requirement"], "Shrub x4")
             self.assertEqual(category["vignette"]["attracts"], [])

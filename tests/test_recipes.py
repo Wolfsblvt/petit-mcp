@@ -74,6 +74,22 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                          ["/search-index", "/entities", "/recipe", "/entities", "/search-index"])
         self.assertTrue(all("Sample Bench" not in str(call) for call in lookup.await_args_list))
 
+    async def test_furniture_offer_uses_the_giftarium_currency_even_with_an_unlabelled_buy_value(self):
+        arch = {"id": "furniture.1", "kind": "furniture", "name": "Sample Arch", "buyPrice": {"value": 900},
+                "extra": [{"label": {"eng": "Obtained from"}, "value": {"eng": "Redeemed at Giftarium"}}]}
+        offers = {"sections": [{"id": "giftarium", "rows": [
+            {"item": [{"ref": "furniture.2"}], "price": [{"qty": 6, "name": {"eng": "Omni-Voucher"}}]},
+            {"item": [{"ref": "furniture.1"}], "price": [{"qty": 15, "name": {"eng": "Omni-Voucher"}}]},
+        ]}]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
+                "status": "ok", "data": {"/entities": [arch], "/recipe": [],
+                                        "/datasets/neighbor-services": offers}[path]}):
+            _, answer = await server.mcp.call_tool("plan_furniture", {"item": "furniture.1", "quantity": 3})
+        self.assertEqual(answer["listed_buy_value"], 900)
+        offer = answer["giftarium_offer"]
+        self.assertEqual((offer["unit_omni_vouchers"], offer["total_omni_vouchers"]), (15, 45))
+        self.assertEqual(offer["reference_url"], "https://miracleparade.com/data/neighbor-services")
+
     async def test_chef_progress_uses_the_next_levels_requirement_and_does_not_skip_missing_levels(self):
         rows = [
             {"level": 4, "requirement": "Current requirement", "unlocks": "Current unlock"},

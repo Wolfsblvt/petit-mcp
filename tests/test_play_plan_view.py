@@ -5082,10 +5082,14 @@ async def setup_browser_specimen(preview: Path | None = None):
                     {"label": {"eng": "Obtained from"}, "value": {"eng": "Redeemed at Giftarium"}},
                     {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 25 Dough"}}]},
                 {"id": "forage.5", "name": "Reeds", "locations": [place]}]
+    giftarium_offers = {"sections": [{"id": "giftarium", "rows": [
+        {"item": [{"ref": "furniture.1"}], "price": [{"qty": 8, "name": {"eng": "Omni-Voucher"}}]},
+    ]}]}
     role = {"uid": "42", "server": "fixture"}
     async def fixture_plan(rows, published=False):
         with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": index},
-                {"status": "ok", "data": entities}, {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
+                {"status": "ok", "data": entities}, {"status": "ok", "data": giftarium_offers},
+                {"status": "ok", "data": [{**place, "name": "Fixture Isle"}]}]):
             plan = await gathering.plan_setup(rows, records, "eng", None if published else datetime.fromisoformat(stamp), setup_name="Pocket Park",
                 reference_read_at=datetime.fromisoformat(stamp) if published else None,
                 reports=visits.GiftReports({"Reeds": datetime.fromisoformat("2026-03-01T11:00:00Z")}))
@@ -5239,6 +5243,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                                        "observed_at": stamp, "gathering": {"items": [
                                            row for row in published["gathering"]["items"] if row["item_id"] == "furniture.1"],
                                            "shopping_estimate": published["gathering"]["shopping_estimate"],
+                                           "giftarium_estimate": published["gathering"]["giftarium_estimate"],
                                            "places": [{"name": "Fixture Isle", "needed_items": ["furniture.1"]}]},
                                        "setup_draft": {"planet": role, "reference_read_at": stamp, "requirements": [
                                            {"name": "Garden Bench", "quantity": 2, "item_id": "furniture.1"},
@@ -5252,6 +5257,8 @@ async def setup_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_text("Redeemed at Giftarium", exact=False).count() == 1
                     assert await frame.get_by_text("Glenn's Goods: 25 Dough", exact=False).count() == 1
                     assert await frame.get_by_text("25 Dough for the priced shortages", exact=False).count() == 1
+                    assert await frame.get_by_text("8 Omni-Vouchers each", exact=False).count() == 1
+                    assert await frame.get_by_text("8 Omni-Vouchers for recorded shortages", exact=False).count() == 1
                     assert await frame.get_by_text("Sample Beetle", exact=False).count() == 1
                     assert await frame.get_by_text("Flower Plant x4", exact=True).count() == 1
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
