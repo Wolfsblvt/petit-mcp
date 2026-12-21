@@ -701,6 +701,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 Text(preferred.map { "First choice · " + $0.title } ?? "Choose a first goal")
                     .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
             }
+            .accessibilityIdentifier("today-first-goal-choice")
             .disabled(updating)
             if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true) {
                 Text(choice.text).font(.footnote).textSelection(.enabled)

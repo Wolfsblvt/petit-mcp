@@ -590,8 +590,11 @@ final class JournalNavigationTests: XCTestCase {
             return visit.exists ? visit : app.collectionViews.firstMatch
         }
         func reveal(_ element: XCUIElement) {
-            for _ in 0..<8 where !element.isHittable { list.swipeDown() }
-            for _ in 0..<12 where !element.isHittable { list.swipeUp() }
+            // A full swipe on the tiny folded book can pass an entire action row.
+            let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            for _ in 0..<18 where !element.isHittable { top.press(forDuration: 0.05, thenDragTo: bottom) }
+            for _ in 0..<24 where !element.isHittable { bottom.press(forDuration: 0.05, thenDragTo: top) }
             XCTAssertTrue(element.isHittable, app.debugDescription)
         }
         func shows(_ selection: String, in picker: XCUIElement) -> Bool {
@@ -601,7 +604,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         let picker = app.buttons["first-move-plan-picker"]
         let budget = app.textFields["Minutes for this visit"]
-        let first = app.buttons["First choice · Place the bench"]
+        let first = app.descendants(matching: .any)["today-first-goal-choice"].firstMatch
         let skipped = app.buttons["Bring back · Water the orchard"]
         let editor = app.textFields["personal-step-title"]
         let stepTime = app.buttons["personal-step-time"]
@@ -617,6 +620,7 @@ final class JournalNavigationTests: XCTestCase {
             reveal(budget)
             XCTAssertEqual(budget.value as? String, "15")
             reveal(first)
+            XCTAssertTrue(shows("First choice · Place the bench", in: first), app.debugDescription)
             let finish = app.buttons["finish-first-goal"]
             reveal(finish)
             XCTAssertEqual(finish.label, "Finish and plan for 10 min", app.debugDescription)
@@ -672,9 +676,13 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Save"].tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
         }
-        let chooseFirst = app.buttons["Choose a first goal"]
-        reveal(chooseFirst)
-        chooseFirst.tap()
+        reveal(budget)
+        XCTAssertEqual(budget.value as? String, "15", app.debugDescription)
+        let seeStep = app.buttons["See this step"]
+        reveal(seeStep)
+        seeStep.tap()
+        reveal(first)
+        first.tap()
         let bench = app.buttons["Place the bench · 5 min"]
         reveal(bench)
         bench.tap()
