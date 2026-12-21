@@ -493,7 +493,7 @@ async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDate
     """Compare a cooking book screenshot or a written list. Map each readable label to learned, locked or unknown.
     Give the screenshot capture time when known. Do not treat omitted cards, unreadable labels or unverified dimming
     as locked. Use returned recipe slugs with plan_recipe or plan_recipe_from_journal for published unlock and ingredient clues.
-    Set include_unlocks to show listed Chef Levels and cookware for the locked recipes. These are catalogue clues.
+    Set include_unlocks for listed Chef Levels, cookware and any available appliance Memos for the locked recipes.
     Save confirmed learned entries only on request with record_collection_page, category dishes and state discovered."""
     return {**await recipes.compare_book(marks, language, include_unlocks=include_unlocks),
             "report_observed_at": observed_at.isoformat() if observed_at else None}
@@ -644,7 +644,9 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
                       language: Language = "eng", counts: dict[ItemId, ItemCount] | None = None) -> dict:
-    """Plan a recipe. With counts by catalogue item ID, also show how many crafts these stacks cover."""
+    """Plan a recipe. Use cookware_unlock to guide a player who still needs the listed appliance.
+    Look up its memo_query with plan_memo for in-game details. With counts by catalogue item ID,
+    also show how many crafts these stacks cover."""
     plan = await recipes.plan(slug, crafts, language)
     if counts is not None and plan["status"] == "ok":
         plan["stock_comparison"] = {"source": "caller-supplied counts",
