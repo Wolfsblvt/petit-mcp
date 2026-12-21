@@ -8,6 +8,12 @@ import UIKit
 import UniformTypeIdentifiers
 import WebKit
 
+private extension Font {
+    static var journalAgentNote: Font {
+        .custom("ShantellSansNormal-Regular", size: 17, relativeTo: .body)
+    }
+}
+
 struct PageMoveDestination: Identifiable {
     let id: FirstMoveView.Planet?
     let title: String
@@ -636,7 +642,7 @@ private struct PageContent: View {
             }
             if voice != .player && !page.agentNote.isEmpty {
                 Text(page.agentName ?? "Agent").font(.caption.bold()).foregroundStyle(.secondary)
-                Text(page.agentNote)
+                Text(page.agentNote).font(.journalAgentNote)
             }
             if let correction = page.correction {
                 Text("Player correction").font(.caption.bold()).foregroundStyle(.secondary)
@@ -1396,7 +1402,7 @@ struct WriteMemoryPage: View {
                             .accessibilityIdentifier("memory-words")
                         if !agentNote.isEmpty {
                             Text(agentName).font(.headline)
-                            Text(agentNote)
+                            Text(agentNote).font(.journalAgentNote)
                         }
                         Toggle("Choose when it happened", isOn: $backdate)
                         if backdate { DatePicker("When", selection: $date) }
