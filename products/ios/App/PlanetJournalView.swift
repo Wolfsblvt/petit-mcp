@@ -448,14 +448,16 @@ struct PlanetJournalView: View {
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
                             initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
         let wide = wideBookWindow ?? Self.prefersWideBook(size)
-        let stackHeight = min(size.height * 0.44, 380)
+        let stackHeight = size.height * 0.44
         let portraitCover = !wide && cardInBook
+        // Give the greeting and actions the extra space in a tall window instead of enlarging the globe.
+        let artworkHeight = wide ? 246 : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return layout {
             VStack(spacing: 8) {
                 ScrollView {
                     orbitCover(planets: planets, initial: initial, bookNavigation: true,
-                               landscapeHeight: wide ? 246 : max(88, stackHeight - (portraitCover ? 84 : 208)),
+                               landscapeHeight: artworkHeight,
                                landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
                         .frame(maxWidth: .infinity)
                 }
