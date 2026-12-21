@@ -528,16 +528,24 @@ final class JournalNavigationTests: XCTestCase {
     }
     #endif
 
-    func testOrbitOpensEachPrimaryRoomIndependently() {
+    func testOrbitOpensEachPrimaryRoomIndependently() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        for (button, destination) in [("Today", "First move"), ("Open my journal", "My journal"), ("Market", "Home crop bids")] {
+        try XCTSkipUnless(app.windows.firstMatch.frame.width < 600, "This journey exercises the compact Orbit.")
+        let destinations = [
+            ("Today", app.textFields["Minutes for this visit"]),
+            ("Open my journal", app.buttons["Write a page"].firstMatch),
+            ("Market", app.navigationBars["Home crop bids"]),
+            ("Almanac", app.collectionViews["phone-almanac"])
+        ]
+        for (button, destination) in destinations {
             XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
             openJournalRow(button, in: app)
-            XCTAssertTrue(app.navigationBars[destination].waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(destination.waitForExistence(timeout: 10), app.debugDescription)
             let dock = app.buttons["Return to Orbit"]
-            if dock.isHittable { dock.tap() } else { goBack(in: app) }
+            XCTAssertTrue(dock.isHittable, app.debugDescription)
+            dock.tap()
         }
     }
 
@@ -563,9 +571,11 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
-    func testWideOrbitKeepsPlanetVisibleAcrossRooms() {
+    func testWideOrbitKeepsPlanetVisibleAcrossRooms() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        try XCTSkipUnless(app.windows.firstMatch.frame.width >= 600, "Run on an iPad or an open Duo to keep the planet beside the book.")
         let planet = app.staticTexts["orbit-planet-name"]
         XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
         for room in ["Today", "Journal", "Market", "Almanac"] {
