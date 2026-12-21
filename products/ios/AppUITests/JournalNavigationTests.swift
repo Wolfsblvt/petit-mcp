@@ -1993,7 +1993,8 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Open my journal", in: app)
-        let write = app.buttons["Write a page"]
+        // Orbit and the wide Journal can both offer a page. Exercise the Journal's own button.
+        let write = app.collectionViews.buttons["Write a page"].firstMatch
         XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
         write.tap()
         let input = app.descendants(matching: .any)["memory-words"].firstMatch
@@ -2017,7 +2018,6 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
-        goBack(in: app)
         openPersonalPlayPlan(in: app)
         openSavedJournalGoal(words, in: app)
         openJournalSheetRow("Open original journal page", in: app)
@@ -2042,7 +2042,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         func keepDraft(_ words: String) {
-            app.buttons["Write a page"].tap()
+            XCTAssertTrue(write.waitForExistence(timeout: 8), app.debugDescription)
+            write.tap()
             XCTAssertTrue(input.waitForExistence(timeout: 8), app.debugDescription)
             input.tap()
             input.typeText(words)
