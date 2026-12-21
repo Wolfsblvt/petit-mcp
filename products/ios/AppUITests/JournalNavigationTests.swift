@@ -942,8 +942,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testManuallyClassifiedSettingsScreenshotStartsPrivate() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-ImportScreenshot"]
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalSheetRow("Add screenshots to this journal", in: app)
@@ -953,7 +952,7 @@ final class JournalNavigationTests: XCTestCase {
         subject.tap()
         app.buttons["Settings"].tap()
 
-        let privacy = app.switches["Keep just for me"].firstMatch
+        let privacy = app.switches["Just for you"].firstMatch
         for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.isHittable, app.debugDescription)
         XCTAssertEqual(privacy.value as? String, "1")
@@ -5562,7 +5561,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 45), app.debugDescription)
         openJournalRow("Take me somewhere", in: app)
-        app.buttons["Set a different time"].tap()
+        XCTAssertTrue(app.navigationBars["Take me somewhere"].waitForExistence(timeout: 8), app.debugDescription)
+        openJournalSheetRow("Set a different time", in: app)
         let minutes = app.alerts["Minutes for this outing"].textFields["Minutes"]
         XCTAssertTrue(minutes.waitForExistence(timeout: 8), app.debugDescription)
         minutes.tap()
