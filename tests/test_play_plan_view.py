@@ -67,7 +67,7 @@ async def check_code_copy(frame, code, *, denied=False):
     assert await button.evaluate("() => window.copiedCodes") == ([] if denied else [code])
 
 
-async def browser_specimen():
+async def browser_specimen(recipe_preview: Path | None = None):
     from playwright.async_api import async_playwright
 
     with TemporaryDirectory() as state:
@@ -4073,13 +4073,30 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": recipe_args})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**batch,
                         "name": "Pear Tart", "stock_comparison": preview}})
-                    await frame.get_by_role("heading", level=1, name="Counted stacks cover this").wait_for()
+                    await frame.get_by_role("heading", level=1, name="Your counts cover this batch.").wait_for()
                     assert not await frame.locator("#card").is_visible()
                     answer = frame.locator("#recipe-answer")
                     await answer.get_by_text("2 × Pear Tart", exact=True).wait_for()
                     await answer.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     await answer.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    assert await answer.locator("input,select").count() == 0
+                    await answer.get_by_role("button", name="Use saved counts").click()
+                    request_id, args = await dish_request(7, "plan_recipe_from_journal")
+                    assert "counts_for_this_check" not in args
+                    await deliver(id=request_id, result={"structuredContent": {**batch,
+                        "name": "Pear Tart", "stock_comparison": updated}})
+                    await answer.get_by_role("heading", name="Check your bag for the missing counts.").wait_for()
+                    if recipe_preview:
+                        await answer.screenshot(path=str(recipe_preview))
+                    await answer.get_by_role("button", name="0 × Apple").click()
+                    request_id, args = await dish_request(8, "plan_recipe_from_journal")
+                    assert args["counts_for_this_check"] == {"forage.8": 0}
+                    await deliver(id=request_id, result={"structuredContent": {"status": "unavailable"}})
+                    await answer.get_by_text("The earlier comparison is still shown.", exact=False).wait_for()
+                    await answer.get_by_role("button", name="Undo").click()
+                    await answer.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
+                    await page.evaluate("requests.splice(6)")
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**batch,
                         "name": "Other planet", "stock_comparison": {**preview, "role": {**role, "server": "other"}}}})
                     await frame.get_by_text("Couldn’t confirm the recipe and counts.", exact=False).wait_for()
