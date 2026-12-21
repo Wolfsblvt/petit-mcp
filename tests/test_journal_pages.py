@@ -237,14 +237,22 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(page["player_text"], card.text)
                 undo_key = {"entry_id": str(uuid4()), "planet": planet}
                 undo_page = await client.call_tool("remember_journal_page", {**page, **undo_key})
-                undone = await client.call_tool("forget_journal_page", {
-                    **undo_key, "expected_saved_at": undo_page.structuredContent["recorded_at"]})
+                undo = {**undo_key, "expected_saved_at": undo_page.structuredContent["recorded_at"],
+                        "undo_id": undo_page.structuredContent["undo_id"]}
+                undone = await client.call_tool("undo_journal_save", undo)
                 self.assertEqual(undone.structuredContent["status"], "removed")
                 self.assertTrue((await client.call_tool("open_journal_picture", undo_key)).isError)
+                replacement = await client.call_tool("remember_journal_page", {**page, **undo_key})
+                self.assertEqual((await client.call_tool("undo_journal_save", undo)).structuredContent["status"], "not_undoable")
+                self.assertTrue((await client.call_tool("search_journal_pages", undo_key)).structuredContent["pages"])
+                self.assertEqual((await client.call_tool("undo_journal_save", {**undo_key,
+                    "expected_saved_at": replacement.structuredContent["recorded_at"],
+                    "undo_id": replacement.structuredContent["undo_id"]})).structuredContent["status"], "removed")
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 retry = await client.call_tool("remember_journal_page", page)
                 self.assertEqual(retry.structuredContent["status"], "already_saved")
+                self.assertIsNone(retry.structuredContent["undo_id"])
                 self.assertTrue((await client.call_tool("remember_journal_page", {**page, "title": "Other"})).isError)
                 for other in (None, {**planet, "server": "hill"}, {**planet, "uid": "43"}):
                     query = {"planet": other}
@@ -275,13 +283,52 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 entry, = recalled.structuredContent["pages"]
                 self.assertEqual(entry["player_text"], page["player_text"])
                 self.assertEqual(entry["correction"], "It was the glare.")
-                stale = await client.call_tool("forget_journal_page", {
-                    **key, "expected_saved_at": receipt.structuredContent["recorded_at"]})
+                stale = await client.call_tool("undo_journal_save", {
+                    **key, "expected_saved_at": receipt.structuredContent["recorded_at"],
+                    "undo_id": receipt.structuredContent["undo_id"]})
                 self.assertEqual(stale.structuredContent["status"], "not_undoable")
                 deleted = await client.call_tool("forget_journal_page", key)
                 self.assertEqual(deleted.structuredContent["status"], "removed")
                 self.assertTrue((await client.call_tool("open_journal_picture", key)).isError)
                 self.assertEqual((await client.call_tool("search_journal_pages", key)).structuredContent["pages"], [])
+
+    def test_undo_receipt_cannot_delete_a_restored_copy_or_another_planet(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            book = Journal(root / "companion.sqlite3")
+            planet = PlanetRole(uid="42", server="fixture")
+            entry = uuid4()
+            save = pages.save(book, planet, entry, "River", "Bench", "Winter", None, PNG)
+            stamp = datetime.fromisoformat(save["recorded_at"])
+            undo_id = UUID(save["undo_id"])
+            pages.save(book, None, entry, "Other book", "Bench", "", None, PNG)
+            self.assertEqual(pages.undo_save(book, None, entry, undo_id, stamp)["status"], "not_undoable")
+            packet = root / "player.json"
+            transfer.export_player(root, packet)
+            restored = root / "restored"
+            transfer.restore_player(packet, restored)
+            copy = Journal(restored / "companion.sqlite3")
+            self.assertEqual(pages.undo_save(copy, planet, entry, undo_id, stamp)["status"], "not_undoable")
+            self.assertEqual(pages.open_picture(copy, planet, entry).to_image_content().data, PNG)
+            pages.set_recall(book, planet, entry, False)
+            pages.set_recall(book, planet, entry, True)
+            self.assertEqual(pages.undo_save(book, planet, entry, undo_id, stamp)["status"], "not_undoable")
+            self.assertEqual(pages.open_picture(book, planet, entry).to_image_content().data, PNG)
+
+    def test_existing_journal_pages_gain_no_undo_receipt(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            entry = uuid4()
+            original = pages.save(book, None, entry, "River", "Bench", "", None, PNG)
+            with book.open() as db:
+                db.execute("ALTER TABLE journal_pages DROP COLUMN undo_id")
+            self.assertEqual(pages.open_picture(book, None, entry).to_image_content().data, PNG)
+            retry = pages.save(book, None, entry, "River", "Bench", "", None, PNG)
+            self.assertEqual(retry["status"], "already_saved")
+            self.assertIsNone(retry["undo_id"])
+            self.assertEqual(pages.undo_save(book, None, entry, UUID(original["undo_id"]),
+                datetime.fromisoformat(original["recorded_at"]))["status"], "not_undoable")
+            self.assertEqual(pages.forget(book, None, entry)["status"], "removed")
 
     def test_picture_only_and_text_only_are_distinct_memories(self):
         with TemporaryDirectory() as state:

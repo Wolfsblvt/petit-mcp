@@ -76,49 +76,55 @@
       const open = byId("kept-open");
       const undo = byId("kept-undo");
       const args = keptTarget(receipt);
-      const place = receipt.scope === "personal" ? "Personal journal" : "Planet journal";
+      const place = receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope;
       const storage = receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion";
       const saved = receipt.status === "saved" ? "Kept in your journal." : "This page was already kept.";
-      const input = toolArguments?.entry_id === receipt.entry_id ? toolArguments : {};
-
       article.classList.remove("taken-back");
       byId("kept-book").textContent = place + " · " + storage;
       byId("kept-title").textContent = receipt.title?.trim() || "A page for your journal";
-      byId("kept-date").textContent = receipt.happened_at ? seenAt(receipt.happened_at) : "Saved " + seenAt(receipt.recorded_at);
-      showKeptVoices(input);
-      feedback.textContent = saved + (receipt.image_saved ? " Original picture saved with the page." : "");
+      byId("kept-date").textContent = (receipt.happened_at ? "Event " + seenAt(receipt.happened_at) + " · " : "")
+        + "Saved " + seenAt(receipt.recorded_at);
+      showKeptVoices(receipt);
+      feedback.textContent = saved + (receipt.image_saved ? " Original picture saved with the page." : " Text only.");
       open.hidden = !hostCapabilities.serverTools || !args;
-      undo.hidden = open.hidden || receipt.status !== "saved";
+      undo.hidden = open.hidden || receipt.status !== "saved" || typeof receipt.undo_id !== "string";
       byId("status").hidden = true;
       byId("card").hidden = false;
       article.hidden = false;
 
-      open.onclick = () => callCardTool("search_journal_pages", {...args, limit: 1}, data => {
-        const page = data?.scope === receipt.scope && data.pages?.find(row => row.entry_id === receipt.entry_id);
-        if (!page || Date.parse(page.recorded_at) !== Date.parse(receipt.recorded_at)) {
-          feedback.textContent = "This save could not be opened. Check your journal for the current page.";
-          return;
-        }
-        showKeptVoices(page);
-        feedback.textContent = page.image_format ? "Saved page opened. Ask in chat to see its original picture." : "Saved page opened.";
-      });
-      undo.onclick = () => callCardTool("forget_journal_page", {...args, expected_saved_at: receipt.recorded_at}, data => {
-        if (data?.status === "not_undoable") {
+      open.onclick = () => {
+        feedback.textContent = "Opening your saved page…";
+        callCardTool("search_journal_pages", {...args, limit: 1}, data => {
+          const page = data?.scope === receipt.scope && data.pages?.find(row => row.entry_id === receipt.entry_id);
+          if (!page || page.recorded_at !== receipt.recorded_at) {
+            feedback.textContent = "This save could not be opened. Check your journal for the current page.";
+            return;
+          }
+          showKeptVoices(page);
+          if (page.corrected_at) undo.hidden = true;
+          feedback.textContent = page.image_format ? "Saved page opened. Ask in chat to see its original picture." : "Saved page opened.";
+        });
+      };
+      undo.onclick = () => {
+        feedback.textContent = "Taking back this save…";
+        callCardTool("undo_journal_save", {...args, undo_id: receipt.undo_id, expected_saved_at: receipt.recorded_at}, data => {
+          if (data?.status === "not_undoable") {
+            undo.hidden = true;
+            feedback.textContent = "This save can no longer be undone. Check your journal for the current page.";
+            return;
+          }
+          if (data?.status !== "removed" || data.entry_id !== receipt.entry_id || data.scope !== receipt.scope) {
+            feedback.textContent = "Undo was not confirmed. Check your journal before trying again.";
+            return;
+          }
+          article.classList.add("taken-back");
+          byId("kept-title").textContent = "Save taken back.";
+          byId("kept-date").textContent = "";
+          showKeptVoices({});
+          feedback.textContent = "This page was removed from your journal. Your conversation stays here.";
+          open.hidden = true;
           undo.hidden = true;
-          feedback.textContent = "This save can no longer be undone. Check your journal for the current page.";
-          return;
-        }
-        if (data?.status !== "removed" || data.entry_id !== receipt.entry_id || data.scope !== receipt.scope) {
-          feedback.textContent = "Undo was not confirmed. Check your journal before trying again.";
-          return;
-        }
-        article.classList.add("taken-back");
-        byId("kept-title").textContent = "Save taken back.";
-        byId("kept-date").textContent = "";
-        showKeptVoices({});
-        feedback.textContent = "This page was removed from your journal. Your conversation stays here.";
-        open.hidden = true;
-        undo.hidden = true;
-      });
+        });
+      };
     }
     </script>

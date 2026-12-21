@@ -147,10 +147,16 @@ class Journal:
                         recorded_at TEXT NOT NULL, happened_at TEXT, title TEXT NOT NULL,
                         player_text TEXT NOT NULL, agent_note TEXT NOT NULL,
                         image BLOB, image_format TEXT, image_sha256 TEXT,
-                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL,
+                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL, undo_id TEXT,
                         PRIMARY KEY(scope,id)
                     );
                 """)
+                # Existing pages predate save receipts. They remain readable and explicitly forgettable.
+                if "undo_id" not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
+                    db.execute("BEGIN IMMEDIATE")
+                    if "undo_id" not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
+                        db.execute("ALTER TABLE journal_pages ADD COLUMN undo_id TEXT")
+                    db.commit()
                 yield db
         finally:
             db.close()

@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
@@ -18,7 +18,7 @@ CREATE_PAGES = """CREATE TABLE IF NOT EXISTS petit_journal_pages (
     issuer text NOT NULL, player text NOT NULL, scope text NOT NULL, entry_id text NOT NULL,
     request_hash text NOT NULL, recorded_at timestamptz NOT NULL, happened_at timestamptz,
     title text NOT NULL, player_text text NOT NULL, agent_note text NOT NULL,
-    image bytea, image_format text, image_sha256 text, correction text, corrected_at timestamptz,
+    image bytea, image_format text, image_sha256 text, correction text, corrected_at timestamptz, undo_id text,
     PRIMARY KEY (issuer,player,scope,entry_id))"""
 
 COLUMNS = """scope,entry_id,recorded_at,happened_at,title,player_text,agent_note,
@@ -62,21 +62,23 @@ def register(app: FastMCP, journal, player_subject) -> None:
         event = happened_at.isoformat() if happened_at else None
         fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest)
         key = (*player, pages.scope(planet), str(entry_id))
+        undo_id = str(uuid4())
         async with journal.connect() as conn:
             created = await conn.execute("""INSERT INTO petit_journal_pages
                 (issuer,player,scope,entry_id,request_hash,recorded_at,happened_at,title,player_text,
-                 agent_note,image,image_format,image_sha256)
-                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest))
-            result = await conn.execute("""SELECT request_hash,recorded_at FROM petit_journal_pages
+                 agent_note,image,image_format,image_sha256,undo_id)
+                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest, undo_id))
+            result = await conn.execute("""SELECT request_hash,recorded_at,player_text,agent_note,correction FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
             row = await result.fetchone()
             if not row or row["request_hash"] != fingerprint:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
-                "entry_id": str(entry_id), "recorded_at": row["recorded_at"].isoformat(), "happened_at": event,
+                "entry_id": str(entry_id), "recorded_at": row["recorded_at"].astimezone(UTC).isoformat(), "happened_at": event,
                 "image_saved": image is not None, "image_sha256": digest, "title": title, "recall": True,
-                "storage": "hosted_workspace"}
+                "storage": "hosted_workspace", "player_text": row["player_text"], "agent_note": row["agent_note"],
+                "correction": row["correction"], "undo_id": undo_id if created.rowcount else None}
 
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
     edit = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
@@ -151,15 +153,23 @@ def register(app: FastMCP, journal, player_subject) -> None:
                 "corrected_at": row["corrected_at"].isoformat()}
 
     @app.tool(annotations=edit)
-    async def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None,
-                                  expected_saved_at: AwareDatetime | None = None) -> dict[str, Any]:
-        """On explicit request remove one page and picture from this workspace. Other copies remain separate.
-        For Undo pass the receipt's recorded_at as expected_saved_at to preserve corrected and replaced pages."""
+    async def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
+        """On explicit request remove one page and picture from this workspace. Other copies remain separate."""
+        key = (*owner(write=True), pages.scope(planet), str(entry_id))
+        async with journal.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_journal_pages
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
+        return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
+
+    @app.tool(annotations=edit)
+    async def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDatetime,
+                                planet: PlanetRole | None = None) -> dict[str, Any]:
+        """On request undo a newly saved page using its original workspace save receipt and planet.
+        Never substitute forget_journal_page if this refuses an old, changed or copied page."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
             result = await conn.execute("""DELETE FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s
-                  AND (%s::timestamptz IS NULL OR (recorded_at=%s AND corrected_at IS NULL))""",
-                (*key, expected_saved_at, expected_saved_at))
-        status = "removed" if result.rowcount else "not_undoable" if expected_saved_at else "not_found"
-        return {"status": status, "entry_id": str(entry_id), "scope": pages.scope(planet)}
+                  AND undo_id=%s AND recorded_at=%s AND corrected_at IS NULL""",
+                (*key, str(undo_id), expected_saved_at))
+        return {"status": "removed" if result.rowcount else "not_undoable", "entry_id": str(entry_id), "scope": pages.scope(planet)}

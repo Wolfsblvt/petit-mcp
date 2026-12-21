@@ -174,12 +174,18 @@ def correct_journal_page(entry_id: UUID, player_correction: str, planet: PlanetR
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
-def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None,
-                        expected_saved_at: AwareDatetime | None = None) -> dict[str, Any]:
+def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
     """Only when asked to forget this specific page, remove it and its picture from this journal.
-    For Undo use the receipt's recorded_at as expected_saved_at. Undo preserves corrected and replaced pages.
     Earlier conversations, other pages and exported copies remain separate."""
-    return pages.forget(journal(), planet, entry_id, expected_saved_at=expected_saved_at)
+    return pages.forget(journal(), planet, entry_id)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDatetime,
+                      planet: PlanetRole | None = None) -> dict[str, Any]:
+    """On request undo a newly saved page using its original save receipt and planet.
+    Never substitute forget_journal_page if this refuses an old, changed or copied page."""
+    return pages.undo_save(journal(), planet, entry_id, undo_id, expected_saved_at)
 
 
 @mcp.tool(annotations=READ_SOURCE)

@@ -56,26 +56,31 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
     event = happened_at.isoformat() if happened_at else None
     request_hash = fingerprint(title, player_text, agent_note, event, digest)
     key = scope(planet), str(entry_id)
+    undo_id = str(uuid4()) if recall else None
     with book.open() as db:
         created = db.execute("""
             INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,
-                                      player_text,agent_note,image,image_format,image_sha256,recall)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
+                                      player_text,agent_note,image,image_format,image_sha256,recall,undo_id)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
         """, (*key, request_hash, datetime.now(UTC).isoformat(), event, title, player_text, agent_note,
-              image, kind, digest, recall)).rowcount
-        row = db.execute("SELECT request_hash,recorded_at,recall FROM journal_pages WHERE scope=? AND id=?", key).fetchone()
+              image, kind, digest, recall, undo_id)).rowcount
+        row = db.execute("""SELECT request_hash,recorded_at,recall,player_text,agent_note,correction
+            FROM journal_pages WHERE scope=? AND id=?""", key).fetchone()
         if row["request_hash"] != request_hash or bool(row["recall"]) != recall:
             raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
     return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
             "recorded_at": row["recorded_at"], "happened_at": event, "image_sha256": digest,
-            "image_saved": image is not None, "title": title, "recall": recall, "storage": "single_player_journal"}
+            "image_saved": image is not None, "title": title, "recall": recall, "storage": "single_player_journal",
+            "player_text": row["player_text"], "agent_note": row["agent_note"], "correction": row["correction"],
+            "undo_id": undo_id if created else None}
 
 
 def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled: bool) -> dict:
     """Only the local player can make a withheld page visible again."""
     with book.open() as db:
-        changed = db.execute("UPDATE journal_pages SET recall=? WHERE scope=? AND id=?",
-                             (enabled, scope(planet), str(entry_id))).rowcount
+        changed = db.execute("""UPDATE journal_pages SET recall=?,
+            undo_id=CASE WHEN recall=? THEN undo_id ELSE NULL END WHERE scope=? AND id=?""",
+                             (enabled, enabled, scope(planet), str(entry_id))).rowcount
         if not changed:
             raise ValueError("No such page in this journal.")
     return {"entry_id": str(entry_id), "scope": scope(planet), "recall": enabled}
@@ -162,16 +167,22 @@ def correct(book: Journal, planet: PlanetRole | None, entry_id: UUID, words: str
     return {"status": "corrected", "entry_id": str(entry_id), "scope": scope(planet), "corrected_at": now}
 
 
-def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,
-           expected_saved_at: datetime | None = None) -> dict:
-    """Undo only a still-visible, uncorrected page from the exact save receipt."""
-    stamp = expected_saved_at.isoformat() if expected_saved_at else None
+def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False) -> dict:
     with book.open() as db:
-        changed = db.execute("""DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)
-            AND (? IS NULL OR (utc_instant(recorded_at)=utc_instant(?) AND corrected_at IS NULL))""",
-                             (scope(planet), str(entry_id), local_player, stamp, stamp)).rowcount
-    status = "removed" if changed else "not_undoable" if expected_saved_at else "not_found"
-    return {"status": status, "entry_id": str(entry_id), "scope": scope(planet)}
+        changed = db.execute("DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
+                             (scope(planet), str(entry_id), local_player)).rowcount
+    return {"status": "removed" if changed else "not_found", "entry_id": str(entry_id), "scope": scope(planet)}
+
+
+def undo_save(book: Journal, planet: PlanetRole | None, entry_id: UUID, undo_id: UUID,
+              expected_saved_at: datetime) -> dict:
+    """Take back only the original, unchanged save in this journal."""
+    key = scope(planet), str(entry_id)
+    with book.open() as db:
+        changed = db.execute("""DELETE FROM journal_pages WHERE scope=? AND id=? AND recall=1
+            AND undo_id=? AND utc_instant(recorded_at)=utc_instant(?) AND corrected_at IS NULL""",
+            (*key, str(undo_id), expected_saved_at.isoformat())).rowcount
+    return {"status": "removed" if changed else "not_undoable", "entry_id": key[1], "scope": key[0]}
 
 
 class ArchivedPage(BaseModel):
@@ -196,6 +207,8 @@ def export_pages(db: sqlite3.Connection) -> list[dict]:
     for row in db.execute("SELECT * FROM journal_pages ORDER BY scope,id"):
         record = dict(row)
         record.pop("image_format")
+        # A portable copy preserves the page, never the source journal's Undo receipt.
+        record.pop("undo_id")
         record["recall"] = bool(row["recall"])
         if row["image"]:
             record["image"] = base64.b64encode(row["image"]).decode()

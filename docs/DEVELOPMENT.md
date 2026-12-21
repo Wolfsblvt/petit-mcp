@@ -42,6 +42,8 @@ Ask the assistant to “remember this” for a direct save. The `remember_journa
 
 Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` includes pictures and corrections (first supported in `petit-player-v16`). Restore into a fresh directory. Readings-only exports exclude the pages.
 
+The kept-page MCP App opens the saved text and correction through `search_journal_pages`. Its Undo action calls `undo_journal_save` with the newly saved page's `undo_id`, `recorded_at` and original journal scope. Retries have no new Undo receipt. A changed, removed or copied page cannot be taken back with an earlier receipt. The explicit `forget_journal_page` operation remains available when the player asks to remove a page.
+
 ### Keep several moments from the desktop album
 
 Select individual screenshot files, or an album folder containing the pictures you want to keep. The local command imports its immediate PNG and JPEG files, each as its own page. It keeps the original bytes and skips pictures already saved in the same journal. An unreadable file is reported beside the successful saves. Retrying the selection preserves existing pages and their visibility.
