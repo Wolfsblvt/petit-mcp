@@ -382,8 +382,8 @@ struct HomeShopView: View {
         .id(sample != nil)
         .navigationTitle("Home crop bids")
         .accessibilityIdentifier("home-crop-bids")
+        .toolbar { if sample == nil, let screenshots { screenshots } }
         .toolbar {
-            if sample == nil, let screenshots { screenshots }
             ToolbarItemGroup(placement: .keyboard) {
                 if editingQuantity {
                     Spacer()
