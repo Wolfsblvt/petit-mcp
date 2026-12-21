@@ -31,6 +31,7 @@ HOST = "com.wolfsblvt.petit_planet"
 SOURCE = "HoYoLAB Planet Card"
 READER_END = "\nreturn JSON.stringify(await readDisplayedCard(expectedRole));"
 MAX_MESSAGE = 1024 * 1024
+RELAY_WAIT_SECONDS = 75
 REQUESTS = {b"planet_card\n": "planet_card", b"market\n": "market", b"web_check_in\n": "web_check_in"}
 READ_FAILURES = {
     "browser_in_use": "browser_in_use",
@@ -362,7 +363,8 @@ def main() -> None:
         elif args.command == "request":
             if not args.state.is_dir():
                 raise ValueError("Choose the existing private Chrome collector directory.")
-            result = asyncio.run(request_collection(args.state.resolve(), args.source))
+            # The MCP can answer sooner. The operating relay still needs the eventual receipt to transfer it.
+            result = asyncio.run(request_collection(args.state.resolve(), args.source, wait_seconds=RELAY_WAIT_SECONDS))
             status = result["status"]
             print(json.dumps({"source": args.source, "status": status}))
             if status not in {"refreshed", "partial"}:

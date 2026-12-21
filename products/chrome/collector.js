@@ -3,8 +3,9 @@ importScripts("read-planet-card.js", "read-market.js");
 const cardPage = "https://act.hoyolab.com/app/hyg-game-record/index.html";
 const nativeHost = "com.wolfsblvt.petit_planet";
 const alarmName = "read-planet-card";
+const tabWaitMs = 24000;
+const injectionWaitMs = 6500;
 const pending = new Map();
-let queued = Promise.resolve();
 let refreshPort;
 
 function isPage(value, expected) {
@@ -17,23 +18,39 @@ function isPage(value, expected) {
     }
 }
 
+async function injectBefore(deadline, request) {
+    let timer;
+    try {
+        return await Promise.race([
+            chrome.scripting.executeScript(request),
+            new Promise(resolve => {
+                timer = setTimeout(() => resolve([]), Math.min(injectionWaitMs, Math.max(0, deadline - Date.now())));
+            })
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function readTab(page, reader, args, retry, findLogin) {
     const tab = await chrome.tabs.create({url: page, active: false});
+    const deadline = Date.now() + tabWaitMs;
     let handedOver = tab.active;
     const activated = ({tabId}) => {
         if (tabId === tab.id) handedOver = true;
     };
     chrome.tabs.onActivated.addListener(activated);
     try {
-        for (let attempt = 0; attempt < 30; attempt++) {
+        while (Date.now() < deadline) {
             const current = await chrome.tabs.get(tab.id);
             if (handedOver || current.active) return {status: "browser_in_use"};
             if (isPage(current.url, page)) {
                 if (current.status === "complete") {
-                    const [injection] = await chrome.scripting.executeScript({
+                    const [injection] = await injectBefore(deadline, {
                         target: {tabId: tab.id}, func: reader, args
                     });
                     if (handedOver || (await chrome.tabs.get(tab.id)).active) return {status: "browser_in_use"};
+                    if (!injection) return {status: "no_complete_observation"};
                     const result = injection?.result;
                     if (result && !retry.includes(result.status)) return result;
                 }
@@ -45,7 +62,7 @@ async function readTab(page, reader, args, retry, findLogin) {
         const current = await chrome.tabs.get(tab.id);
         if (handedOver || current.active) return {status: "browser_in_use"};
         if (!findLogin || !isPage(current.url, page)) return {status: "no_complete_observation"};
-        const [check] = await chrome.scripting.executeScript({
+        const [check] = await injectBefore(Date.now() + injectionWaitMs, {
             target: {tabId: tab.id},
             func: () => [...document.querySelectorAll("button, a")].some(element =>
                 element.getClientRects().length && element.textContent.trim() === "Log In")
@@ -96,42 +113,49 @@ async function observe(operation, page, reader, args, retry = [], findLogin = fa
     return (await chrome.runtime.sendNativeMessage(nativeHost, {operation, result}))?.status ?? "browser_unavailable";
 }
 
-async function collect(source) {
-    const settings = await chrome.runtime.sendNativeMessage(nativeHost, {operation: "role"});
+async function collect(source, settings) {
+    settings ??= await chrome.runtime.sendNativeMessage(nativeHost, {operation: "role"});
     if (settings?.status !== "ready") return settings?.status ?? "browser_unavailable";
-    const statuses = [];
-    if (source !== "market") {
-        const cardStatus = await observe("record", cardPage, readDisplayedCard,
+    if (source === "all") {
+        const sources = [settings.check_in ? "web_check_in" : "planet_card"];
+        if (settings.market) sources.push("market");
+        const statuses = await Promise.all(sources.map(name => readSource(name, settings)));
+        return statuses.find(status => status !== "refreshed") ?? "refreshed";
+    }
+    if (source === "planet_card") {
+        return observe("record", cardPage, readDisplayedCard,
             [settings.role], ["no_card", "no_region"], true);
-        statuses.push(cardStatus);
-        if (source !== "planet_card" && settings.check_in) {
-            if (cardStatus === "refreshed") {
-                const {page, info, event} = settings.check_in;
-                statuses.push(await observe("record_check_in", page, readCheckIn, [page, info, event]));
-            } else {
-                await chrome.runtime.sendNativeMessage(nativeHost, {
-                    operation: "record_check_in", result: {status: "planet_card_unverified"}
-                });
-            }
-        }
     }
-    if ((source === "all" || source === "market") && settings.market && !statuses.includes("browser_in_use")) {
+    if (source === "market" && settings.market) {
         const {page, api} = settings.market;
-        statuses.push(await observe("record_market", page, readStarmigo, [page, api]));
+        return observe("record_market", page, readStarmigo, [page, api]);
     }
-    return statuses.find(status => status !== "refreshed") ?? "refreshed";
+    if (source === "web_check_in" && settings.check_in) {
+        const cardStatus = await readSource("planet_card", settings);
+        if (cardStatus !== "refreshed") {
+            await chrome.runtime.sendNativeMessage(nativeHost, {
+                operation: "record_check_in", result: {status: "planet_card_unverified"}
+            });
+            return cardStatus;
+        }
+        const {page, info, event} = settings.check_in;
+        return observe("record_check_in", page, readCheckIn, [page, info, event]);
+    }
+    return "browser_unavailable";
 }
 
-function refresh(source = "all") {
+function readSource(source, settings) {
     if (pending.has(source)) return pending.get(source);
-    const task = queued.then(() => collect(source)).catch(() => "browser_unavailable").then(async status => {
-        const badge = status === "refreshed" ? "" : status === "regular_chrome_sign_in_required" ? "Sign" : "!";
-        await chrome.action.setBadgeText({text: badge});
-        await chrome.action.setTitle({title: badge ? "Dear Little Planet · " + status.replaceAll("_", " ") : "Read game data"});
-    }).finally(() => { pending.delete(source); });
-    queued = task.catch(() => {});
+    const task = collect(source, settings).catch(() => "browser_unavailable").finally(() => { pending.delete(source); });
     pending.set(source, task);
     return task;
+}
+
+async function refresh(source = "all") {
+    const status = await readSource(source);
+    const badge = status === "refreshed" ? "" : status === "regular_chrome_sign_in_required" ? "Sign" : "!";
+    await chrome.action.setBadgeText({text: badge});
+    await chrome.action.setTitle({title: badge ? "Dear Little Planet · " + status.replaceAll("_", " ") : "Read game data"});
 }
 
 function connectRefresh() {

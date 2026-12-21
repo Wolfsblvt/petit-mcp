@@ -18,11 +18,12 @@ const market = {
 };
 
 async function fixture({allowRole = true, adopt = false, includeCheckIn = false, includeMarket = false,
-                        cardStatus = "refreshed", requested = []} = {}) {
+                        cardStatus = "refreshed", cardDelay = 0, stallCard = false, requested = []} = {}) {
     const calls = [];
     const actions = {};
-    let active = false;
-    let openedPage;
+    const tabs = new Map();
+    const activated = new Set();
+    let nextTab = 7;
     let sandbox;
     const event = name => ({
         addListener(callback) { actions[name] = callback; },
@@ -30,26 +31,34 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     });
     const chrome = {
         tabs: {
-            onActivated: event("activated"),
+            onActivated: {
+                addListener(callback) { activated.add(callback); },
+                removeListener(callback) { activated.delete(callback); }
+            },
             async create(options) {
                 calls.push(["open", options.url, options.active]);
-                openedPage = options.url;
-                return {id: 7, active: false};
+                const tab = {id: nextTab++, active: false, url: options.url, status: "complete"};
+                tabs.set(tab.id, tab);
+                return tab;
             },
-            async get() { return {id: 7, active, url: openedPage, status: "complete"}; },
-            async remove(id) { calls.push(["close", id]); }
+            async get(id) { return tabs.get(id); },
+            async remove(id) { calls.push(["close", id]); tabs.delete(id); }
         },
         scripting: {
             async executeScript(options) {
+                const tab = tabs.get(options.target.tabId);
+                const openedPage = tab.url;
                 if (openedPage === checkIn.page || openedPage === market.page) {
                     sandbox.location = new URL(openedPage);
                     return [{result: await options.func(...options.args)}];
                 }
                 calls.push(["read", options.target.tabId, options.args[0].uid]);
                 if (adopt) {
-                    active = true;
-                    actions.activated({tabId: 7});
+                    tab.active = true;
+                    for (const listener of activated) listener({tabId: tab.id});
                 }
+                if (stallCard) await new Promise(() => {});
+                if (cardDelay) await new Promise(resolve => setTimeout(resolve, cardDelay));
                 return [{result: {status: "ok", reading: {role}}}];
             }
         },
@@ -88,7 +97,8 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
         }
     };
     sandbox = {
-        chrome, URL, URLSearchParams, AbortSignal, setTimeout, importScripts() {}, readDisplayedCard() {},
+        chrome, URL, URLSearchParams, AbortSignal, clearTimeout, importScripts() {}, readDisplayedCard() {},
+        setTimeout: stallCard ? ((callback, ms) => setTimeout(callback, Math.min(ms, 20))) : setTimeout,
         async fetch(url, options) {
             calls.push(["fetch", url, options.method, options.redirect]);
             if (url === market.api + "/shop/home") {
@@ -131,6 +141,17 @@ test("the socket request refreshes only the requested source and shares simultan
     assert.equal(calls.filter(call => call[0] === "record_market").length, 1);
 });
 
+test("a slow Card cannot delay an independently requested market reading", async () => {
+    const calls = await fixture({includeMarket: true, cardDelay: 40, requested: ["planet_card", "market"]});
+    const records = calls.filter(([operation]) => operation === "record" || operation === "record_market");
+    assert.deepEqual(records.map(([operation]) => operation), ["record_market", "record"]);
+});
+
+test("a stalled Card injection records a failure and closes its inactive tab", async () => {
+    const calls = await fixture({stallCard: true, requested: ["planet_card"]});
+    assert.deepEqual(calls.slice(-2), [["close", 7], ["record", "no_complete_observation"]]);
+});
+
 test("Starmigo keeps the home quote and the available board when the other board fails", async () => {
     const calls = await fixture({includeMarket: true, cardStatus: "different_planet"});
     const marketFetches = calls.filter(call => call[0] === "fetch");
@@ -150,7 +171,7 @@ test("the verified Card gates a check-in status read and only the reward fields 
     assert.deepEqual(calls.slice(-4), [
         ["open", checkIn.page, false],
         ["fetch", checkIn.info + "?act_id=fixture&lang=en-us", "GET", "error"],
-        ["close", 7],
+        ["close", 8],
         ["record_check_in", {status: "ok", checked_in: false, days_claimed: 0}]
     ]);
     const differentPlanet = await fixture({includeCheckIn: true, cardStatus: "different_planet"});
