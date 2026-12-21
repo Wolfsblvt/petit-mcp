@@ -15,6 +15,18 @@ FIRST_VISIT = "Look for one activity on two task boards."
 Board = Literal["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]
 BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
                "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}
+NEIGHBOR_TASK_FOLLOW_UP = {
+    "give gifts to neighbors": {
+        "tool": "plan_neighbor_gift_round",
+        "guidance": "Use the selected planet and the player's day or round start as gifted_since to skip reported gifts. "
+                    "Confirm the current counter in game.",
+    },
+    "chat with neighbors": {
+        "tool": "plan_neighbor_round",
+        "guidance": "Use the selected planet to find whom to visit. "
+                    "Ask which chats counted on the current board before treating them as done.",
+    },
+}
 
 
 class VisibleTask(BaseModel):
@@ -233,6 +245,8 @@ async def plan(report: Checklist, language, *, now: datetime | None = None):
         else:
             group = groups.setdefault(objective or (board, title), {"action": entry["action"], "tasks": []})
             group["tasks"].append(entry)
+            if follow_up := NEIGHBOR_TASK_FOLLOW_UP.get(objective):
+                group["follow_up"] = follow_up
     activities = sorted(groups.values(), key=lambda group: -len(group["tasks"]))
     result = {**reference, "activities": activities, "reported_done": completed, **evidence,
               "unresolved": unresolved, "coverage": "Current session only. Tasks and completion come from the player. "
@@ -249,13 +263,20 @@ async def include(suggestions, report: Checklist, language):
     source = "screenshot checklist" if report.source == "screenshot" else "player checklist"
     evidence = report.evidence_note()
     recheck = set(result.get("recheck_indices", ()))
+    pending = next((task for i, task in enumerate(report.tasks)
+                    if i not in recheck and report.completion(task) is False), None)
     if recheck and any(report.completion(report.tasks[i]) is not None for i in recheck):
         suggestions.append({"action": "Check which screenshot tasks are still open." if report.source == "screenshot"
                             else "Check which saved tasks are still open.",
                             "reason": "Confirm today’s task board before choosing an activity." + evidence,
                             "source": source})
+    elif pending is None and (unknown := next((task for task in report.tasks if report.completion(task) is None), None)):
+        board = BOARD_NAMES[unknown.board]
+        where = f"{board} · Set {unknown.set_number}" if unknown.set_number else board
+        suggestions.append({"action": f"Check whether “{unknown.title}” is complete.",
+                            "reason": f"The screenshot didn’t establish completion. Check {where} in game.",
+                            "source": source})
     if result["status"] != "ok":
-        pending = next((task for i, task in enumerate(report.tasks) if i not in recheck and report.completion(task) is False), None)
         if pending:
             board = BOARD_NAMES[pending.board]
             where = f"{board} · Set {pending.set_number}" if pending.set_number else board
@@ -274,8 +295,11 @@ async def include(suggestions, report: Checklist, language):
                   if len(first["tasks"]) > 1 else "This is the first open task you reported with a confirmed objective.")
         if any(report.tasks[i].confirmed_at for task in first["tasks"] for i in task["report_indices"]):
             reason += " Includes counters you rechecked in game."
-        suggestions.insert(0, {"action": first["action"], "reason": reason + evidence, "source": source + " and Miracle Parade",
-                               "daily_tasks": first["tasks"]})
+        suggestion = {"action": first["action"], "reason": reason + evidence, "source": source + " and Miracle Parade",
+                      "daily_tasks": first["tasks"]}
+        if follow_up := first.get("follow_up"):
+            suggestion["follow_up"] = follow_up
+        suggestions.insert(0, suggestion)
     elif pending := next((r for r in result.get("unresolved", [])
                           if r["done"] is False and r["status"] != "needs_confirmation"), None):
         if pending["status"] == "choose_set":

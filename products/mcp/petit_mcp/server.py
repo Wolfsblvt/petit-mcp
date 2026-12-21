@@ -386,14 +386,17 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
 
 @mcp.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0,
-                           days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
+                           days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None,
+                           reward: Name | None = None) -> dict[str, Any]:
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
-    reward, use a player count, live status or a dated same-month browser estimate, in that order.
+    reward, use a player count, live status or a dated same-month browser estimate, in that order. Pass an exact
+    reward name to find the first matching reward still ahead. With no count, give only its first calendar position.
     Refresh web_check_in first for current status. Use the dated browser reading to answer as of that observation
     when only the browser collector is connected. Never claims rewards."""
     book = journal()
     browser = saved_check_in(book)
-    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
+    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser,
+                                      reward=reward)
     overview["last_browser_reading"] = browser
     overview["web_check_in_refresh_available"] = collector_refresh_available(book.path.parent)
     if overview["today"] is None:
@@ -493,7 +496,7 @@ async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDate
     """Compare a cooking book screenshot or a written list. Map each readable label to learned, locked or unknown.
     Give the screenshot capture time when known. Do not treat omitted cards, unreadable labels or unverified dimming
     as locked. Use returned recipe slugs with plan_recipe or plan_recipe_from_journal for published unlock and ingredient clues.
-    Set include_unlocks to show listed Chef Levels and cookware for the locked recipes. These are catalogue clues.
+    Set include_unlocks for listed Chef Levels, cookware, appliance Memos and named Secret Recipe teachers.
     Save confirmed learned entries only on request with record_collection_page, category dishes and state discovered."""
     return {**await recipes.compare_book(marks, language, include_unlocks=include_unlocks),
             "report_observed_at": observed_at.isoformat() if observed_at else None}
@@ -521,22 +524,30 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict[str, Any]:
+async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
+                              bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
     """Look up birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available. Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
     Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
-    unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal."""
-    return await neighbors.visit(slug, language, candidates)
+    unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal.
+    Pass bond_level only from the player or their screenshot to look up the published requirement for the next level."""
+    plan = await neighbors.visit(slug, language, candidates)
+    if bond_level is not None and plan["status"] == "ok" and not sample_active.get():
+        if neighbor_id := plan["neighbor"].get("id"):
+            plan["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, bond_level, language)
+    return plan
 
 
 @mcp.tool(title="Compare gifts for a Neighbor", annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
 async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | None = None,
-                                        language: Language = "eng") -> dict[str, Any]:
+                                        language: Language = "eng",
+                                        bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
     """Open an interactive gift comparison for a named Neighbor. Use catalogue slugs and public item IDs.
     The reference reactions and dated hints are the same as plan_neighbor_visit. Unknown reactions stay unknown;
     the comparison does not read or change the player's bag or record a visit. Keep the chat acknowledgement brief.
-    For a follow-up that changes the candidate list, call this card again with the same Neighbor and the updated IDs."""
-    return await plan_neighbor_visit(slug, candidates, language)
+    If the player supplied their Bond level, include it to show the next listed requirement on the card.
+    For a follow-up that changes the candidate list, keep the same Neighbor and reported Bond level unless corrected."""
+    return await plan_neighbor_visit(slug, candidates, language, bond_level)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -612,10 +623,12 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
                                           include_cooking: bool = False,
                                           cooking_offset: Annotated[int, Field(ge=0)] = 0,
-                                          learned_only: bool = False) -> dict[str, Any]:
+                                          learned_only: bool = False,
+                                          gift_effect: Name | None = None) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
+    Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
     Use cooking_offset with the returned next_offset and keep the cooking options unchanged.
     Pass one chosen recipe slug to plan_recipe_from_journal with find_stops for missing ingredients.
@@ -623,10 +636,10 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     book = journal()
     records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
     result = await neighbors.gift_from_records(slug, language, records, gift_times)
-    if (include_cooking or learned_only) and result["status"] == "ok":
+    if (include_cooking or learned_only or gift_effect is not None) and result["status"] == "ok":
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
             book.recipe_collection_states(uid, server), records, gift_times, language, cooking_offset,
-            learned_only=learned_only)
+            learned_only=learned_only, gift_effect=gift_effect)
     return result
 
 
@@ -644,7 +657,9 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
                       language: Language = "eng", counts: dict[ItemId, ItemCount] | None = None) -> dict:
-    """Plan a recipe. With counts by catalogue item ID, also show how many crafts these stacks cover."""
+    """Plan a recipe. Use cookware_unlock to guide a player who still needs the listed appliance.
+    Look up its memo_query with plan_memo for in-game details. With counts by catalogue item ID,
+    also show how many crafts these stacks cover."""
     plan = await recipes.plan(slug, crafts, language)
     if counts is not None and plan["status"] == "ok":
         plan["stock_comparison"] = {"source": "caller-supplied counts",
@@ -720,13 +735,15 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
                                 ingredient_id: recipes.IngredientId | None = None,
-                                category: recipes.DishCategory | None = None) -> dict[str, Any]:
+                                category: recipes.DishCategory | None = None,
+                                meal_effect: Name | None = None) -> dict[str, Any]:
     """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
-    or by a forage ingredient ID. An unrecorded dish may already be known in game.
+    by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
+    An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
     Check ingredient labels against plan_recipe before assuming a grade fits."""
     states = journal().recipe_collection_states(uid, server)
     return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category)
+                                   category=category, meal_effect=meal_effect)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -735,17 +752,18 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                   ingredient_id: recipes.IngredientId | None = None,
                                   category: recipes.DishCategory | None = None,
-                                  learned_only: bool = False) -> dict[str, Any]:
+                                  learned_only: bool = False, meal_effect: Name | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only when asked for recipes already marked discovered in this planet's journal.
-    Optionally filter by category or a forage ingredient ID. Follow next_offset with the same filters. For several dishes at once,
+    Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
+    A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
     book = journal()
     return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, reports=visits.GiftReports(book.gift_times(uid, server)),
-                                   learned_only=learned_only)
+                                   learned_only=learned_only, meal_effect=meal_effect)
 
 
 @mcp.tool(annotations=READ_SOURCE)

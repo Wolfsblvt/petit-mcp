@@ -91,9 +91,9 @@
       for (const name of new Set((calendar ?? []).map(item => item.name))) {
         rewardField.add(new Option(name, name));
       }
-      if (preserved && Array.from(rewardField.options).some(option => option.value === preserved.reward)) {
-        rewardField.value = preserved.reward;
-      }
+      const requestedReward = preserved?.reward ?? report.reward_target?.name ?? "";
+      const choice = Array.from(rewardField.options).find(option => option.value.toLowerCase() === requestedReward.toLowerCase());
+      if (choice) rewardField.value = choice.value;
       const refresh = byId("check-in-refresh");
       refresh.replaceChildren();
       if (hostCapabilities.serverTools && report.web_check_in_refresh_available === true) {
