@@ -409,7 +409,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Almanac"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
-        openAlmanacRecipeGuide(in: app)
+        openAlmanacGuide("Recipe guide", in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
@@ -562,21 +562,21 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Almanac", in: app)
-        openAlmanacRecipeGuide(in: app)
+        openAlmanacGuide("Recipe guide", in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
-    private func openAlmanacRecipeGuide(in app: XCUIApplication) {
+    private func openAlmanacGuide(_ name: String, in app: XCUIApplication) {
         let phoneAlmanac = app.collectionViews["phone-almanac"]
         // The wider book keeps its guide links in the main list.
         if UIDevice.current.userInterfaceIdiom == .phone,
            phoneAlmanac.waitForExistence(timeout: 5) {
-            let recipe = phoneAlmanac.buttons["Recipe guide"]
-            XCTAssertTrue(recipe.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertTrue(recipe.isHittable, app.debugDescription)
-            recipe.tap()
+            let guide = phoneAlmanac.buttons[name]
+            XCTAssertTrue(guide.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(guide.isHittable, app.debugDescription)
+            guide.tap()
         } else {
-            openJournalRow("Recipe guide", in: app)
+            openJournalRow(name, in: app)
         }
     }
 
@@ -1737,7 +1737,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Almanac", in: app)
-        openAlmanacRecipeGuide(in: app)
+        openAlmanacGuide("Recipe guide", in: app)
         openJournalRow("Pass the Bowl", in: app)
         func enter(_ value: String, in identifier: String) {
             let field = app.descendants(matching: .any)[identifier].firstMatch
@@ -3383,9 +3383,13 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
-        openJournalRow("Neighbor gift guide", in: app)
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Neighbor gift guide", in: app)
         let name = app.textFields["Neighbor name"]
         guard name.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let clue = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "May like · white")).firstMatch
