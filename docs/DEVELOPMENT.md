@@ -211,17 +211,19 @@ The private market path has now also been exercised with a signed-in global acco
 
 Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
 
+The Linux Chrome and Windows Edge/Chrome collectors use the browser's session restoration to retain session-only cookies inside a dedicated Default profile across separate visits. Under the collector's exclusive profile reservation and browser-lock check, they retire the previous visit's disposable tab-navigation files before opening a new browser. This preserves fresh-page navigation without replaying old pages before the request guards are installed. Browser cookie protection and provider expiry remain in force. Other browser channels currently use their ordinary profile startup behavior. Signing in again can be necessary if the provider invalidates the session.
+
 #### Sign in or reconnect the collector
 
-On Linux with Google Chrome, finish any active collector run, then open the official pages in regular Chrome with the collector’s dedicated profile.
+Finish any active collector run, then open the official pages in a regular browser with the collector’s dedicated profile.
 
 ```bash
 petit-connect --all --state-dir PATH --sign-in-browser /usr/bin/google-chrome
 ```
 
-Use the installed Chrome executable’s absolute path if it differs. `--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When several sources on one collector report sign-in required, `get_connection_status` and `petit-connect --status` include `reconnect_actions` with the combined route and the sources that reported it. When each affected page shows your data, close the collector’s Chrome window.
+Use the installed Chrome executable’s absolute path if it differs. On Windows, pass the absolute path to the installed `msedge.exe`, or add `--channel chrome` and pass the path to `chrome.exe` if the collector uses Chrome. Use the same browser channel as the scheduled collector. Both managed routes reserve the dedicated profile until the browser closes. [Chromium’s user data directory documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md)
 
-The interactive collector command `petit-connect --all --state-dir PATH` opens Starmigo and Planet Card in sequence and saves what it reads. If the sign-in provider rejects that window and you cannot use the Linux Chrome command, close the active collector window and open the affected official page in the same installed browser with `--user-data-dir` pointing to the collector’s existing `PATH/browser` folder. [Google’s supported-browser guidance](https://support.google.com/accounts/answer/7675428?hl=en)
+`--all` in this sign-in command opens Starmigo, Planet Card and web check-in. Omit `--all` to open only Starmigo, or replace it with `--planet-card` or `--web-check-in`. Starmigo and HoYoLAB can require separate sign-ins. When several sources on one collector report sign-in required, `get_connection_status` and `petit-connect --status` include `reconnect_actions` with the combined route and the sources that reported it. When each affected page shows your data, close the collector browser window.
 
 After regular browser sign-in, run `petit-connect --refresh --all --state-dir PATH` for Starmigo and Planet Card, and `petit-connect --refresh --web-check-in --state-dir PATH` for web check-in. The scheduled collector can do both, including transfer when the MCP runs separately. Use `petit-connect --status --state-dir PATH` to check the observation time for each affected source. On a separate MCP, confirm the new dates with `get_connection_status` after transfer.
 

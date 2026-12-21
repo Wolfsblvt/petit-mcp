@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from contextlib import asynccontextmanager, contextmanager
+import errno
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,10 @@ try:
     import fcntl
 except ImportError:
     fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 from .market import MARKET_PAGE, observation, response_kind
 from .card import CARD_PAGE, CardVisit, card_request
@@ -63,16 +68,21 @@ def save(path: Path, payload: dict) -> None:
 
 @contextmanager
 def reserve_browser_profile(directory: Path):
-    """Keep regular Chrome and automated visits from launching against the same profile."""
-    if fcntl is None:
-        # The ordinary Chrome reconnect launcher only runs on Linux.
+    """Keep managed sign-in and automated visits from launching against the same profile."""
+    if fcntl is None and msvcrt is None:
         yield
         return
     with (directory / "browser-profile.lock").open("a+b") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+            raise
         yield
 
 
@@ -81,12 +91,13 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
     """Open the collector's dedicated profile with the browser's normal credential protection."""
     from playwright.async_api import Error
 
-    with reserve_browser_profile(directory):
+    profile = directory / "browser"
+    options = dict(channel=channel, headless=headless, accept_downloads=False, chromium_sandbox=True,
+                   service_workers="block" if block_workers else "allow",
+                   ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+    with reserve_browser_profile(directory), collector_launch_args(profile, channel) as args:
         try:
-            context = await driver.chromium.launch_persistent_context(
-                str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
-                args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
-                ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+            context = await driver.chromium.launch_persistent_context(str(profile), args=args, **options)
         except Error as error:
             # Chromium 21 means PROFILE_IN_USE and 24 means an existing browser received the launch.
             if any(f"<process did exit: exitCode={code}," in str(error) for code in (21, 24)):
@@ -99,8 +110,51 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
             await context.close()
 
 
+def supports_session_restore(channel: str) -> bool:
+    return (sys.platform.startswith("linux") and channel == "chrome") or (
+        sys.platform == "win32" and channel in {"chrome", "msedge"})
+
+
+@contextmanager
+def collector_launch_args(profile: Path, channel: str):
+    """Retain the dedicated profile's browser session while opening only the current visit."""
+    args = ["--disable-sync"]
+    if not supports_session_restore(channel):
+        yield args
+        return
+
+    # Chrome independently restores session cookies and its saved tab session. The collector's
+    # disposable navigation files must be retired while the dedicated profile is reserved and closed.
+    sessions = profile / "Default" / "Sessions"
+    if any(path.is_symlink() or path.is_junction() for path in (profile, sessions.parent, sessions)):
+        raise CollectorBrowserError("browser_unavailable", "Use the dedicated collector browser profile without symlinks or junctions.")
+    require_available_chrome_profile(profile)
+    profile.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="retired-tabs-", dir=profile) as temporary:
+        previous = Path(temporary) / "Sessions"
+        if sessions.is_dir():
+            sessions.rename(previous)
+        try:
+            yield [*args, "--profile-directory=Default", "--restore-last-session"]
+        except BaseException:
+            if previous.exists() and not sessions.exists():
+                previous.rename(sessions)
+            raise
+
+
 def require_available_chrome_profile(profile: Path) -> None:
     """Leave lock cleanup to Chrome and never open sign-in in another running collector."""
+    if sys.platform == "win32":
+        try:
+            # Chromium denies write access to this file while its profile process is running.
+            # Request access without reading, writing or removing the browser-owned lock.
+            with (profile / "lockfile").open("r+b"):
+                pass
+        except FileNotFoundError:
+            pass
+        except PermissionError:
+            raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.") from None
+        return
     try:
         lock = str((profile / "SingletonLock").readlink())
     except FileNotFoundError:
@@ -116,25 +170,21 @@ def require_available_chrome_profile(profile: Path) -> None:
     raise CollectorBrowserError("profile_in_use", "Close the collector browser or let the current refresh finish.")
 
 
-def sign_in_browser(directory: Path, executable: Path, pages: list[str]) -> None:
-    """Open ordinary Chrome for a player-controlled sign-in and wait for it to close."""
+def sign_in_browser(directory: Path, executable: Path, pages: list[str], *, channel: str) -> None:
+    """Open the ordinary browser for player-controlled sign-in and wait for it to close."""
     if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
-        raise CollectorBrowserError("browser_unavailable", "Supply the absolute path to the installed Chrome executable.")
+        raise CollectorBrowserError("browser_unavailable", "Supply the absolute path to the installed browser executable.")
     profile = directory / "browser"
-    if profile.is_symlink():
-        raise CollectorBrowserError("browser_unavailable", "Use the collector's own browser folder, without a symlink.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    profile.mkdir(mode=0o700, exist_ok=True)
-    with reserve_browser_profile(directory):
-        require_available_chrome_profile(profile)
-        print("Sign in on the official pages. Close this Chrome window when those pages show your data.", flush=True)
+    with reserve_browser_profile(directory), collector_launch_args(profile, channel) as args:
+        print("Sign in on the official pages. Close the collector browser when those pages show your data.", flush=True)
         result = subprocess.run(
-            [str(executable), f"--user-data-dir={profile}", "--disable-sync", "--no-first-run",
+            [str(executable), f"--user-data-dir={profile}", *args, "--no-first-run",
              "--new-window", *pages],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
         )
         if result.returncode:
-            raise CollectorBrowserError("browser_unavailable", "Chrome closed unsuccessfully. Check the browser before retrying.")
+            raise CollectorBrowserError("browser_unavailable", "The collector browser closed unsuccessfully. Check it before retrying.")
         require_available_chrome_profile(profile)
 
 
@@ -368,21 +418,25 @@ def main():
     parser.add_argument("--interval-minutes", type=int, help="With --refresh or --notify-watches, repeat after this many minutes until stopped")
     parser.add_argument("--notify-watches", action="store_true",
                         help="Send matching market watches to your configured ntfy topic. Alone, check saved prices once.")
-    parser.add_argument("--sign-in-browser", type=Path, metavar="CHROME",
-                        help="On Linux, open ordinary Chrome at this absolute path for sign-in, then wait for it to close")
+    parser.add_argument("--sign-in-browser", type=Path, metavar="BROWSER",
+                        help="Open Chrome on Linux or Edge/Chrome on Windows at this absolute path for sign-in")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--status", action="store_true", help="Show what this collector saved and when, without opening a browser")
     sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
     sources.add_argument("--all", action="store_true",
                          help="Read the shop and Planet Card in sequence. With --sign-in-browser, open the shop, Planet Card and web check-in for sign-in.")
     sources.add_argument("--web-check-in", action="store_true",
-                         help="Select the web check-in page. Reads check-in status unless opening Chrome for sign-in.")
+                        help="Select the web check-in page. Reads check-in status unless opening the browser for sign-in.")
     args = parser.parse_args()
     if args.sign_in_browser is not None:
-        if not sys.platform.startswith("linux") or args.channel != "chrome":
-            parser.error("--sign-in-browser requires Google Chrome on Linux")
+        if not supports_session_restore(args.channel):
+            parser.error("--sign-in-browser requires Chrome on Linux or Edge/Chrome on Windows")
+        if sys.platform == "win32":
+            expected = "msedge.exe" if args.channel == "msedge" else "chrome.exe"
+            if args.sign_in_browser.name.lower() != expected:
+                parser.error(f"--sign-in-browser must point to {expected} for --channel {args.channel}")
         if args.status or args.refresh or args.notify_watches or args.interval_minutes is not None:
-            parser.error("--sign-in-browser opens sign-in only. Run a separate refresh after closing Chrome.")
+            parser.error("--sign-in-browser opens sign-in only. Run a separate refresh after closing the browser.")
     if args.status and (args.refresh or args.notify_watches or args.interval_minutes is not None):
         parser.error("--status reads saved observations and cannot be combined with refresh or notifications")
     if args.interval_minutes is not None and (not (args.refresh or args.notify_watches) or args.interval_minutes < 1):
@@ -403,8 +457,8 @@ def main():
             if args.web_check_in or args.all:
                 from .checkin import PAGE
                 pages = [PAGE] if args.web_check_in else [*pages, PAGE]
-            sign_in_browser(directory, args.sign_in_browser, pages)
-            print("Chrome closed. Run the collector and verify the saved observation times.")
+            sign_in_browser(directory, args.sign_in_browser, pages, channel=args.channel)
+            print("Collector browser closed. Run the collector and verify the saved observation times.")
             return
         if args.status:
             from .connection_status import connection_status
