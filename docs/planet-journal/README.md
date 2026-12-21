@@ -237,6 +237,8 @@ Open **Gameplay reference tables** to browse the public tables for detailed prog
 
 On a Vignette entry, tap **Plan this setup** to add its published checklist to the open play plan. You can also ask Sprout to save a named Vignette as a goal in the current journal. Its source and read date stay with the goal. Specific public items keep their catalogue IDs; flexible categories ask you to choose an item that qualifies in game. If a newer screenshot shows different requirements, use the screenshot checklist for your plan.
 
+Ask Sprout what you need for that setup, or open **Gathering stops** from a resolved setup screenshot, to see published Giftarium and temporary Glenn’s Goods prices for the exact pieces. Giftarium totals show recorded shortages and the cost if unchecked pieces are missing. Check temporary offers in game before finishing the setup.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.
