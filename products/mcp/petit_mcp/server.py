@@ -785,8 +785,9 @@ async def plan_museum_donations(reports: hunting.DonationReports, source: huntin
     When asked where to find undonated creatures together, pass islet_outing with any known in-game conditions, or {}.
     Only on request, save journal_draft with remember_journal_page in the selected planet's journal. In a later chat,
     search the same journal for Omni-Gallery donation report and use compare_museum_reports for multiple observations."""
-    plan = await hunting.museum_donations([hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)],
-                                           language, islet_outing=islet_outing)
+    plan = await hunting.museum_donations([hunting.MuseumReport(reports=reports, source=source, observed_at=observed_at)], language)
+    if islet_outing is not None:
+        await hunting.include_museum_outing(plan, islet_outing, language)
     captured = observed_at.isoformat() if observed_at else None
     result = {**plan, "report_source": source, "report_observed_at": captured}
     if plan["exhibits"]:
@@ -808,13 +809,15 @@ async def compare_museum_reports(reports: hunting.MuseumReports, language: Langu
     Search that planet's journal for Omni-Gallery donation report and include any player corrections.
     Use capture time with timezone when known. Leave unknown times empty. Equally dated and undated conflicts need checking.
     Pass islet_outing with any known in-game conditions, or {}, to group reported undonated creatures into Starsea stops.
-    Pass planet when asked which undonated creatures can be brought from that planet's saved bag.
+    Pass planet to check its saved bag. Bring saved positive counts first and check unclear counts before hunting.
     Send only reports for the same planet. Omitted creatures are unknown. This comparison does not save anything."""
-    plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
+    plan = await hunting.museum_donations(reports, language)
     if planet is not None:
         book = journal()
         plan["bag"] = hunting.museum_bag(plan, planet, book.ingredient_counts(planet.uid, planet.server),
                                          visits.GiftReports(book.gift_times(planet.uid, planet.server)))
+    if islet_outing is not None:
+        await hunting.include_museum_outing(plan, islet_outing, language)
     return {**plan, "reports_compared": len(reports)}
 
 

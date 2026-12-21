@@ -394,7 +394,7 @@ async def creature_references(entries: list[dict], language: str) -> tuple[dict,
     return direct, refs, {}
 
 
-async def museum_donations(reports: list[MuseumReport], language: str, *, islet_outing: MuseumOuting | None = None) -> dict:
+async def museum_donations(reports: list[MuseumReport], language: str) -> dict:
     """Group explicit donation observations by exhibit using resolved creature IDs."""
     labels = dict.fromkeys(label for report in reports for label in report.reports)
     entries = [{"entry_id": label, "name": label, "category": "creatures"} for label in labels]
@@ -442,20 +442,28 @@ async def museum_donations(reports: list[MuseumReport], language: str, *, islet_
     for entries in exhibits.values():
         entries.sort(key=lambda entry: (entry["donation_status"] != "not_donated", entry["name"].casefold()))
     by_exhibit = sorted(exhibits, key=lambda name: (name is None, name or ""))
-    result = {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
-              "unresolved": unresolved,
-              "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
-                          "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
-    if islet_outing is not None:
-        targets = [{"entry_id": row["catalogue_id"], "spawn": row["spawn"]}
-                   for group in exhibits.values() for row in group if row["donation_status"] == "not_donated"]
-        stops = await islet_stops(targets, STARSEA_ISLETS, islet_outing.season, islet_outing.planet_hour,
-                                  language, islet_outing.weather)
-        result["islet_outing"] = {**stops, "conditions": islet_outing.model_dump(),
-                                   "targets_checked": len(targets),
-                                   "coverage": "Only creatures reported as not donated are included. Check whether you already "
-                                               "have them, and confirm the islet access and catch conditions in game."}
-    return result
+    return {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
+            "unresolved": unresolved,
+            "coverage": "Only the supplied donation reports are shown. Omitted creatures have unknown donation status. "
+                        "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
+
+
+async def include_museum_outing(plan: dict, conditions: MuseumOuting, language: str) -> None:
+    """Keep creatures already in the dated bag on the donation list and out of the suggested hunt."""
+    bring = plan.get("bag", {}).get("bring_from_saved_bag", [])
+    have = set(bring)
+    remaining = [row for group in plan["exhibits"] for row in group["creatures"]
+                 if row["donation_status"] == "not_donated" and row["catalogue_id"] not in have]
+    targets = [{"entry_id": row["catalogue_id"], "spawn": row["spawn"]} for row in remaining]
+    stops = await islet_stops(targets, STARSEA_ISLETS, conditions.season, conditions.planet_hour, language, conditions.weather)
+    outing = {**stops, "conditions": conditions.model_dump(), "targets_checked": len(targets),
+              "coverage": "Only creatures reported as not donated are included. Confirm bag contents, islet access "
+                          "and catch conditions in game."}
+    if "bag" in plan:
+        outing["bring_first_from_saved_bag"] = bring
+        outing["check_bag_before_hunting"] = [
+            row["catalogue_id"] for row in remaining if row["bag"]["status"] != "counted_zero"]
+    plan["islet_outing"] = outing
 
 
 def museum_bag(plan: dict, planet: PlanetRole, records: list[dict], gifts: GiftReports) -> dict:

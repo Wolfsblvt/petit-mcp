@@ -1335,14 +1335,17 @@ def application(settings: CommunitySettings, keys=None):
                                      islet_outing: hunting.MuseumOuting | None = None,
                                      planet: PlanetRole | None = None) -> dict[str, Any]:
         """Combine Omni-Gallery reports for one planet. Keep unknown dates and conflicting reports unconfirmed.
-        Pass planet to check its saved bag for undonated creatures. Use islet_outing for in-game catch conditions.
+        Pass planet to check its saved bag and bring saved positive counts first. Use islet_outing for in-game
+        catch conditions. Check unclear counts before hunting.
         This comparison does not save anything."""
         player = player_subject() if planet is not None else None
-        plan = await hunting.museum_donations(reports, language, islet_outing=islet_outing)
+        plan = await hunting.museum_donations(reports, language)
         if planet is not None:
             records = await journal.ingredient_counts(player, planet.uid, planet.server)
             gifts = visits.GiftReports(await journal.gift_times(player, planet.uid, planet.server))
             plan["bag"] = hunting.museum_bag(plan, planet, records, gifts)
+        if islet_outing is not None:
+            await hunting.include_museum_outing(plan, islet_outing, language)
         return {**plan, "reports_compared": len(reports)}
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
