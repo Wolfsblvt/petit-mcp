@@ -1264,9 +1264,35 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await page.evaluate("requests[2].params.structuredContent") == {
                         "selected_planet": planets[0], "visits_since": midnight}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
-                    assert not (await client.call_tool("forget_neighbor_visit", report)).isError
                     if opened_more:
                         await frame.locator("#rest-title").click()
+
+                    # The gift round excludes a reported gift but keeps a visit without one.
+                    linden = {**report, "name": "Linden"}
+                    assert not (await client.call_tool("record_neighbor_visit", {**linden, "gift": "Wheat"})).isError
+                    await page.evaluate("window.requests=[]")
+                    initial_args = {**planets[0], "minutes": 10}
+                    gift_task = {"action": "Give gifts to Neighbors",
+                                 "follow_up": {"tool": "plan_neighbor_gift_round"}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": initial_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "matching_planets": planets[:1], "recommendations": [gift_task]}})
+                    gift_button = frame.get_by_role("button", name="Plan gift round")
+                    await gift_button.click()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests[0].params.arguments") == {
+                        **initial_args, "visits_since": None, "gifted_since": midnight}
+                    await answer_visit()
+                    await panel.get_by_role("button", name="Check gifts for this round").wait_for()
+                    assert await panel.evaluate("e => e.open && document.activeElement === e.querySelector('summary')")
+                    assert await panel.get_by_role("button", name="Skip recorded gifts").is_visible()
+                    assert await panel.get_by_text("Rue", exact=True).is_visible()
+                    assert await panel.get_by_text("Gifts recorded · Linden", exact=True).is_visible()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-round.png"))
+                    for visit in (report, linden):
+                        assert not (await client.call_tool("forget_neighbor_visit", visit)).isError
 
                     # Check the literal game date and share the choice without copying roster or gift details.
                     await page.evaluate("window.requests=[]")
