@@ -21,11 +21,16 @@ COLLECTOR_RECONNECT = (
 )
 
 
-def _recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+def refresh_recovery_action(source: str, status: str, *, imported: bool = False) -> str | None:
+    """Explain what to check for a known source and refresh outcome."""
     if source == "planet_card" and status == "no_complete_observation":
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB Planet Card {where} and check the selected planet and region. "
                 "Check saved readings again once a complete Card has been collected.")
+    if source == "market" and status == "no_complete_observation":
+        where = "on its configured collector" if imported else "in the local connector"
+        return (f"Open the Starmigo market {where} and check that your home shop loads. "
+                "Use the saved reading dates until a new reading arrives.")
     if source == "web_check_in" and status == "no_personal_reading":
         where = "on its configured collector" if imported else "in the local connector"
         return (f"Open the HoYoLAB web check-in {where} and confirm the rewards page shows your personal reward status. "
@@ -53,7 +58,7 @@ def refresh_warnings(book: Journal, **observations: str | None) -> dict:
         if observed_at and datetime.fromisoformat(observed_at) >= datetime.fromisoformat(latest["finished_at"]):
             continue
         imported = bool(latest.pop("imported"))
-        action = _recovery_action(source, latest["status"], imported=imported) or (
+        action = refresh_recovery_action(source, latest["status"], imported=imported) or (
             "Check get_connection_status before retrying. Treat saved readings as dated observations."
         )
         warnings[source] = {**latest, "observed_at": observed_at, "action": action}
@@ -128,7 +133,7 @@ def connection_status(directory: Path, *, include_section_dates: bool = False) -
             if attempt["status"] != "refreshed" and observed and observed >= datetime.fromisoformat(attempt["finished_at"]):
                 # Importing a fresh observation does not overwrite the receipt for an earlier failed attempt.
                 attempt["reading_after_attempt"] = True
-            elif action := _recovery_action(source, attempt["status"], imported=imported):
+            elif action := refresh_recovery_action(source, attempt["status"], imported=imported):
                 attempt["action"] = action
         signed_out = [source for source in LOGIN_ACTIONS if attempts.get(source, {}).get("status") == "sign_in_required"
                       and not attempts[source].get("reading_after_attempt")]
