@@ -110,6 +110,8 @@ Layouts should adapt to normal iPhones, larger/folding displays and iPad. A wide
 
 Screenshot and share-sheet import can fill gaps the sources do not expose. Local OCR and on-device vision can apply confident, newer counts with visible changes and undo. Ask for review when item, quantity or capture time is uncertain. Distinguish automatic readings from player-confirmed counts and official observations. Optional cloud image analysis follows the same explicit provider/data choice as chat.
 
+**TODO — cooking book screenshots.** Bring the [MCP’s cooking book comparison](source-coverage.md#cooking-and-crafting) into the same iPhone and iPad screenshot review used by Photos and the share sheet. Match readable recipe names on device and let the player confirm which visible recipes are learned or locked. Keep unreadable cards, conflicting marks and recipes outside the image unknown. Save confirmed learned entries to the open planet’s collection after review, preserve the capture date when known, and let Sprout use the confirmed entries for cooking and gift suggestions. A locked recipe can get an unlock hint without becoming a wanted entry automatically.
+
 Widgets and App Intents can expose selected cached facts, saved plans and useful actions. They use the same core and truthful freshness rules; they do not imply an always-running agent.
 
 ## Complete tools with model-directed selection
