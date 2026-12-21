@@ -104,7 +104,7 @@ struct PlanetJournalView: View {
         var id: Self { self }
         var navigationTitle: String {
             switch self {
-            case .today: "First move"
+            case .today: "Today"
             case .journal: "My journal"
             case .market: "Home crop bids"
             case .almanac: "Almanac"
@@ -459,7 +459,8 @@ struct PlanetJournalView: View {
         let stackHeight = size.height * 0.44
         let portraitCover = !wide && cardInBook
         // Give the greeting and actions the extra space in a tall window instead of enlarging the globe.
-        let artworkHeight = wide ? 246 : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
+        let artworkHeight = wide ? max(180, min(size.width * 0.34, size.height * 0.44, 390))
+            : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return layout {
             VStack(spacing: 8) {
@@ -903,7 +904,17 @@ struct PlanetJournalView: View {
                 SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry, focusDraftOnOpen: focusDraft)
             }
         case .sample:
-            SamplePlanetView()
+            SamplePlanetView(exitSample: { exit in
+                let room: BookRoom
+                switch exit {
+                case .journal: room = .journal
+                case .market: room = .market
+                case .almanac: room = .almanac
+                }
+                orbitDestination = nil
+                selectBookRoom(room)
+                phoneRoom = room
+            })
         case .reading(let planet):
             SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal)
                 .onAppear { recentPlanet = planet }
@@ -2380,16 +2391,22 @@ private struct SavedPlanetView: View {
 }
 
 private struct SamplePlanetView: View {
+    var exitSample: ((FirstMoveView.SampleExit) -> Void)?
     @State private var goals = PlayGoalJournal()
     @State private var journalID = UUID()
     var body: some View {
         Group {
             if let url = Bundle.main.url(forResource: "progress", withExtension: "json"),
                let bytes = try? Data(contentsOf: url), let cards = try? JSONDecoder().decode([PlanetReading].self, from: bytes) {
-                PlanetTimeline(cards: cards.sorted { $0.observedAt > $1.observedAt }, goals: goals, journalID: journalID, sample: true)
+                PlanetTimeline(cards: cards.sorted { $0.observedAt > $1.observedAt }, goals: goals, journalID: journalID,
+                               sample: true, exitSample: exitSample)
             } else { Text("Sample readings are unavailable.") }
         }
         .navigationTitle("Sample planet")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(OrbitPalette.night, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -2400,6 +2417,7 @@ private struct PlanetTimeline: View {
     var sample = false
     var cardJournal: DeviceJournal?
     var cardsChanged: (([PlanetReading]) -> Void)?
+    var exitSample: ((FirstMoveView.SampleExit) -> Void)?
     @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
     @State private var showingCatchUp = false
@@ -2407,6 +2425,30 @@ private struct PlanetTimeline: View {
     var body: some View {
         List {
             let agenda = plan?.agenda()
+            if sample, let role = cards.first?.role {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image("OrbitWorld").resizable().scaledToFit().frame(width: 76, height: 76)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Dear sample planet,").font(.system(.title2, design: .serif, weight: .semibold))
+                            Text("Practice with synthetic readings. Your changes stay in this temporary visit.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    NavigationLink {
+                        FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
+                                      sample: true, exitSample: exitSample)
+                    } label: {
+                        OrbitHomeAction(title: "Try a 15-minute visit", prominent: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(14)
+                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
+                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
             if let plan, let agenda, let nextGoal = agenda.selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
@@ -2455,8 +2497,8 @@ private struct PlanetTimeline: View {
                     }
                 } header: { Text("Collection visit") }
             }
-            if let role = cards.first?.role {
-                NavigationLink(sample ? "Try a 15-minute visit" : "What should I do first?") {
+            if !sample, let role = cards.first?.role {
+                NavigationLink("What should I do first?") {
                     FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
                                   sample: sample, cardJournal: cardJournal, cardsChanged: cardsChanged)
                 }
@@ -2557,6 +2599,9 @@ private struct PlanetTimeline: View {
                 }
             }
         }
+        .scrollContentBackground(sample ? .hidden : .automatic)
+        .background { if sample { OrbitPalette.sky.ignoresSafeArea() } }
+        .tint(sample ? OrbitPalette.paper : nil)
         .sheet(isPresented: $showingCatchUp) {
             if let role = cards.first?.role {
                 PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals,

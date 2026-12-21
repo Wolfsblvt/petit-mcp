@@ -422,6 +422,7 @@ final class JournalNavigationTests: XCTestCase {
         let selectedBudget = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5"), object: budget)
         XCTAssertEqual(XCTWaiter.wait(for: [selectedBudget], timeout: 10), .completed, app.debugDescription)
         let readingStatus = app.buttons["today-reading-status"]
+        revealVisitRow(readingStatus, in: app)
         XCTAssertTrue(readingStatus.isHittable, app.debugDescription)
         readingStatus.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
@@ -4721,8 +4722,16 @@ final class JournalNavigationTests: XCTestCase {
         guard practice.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertEqual(budget.value as? String, "15")
+        let opening = XCTAttachment(screenshot: app.screenshot())
+        opening.name = "Sample Today · opening and visit controls"
+        opening.lifetime = .keepAlways
+        add(opening)
         practice.tap()
         let finish = app.buttons["finish-first-goal"]
+        let step = app.buttons["See this step"]
+        XCTAssertTrue(step.waitForExistence(timeout: 10), app.debugDescription)
+        step.tap()
+        revealVisitRow(finish, in: app)
         guard finish.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(finish.label, "Finish and plan for 10 min")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -4731,6 +4740,7 @@ final class JournalNavigationTests: XCTestCase {
         add(screenshot)
         finish.tap()
         let undo = app.buttons["undo-first-goal"]
+        revealVisitRow(undo, in: app, towardStart: true)
         guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(budget.value as? String, "10")
         XCTAssertEqual(finish.label, "Finish this goal and end the visit")
@@ -4746,6 +4756,20 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Try a 15-minute visit", in: app)
         XCTAssertTrue(practice.waitForExistence(timeout: 10))
         XCTAssertFalse(finish.exists)
+
+        let mood = app.buttons["Visit mood"]
+        revealVisitRow(mood, in: app)
+        mood.tap()
+        app.buttons["Unwind"].tap()
+        let outing = app.buttons["Take me somewhere"]
+        revealVisitRow(outing, in: app)
+        outing.tap()
+        XCTAssertTrue(app.navigationBars["Take me somewhere"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Give me a hint"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Give me a hint"].tap()
+        XCTAssertTrue(app.buttons["Show the outing"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Show the outing"].tap()
+        XCTAssertTrue(app.buttons["Start this outing"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
     private func isolatedPlayPlanApp() -> XCUIApplication {
