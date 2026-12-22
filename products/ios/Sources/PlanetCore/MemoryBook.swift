@@ -276,6 +276,16 @@ public actor MemoryBook {
             || drafts(in: scope).contains { $0.pictures.contains(key) }
     }
 
+    /// Keep the evidence for an imported inventory grid locally, once per book.
+    /// The caller can still review or remove the page using the ordinary journal controls.
+    public func keepInventoryOriginal(_ picture: Data, in scope: PlayGoalScope, captured: Date?,
+                                      place: String?) throws -> MemoryPage {
+        let key = Self.digest(picture)
+        if let page = try pages(in: scope).first(where: { $0.pictures.contains(key) }) { return page }
+        return try save(id: UUID(), in: scope, title: ScreenshotText.Subject.inventory.journalTitle,
+                        pictures: [picture], happenedAt: captured, allowsRecall: false, place: place)
+    }
+
     public init(directory: URL) { self.directory = directory }
 
     private func open() throws -> Storage {

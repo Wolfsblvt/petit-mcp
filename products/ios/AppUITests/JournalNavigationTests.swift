@@ -881,38 +881,60 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["item-uses-last-count"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
-    func testIdentifySingletonBackpackIconWithScreenshotReference() {
+    func testIdentifySingletonBackpackIconWithScreenshotReference() throws {
         executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-ImportScreenshot", "-ImportGrid", "-importedPlanetJournal", UUID().uuidString,
                                "-viewedPlanetCardJournal", UUID().uuidString]
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
-        openJournalRow("Plan this planet visit", in: app)
-        openJournalRow("Transfer play plan", in: app)
-        openJournalRow("save-both-plan-files", in: app)
-        let receipt = app.staticTexts["plan-file-feedback"]
-        guard receipt.waitForExistence(timeout: 10),
-              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
-        else { return XCTFail(app.debugDescription) }
-        app.terminate()
-        app.launch()
-        openJournalRow("Import progress readings", in: app)
-        openJournalSheetRow(readings, in: app)
-        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
-                                                      "Mooncake", "fixture", "Little Dipper")).firstMatch
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
-        guard planet.isHittable else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // Use the ordinary reviewed Card route on the wide book. The Files transfer is
+            // a separate journey and its compact root list is absent on iPad.
+            app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+                uid: "100000199", region: "test_region", name: "Fixture Garden",
+                instant: ISO8601DateFormatter().string(from: .now), dishes: 1)
+            app.launch()
+            openJournalRow("Open HoYoLAB Planet Card", in: app)
+            openJournalSheetRow("Review this card", in: app)
+            openJournalSheetRow("Save to this device", in: app)
+            XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 15), app.debugDescription)
+            openJournalRow("Open saved Planet Card", in: app)
+        } else {
+            app.launch()
+            openJournalRow("Explore a sample planet", in: app)
+            openJournalRow("Plan this planet visit", in: app)
+            openJournalRow("Transfer play plan", in: app)
+            openJournalRow("save-both-plan-files", in: app)
+            let receipt = app.staticTexts["plan-file-feedback"]
+            guard receipt.waitForExistence(timeout: 10),
+                  let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+            else { return XCTFail(app.debugDescription) }
+            app.terminate()
+            app.launch()
+            openJournalRow("Import progress readings", in: app)
+            openJournalSheetRow(readings, in: app)
+            let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                                                          "Mooncake", "fixture", "Little Dipper")).firstMatch
+            guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
+            guard planet.isHittable else { return XCTFail(app.debugDescription) }
+            planet.tap()
+        }
         let add = app.navigationBars.buttons["Add screenshots"].firstMatch
         guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
         add.tap()
-        openJournalSheetRow("Use sample screenshot", in: app)
-        let slot = app.buttons["Bag slot 1"]
+        openJournalSheetRow("Use sample backpack batch", in: app)
+        XCTAssertTrue(app.buttons["Review backpack batch"].waitForExistence(timeout: 90), app.debugDescription)
+        openJournalSheetRow("Review backpack batch", in: app)
+        XCTAssertTrue(app.staticTexts["Original kept just for you · Change in the picture’s journal page"].firstMatch
+            .waitForExistence(timeout: 15), app.debugDescription)
+        let slot = app.buttons["Bag slot 1"].firstMatch
         XCTAssertTrue(slot.waitForExistence(timeout: 30), app.debugDescription)
         openJournalSheetRow("Bag slot 1", in: app)
+        let review = XCTAttachment(screenshot: app.screenshot())
+        review.name = "Synthetic backpack slot batch review"
+        review.lifetime = .keepAlways
+        self.add(review)
         openJournalSheetRow("Find the item in Miracle Parade", in: app)
         XCTAssertTrue(app.navigationBars["Find a backpack item"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.images["Selected backpack icon"].waitForExistence(timeout: 10), app.debugDescription)
@@ -931,8 +953,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(confirm.isHittable, app.debugDescription)
         confirm.tap()
         XCTAssertEqual(app.textFields["Count in this picture"].value as? String, "1")
+        let date = app.buttons["Confirm capture time"]
+        if date.exists { openJournalSheetRow("Confirm capture time", in: app) }
         openJournalSheetRow("Save count and remember icon", in: app)
         XCTAssertTrue(name.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons.matching(identifier: "Bag slot 1").allElementsBoundByIndex.contains {
+            ($0.value as? String)?.contains("Fixture amber diamond") == true
+        }, app.debugDescription)
+        app.navigationBars["Review backpack batch"].buttons["Done"].tap()
         closeScreenshotImport(in: app)
         openJournalRow("Crop bag", in: app)
         let savedStack = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Fixture amber diamond")).firstMatch

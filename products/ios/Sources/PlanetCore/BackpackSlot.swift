@@ -64,7 +64,32 @@ public struct BackpackSlot: Sendable {
     }
 
     public func match(in bag: [BagCrop]) -> BagCrop? {
-        let near = bag.filter { resembles($0) }
+        let near = matchingCandidates(in: bag)
         return near.count == 1 ? near.first : nil
+    }
+
+    /// Include ambiguous taught icons in review and overlap detection even when their count is unreadable.
+    public func matchingCandidates(in bag: [BagCrop]) -> [BagCrop] {
+        bag.filter { resembles($0) }
+    }
+
+    /// Compare public catalogue artwork locally for review ordering. A feature-print distance
+    /// is relative to the retrieved candidates; it cannot establish a game's exact item identity.
+    public static func catalogueDistance(slot: CGImage, thumbnail: CGImage) async -> Float? {
+        // The middle of the slot contains the artwork; the lower-right corner contains its quantity.
+        let w = CGFloat(slot.width), h = CGFloat(slot.height)
+        guard let artwork = slot.cropping(to: CGRect(x: w * 0.18, y: h * 0.12, width: w * 0.64, height: h * 0.58)) else { return nil }
+        func printFor(_ image: CGImage) throws -> VNFeaturePrintObservation? {
+            let request = VNGenerateImageFeaturePrintRequest()
+            request.imageCropAndScaleOption = .scaleFit
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            return request.results?.first as? VNFeaturePrintObservation
+        }
+        do {
+            guard let source = try printFor(artwork), let candidate = try printFor(thumbnail) else { return nil }
+            var distance: Float = 0
+            try source.computeDistance(&distance, to: candidate)
+            return distance.isFinite ? distance : nil
+        } catch { return nil }
     }
 }

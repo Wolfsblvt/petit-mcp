@@ -183,6 +183,8 @@ struct ScreenshotInbox: View {
     @State private var batchTimeProblem: String?
     @State private var batchTimeReceipt: String?
     @State private var choosingMoments = false
+    @State private var reviewingBackpack = false
+    @StateObject private var catalogueShelf = BackpackCatalogueShelf()
     @State private var chosenMoments = Set<Int>()
     @State private var useMomentAlbumDates = false
     @State private var savingMoments = false
@@ -295,6 +297,11 @@ struct ScreenshotInbox: View {
                                     accept([.pasted(data), .pasted(Data())])
                                 }
                             }
+                            if arguments.contains("-ImportGrid") {
+                                Button("Use sample backpack batch") {
+                                    if let data = try? Data(contentsOf: url) { accept([.pasted(data), .pasted(data)]) }
+                                }
+                            }
                         }
                         if arguments.contains("-ImportCountBatch") {
                             Button("Use sample count batch") {
@@ -315,7 +322,7 @@ struct ScreenshotInbox: View {
                     return !items.isEmpty
                 }
             } else if let selected {
-                ScreenshotCard(item: items[selected], name: name, inBook: inBook, reviewingCrops: $reviewingCrops,
+                ScreenshotCard(item: items[selected], name: name, inBook: inBook, catalogueShelf: catalogueShelf, reviewingCrops: $reviewingCrops,
                                busy: $reviewing, writing: $writing,
                                done: total == 1 ? "Done" : "Back to batch") {
                     if total == 1 { close() } else { self.selected = nil }
@@ -337,6 +344,26 @@ struct ScreenshotInbox: View {
         } message: { Text("Try choosing the pictures again.") }
         .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
         .sheet(isPresented: $choosingMoments) { momentSheet }
+        .sheet(isPresented: $reviewingBackpack) {
+            NavigationStack {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 24) {
+                        Text(name).font(.headline)
+                        Text("Check the visible stacks from each picture. Unseen items stay as they were. A catalogue suggestion needs your confirmation.")
+                            .font(.footnote)
+                        ForEach(items.indices, id: \.self) { index in
+                            if !items[index].slots.isEmpty && items[index].subject == .inventory {
+                                BatchBackpackPicture(item: items[index], number: index + 1, catalogueShelf: catalogueShelf) { plan in
+                                    for item in items { item.refreshBag(plan) }
+                                }
+                            }
+                        }
+                    }.padding()
+                }
+                .navigationTitle("Review backpack batch")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewingBackpack = false } } }
+            }
+        }
         .task(id: total) {
             guard total > 0, items.isEmpty else { return }
             await process()
@@ -397,6 +424,10 @@ struct ScreenshotInbox: View {
                 if !processing && items.count > 1 {
                     Toggle("Hide saved pages", isOn: $reviewOnly)
                 }
+                if !processing && scope.role != nil && items.contains(where: { !$0.slots.isEmpty && $0.subject == .inventory }) {
+                    Button("Review backpack batch") { reviewingBackpack = true }
+                    Text("Compare the visible icons and counts from all read pictures here.").font(.footnote)
+                }
                 if !processing && items.filter(\.needsTime).count > 1 {
                     Button("Review capture times") {
                         timedPictures = []
@@ -419,7 +450,8 @@ struct ScreenshotInbox: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text(name) }
             ForEach(items.indices, id: \.self) { i in
-                if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil || !items[i].repeatedStacks.isEmpty {
+                if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil ||
+                    !items[i].repeatedStacks.isEmpty || !items[i].slots.isEmpty {
                     Button { selected = i } label: {
                         ScreenshotRow(item: items[i], number: i + 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -597,6 +629,9 @@ struct ScreenshotInbox: View {
         }
         if items.count == selection.count && !Task.isCancelled {
             _ = await applyCapturedCounts()
+            if let plan = try? await PlayGoalJournal.device.read(scope) {
+                for item in items { item.refreshBag(plan) }
+            }
         }
         if total == 1 && !items.isEmpty { selected = 0 }
     }
@@ -662,10 +697,13 @@ private struct ScreenshotRow: View {
             VStack(alignment: .leading) {
                 Text("Picture \(number) · \(item.subject.rawValue)").font(.headline)
                 if let problem = item.problem { Text(problem).foregroundStyle(.red) }
-                if item.saved != nil { Text("Saved to journal") }
+                if let saved = item.saved {
+                    Text(saved.allowsRecall ? "Saved to journal" : "Saved to journal · Just for you")
+                }
                 if let change = item.applied {
                     Text("Updated \(change.applied.count) · Check remaining stacks")
                 } else if item.needsTime { Text("Check capture time") }
+                else if !item.slots.isEmpty && item.subject == .inventory { Text("Review \(item.slots.count) visible slots") }
                 else if item.reviewed { Text("Counts saved") }
                 else if item.saved == nil && item.problem == nil {
                     if item.draftFailed { Text("Note not saved").foregroundStyle(.red) }
@@ -746,6 +784,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var dough: BagCrop?
     @Published var ingredients: [RecipeIngredient] = []
     @Published var recognized: [BackpackSlot] = []
+    @Published var slotReadings: [Int: BackpackSlot] = [:]
     @Published var slots: [CGRect] = []
     @Published var shop: HomeShopReading?
     @Published var reviewed = false
@@ -807,7 +846,16 @@ private final class ScreenshotItem: ObservableObject {
 
     func original() async throws -> Data {
         if let singlePicture { return singlePicture }
+        if let saved, saved.pictures.count == 1, let key = saved.pictures.first {
+            if let bytes = try? await MemoryBook.device.picture(key, on: saved, in: scope, forAssistant: false) { return bytes }
+        }
         return try await source.read()
+    }
+
+    func retainInventoryOriginal(_ bytes: Data, captured: Date?) async throws {
+        guard saved == nil, draft == nil else { return }
+        saved = try await MemoryBook.device.keepInventoryOriginal(bytes, in: scope, captured: captured, place: place)
+        privatePage = !(saved?.allowsRecall ?? false)
     }
 
     func load(keepOriginal: Bool) async {
@@ -847,17 +895,18 @@ private final class ScreenshotItem: ObservableObject {
             if slots.isEmpty {
                 guard reading.hasAutomaticCounts else { return }
             } else {
-                status = "Tap an icon to teach this planet its name and count."
+                status = "Check unfamiliar icons and unreadable counts. Confirmed items can be remembered for future pictures."
                 refreshBag(try await PlayGoalJournal.device.read(scope))
-                let known = (bag + otherStacks).filter { $0.iconSample != nil }
-                guard !known.isEmpty, let source = BackpackGrid.uprightImage(in: bytes) else { return }
-                for rect in slots {
+                guard let source = BackpackGrid.uprightImage(in: bytes) else { return }
+                for (index, rect) in slots.enumerated() {
                     try Task.checkCancellation()
-                    if let icon = source.bagIcon(rect), let match = try await BackpackSlot.read(icon, known: known) {
-                        recognized.append(match)
+                    if let icon = source.bagIcon(rect), let read = try await BackpackSlot.read(icon) {
+                        slotReadings[index] = read
+                        recognized.append(read)
                     }
                 }
-                guard recognized.contains(where: { $0.automaticQuantity != nil }) else { return }
+                // Preserve the original before the bag can change. Existing unfinished notes remain intact.
+                try await retainInventoryOriginal(bytes, captured: capture)
             }
             guard let capture else {
                 needsTime = true
@@ -892,7 +941,7 @@ private final class ScreenshotItem: ObservableObject {
     func finishCounts(_ update: PlayGoalJournal.ScreenshotUpdate?) {
         applied = update
         needsTime = false
-        status = applied == nil ? "No newer, unambiguous counts found. Check the picture above."
+        status = applied == nil ? "No newer, unambiguous counts found. Review the visible stacks."
                                 : "Only the items listed above changed. Check any remaining stacks."
     }
 
@@ -941,6 +990,7 @@ private struct ScreenshotCard: View {
     @ObservedObject var item: ScreenshotItem
     let name: String
     let inBook: Bool
+    let catalogueShelf: BackpackCatalogueShelf
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var editing: MemoryPage?
@@ -1055,9 +1105,11 @@ private struct ScreenshotCard: View {
                         ScreenshotDetail(image: image) { viewingOriginal = false }
                     }
                 if let source = slotImage {
-                    BackpackStrip(source: source, slots: item.slots, scope: scope,
+                    BackpackStrip(source: source, slots: item.slots, readings: item.slotReadings, scope: scope,
                                   known: item.bag + item.otherStacks, ingredients: item.ingredients,
-                                  time: bagCountTime) { plan in
+                                  time: bagCountTime, dateKnown: item.inventoryTime != nil || item.automaticCapture != nil,
+                                  catalogueShelf: catalogueShelf,
+                                  retainOriginal: { try await item.retainInventoryOriginal(data, captured: item.inventoryTime ?? item.automaticCapture) }) { plan in
                         item.refreshBag(plan)
                         item.reviewed = true
                     }
@@ -1081,6 +1133,10 @@ private struct ScreenshotCard: View {
             inventoryReview
             if let saved = item.saved {
                 Text("Saved to \(name)").font(.headline)
+                if item.subject == .inventory && !item.slots.isEmpty {
+                    Text(saved.allowsRecall ? "Sprout can recall this picture." : "Just for you · Change under Review journal page.")
+                        .font(.footnote)
+                }
                 if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
                 if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
                 Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
@@ -1676,39 +1732,118 @@ struct SetupGatheringReport: View {
     }
 }
 
+private struct BatchBackpackPicture: View {
+    @ObservedObject var item: ScreenshotItem
+    let number: Int
+    let catalogueShelf: BackpackCatalogueShelf
+    let changed: (PlayGoals) -> Void
+    @State private var source: CGImage?
+    @State private var failed = false
+    @State private var undoing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Picture \(number)").font(.title3.bold())
+            Text(item.inventoryTime.map { "Counts at " + $0.formatted() } ??
+                 item.automaticCapture.map { "Captured " + $0.formatted() } ?? "Capture time needs confirmation")
+                .font(.footnote)
+            if let saved = item.saved {
+                Text(saved.allowsRecall ? "Original available to Sprout" : "Original kept just for you · Change in the picture’s journal page")
+                    .font(.footnote)
+            }
+            if let applied = item.applied {
+                ForEach(applied.applied) { row in Text("\(row.label) × \(row.quantity) · Updated automatically") }
+                Button("Undo automatic counts") {
+                    undoing = true
+                    Task {
+                        defer { undoing = false }
+                        do {
+                            try await PlayGoalJournal.device.undoScreenshot(applied)
+                            item.applied = nil
+                            changed(try await PlayGoalJournal.device.read(item.scope))
+                        } catch { item.problem = "Check the bag. A later edit may have changed these counts." }
+                    }
+                }.disabled(undoing)
+            }
+            if let problem = item.problem { Text(problem).foregroundStyle(.secondary) }
+            if !item.repeatedStacks.isEmpty {
+                Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", ")).font(.footnote)
+            }
+            if let source {
+                BackpackStrip(source: source, slots: item.slots, readings: item.slotReadings, scope: item.scope,
+                              known: item.bag + item.otherStacks, ingredients: item.ingredients,
+                              time: Binding(get: { item.inventoryTime ?? item.time }, set: { item.inventoryTime = $0 }),
+                              dateKnown: item.inventoryTime != nil || item.automaticCapture != nil,
+                              catalogueShelf: catalogueShelf,
+                              retainOriginal: { try await item.retainInventoryOriginal(item.original(), captured: item.inventoryTime ?? item.automaticCapture) }) { plan in
+                    item.reviewed = true
+                    changed(plan)
+                }
+            } else if failed {
+                Text("Couldn’t reopen this picture. Return to the picture and try again.").foregroundStyle(.secondary)
+            } else { ProgressView("Opening picture…") }
+        }
+        .task {
+            if source == nil {
+                do {
+                    source = BackpackGrid.uprightImage(in: try await item.original())
+                    failed = source == nil
+                } catch { failed = true }
+            }
+        }
+    }
+}
+
 private struct BackpackStrip: View {
     let source: CGImage
     let slots: [CGRect]
+    let readings: [Int: BackpackSlot]
     let scope: PlayGoalScope
     let known: [BagCrop]
     let ingredients: [RecipeIngredient]
     @Binding var time: Date
+    let dateKnown: Bool
+    let catalogueShelf: BackpackCatalogueShelf
+    let retainOriginal: () async throws -> Void
     let changed: (PlayGoals) -> Void
     @State private var selected: Int?
+    @State private var confirmed = Set<Int>()
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text("\(slots.count) visible slots · Tap for details").font(.caption)
-            ScrollView(.horizontal, showsIndicators: true) {
-                LazyHStack {
-                    ForEach(slots.indices, id: \.self) { index in
-                        if let icon = source.bagIcon(slots[index]) {
-                            Button { selected = selected == index ? nil : index } label: {
-                                Image(decorative: icon, scale: 1).resizable().scaledToFit()
-                                    .frame(width: 74)
-                                    .opacity(selected == nil || selected == index ? 1 : 0.6)
-                            }.accessibilityLabel("Bag slot \(index + 1)")
+            Text("\(slots.count) visible slots · Tap to review").font(.caption)
+            ForEach(slots.indices, id: \.self) { index in
+                if let icon = source.bagIcon(slots[index]) {
+                    let reading = readings[index]
+                    let names = reading?.matchingCandidates(in: known).map(\.label) ?? []
+                    Button { selected = selected == index ? nil : index } label: {
+                        HStack(spacing: 12) {
+                            Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 64, height: 64)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(names.count == 1 ? names[0] : names.isEmpty ? "Identify item" : "Similar taught icons")
+                                    .font(.headline)
+                                if names.count > 1 { Text(names.joined(separator: ", ")).font(.caption) }
+                                Text(reading?.quantity.map { "Visible count · \($0)" } ?? "Count unreadable")
+                                    .font(.subheadline)
+                                if confirmed.contains(index) { Text("Saved").font(.caption) }
+                            }
+                            Spacer(minLength: 4)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("Bag slot \(index + 1)")
+                        .accessibilityValue((names + [reading?.quantity.map { "Count \($0)" } ?? "Count unreadable"]).joined(separator: ", "))
+                    if selected == index {
+                        Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 150)
+                        if scope.role != nil {
+                            SlotEditor(icon: icon, initialReading: reading, scope: scope, known: known, ingredients: ingredients,
+                                       time: $time, dateKnown: dateKnown, catalogueShelf: catalogueShelf,
+                                       retainOriginal: retainOriginal) { plan in
+                                changed(plan)
+                                confirmed.insert(index)
+                                selected = nil
+                            }.id(index)
                         }
                     }
-                }
-            }
-            if let selected, let icon = source.bagIcon(slots[selected]) {
-                Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 150)
-                if scope.role != nil {
-                    SlotEditor(icon: icon, scope: scope, known: known, ingredients: ingredients, time: $time) { plan in
-                        changed(plan)
-                        self.selected = nil
-                    }.id(selected)
                 }
             }
         }
@@ -1717,20 +1852,26 @@ private struct BackpackStrip: View {
 
 private struct SlotEditor: View {
     let icon: CGImage
+    let initialReading: BackpackSlot?
     let scope: PlayGoalScope
     let known: [BagCrop]
     let ingredients: [RecipeIngredient]
     @Binding var time: Date
+    let dateKnown: Bool
+    let catalogueShelf: BackpackCatalogueShelf
+    let retainOriginal: () async throws -> Void
     let changed: (PlayGoals) -> Void
     @State private var slot: BackpackSlot?
     @State private var previous: BagCrop?
     @State private var grade: CropGrade?
     @State private var ingredient: RecipeIngredient?
     @State private var catalogueItem: CatalogueReader.BackpackItem?
+    @State private var chosenTaught: BagCrop?
     @State private var name = ""
     @State private var count = ""
     @State private var problem: String?
     @State private var saving = false
+    @State private var dateConfirmed = false
     private enum Field: Hashable { case name, count }
     @FocusState private var focusedField: Field?
 
@@ -1743,6 +1884,8 @@ private struct SlotEditor: View {
             if let slot {
                 if let previous, !previous.isPersonalItem {
                     Text(previous.label).bold()
+                } else if let chosenTaught {
+                    Button("Change \(chosenTaught.label)") { self.chosenTaught = nil }
                 } else if let grade {
                     Button("Change \(grade.name)") { self.grade = nil }
                 } else if let ingredient {
@@ -1750,12 +1893,23 @@ private struct SlotEditor: View {
                 } else if let catalogueItem {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
+                    if previous == nil {
+                        let alternatives = slot.matchingCandidates(in: known)
+                        if alternatives.count > 1 {
+                            Menu("Choose a remembered item") {
+                                ForEach(alternatives) { row in
+                                    Button("\(row.label) · last count \(row.quantity)") { chosenTaught = row }
+                                }
+                            }
+                        }
+                    }
                     TextField("My name for this item", text: $name)
                         .focused($focusedField, equals: .name)
                         .submitLabel(.done)
                         .onSubmit { focusedField = nil }
                     NavigationLink("Find the item in Miracle Parade") {
-                        BackpackItemPicker(initialQuery: name, reference: icon) { catalogueItem = $0 }
+                        BackpackItemPicker(initialQuery: name, reference: icon, referenceCount: slot.quantity,
+                                           catalogueShelf: catalogueShelf) { catalogueItem = $0 }
                     }
                     NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
                     if !ingredients.isEmpty {
@@ -1777,18 +1931,33 @@ private struct SlotEditor: View {
                         Button("Confirm 1 item") { count = "1" }
                     }
                 }
-                if let previous {
-                    Text("Last recorded · \(previous.quantity) · \(previous.observedAt.formatted())")
+                if let recorded = previous ?? chosenTaught ?? known.first(where: { row in
+                    row.itemID == catalogueItem?.id || row.itemID == grade?.itemID || row.itemID == ingredient?.id
+                }) {
+                    Text("Last recorded · \(recorded.quantity) · \(recorded.observedAt.formatted())")
                         .font(.footnote).foregroundStyle(.secondary)
+                    if recorded.observedAt == time && Int(count) != recorded.quantity {
+                        Text("This changes another reading for the same capture time. Check which count is correct.")
+                            .font(.footnote)
+                    }
                 }
                 DatePicker("Taken", selection: $time, in: ...Date.now)
+                if !dateKnown && !dateConfirmed {
+                    Button("Confirm capture time") {
+                        dateConfirmed = true
+                        let confirmedTime = time
+                        time = confirmedTime
+                    }
+                    Text("The picture has no reliable capture time. Check when it was taken before saving this count.")
+                        .font(.footnote)
+                }
                 Text(linkingPersonalLabel ? "This replaces your personal label for this icon with the selected item." :
                         "Check the count. Future pictures can update this item on this planet when the icon and number are clear.")
                     .font(.footnote)
                 Button(linkingPersonalLabel ? "Link item and save count" : "Save count and remember icon") { save(slot) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(saving || (Int(count) ?? 0) <= 0 ||
-                              (grade == nil && ingredient == nil && catalogueItem == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                    .disabled(saving || (!dateKnown && !dateConfirmed) || (Int(count) ?? 0) <= 0 ||
+                              (grade == nil && ingredient == nil && catalogueItem == nil && chosenTaught == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             } else if problem == nil { ProgressView() }
             if let problem { Text(problem).foregroundStyle(.red) }
         }
@@ -1804,7 +1973,10 @@ private struct SlotEditor: View {
         .task {
             guard slot == nil else { return }
             do {
-                guard let read = try await BackpackSlot.read(icon) else { throw MemoryBook.Problem.unreadableImage }
+                let read: BackpackSlot
+                if let initialReading { read = initialReading }
+                else if let loaded = try await BackpackSlot.read(icon) { read = loaded }
+                else { throw MemoryBook.Problem.unreadableImage }
                 previous = read.match(in: known)
                 name = previous?.label ?? ""
                 count = read.automaticQuantity.map { String($0) } ?? ""
@@ -1818,21 +1990,44 @@ private struct SlotEditor: View {
         Task {
             defer { saving = false }
             do {
+                try await retainOriginal()
                 let plan = try await PlayGoalJournal.device.identifySlot(slot, name: name, grade: grade, ingredient: ingredient,
-                    catalogueItem: catalogueItem, quantity: Int(count) ?? 0, replacing: previous, in: scope, takenAt: time)
+                    catalogueItem: catalogueItem, quantity: Int(count) ?? 0, replacing: previous, choosingTaught: chosenTaught,
+                    in: scope, takenAt: time)
                 changed(plan)
             } catch { problem = "Check the date and count. The bag may already have a newer reading." }
         }
     }
 }
 
+/// Artwork already requested during this import can help identify another slot without another catalogue request.
+/// This shelf lives only with the importer, and stores neither game screenshots nor player associations.
+@MainActor
+private final class BackpackCatalogueShelf: ObservableObject {
+    struct Entry {
+        let item: CatalogueReader.SearchMatch
+        let thumbnail: CGImage
+    }
+    var entries: [Entry] = []
+
+    func keep(_ item: CatalogueReader.SearchMatch, thumbnail: CGImage) {
+        if !entries.contains(where: { $0.item.id == item.id }) { entries.append(.init(item: item, thumbnail: thumbnail)) }
+    }
+}
+
 struct BackpackItemPicker: View {
     let choose: (CatalogueReader.BackpackItem) -> Void
     private let reference: CGImage?
+    private let referenceCount: Int?
+    private let catalogueShelf: BackpackCatalogueShelf?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var request: String?
     @State private var matches: [CatalogueReader.SearchMatch]?
+    @State private var thumbnails: [String: CGImage] = [:]
+    @State private var closest: String?
+    @State private var comparing = false
+    @State private var comparisonID = UUID()
     @State private var selection: CatalogueReader.SearchMatch?
     @State private var error: String?
     @State private var suggestionRequest: UUID?
@@ -1840,8 +2035,15 @@ struct BackpackItemPicker: View {
     private var suggestingName: Bool { suggestionRequest != nil }
 
     init(initialQuery: String = "", reference: CGImage? = nil, choose: @escaping (CatalogueReader.BackpackItem) -> Void) {
+        self.init(initialQuery: initialQuery, reference: reference, referenceCount: nil, catalogueShelf: nil, choose: choose)
+    }
+
+    fileprivate init(initialQuery: String, reference: CGImage?, referenceCount: Int?, catalogueShelf: BackpackCatalogueShelf?,
+                     choose: @escaping (CatalogueReader.BackpackItem) -> Void) {
         self.choose = choose
         self.reference = reference
+        self.referenceCount = referenceCount
+        self.catalogueShelf = catalogueShelf
         _query = State(initialValue: initialQuery)
     }
 
@@ -1852,6 +2054,7 @@ struct BackpackItemPicker: View {
                     Image(uiImage: UIImage(cgImage: reference)).resizable().scaledToFit()
                         .frame(maxWidth: 104, maxHeight: 104)
                         .accessibilityLabel("Selected backpack icon")
+                    Text(referenceCount.map { "Visible count · \($0)" } ?? "Count unreadable")
                     #if canImport(FoundationModels) && compiler(>=6.4)
                     if #available(iOS 27, *), case .available = SystemLanguageModel.default.availability {
                         Button(suggestingName ? "Looking at the icon…" : "Suggest a search name") {
@@ -1862,9 +2065,14 @@ struct BackpackItemPicker: View {
                         if let suggestedNameMessage { Text(suggestedNameMessage).font(.footnote).foregroundStyle(.secondary) }
                     }
                     #endif
+                    Button("Search this name in Miracle Parade") { submitSearch() }
+                        .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || request != nil || suggestingName)
+                    Text("Only the public item name and catalogue picture requests leave this device. Your screenshot and count stay here.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if request != nil { ProgressView("Searching Miracle Parade…") }
+            if comparing { ProgressView("Comparing catalogue pictures on this device…") }
             if let error { Text(error) }
             if let matches {
                 if matches.isEmpty { Text("No matching backpack items. Try the in-game name.") }
@@ -1874,7 +2082,10 @@ struct BackpackItemPicker: View {
                         selection = item
                     } label: {
                         HStack(spacing: 12) {
-                            if let address = item.iconURL {
+                            if let thumbnail = thumbnails[item.id] {
+                                Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+                                    .frame(width: 48, height: 48).accessibilityHidden(true)
+                            } else if reference == nil, let address = item.iconURL {
                                 AsyncImage(url: address) { phase in
                                     if let image = phase.image { image.resizable().scaledToFit() }
                                     else { Color.clear }
@@ -1885,6 +2096,10 @@ struct BackpackItemPicker: View {
                             VStack(alignment: .leading) {
                                 Text(item.name)
                                 Text(item.id).font(.caption).foregroundStyle(.secondary)
+                                if closest == item.id {
+                                    Text("Closest of the compared pictures · Check the exact item")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
@@ -1900,13 +2115,23 @@ struct BackpackItemPicker: View {
         }
         .navigationTitle("Find a backpack item")
         .searchable(text: $query, prompt: "Item name")
-        .onSubmit(of: .search) {
-            suggestionRequest = nil
-            suggestedNameMessage = nil
-            selection = nil
-            request = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        .onSubmit(of: .search, submitSearch)
+        .task {
+            if let reference, let catalogueShelf, !catalogueShelf.entries.isEmpty, matches == nil {
+                let entries = catalogueShelf.entries
+                for entry in entries { thumbnails[entry.item.id] = entry.thumbnail }
+                matches = Array(entries.prefix(8).map(\.item))
+                await compare(entries.map(\.item), with: reference, fetchMissing: false)
+            }
         }
         #if canImport(FoundationModels) && compiler(>=6.4)
+        .task {
+            // A local description can prepare the first search without sending the image or a query.
+            if #available(iOS 27, *), reference != nil, query.isEmpty,
+               case .available = SystemLanguageModel.default.availability {
+                suggestionRequest = UUID()
+            }
+        }
         .task(id: suggestionRequest) {
             if #available(iOS 27, *), let suggestionRequest, let reference {
                 await suggestSearchName(reference, requestID: suggestionRequest)
@@ -1917,11 +2142,15 @@ struct BackpackItemPicker: View {
             guard let request else { return }
             defer { if self.request == request && !Task.isCancelled { self.request = nil } }
             matches = nil
+            thumbnails = [:]
+            closest = nil
             error = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: 25)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? 25 : 8)
                 try Task.checkCancellation()
-                matches = results.filter(\.canLinkBackpack)
+                let items = results.filter(\.canLinkBackpack)
+                matches = items
+                if let reference { await compare(items, with: reference, fetchMissing: true) }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
@@ -1938,6 +2167,64 @@ struct BackpackItemPicker: View {
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
+        }
+    }
+
+    private func submitSearch() {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        suggestionRequest = nil
+        suggestedNameMessage = nil
+        selection = nil
+        comparisonID = UUID()
+        comparing = false
+        request = term
+    }
+
+    /// Fetch only the thumbnails returned for this explicitly submitted search. Keep the
+    /// artwork in this review's memory, and use it solely to help a person choose an item.
+    private func compare(_ items: [CatalogueReader.SearchMatch], with reference: CGImage, fetchMissing: Bool) async {
+        let id = UUID()
+        comparisonID = id
+        comparing = true
+        defer { if comparisonID == id { comparing = false } }
+        var distances: [String: Float] = [:]
+        for item in items {
+            guard !Task.isCancelled, comparisonID == id else { return }
+            if let existing = catalogueShelf?.entries.first(where: { $0.item.id == item.id })?.thumbnail {
+                thumbnails[item.id] = existing
+                distances[item.id] = await BackpackSlot.catalogueDistance(slot: reference, thumbnail: existing)
+                continue
+            }
+            guard fetchMissing, let url = item.iconURL else { continue }
+            do {
+                let (bytes, response) = try await URLSession.shared.data(from: url)
+                try Task.checkCancellation()
+                guard comparisonID == id else { return }
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      http.url?.host == url.host, http.url?.scheme == "https",
+                      let thumbnail = try? MemoryBook.preview(bytes, pixels: 192) else { continue }
+                thumbnails[item.id] = thumbnail
+                catalogueShelf?.keep(item, thumbnail: thumbnail)
+                if let distance = await BackpackSlot.catalogueDistance(slot: reference, thumbnail: thumbnail) {
+                    distances[item.id] = distance
+                }
+            } catch {
+                if Task.isCancelled { return }
+                // Text results are still useful when a public thumbnail is missing or offline.
+            }
+        }
+        guard !Task.isCancelled, comparisonID == id, !distances.isEmpty else { return }
+        // Keep equal and unavailable scores in catalogue order. No distance is proof of identity.
+        let ranked = items.enumerated().sorted { left, right in
+            let a = distances[left.element.id] ?? .infinity
+            let b = distances[right.element.id] ?? .infinity
+            return a == b ? left.offset < right.offset : a < b
+        }.map(\.element)
+        matches = Array(ranked.prefix(8))
+        if let first = matches?.first, let second = matches?.dropFirst().first,
+           let a = distances[first.id], let b = distances[second.id], a < b {
+            closest = first.id
         }
     }
 
