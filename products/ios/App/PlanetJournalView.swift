@@ -1180,7 +1180,7 @@ struct PlanetJournalView: View {
             List {
                 Section("Save or restore") {
                     NavigationLink("Device plan copies") {
-                        PlayPlanFiles(journal: .device, scope: .personal, readings: []) { _ in }
+                        PlayPlanFiles(journal: .device, scope: .personal, readings: [], sample: false) { _ in }
                     }
                     ForEach(planets, id: \.self) { planet in
                         let source = planet.origin == .planetCard ? cardJournal : journal
@@ -1746,7 +1746,7 @@ private struct PlanetOverviewCopies: View {
     var body: some View {
         Group {
             if let content {
-                PlayPlanFiles(journal: .device, scope: content.scope, readings: content.readings) { _ in }
+                PlayPlanFiles(journal: .device, scope: content.scope, readings: content.readings, sample: false) { _ in }
             } else if failed {
                 VStack(spacing: 12) {
                     Text("Couldn’t open this planet’s saved files.")
