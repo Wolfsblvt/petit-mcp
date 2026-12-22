@@ -114,6 +114,53 @@ public struct NeighborGuide: Sendable {
             syntheticExample ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug)
         }
 
+        /// Match public dish-type and required ingredient labels to guide clues. Exact reactions remain independent.
+        public func cookingAlternatives(in book: DishGuide, plan: PlayGoals, learnedOnly: Bool = false) -> [CookingAlternative] {
+            let notes = syntheticExample ? nil : Notes.bundled?.neighbors[neighbor.slug]
+            func categories(_ label: String) -> [String] {
+                profileFacts.filter { $0.lowercased().hasPrefix(label + ": ") }.flatMap {
+                    $0.dropFirst(label.count + 2).split(whereSeparator: { ",;·".contains($0) }).map(String.init)
+                }
+            }
+            func key(_ value: String) -> String {
+                let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return ["dessert": "desserts", "drink": "drinks", "grilled dish": "grilled food",
+                        "grilled dishes": "grilled food", "stew": "stews"][normalized] ?? normalized
+            }
+            let likes = Set(((notes?.likes ?? []) + categories("also likes")).map(key))
+            let avoids = Set(((notes?.avoids ?? []) + categories("also dislikes")).map(key))
+            var seen = Set<String>()
+            return book.dishes.compactMap { dish -> CookingAlternative? in
+                guard seen.insert(dish.id).inserted, let name = dish.name, let slug = dish.slug else { return nil }
+                // Exact listed gifts are handled by favorites, including explicit dislikes and conflicts.
+                guard !gifts.contains(where: { $0.id == dish.id }) else { return nil }
+                let types = Set((dish.dishType ?? "").split(whereSeparator: { ",;·".contains($0) }).map { key(String($0)) })
+                var traits = types
+                for ingredient in dish.ingredients {
+                    let label = ingredient.replacingOccurrences(of: #" \((common|uncommon|rare|stellar)\)$"#, with: "", options: .regularExpression)
+                    if ["fish", "freshwater fish", "saltwater fish"].contains(label) { traits.insert("dishes containing fish") }
+                    if ["seafood", "crab", "lobster", "sea urchin", "shellfish", "shrimp"].contains(label) { traits.insert("dishes containing seafood") }
+                }
+                let matched = traits.intersection(likes)
+                guard !matched.isEmpty else { return nil }
+                let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+                let legacy = plan.recipeCollectionEntry(named: name, recipeID: dish.id, uniqueName: book.uniquelyIdentifies(name, as: dish.id))
+                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy)
+                guard !learnedOnly || knowledge == .learned else { return nil }
+                let sourceLabels = [
+                    notes.map { "Community guides compared \($0.checked ?? Notes.bundled?.checked ?? "date unavailable")" },
+                    profileFacts.contains(where: { $0.lowercased().hasPrefix("also likes:") || $0.lowercased().hasPrefix("also dislikes:") }) ? "Miracle Parade public Neighbor profile" : nil
+                ].compactMap { $0 }
+                return CookingAlternative(id: dish.id, title: name, slug: slug, clues: matched.sorted(),
+                                          avoidClues: traits.intersection(avoids).sorted(), knowledge: knowledge,
+                                          observation: mark, legacy: legacy, conditions: dish.conditions, sources: sourceLabels)
+            }.sorted { a, b in
+                if a.avoidClues.isEmpty != b.avoidClues.isEmpty { return a.avoidClues.isEmpty }
+                if (a.knowledge == .learned) != (b.knowledge == .learned) { return a.knowledge == .learned }
+                return a.title < b.title
+            }
+        }
+
         /// Preserve catalogue order within each reaction. Conflicting and disliked gifts stay in the guide only.
         public func favorites(in plan: PlayGoals) -> [Favorite] {
             let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
@@ -155,6 +202,25 @@ public struct NeighborGuide: Sendable {
                 lines += candidates.map(\.report)
             }
             lines.append("An unlisted gift has an unknown reaction. Check your bag and today's gift availability.")
+            return lines.joined(separator: "\n")
+        }
+    }
+
+    public struct CookingAlternative: Identifiable, Sendable {
+        public let id, title, slug: String
+        public let clues, avoidClues: [String]
+        public let knowledge: PlayGoals.RecipeKnowledge
+        public let observation: RecipeBookEntry?
+        public let legacy: CollectionNote?
+        public let conditions: String
+        public let sources: [String]
+        public var report: String {
+            var lines = ["\(title) [\(id)] · Individual reaction unknown", "May like: " + clues.joined(separator: ", ")]
+            if !avoidClues.isEmpty { lines.append("May dislike: " + avoidClues.joined(separator: ", ")) }
+            lines.append("Recipe knowledge: \(knowledge.rawValue) · " + conditions)
+            if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
+            if let legacy { lines.append("Collection report: " + legacy.description) }
+            lines += sources
             return lines.joined(separator: "\n")
         }
     }

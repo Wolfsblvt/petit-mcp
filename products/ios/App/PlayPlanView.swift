@@ -335,6 +335,13 @@ struct PlayPlanFiles: View {
                         }
                         Text("Restoring replaces all \(preview.current.collectionNotes.count) collection notes on this planet.")
                     }
+                    if !preview.incoming.museumDonations.isEmpty || !preview.current.museumDonations.isEmpty {
+                        DisclosureGroup("Donation marks in file (\(preview.incoming.museumDonations.count))") {
+                            ForEach(preview.incoming.museumDonations) { Text($0.report).font(.footnote) }
+                        }
+                        Text("Restoring replaces this planet’s \(preview.current.museumDonations.count) saved donation marks.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     if !preview.incoming.recipeBookEntries.isEmpty || !preview.current.recipeBookEntries.isEmpty {
                         DisclosureGroup("Recipe book marks in file (\(preview.incoming.recipeBookEntries.count))") {
                             ForEach(preview.incoming.recipeBookEntries, id: \.recipeID) { entry in

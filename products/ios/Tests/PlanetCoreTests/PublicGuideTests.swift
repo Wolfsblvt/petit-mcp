@@ -373,6 +373,32 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testNativeDonationToolsMatchPreviewSaveAndPlanInOnePlanet() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let arguments = #"{"entries":[{"creature":"Blue fin","mark":"not_donated","source":"screenshot","observed_at":"2026-01-02T03:04:05Z"}]}"#
+        let preview = try await tools.perform("plan_museum_donations", argumentsJSON: arguments)
+        XCTAssertTrue(preview.contains("critter.1"), preview)
+        let before = try await journal.read(scope)
+        XCTAssertTrue(before.museumDonations.isEmpty)
+        let receipt = try await tools.perform("record_museum_donations", argumentsJSON: arguments)
+        XCTAssertTrue(receipt.contains("Saved 1 of 1"), receipt)
+        let plan = try await tools.perform("plan_saved_museum_donations", argumentsJSON: #"{"include_vignettes":true}"#)
+        XCTAssertTrue(plan.contains("Sample Bend"), plan)
+        XCTAssertTrue(plan.contains("Bag count") || plan.contains("bag count"), plan)
+        XCTAssertTrue(plan.contains("Sample Garden"), plan)
+        XCTAssertFalse(plan.contains("Same-named decoy"), plan)
+        let candidates = try await tools.perform("discover_vignettes", argumentsJSON: "{}")
+        XCTAssertTrue(candidates.contains("Flexible items to confirm"), candidates)
+        let narrowed = try await tools.perform("discover_vignettes", argumentsJSON: #"{"creature":"critter.1","observed_setups":[{"name":"Sample Garden","section":"eco","status":"completed"}]}"#)
+        XCTAssertTrue(narrowed.contains("Sample Pool"), narrowed)
+        XCTAssertFalse(narrowed.contains("Sample Garden"), narrowed)
+        XCTAssertFalse(narrowed.contains("Same-named decoy"), narrowed)
+        await session.close()
+    }
+
     func testCreatureToolRanksSharedStopsWithoutSendingPlayerNames() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
         let journal = PlayGoalJournal()

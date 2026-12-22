@@ -40,6 +40,9 @@ struct OmnidexView: View {
 
     var body: some View {
         List {
+            NavigationLink("Omni-Gallery donations") {
+                MuseumGuideView(journal: journal, scope: scope, sample: sample)
+            }
             Section {
                 Picker("Collection focus", selection: Binding(get: { focus }, set: selectFocus)) {
                     ForEach(CollectionFocus.allCases, id: \.self) { Text($0.title).tag($0) }

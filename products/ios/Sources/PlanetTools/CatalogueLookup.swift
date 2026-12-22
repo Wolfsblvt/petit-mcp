@@ -83,20 +83,71 @@ enum CatalogueLookup {
     static let vignette = Tool(name: "plan_vignette", title: "Plan a Vignette from the public checklist",
         description: "Look up a named Vignette in Miracle Parade and compare its specific items with dated counts from the open journal. Includes public Giftarium prices and conditional Glenn's Goods prices when listed, including in the personal journal before connecting a planet. Confirm flexible categories, placement and open shop offers in game. Use visible screenshot requirements when they differ.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
-                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
+                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160],
+                                     "section": ["type": "string"], "include_crafting": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let vignetteCandidates = Tool(name: "discover_vignettes", title: "Find Vignettes close to my counted bag",
+        description: "Rank published Vignettes independently using this journal’s dated counts; unknown and flexible requirements remain unchecked. Filter by public text or exact creature or reward name/ID. Pass confirmed completed setup names and optional section to exclude them for this call. No items reserved or completion inferred.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "query": ["type": "string"], "creature": ["type": "string"], "reward": ["type": "string"],
+            "offset": ["type": "integer", "minimum": 0], "limit": ["type": "integer", "minimum": 1, "maximum": 30],
+            "observed_setups": ["type": "array", "items": ["type": "object", "additionalProperties": false,
+                "required": ["name", "status"], "properties": ["name": ["type": "string"], "section": ["type": "string"],
+                    "status": ["type": "string", "enum": ["completed", "incomplete", "unknown"]]]]]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func rankedVignettes(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals) async throws -> String {
+        guard arguments.keys.allSatisfy(["query", "offset", "limit", "creature", "reward", "observed_setups"].contains),
+              case .string(let query) = arguments["query"] ?? .string(""),
+              case .string(let creature) = arguments["creature"] ?? .string(""),
+              case .string(let reward) = arguments["reward"] ?? .string(""),
+              case .array(let observations) = arguments["observed_setups"] ?? .array([]),
+              case .int(let limit) = arguments["limit"] ?? .int(5), (1...30).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Give an optional public reference query and nonnegative offset.")
+        }
+        let table = try await reader.referenceTable("vignettes")
+        let all = table.vignetteCandidates(in: plan)
+        var observed: [String: Set<String>] = [:]
+        var gaps: [String] = []
+        for value in observations {
+            guard case .object(let row) = value, row.keys.allSatisfy(["name", "section", "status"].contains),
+                  case .string(let name) = row["name"], case .string(let section) = row["section"] ?? .string(""),
+                  case .string(let status) = row["status"], ["completed", "incomplete", "unknown"].contains(status) else {
+                throw MCPError.invalidParams("Use a setup name, optional section and observed status.")
+            }
+            let matches = all.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame && (section.isEmpty || $0.match.section == section) }
+            if matches.count == 1, let match = matches.first { observed[match.id, default: []].insert(status) }
+            else { gaps.append("Unresolved setup observation: " + name) }
+        }
+        let matchingIDs = Set(table.matches(query: query).map(\.id))
+        let candidates = all.filter { candidate in
+            matchingIDs.contains(candidate.id) && observed[candidate.id] != ["completed"] &&
+                (creature.isEmpty || candidate.matchesInterest(creature, field: "attracts")) &&
+                (reward.isEmpty || candidate.matchesInterest(reward, field: "reward"))
+        }
+        var lines = ["\(candidates.count) matching published checklists · " + ReferenceTable.source("vignettes").absoluteString] + gaps
+        for candidate in candidates.dropFirst(offset).prefix(limit) {
+            lines += [candidate.match.report, candidate.summary] + candidate.evidence
+            if let statuses = observed[candidate.id], statuses.count > 1 { lines.append("Conflicting setup observations · " + statuses.sorted().joined(separator: ", ")) }
+        }
+        if offset < candidates.count && candidates.count - offset > limit { lines.append("More matches: offset \(offset + limit)") }
+        lines.append("Each candidate uses the same dated bag independently. Confirm flexible items, current setup and placement in game. Use plan_vignette for acquisition clues.")
+        return lines.joined(separator: "\n")
+    }
 
     static let saveVignette = Tool(name: "save_vignette_goal", title: "Save a published Vignette to my play plan",
         description: "Only when the player asks to save a named published Vignette, keep its checklist and source in this plan. Use the exact Vignette name from plan_vignette, or look it up by name. Choose a distinct title for another copy. Existing saved choices and notes stay intact on retry. Flexible categories remain unconfirmed. Use the screenshot's visible requirements instead when available.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
                       "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160],
-                                     "title": ["type": "string", "minLength": 1, "maxLength": 160]]],
+                                     "section": ["type": "string"], "title": ["type": "string", "minLength": 1, "maxLength": 160]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
-    private static func vignetteMatches(_ name: String, reader: CatalogueReader) async throws -> [ReferenceTable.Match] {
+    private static func vignetteMatches(_ name: String, section: String, reader: CatalogueReader) async throws -> [ReferenceTable.Match] {
         let table = try await reader.referenceTable("vignettes")
-        let matches = table.matches(query: name).filter { row in
-            row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
+        let matches = table.matches(query: name, section: section.isEmpty ? nil : section).filter { row in
+            row.section != "decorating-skill" && row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
         }
         let exact = matches.filter { row in row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } }
         return exact.isEmpty ? matches : exact
@@ -104,12 +155,13 @@ enum CatalogueLookup {
 
     static func saveVignetteGoal(_ arguments: [String: Value], reader: CatalogueReader,
                                  journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> PlayGoal {
-        guard arguments.keys.allSatisfy(["name", "title"].contains), case .string(let raw) = arguments["name"] else {
+        guard arguments.keys.allSatisfy(["name", "title", "section"].contains), case .string(let raw) = arguments["name"],
+              case .string(let section) = arguments["section"] ?? .string("") else {
             throw MCPError.invalidParams("Give the published Vignette name and optional goal title.")
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
-        let choices = try await vignetteMatches(name, reader: reader)
+        let choices = try await vignetteMatches(name, section: section, reader: reader)
         guard choices.count == 1, var goal = choices.first?.vignetteGoal(readAt: .now) else {
             throw MCPError.invalidParams("Choose one published Vignette with a readable checklist. Use plan_vignette first.")
         }
@@ -127,15 +179,17 @@ enum CatalogueLookup {
 
     static func vignetteReport(_ arguments: [String: Value], reader: CatalogueReader, recipes: RecipeGuide,
                                goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) async throws -> String {
-        guard arguments.count == 1, case .string(let raw) = arguments["name"] else {
+        guard arguments.keys.allSatisfy(["name", "section", "include_crafting"].contains), case .string(let raw) = arguments["name"],
+              case .string(let section) = arguments["section"] ?? .string(""),
+              case .bool(let includeCrafting) = arguments["include_crafting"] ?? .bool(false) else {
             throw MCPError.invalidParams("Give a Vignette name.")
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
-        let choices = try await vignetteMatches(name, reader: reader)
+        let choices = try await vignetteMatches(name, section: section, reader: reader)
         guard let match = choices.first, choices.count == 1 else {
             if choices.isEmpty { return "No matching published Vignette." }
-            return "Choose a Vignette: " + choices.compactMap { $0.fields.first(where: { $0.id == "name" })?.value }.joined(separator: ", ")
+            return "Choose a Vignette: " + choices.compactMap { row in row.fields.first(where: { $0.id == "name" }).map { "\($0.value) [\(row.section)]" } }.joined(separator: ", ")
         }
         var lines = ["Miracle Parade · \(ReferenceTable.source("vignettes").absoluteString)", match.report]
         let required = match.fields.first { $0.id == "items" }?.items ?? []
@@ -153,6 +207,31 @@ enum CatalogueLookup {
         if !targets.isEmpty, scope.role != nil || !sample {
             let plan = try await goals.read(scope)
             lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
+            if includeCrafting && !sample {
+                do {
+                    let leads = try await recipes.craftingRecipes(for: Set(targets.keys))
+                    for lead in leads {
+                        guard let output = lead.outputID, let target = targets[output] else { continue }
+                        let stack = plan.recordedIngredients.first { $0.itemID == output }
+                        let known = stack.flatMap { plan.needsRecount($0, ingredientID: output) ? nil : $0.quantity }
+                        let missing = max(0, target - max(0, known ?? 0))
+                        if missing == 0 { continue }
+                        let detail = try await recipes.recipe(lead.slug)
+                        guard detail.id == lead.id, detail.outputID == output, detail.isMaterialCraft,
+                              let outputQuantity = detail.outputQty, outputQuantity > 0 else {
+                            lines.append("\(lead.title) · Verify the output quantity in game.")
+                            continue
+                        }
+                        let crafts = (missing - 1) / outputQuantity + 1
+                        lines.append("\(detail.title) · \(crafts) crafts \(known == nil ? "if none are in the bag" : "for recorded shortage") · \(detail.source.absoluteString)")
+                        lines.append(SavedRecipe(detail).packing(in: plan, crafts: crafts).report)
+                    }
+                    lines.append("Crafting options use the same bag separately. Recipe unlock and current access require confirmation.")
+                } catch {
+                    try Task.checkCancellation()
+                    lines.append("Crafting reference unavailable; the checklist and acquisition comparison remain available.")
+                }
+            }
         }
         lines.append("Published reference only. Use the current screenshot's visible requirements if they differ, and confirm flexible items and placement in game.")
         return lines.joined(separator: "\n\n")

@@ -6105,6 +6105,39 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Blue fin"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testSaveASampleMuseumMarkAndReopenDonationGuide() {
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("View Omnidex progress", in: app)
+        app.buttons["Omni-Gallery donations"].tap()
+        let donor = app.buttons["museum-mark-critter.1"]
+        guard donor.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !donor.isHittable { app.swipeUp() }
+        donor.tap()
+        let save = app.buttons["Save confirmed mark"]
+        guard save.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        save.tap()
+        let status = app.staticTexts["0 marked donated · 1 marked not donated"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Omni-Gallery sample donation report"
+        capture.lifetime = .keepAlways
+        add(capture)
+        goBack(in: app)
+        app.buttons["Omni-Gallery donations"].tap()
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        let catchTrip = app.buttons["Plan a catch trip"]
+        XCTAssertTrue(catchTrip.waitForExistence(timeout: 5))
+        catchTrip.tap()
+        XCTAssertTrue(app.navigationBars["Catch trip"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Blue fin"].waitForExistence(timeout: 5))
+        let route = XCTAttachment(screenshot: app.screenshot())
+        route.name = "Omni-Gallery catch trip"
+        route.lifetime = .keepAlways
+        add(route)
+    }
+
     func testPlanASampleCreatureOutingFromAName() {
         let app = XCUIApplication()
         app.launch()

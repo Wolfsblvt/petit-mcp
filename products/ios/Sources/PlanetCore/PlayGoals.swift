@@ -417,6 +417,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
     fileprivate var recipe_book_entries: [RecipeBookEntry]?
     public var recipeBookEntries: [RecipeBookEntry] { recipe_book_entries ?? [] }
+    fileprivate var museum_donations: [MuseumDonation]?
+    public var museumDonations: [MuseumDonation] { museum_donations ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
@@ -441,11 +443,12 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
-                                     ingredients: [BagCrop], visits: [ReportedVisit]) {
+                                     ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
         reportedVisits = visits
+        museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
     }
 
     /// Find a thought or a listed ingredient without reordering the visit.
@@ -690,6 +693,40 @@ public actor PlayGoalJournal {
         _ = try update(scope) { plan in
             guard plan.recipeBookEntries.contains(entry) else { throw InputError.changedPlan }
             plan.recipe_book_entries = plan.recipeBookEntries.filter { $0 != entry }
+        }
+    }
+
+    /// Keep a newer mark and refuse simultaneous contradictory evidence until explicitly resolved.
+    @discardableResult
+    public func recordMuseumDonations(_ entries: [MuseumDonation], in scope: PlayGoalScope,
+                                      confirmConflict: Bool = false) throws -> Int {
+        guard let role = scope.role, !entries.isEmpty,
+              Set(entries.map(\.id)).count == entries.count,
+              entries.allSatisfy({ $0.valid(for: role) && ($0.instant ?? .distantFuture) <= Date.now.addingTimeInterval(120) }) else {
+            throw InputError.invalidCollectionNote
+        }
+        var saved = 0
+        _ = try update(scope) { plan in
+            var marks = plan.museumDonations
+            for entry in entries {
+                if let index = marks.firstIndex(where: { $0.id == entry.id }) {
+                    let old = marks[index]
+                    guard let observed = entry.instant, let previous = old.instant else { throw InputError.invalidCollectionNote }
+                    if observed < previous || (observed == previous && entry.mark == old.mark) { continue }
+                    if observed == previous && !confirmConflict { throw InputError.changedPlan }
+                    marks[index] = entry
+                } else { marks.append(entry) }
+                saved += 1
+            }
+            plan.museum_donations = marks.sorted { $0.id < $1.id }
+        }
+        return saved
+    }
+
+    public func forgetMuseumDonation(_ entry: MuseumDonation, in scope: PlayGoalScope) throws {
+        _ = try update(scope) { plan in
+            guard plan.museumDonations.contains(entry) else { throw InputError.changedPlan }
+            plan.museum_donations = plan.museumDonations.filter { $0 != entry }
         }
     }
 
