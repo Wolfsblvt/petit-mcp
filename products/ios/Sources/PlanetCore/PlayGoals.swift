@@ -1251,15 +1251,23 @@ public actor PlayGoalJournal {
             case .slots(let slots): return slotUpdate(slots, takenAt: takenAt, in: scope, plan: plan)
             }
         }
+        let known = plan.cropBag + plan.ingredientBag
+        // An unreadable or ambiguous occurrence still conflicts with a clear occurrence of the same item.
+        let occurrences = zip(pictures, proposals).map { picture, proposal -> [String: String] in
+            var labels: [String: String] = [:]
+            for row in proposal?.applied ?? [] { labels[row.itemID] = row.label }
+            if case .slots(let slots) = picture {
+                for row in slots.flatMap({ $0.matchingCandidates(in: known) }) { labels[row.itemID] = row.label }
+            }
+            return labels
+        }
         var seen = Set<String>()
         var repeated = Set<String>()
-        for row in proposals.compactMap({ $0 }).flatMap(\.applied) where !seen.insert(row.itemID).inserted {
-            repeated.insert(row.itemID)
-        }
-        let results = proposals.map { proposal -> ScreenshotBatchPicture in
-            guard let proposal else { return .init(update: nil, repeatedStacks: []) }
+        for id in occurrences.flatMap({ $0.keys }) where !seen.insert(id).inserted { repeated.insert(id) }
+        let results = zip(proposals, occurrences).map { proposal, occurrence -> ScreenshotBatchPicture in
+            let labels = repeated.compactMap { occurrence[$0] }.sorted()
+            guard let proposal else { return .init(update: nil, repeatedStacks: labels) }
             let rows = proposal.applied.filter { !repeated.contains($0.itemID) }
-            let labels = proposal.applied.filter { repeated.contains($0.itemID) }.map(\.label).sorted()
             let before = proposal.before.filter { !repeated.contains($0.itemID) }
             let update = rows.isEmpty ? nil : ScreenshotUpdate(scope: scope, before: before,
                                                                ingredients: proposal.ingredients, applied: rows)
@@ -1341,14 +1349,17 @@ public actor PlayGoalJournal {
         let ambiguousIDs = ingredients.intersection(plan.cropBag.map(\.itemID))
         var matches: [String: [BackpackSlot]] = [:]
         for slot in slots {
-            if let row = slot.match(in: known) { matches[row.itemID, default: []].append(slot) }
+            for candidate in slot.matchingCandidates(in: known) {
+                matches[candidate.itemID, default: []].append(slot)
+            }
         }
         var before: [BagCrop] = []
         var applied: [BagCrop] = []
         for row in known {
             guard !ambiguousIDs.contains(row.itemID) else { continue }
             guard row.observedAt < takenAt, let found = matches[row.itemID], found.count == 1,
-                  let slot = found.first, let units = slot.automaticQuantity else { continue }
+                  let slot = found.first, slot.match(in: known) == row,
+                  let units = slot.automaticQuantity else { continue }
             before.append(row)
             applied.append(BagCrop(itemID: row.itemID, name: row.name, quantity: units, observedAt: takenAt,
                                    origin: .automaticScreenshot, iconSample: row.iconSample,

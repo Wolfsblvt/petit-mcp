@@ -787,8 +787,10 @@ final class JournalNavigationTests: XCTestCase {
         let add = app.navigationBars.buttons["Add screenshots"].firstMatch
         guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
         add.tap()
-        openJournalSheetRow("Use sample screenshot", in: app)
-        let slot = app.buttons["Bag slot 1"]
+        openJournalSheetRow("Use sample backpack batch", in: app)
+        XCTAssertTrue(app.buttons["Review backpack batch"].waitForExistence(timeout: 90), app.debugDescription)
+        openJournalSheetRow("Review backpack batch", in: app)
+        let slot = app.buttons["Bag slot 1"].firstMatch
         XCTAssertTrue(slot.waitForExistence(timeout: 30), app.debugDescription)
         openJournalSheetRow("Bag slot 1", in: app)
         openJournalSheetRow("Find the item in Miracle Parade", in: app)
@@ -809,8 +811,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(confirm.isHittable, app.debugDescription)
         confirm.tap()
         XCTAssertEqual(app.textFields["Count in this picture"].value as? String, "1")
+        let date = app.buttons["Confirm capture time"]
+        if date.exists { openJournalSheetRow("Confirm capture time", in: app) }
         openJournalSheetRow("Save count and remember icon", in: app)
         XCTAssertTrue(name.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons.matching(identifier: "Bag slot 1").allElementsBoundByIndex.contains {
+            ($0.value as? String)?.contains("Fixture amber diamond") == true
+        }, app.debugDescription)
+        app.navigationBars["Review backpack batch"].buttons["Done"].tap()
         closeScreenshotImport(in: app)
         openJournalRow("Crop bag", in: app)
         let savedStack = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Fixture amber diamond")).firstMatch

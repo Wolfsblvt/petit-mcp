@@ -329,6 +329,64 @@ final class CropBagTests: XCTestCase {
         XCTAssertEqual(remaining.cropBag.filter { $0.itemID != "0" }, second.applied)
     }
 
+    func testUnreadableRepeatInAnotherPicturePreventsAutomaticUpdate() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal()
+        let time = Date(timeIntervalSince1970: 3600)
+        let sample = Data(repeating: 100, count: 240)
+        let clear = BackpackSlot(sample: sample, quantity: 12, confident: true)
+        let unreadable = BackpackSlot(sample: sample, quantity: nil, confident: false)
+        let earlier = try await journal.identifySlot(clear, name: "Fixture pear", grade: nil, quantity: 3,
+                                                     replacing: nil, in: scope, takenAt: time)
+        let results = try await journal.applyScreenshotBatch([.slots([clear]), .slots([unreadable])], grades: [],
+                                                              takenAt: time.addingTimeInterval(60), in: scope)
+        XCTAssertEqual(results.map(\.repeatedStacks), [["Fixture pear"], ["Fixture pear"]])
+        XCTAssertTrue(results.allSatisfy { $0.update == nil })
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.namedStacks, earlier.namedStacks)
+    }
+
+    func testInventoryImportKeepsPrivateOriginalOncePerBook() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let other = PlayGoalScope(journalID: UUID(), role: try XCTUnwrap(scope.role))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-grid", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let time = Date(timeIntervalSince1970: 3600)
+        let first = try await book.keepInventoryOriginal(bytes, in: scope, captured: time, place: nil)
+        let repeatPage = try await book.keepInventoryOriginal(bytes, in: scope, captured: nil, place: nil)
+        XCTAssertEqual(first, repeatPage)
+        XCTAssertEqual(first.happenedAt, time)
+        XCTAssertFalse(first.allowsRecall)
+        let pages = try await book.pages(in: scope)
+        let otherPages = try await book.pages(in: other)
+        XCTAssertEqual(pages, [first])
+        XCTAssertTrue(otherPages.isEmpty)
+        let original = try await book.picture(try XCTUnwrap(first.pictures.first), on: first, in: scope, forAssistant: false)
+        XCTAssertEqual(original, bytes)
+    }
+
+    func testCatalogueComparisonPrefersIdenticalArtworkInSyntheticCrop() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-backpack-grid", withExtension: "png", subdirectory: "Fixtures"))
+        let bytes = try Data(contentsOf: url)
+        let image = try XCTUnwrap(BackpackGrid.uprightImage(in: bytes))
+        let slots = await BackpackGrid.slots(in: bytes)
+        func icon(_ index: Int) throws -> CGImage {
+            let rect = slots[index].applying(.init(scaleX: CGFloat(image.width), y: CGFloat(image.height)))
+            return try XCTUnwrap(image.cropping(to: rect))
+        }
+        let slot = try icon(0)
+        func artwork(_ icon: CGImage) throws -> CGImage {
+            let w = CGFloat(icon.width), h = CGFloat(icon.height)
+            return try XCTUnwrap(icon.cropping(to: CGRect(x: w * 0.18, y: h * 0.12, width: w * 0.64, height: h * 0.58)))
+        }
+        let same = await BackpackSlot.catalogueDistance(slot: slot, thumbnail: try artwork(slot))
+        let different = await BackpackSlot.catalogueDistance(slot: slot, thumbnail: try artwork(icon(1)))
+        XCTAssertLessThan(try XCTUnwrap(same), try XCTUnwrap(different))
+    }
+
     func testScreenshotHeadingsSuggestContextWithoutTreatingHUDAsInventory() {
         let photo = ScreenshotText(lines: ["18:54", "A bag by the river", "× 12"])
         XCTAssertNil(photo.suggestedSubject)
