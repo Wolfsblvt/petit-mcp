@@ -73,6 +73,7 @@ private struct OrbitVisitCue: View {
     let prominent: Bool
     let openToday: () -> Void
     let openMarket: () -> Void
+    let currentToday: Bool
     @ObservedObject var draft: TodayVisitDraft
     @Environment(\.scenePhase) private var phase
     @State private var plan: PlayGoals?
@@ -86,8 +87,9 @@ private struct OrbitVisitCue: View {
 
     var body: some View {
         let now = Date.now
-        let activePlan = plan
-        let minutes = draft.scope == scope ? Int(draft.minutes) ?? activePlan?.minutes : activePlan?.minutes
+        let activePlan = currentToday ? draft.lastPlan ?? plan : plan
+        let activeDraft = currentToday && draft.scope != nil || draft.scope == scope
+        let minutes = activeDraft ? Int(draft.minutes) ?? activePlan?.minutes : activePlan?.minutes
         let agenda = visitAgenda(activePlan, at: now)
         let deadlines = market?.priceChanges(minutes: minutes, agenda: agenda) ?? []
         let nextDay = Calendar.current.dateInterval(of: .day, for: now)?.end
@@ -95,13 +97,13 @@ private struct OrbitVisitCue: View {
         TimelineView(.explicit([now] + updates)) { clock in
             let current = visitAgenda(activePlan, at: clock.date)
             if let market, let current,
-               let watch = watches.first(where: { $0.evaluate(market, at: clock.date).reached }),
+               let watch = (currentToday ? activePlan?.watches ?? [] : watches).first(where: { $0.evaluate(market, at: clock.date).reached }),
                let reason = market.watchLead(at: clock.date, minutes: minutes, agenda: current, watches: [watch]) {
                 cue(title: "Price target met · " + watch.name, detail: reason,
                     action: "Check bids", symbol: "tag", open: openMarket)
             } else if let goal = current?.selected.first {
                 cue(title: goal.title, detail: goal.minutes.map { "\($0) min in your plan" },
-                    action: "Open Today", symbol: "sun.max", open: openToday)
+                    action: currentToday ? "See this step" : "Open Today", symbol: "sun.max", open: openToday)
             } else if activePlan != nil {
                 cue(title: "Plan your visit", detail: nil,
                     action: "Open Today", symbol: "sun.max", open: openToday)
@@ -119,7 +121,8 @@ private struct OrbitVisitCue: View {
 
     private func visitAgenda(_ plan: PlayGoals?, at date: Date) -> PlayAgenda? {
         guard let plan else { return nil }
-        return draft.scope == scope ? draft.agenda(for: plan, at: date) : plan.agenda(on: date)
+        return currentToday && draft.scope != nil || draft.scope == scope
+            ? draft.agenda(for: plan, at: date) : plan.agenda(on: date)
     }
 
     private func cue(title: String, detail: String?, action: String, symbol: String,
@@ -154,6 +157,8 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     var hidesPlanetArtwork = false
     var planetFrameChanged: (CGRect) -> Void = { _ in }
     var showVisitCue = false
+    var integratedSky = false
+    var currentToday = false
     var prominentVisitCue = true
     let openToday: () -> Void
     let openMarket: () -> Void
@@ -208,7 +213,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 }
             }
         }
-        .padding(20)
+        .padding(integratedSky ? 8 : 20)
         .frame(minHeight: openingHeight, alignment: .top)
         .foregroundStyle(.white)
         .background {
@@ -216,7 +221,10 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
                 let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
                     : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
-                (late ? OrbitPalette.lateSky : OrbitPalette.sky)
+                Group {
+                    if integratedSky { Color.clear }
+                    else { late ? OrbitPalette.lateSky : OrbitPalette.sky }
+                }
                     .overlay {
                         RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
                                        startRadius: 0, endRadius: 240)
@@ -234,7 +242,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: openingHeight == nil ? 32 : 0, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: integratedSky || openingHeight != nil ? 0 : 32, style: .continuous))
         .environment(\.colorScheme, .dark)
         .task(id: ReadingSelection(planet: initial, revision: readingRevision)) {
             let chosenScope: PlayGoalScope
@@ -262,16 +270,16 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     @ViewBuilder private var visitCue: some View {
         if showVisitCue, let initial, currentReading?.role == initial.role {
             OrbitVisitCue(scope: scope, readingRevision: readingRevision, market: market, prominent: prominentVisitCue,
-                          openToday: openToday, openMarket: openMarket, draft: visitDraft)
+                          openToday: openToday, openMarket: openMarket, currentToday: currentToday, draft: visitDraft)
                 .id(scope)
         }
     }
 
     private var greeting: some View {
-        VStack(spacing: 4) {
+        VStack(alignment: integratedSky ? .leading : .center, spacing: 4) {
             Text(firstEvening ? "Dear little planet," : currentReading?.planetName.map { "Dear \($0)," } ?? name)
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(integratedSky ? .leading : .center)
                 .accessibilityIdentifier("orbit-planet-name")
             if firstEvening {
                 Text("Every little world has a story.")
@@ -286,11 +294,20 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             }
             sourceStatus()
         }
+        .frame(maxWidth: .infinity, alignment: integratedSky ? .leading : .center)
     }
 
     private var landscape: some View {
         VStack(spacing: 12) {
             planet
+            if integratedSky && currentToday {
+                TimelineView(.everyMinute) { clock in
+                    Text("now · " + clock.date.formatted(date: .omitted, time: .shortened))
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(.black.opacity(0.20), in: Capsule())
+                }
+            }
             if !landmarks.isEmpty {
                 HStack(spacing: 16) {
                     Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
@@ -481,10 +498,10 @@ private struct OrbitMarketRing: View {
 
     private func marker(detail: String, offset: Double) -> some View {
         Button(action: openMarket) {
-            Image(systemName: "clock")
-                .font(.system(size: 13, weight: .semibold))
+            Text(deadline.formatted(date: .omitted, time: .shortened))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(OrbitPalette.honeyInk)
-                .frame(width: 26, height: 26)
+                .frame(minWidth: 42, minHeight: 42)
                 .background(OrbitPalette.honey, in: Circle())
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())

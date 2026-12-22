@@ -165,6 +165,9 @@ struct PlanetJournalView: View {
             GeometryReader { geometry in
                 let showsBook = geometry.size.width >= 600
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
+                let todayRoot = showsBook
+                    ? bookRoom == .today && !showingCard && !showingPlanetOverview
+                    : phoneRoom == .today
                 ZStack {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
@@ -176,7 +179,6 @@ struct PlanetJournalView: View {
                             .disabled(bookScreenshotReview != nil)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
-                            .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
                     }
                     if let review = bookScreenshotReview {
                         // The book and Orbit can change layout without replacing this editor or its selected picture.
@@ -190,6 +192,7 @@ struct PlanetJournalView: View {
                             .environment(\.colorScheme, .dark)
                     }
                 }
+                .toolbar(bookScreenshotReview != nil || todayRoot ? .hidden : .automatic, for: .navigationBar)
                 .coordinateSpace(name: journalWindowSpace)
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
                     planetCard(inBook: false)
@@ -435,12 +438,23 @@ struct PlanetJournalView: View {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
             }
-            Menu("Connection") {
+            connectionMenu()
+        }
+    }
+
+    private func connectionMenu(compact: Bool = false, reading: FirstMoveView.Planet? = nil) -> some View {
+        Menu {
                 Button("Your planet", action: openPlanetOverview)
                     .accessibilityIdentifier("open-planet-overview")
                 Button("Reading status") { orbitDestination = .readingStatus }
                     .accessibilityIdentifier("open-reading-status")
                     .disabled(clearingSignIn)
+                if let reading {
+                    Button(reading.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings") {
+                        orbitDestination = .reading(reading)
+                    }
+                    .disabled(loading || importing)
+                }
                 Picker("Sprout chat provider", selection: $sproutEntry) {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
@@ -450,8 +464,18 @@ struct PlanetJournalView: View {
                     .disabled(loading || clearingSignIn)
                 Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                     .disabled(clearingSignIn)
+        } label: {
+            if compact {
+                Label("Planet", systemImage: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .background(.white.opacity(0.13), in: Capsule())
+            } else {
+                Text("Connection")
             }
         }
+        .accessibilityLabel("Connection")
     }
 
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
@@ -460,7 +484,7 @@ struct PlanetJournalView: View {
         let stackHeight = size.height * 0.44
         let portraitCover = !wide && cardInBook
         // Give the greeting and actions the extra space in a tall window instead of enlarging the globe.
-        let artworkHeight = wide ? max(180, min(size.width * 0.34, size.height * 0.44, 390))
+        let artworkHeight = wide ? max(180, min(size.width * 0.37, size.height * 0.48, 440))
             : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return layout {
@@ -506,7 +530,7 @@ struct PlanetJournalView: View {
                         .scrollContentBackground(.hidden)
                         .navigationBarTitleDisplayMode(.inline)
                         .accessibilityHidden(bookScreenshotReview != nil)
-                        .toolbar(bookScreenshotReview == nil ? .automatic : .hidden, for: .navigationBar)
+                        .toolbar(bookScreenshotReview != nil || bookRoom == .today ? .hidden : .automatic, for: .navigationBar)
                 }
                 .id(bookRoom)
                 .opacity(bookScreenshotReview == nil ? 1 : 0)
@@ -562,7 +586,7 @@ struct PlanetJournalView: View {
                     .padding(.top, phoneDockHeight)
                     .transition(openingTransition)
                     .zIndex(1)
-                phoneBookDock
+                phoneBookDock(room: phoneRoom, planets: planets, initial: initial)
                     .environment(\.colorScheme, .dark)
                     .transition(.opacity)
                     .zIndex(2)
@@ -950,12 +974,47 @@ struct PlanetJournalView: View {
     private func planetCard(inBook: Bool) -> some View {
         PlanetCardSheet(endBookReading: inBook ? { showingCard = false } : nil) { card in
             let saved = try await cardJournal.save(card)
+            #if targetEnvironment(simulator)
+            try await prepareTodayEvidenceFixture(for: card)
+            #endif
             cardReceipt = CardReceipt(reading: card, canUndo: saved.firstForPlanet, previousPlanet: recentPlanet)
             savedCards = saved.roles
             recentPlanet = .init(origin: .planetCard, role: card.role)
             orbitReadingRevision += 1
         }
     }
+
+    #if targetEnvironment(simulator)
+    /// Populate the ordinary isolated simulator journals for a dense Today render.
+    /// The app's normal view still loads and derives its route from these saved records.
+    private func prepareTodayEvidenceFixture(for card: PlanetReading) async throws {
+        let process = ProcessInfo.processInfo
+        let environment = process.environment
+        guard let shopJSON = environment["JOURNAL_TEST_TODAY_EVIDENCE"],
+              let planID = environment["JOURNAL_TEST_PLAY_PLAN"], UUID(uuidString: planID) != nil,
+              let shopID = environment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"], UUID(uuidString: shopID) != nil,
+              process.arguments.contains("-ReviewSampleBoard"),
+              let cardID = UserDefaults.standard.string(forKey: "viewedPlanetCardJournal"), UUID(uuidString: cardID) != nil,
+              process.arguments.contains("-viewedPlanetCardJournal")
+        else { return }
+        let scope = PlayGoalScope(journalID: try await cardJournal.journalID(), role: card.role)
+        let goals = PlayGoalJournal.device
+        let previous = try await goals.read(scope)
+        guard previous.goals.isEmpty else { return }
+        let shop = try JSONDecoder().decode(HomeShopReading.self, from: Data(shopJSON.utf8))
+        _ = try await HomeShopJournal.appDisplay.save(shop)
+        try await goals.recordCrops([("fixture-wheat", "Wheat", 6), ("fixture-pears", "Pears", 4)], in: scope)
+        try await goals.setMinutes(15, in: scope)
+        try await goals.save(PlayGoal(title: "Price the wheat", priority: 5, minutes: 3), in: scope)
+        try await goals.save(PlayGoal(title: "Walk by the river", priority: 4, minutes: 6), in: scope)
+        try await goals.save(PlayGoal(title: "Leave a gift", priority: 3, minutes: 4), in: scope)
+        let guideJSON = #"{"sections":[{"id":"footprints","rows":[{"task":{"eng":"Pick a fruit"},"goal":{"eng":"Pick a fruit"}},{"task":{"eng":"Walk by the river"},"goal":{"eng":"Walk by the river"}}]},{"id":"mingle","rows":[{"task":{"eng":"Leave a gift"}}]}]}"#
+        let guide = try JSONDecoder().decode(DailyGuide.self, from: Data(guideJSON.utf8))
+        let checklist = DailyGuide.Checklist(guide: guide, openIDs: guide.entries.map(\.id), evidence: "Synthetic player checklist")
+            .changing(guide.entries[0].id, done: true)
+        try await goals.saveChecklist(checklist, replacing: previous.checklist, in: scope)
+    }
+    #endif
 
     private func undoCardSave(_ receipt: CardReceipt) {
         guard !undoingCard else { return }
@@ -1433,7 +1492,7 @@ struct PlanetJournalView: View {
         .disabled(loading || importing)
     }
 
-    private var phoneBookDock: some View {
+    private func phoneBookDock(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let closeDistance: CGFloat = 72
         return HStack(spacing: 0) {
             Button {
@@ -1449,10 +1508,17 @@ struct PlanetJournalView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Return to Orbit")
-            Capsule()
-                .fill(.secondary.opacity(todayClosePull >= closeDistance ? 0.9 : 0.45))
-                .frame(width: 32, height: 4)
-                .frame(maxWidth: .infinity, minHeight: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                if room == .today {
+                    Text("Today").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("today-room-heading")
+                }
+                Capsule()
+                    .fill(.white.opacity(todayClosePull >= closeDistance ? 0.9 : 0.45))
+                    .frame(width: 32, height: 4)
+                    .accessibilityHidden(true)
+            }
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: room == .today ? .leading : .center)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 14)
                     .updating($todayClosePull) { value, state, _ in
@@ -1465,13 +1531,19 @@ struct PlanetJournalView: View {
                             setPhoneRoom(nil)
                         }
                     })
-                .accessibilityHidden(true)
-            Color.clear.frame(width: phoneDockPlanetTarget, height: phoneDockPlanetTarget)
-                .allowsHitTesting(false).accessibilityHidden(true)
+            if room == .today {
+                connectionMenu(compact: true, reading: initial)
+                ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(loading || importing)
+            } else {
+                Color.clear.frame(width: phoneDockPlanetTarget, height: phoneDockPlanetTarget)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, phoneDockInset)
         .frame(height: phoneDockHeight)
-        .background(OrbitPalette.night)
+        .foregroundStyle(.white)
         .offset(y: reduceMotion ? 0 : min(todayClosePull * 0.25, 18))
     }
 
@@ -1499,9 +1571,14 @@ struct PlanetJournalView: View {
                            }
                        },
                        showVisitCue: canAskSprout && !findingPlanetInBook && !showingCard,
+                       integratedSky: bookNavigation,
+                       currentToday: bookNavigation && bookRoom == .today,
                        prominentVisitCue: !reviewingPicture,
                        openToday: {
-                           if bookNavigation { selectBookRoom(.today) }
+                           if bookNavigation {
+                               if bookRoom == .today { todayDraft.revealRouteRevision += 1 }
+                               else { selectBookRoom(.today) }
+                           }
                            else { setPhoneRoom(.today) }
                        },
                        openMarket: {
@@ -1516,7 +1593,15 @@ struct PlanetJournalView: View {
                            orbitDestination = .place(scope, name, place)
                        }, sourceStatus: {
                            if bookNavigation && !loading && !findingPlanetInBook {
-                               orbitReadingStatus(planets: planets)
+                               HStack(spacing: 6) {
+                                   orbitReadingStatus(planets: planets)
+                                   if bookRoom == .today {
+                                       connectionMenu(compact: true, reading: initial)
+                                       ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
+                                           .frame(minWidth: 44, minHeight: 44)
+                                           .disabled(importing)
+                                   }
+                               }
                            }
                        }) {
             VStack(spacing: 10) {
@@ -1566,7 +1651,7 @@ struct PlanetJournalView: View {
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
                     .contentShape(RoundedRectangle(cornerRadius: 18))
                     .simultaneousGesture(pullOpenToday(enabled: openingHeight != nil), including: openingHeight == nil ? .none : .all)
-                } else if let initial {
+                } else if let initial, !bookNavigation || bookRoom != .today {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
                                         symbol: "doc.text")

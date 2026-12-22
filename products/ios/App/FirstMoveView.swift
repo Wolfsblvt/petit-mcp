@@ -83,6 +83,8 @@ final class TodayVisitDraft: ObservableObject {
     @Published var farmingSkipped: Set<UUID> = []
     @Published var inlineStep: PersonalStepDraft?
     @Published var changingSteps = false
+    @Published var showRouteChoices = false
+    @Published var revealRouteRevision = 0
     var allSkipped: Set<UUID> { skipped.union(farmingSkipped) }
     var scope: PlayGoalScope?
     var selectedPlanet: FirstMoveView.Planet?
@@ -122,6 +124,7 @@ final class TodayVisitDraft: ObservableObject {
         farmingSkipped = []
         inlineStep = nil
         changingSteps = false
+        showRouteChoices = false
     }
 }
 
@@ -231,7 +234,7 @@ struct FirstMoveView: View {
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
                          initialGoalID: initialGoalID, cardJournal: connected, cardsChanged: cardsChanged,
                          inBook: inBook, planChanged: planChanged, openReadingStatus: openReadingStatus,
-                         exitSample: exitSample, showVisitLead: adjacentOrbitPlanet == nil || planet != adjacentOrbitPlanet,
+                         exitSample: exitSample, showVisitLead: adjacentOrbitPlanet == nil,
                          showRoomChrome: showRoomChrome, draft: visitDraft, planControl: {
                 if !planets.isEmpty {
                     Picker("Plan", selection: Binding(get: { planet }, set: { choice in
@@ -245,6 +248,7 @@ struct FirstMoveView: View {
                         }
                     }
                     .accessibilityIdentifier("first-move-plan-picker")
+                    .pickerStyle(.menu)
                 }
             }, timeControl: { savedMinutes in
                 bookTime(savedMinutes: savedMinutes)
@@ -593,6 +597,12 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
                     Text(shop.period(at: now)).font(.footnote).foregroundStyle(.secondary)
+                    ForEach(Array(shop.bids.prefix(2).enumerated()), id: \.offset) { _, bid in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(bid.label).font(.subheadline.weight(.semibold))
+                            Text(shop.price(for: bid)).font(.caption)
+                        }
+                    }
                     ForEach(shop.unavailableBoards ?? [], id: \.self) { board in
                         Text(board.title + " was unavailable during this read.").font(.footnote).foregroundStyle(.secondary)
                     }
@@ -665,6 +675,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         Button {
             duration = ""
             estimating = (goal, false)
+            if inBook { draft.showRouteChoices = true }
         } label: {
             if let minutes = draft.estimates[goal.id] {
                 Text("This visit only · \(minutes) min")
@@ -831,13 +842,6 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     ForEach(Array(advice.scheduled.enumerated()), id: \.element.goal.id) { index, step in
                         let goal = step.goal
                         scheduledGoal(step, position: index + 1, hasNext: index + 1 < advice.scheduled.count) {
-                            savedClue(for: goal, scope: saved.scope)
-                            if goal.setup != nil {
-                                Button("Check setup and backpack") {
-                                    editing = saved.plan.goals.first { $0.id == goal.id }
-                                }
-                                .disabled(updating)
-                            }
                             if goal.id == firstPackingID {
                                 RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) { updated in
                                     self.saved?.plan = updated
@@ -851,14 +855,25 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                 .accessibilityIdentifier("finish-first-goal")
                                 .buttonStyle(VisitOutlineButtonStyle())
                                 .disabled(updating)
-                                firstChoice(in: visit, agenda: agenda, scope: saved.scope)
-                                Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
-                                    editing = saved.plan.goals.first { $0.id == goal.id }
-                                }
-                                .disabled(updating)
                             }
-                            tryEstimate(goal)
-                            skipOptions(for: goal, onPlanet: saved.scope.role != nil)
+                            if !inBook || draft.showRouteChoices {
+                                savedClue(for: goal, scope: saved.scope)
+                                if goal.setup != nil {
+                                    Button("Check setup and backpack") {
+                                        editing = saved.plan.goals.first { $0.id == goal.id }
+                                    }
+                                    .disabled(updating)
+                                }
+                                if index == 0 {
+                                    firstChoice(in: visit, agenda: agenda, scope: saved.scope)
+                                    Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
+                                        editing = saved.plan.goals.first { $0.id == goal.id }
+                                    }
+                                    .disabled(updating)
+                                }
+                                tryEstimate(goal)
+                                skipOptions(for: goal, onPlanet: saved.scope.role != nil)
+                            }
                         }
                     }
                     ForEach(agenda.skipped) { goal in
@@ -914,7 +929,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                     collectionChoice(in: saved)
                     personalSteps(at: now, agenda: agenda, inline: inBook || wide)
-                    if saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
+                    if !inBook && saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
                         NavigationLink("Match daily tasks") {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
@@ -1028,17 +1043,16 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                               hasNext: Bool, @ViewBuilder actions: () -> Actions) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(position, format: .number)
-                .font(.system(.headline, design: .rounded))
-                .padding(8)
-                .frame(minWidth: 40, minHeight: 40)
+                .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                .frame(width: 34, height: 34)
                 .foregroundStyle(OrbitPalette.honeyInk)
                 .background(position == 1 ? OrbitPalette.honey : Color(red: 0.77, green: 0.81, blue: 1), in: Circle())
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 7) {
-                VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(step.goal.title).font(.system(.headline, design: .rounded, weight: .bold))
+                            Text(step.goal.title).font(.system(.subheadline, design: .rounded, weight: .bold))
                             Spacer(minLength: 8)
                             Text(step.goal.minutes.map { "\($0) min" } ?? "Time unknown").font(.subheadline.weight(.semibold))
                         }
@@ -1048,9 +1062,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                     }
                     let details = step.details.trimmingCharacters(in: .newlines)
-                    if !details.isEmpty { Text(details).font(.subheadline).textSelection(.enabled) }
+                    if !details.isEmpty { Text(details).font(.footnote).textSelection(.enabled) }
                     Text("You said · Priority \(step.goal.priority)/5")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(step.text(position: position))
@@ -1058,11 +1072,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 actions().buttonStyle(VisitTextButtonStyle())
             }
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 4)
         .background(alignment: .leading) {
             if hasNext {
-                Rectangle().fill(OrbitPalette.honey.opacity(0.35)).frame(width: 2)
-                    .padding(.leading, 19).padding(.top, 40)
+                Rectangle().fill(OrbitPalette.honey.opacity(0.35)).frame(width: 1)
+                    .padding(.leading, 16).padding(.top, 34)
                     .accessibilityHidden(true)
             }
         }
@@ -1090,7 +1104,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                 bookReadings(at: now)
                             }
                             .listStyle(.plain)
+                            .listRowSpacing(0)
+                            .environment(\.defaultMinListRowHeight, 30)
                             .scrollContentBackground(.hidden)
+                            .accessibilityIdentifier("today-evidence-rail")
                         }
                     } else {
                         visitList(at: now, visit: visit, agenda: currentAgenda)
@@ -1113,7 +1130,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             visitClock = Date.now
         }
         .toolbar {
-            if showRoomChrome, let saved {
+            if showRoomChrome, !inBook, let saved {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Add goal") { editing = PlayGoal(title: "") }
                         .accessibilityIdentifier("first-move-add-goal")
@@ -1271,8 +1288,22 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
                     }
                 }
-                planControl()
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                HStack(spacing: 8) {
+                    planControl()
+                    if inBook, saved != nil {
+                        Spacer(minLength: 0)
+                        Button { editing = PlayGoal(title: "") } label: {
+                            Label("Add goal", systemImage: "plus")
+                                .font(.caption.weight(.semibold))
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("first-move-add-goal")
+                        .disabled(updating)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         timeControl(saved?.plan.minutes).fixedSize(horizontal: true, vertical: false)
@@ -1287,8 +1318,21 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 moodDetails.listRowBackground(Color.clear).listRowSeparator(.hidden)
                 compactVisitSources(at: now)
-                Text("This visit").font(.system(.title3, design: .rounded, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    Text("This visit").font(.system(.headline, design: .rounded, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 4)
+                    if inBook, saved?.plan.goals.contains(where: \.isOpen) == true {
+                        Button(draft.showRouteChoices ? "Done changing" : "Change the plan") {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                draft.showRouteChoices.toggle()
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(VisitOutlineButtonStyle())
+                        .accessibilityIdentifier("today-change-route")
+                    }
+                }
                     .id("today-route")
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 suggestions(at: now, visit: visit, agenda: agenda, wide: wide)
@@ -1301,6 +1345,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, inBook ? 30 : 44)
+            .listRowSpacing(inBook ? 0 : 4)
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("visit-plan")
             .task(id: saved?.scope) {
@@ -1317,35 +1363,44 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo(id, anchor: .center) }
                 }
             }
+            .onChange(of: draft.revealRouteRevision) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
+            }
         }
     }
 
     @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
         if let saved {
             glassPanel {
-                VStack(alignment: .leading, spacing: 4) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 180 : 88), alignment: .leading)], alignment: .leading, spacing: 5) {
                     if let latest = saved.readings.first {
-                        freshness(label: latest.source, observed: latest.observedAt, now: now)
+                        freshness(label: latest.source == "HoYoLAB Planet Card" ? "Card" : "Reading", source: latest.source,
+                                  observed: latest.observedAt, now: now)
                     } else {
-                        Text("○ Planet reading · Not known")
+                        Text("○ Card unknown")
                     }
                     if showsMarket(for: saved) {
                         if let shop {
-                            freshness(label: "Starmigo", observed: shop.observedAt, now: now)
-                            Text(shop.period(at: now))
+                            freshness(label: "Shop", source: "Starmigo", observed: shop.observedAt, now: now)
                         } else {
-                            Text(shopFailed ? "Couldn’t open the saved market display" : "No home bids saved")
+                            Text(shopFailed ? "○ Shop unavailable" : "○ Shop unknown")
                         }
                     }
                     let counts = saved.plan.cropBag + saved.plan.ingredientBag
                     if let oldest = counts.min(by: { $0.observedAt < $1.observedAt }) {
-                        freshness(label: "Bag · oldest count (\(oldest.sourceLabel))", observed: oldest.observedAt, now: now)
+                        freshness(label: "Bag", source: "Oldest bag count · \(oldest.sourceLabel)",
+                                  observed: oldest.observedAt, now: now)
+                    } else if saved.scope.role != nil {
+                        Text("○ Bag unknown")
                     }
                 }
-                .font(.footnote)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("compact-visit-sources")
+                if showsMarket(for: saved), let shop {
+                    Text(shop.period(at: now)).font(.caption)
+                }
                 if let openReadingStatus {
                     readingStatusButton(openReadingStatus)
                 }
@@ -1356,12 +1411,13 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
     }
 
-    private func freshness(label: String, observed: Date, now: Date) -> some View {
+    private func freshness(label: String, source: String, observed: Date, now: Date) -> some View {
         let age = max(0, now.timeIntervalSince(observed))
         let today = Calendar.current.isDate(observed, inSameDayAs: now)
         let ageText = age < 60 ? "Just now" : (today ? "Earlier today" : (age < 86400 ? "Yesterday" : "A day or more ago"))
         let dot = age < 60 ? "●" : (today ? "◐" : "○")
-        return Text("\(dot) \(label) · \(observed.formatted(date: .abbreviated, time: .shortened)) · \(ageText)")
+        return Text("\(dot) \(label) \(observed.formatted(date: today ? .omitted : .abbreviated, time: .shortened))")
+            .accessibilityLabel("\(source) · \(observed.formatted(date: .abbreviated, time: .shortened)) · \(ageText)")
     }
 
     private func readingStatusButton(_ open: @escaping () -> Void) -> some View {
@@ -1434,7 +1490,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Button("Add your own") { openPersonalEditor(PersonalVisitStep(), inline: inline) }
                         .buttonStyle(VisitOutlineButtonStyle())
                     if !saved.plan.personalSteps.isEmpty {
-                        Button(draft.changingSteps ? "Done changing" : "Change the plan") { draft.changingSteps.toggle() }
+                        Button(draft.changingSteps ? "Done changing own steps" : (inBook ? "Change your own steps" : "Change the plan")) {
+                            draft.changingSteps.toggle()
+                        }
                     }
                 }
             }
@@ -1519,6 +1577,37 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     @ViewBuilder private func bookReadings(at now: Date) -> some View {
         if let saved {
+            if showsMarket(for: saved) {
+                Section {
+                    if let shop, shop.observedAt <= now {
+                        if let end = shop.comparisonEnd, end > now {
+                            deadlineRow("Buyer board closes", end: end, detail: "From the saved Starmigo comparison.")
+                        }
+                        if let end = shop.endsAt, end > now {
+                            deadlineRow("Home bids refresh", end: end, detail: "Prices read before this time may no longer apply after it.")
+                        }
+                        if !(shop.endsAt.map { $0 > now } ?? false) && !(shop.comparisonEnd.map { $0 > now } ?? false) {
+                            Text("No current price deadline known").font(.footnote)
+                        }
+                    } else {
+                        Text("Price deadlines not known yet").font(.footnote)
+                    }
+                } header: {
+                    Text("On the ring").font(.headline).foregroundStyle(.white)
+                }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
+            if let checklist = saved.plan.checklist {
+                taskReadings(checklist, at: now)
+            } else {
+                Section("Still open today") {
+                    Text("No checklist recorded. Check the game for today’s tasks.").font(.footnote)
+                    NavigationLink("Match daily tasks") {
+                        DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
+                    }
+                }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
             if cardJournal == nil || saved.readings.isEmpty {
                 Section("Planet readings") {
                     if let reading = saved.readings.first {
@@ -1535,21 +1624,42 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             }
             marketReading(at: now)
             bagGap(for: saved)
-            if let checklist = saved.plan.checklist {
-                taskReadings(checklist, at: now)
+        }
+    }
+
+    private func deadlineRow(_ title: String, end: Date, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(.subheadline.weight(.bold))
+                Spacer(minLength: 4)
+                Text(end.formatted(date: Calendar.current.isDateInToday(end) ? .omitted : .abbreviated, time: .shortened))
+                    .font(.caption.weight(.bold)).foregroundStyle(OrbitPalette.honey)
             }
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+            Divider().overlay(.white.opacity(0.13))
         }
     }
 
     @ViewBuilder private func bagGap(for visit: Visit) -> some View {
         let doughID = visit.plan.dough?.itemID
-        if visit.scope.role != nil, visit.plan.cropBag.isEmpty,
-           !visit.plan.ingredientBag.contains(where: { $0.itemID != doughID }) {
+        if visit.scope.role != nil {
+            let counts = visit.plan.cropBag + visit.plan.ingredientBag.filter { $0.itemID != doughID }
             Section("Backpack") {
-                Text("No backpack counts saved for this planet.")
-                if !sample {
+                if counts.isEmpty {
+                    Text("No backpack counts saved for this planet.")
                     Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
                         .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(counts.prefix(3).enumerated()), id: \.offset) { _, count in
+                        VStack(alignment: .leading, spacing: 3) {
+                            LabeledContent(count.label, value: "\(count.quantity)")
+                            Text("\(count.sourceLabel) · \(count.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if counts.count > 3 { Text("More in your play plan").font(.caption) }
+                }
+                if !sample {
                     ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
                                      title: "Add a backpack screenshot", changed: { attempt += 1 })
                 }
@@ -1563,8 +1673,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         let progress = checklist.boardProgress(at: now)
         let hasOpenTasks = progress.contains { $0.recordedToday > $0.checkedToday }
         return Section {
-            ForEach(progress) { board in
-                HStack(spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 88))], spacing: 8) {
+                ForEach(progress) { board in
+                VStack(alignment: .leading, spacing: 5) {
                     if board.recordedToday > 0 {
                         ZStack {
                             Circle().strokeBorder(.white.opacity(0.20), lineWidth: 3)
@@ -1573,11 +1684,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                 .stroke(OrbitPalette.honey, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                         }
-                        .frame(width: 26, height: 26)
+                        .frame(width: 30, height: 30)
                         .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(board.board.label).font(.subheadline.weight(.semibold))
+                        Text(board.board.label).font(.caption.weight(.semibold))
                         if board.recordedToday > 0 {
                             Text("\(board.checkedToday) of \(board.recordedToday) checked off")
                                 .font(.footnote)
@@ -1588,12 +1699,14 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                     }
                 }
-                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
                 .background(glassFill, in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityElement(children: .combine)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                }
             }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } header: {
             Text(hasOpenTasks ? "Still open today" : "Your checklist")
         } footer: {
@@ -1678,11 +1791,15 @@ private struct PersonalStepEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(existing ? "Change your step" : "Something of your own")
-                .font(.headline)
+                .font(.subheadline.weight(.bold))
             TextField("What", text: $draft.step.title, prompt: Text("Rearrange the porch"))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.35)).allowsHitTesting(false) }
                 .focused($editingTitle)
                 .submitLabel(.done)
                 .onSubmit { editingTitle = false }
@@ -1692,12 +1809,14 @@ private struct PersonalStepEditor: View {
                     Text(time == 0 ? "No time" : "\(time) min").tag(time)
                 }
             }
+            .pickerStyle(.menu)
             .accessibilityIdentifier("personal-step-time")
             Picker("How often", selection: $draft.step.repeats) {
                 ForEach(PersonalVisitStep.Repeat.allCases) { choice in
                     Text(choice.label).tag(choice)
                 }
             }
+            .pickerStyle(.menu)
             .accessibilityIdentifier("personal-step-repeat")
             HStack {
                 Button("Not now", action: cancel)
@@ -1711,5 +1830,7 @@ private struct PersonalStepEditor: View {
                     .disabled(draft.step.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+        .padding(12)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
     }
 }
