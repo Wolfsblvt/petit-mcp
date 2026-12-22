@@ -30,13 +30,16 @@ def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: 
     Tell the player that the picture was saved on this server.
     Pass the actual file input. Use a new UUID per memory. If the reply was interrupted, first search_journal_pages
     with that entry_id and planet to check whether the image was saved. Reuse the UUID if you need to retry.
-    A taken_back result honors Undo. Use a fresh UUID only on a new explicit keep request.
+    A taken_back result honors Undo. A private result honors withdrawn recall; never bypass it by resaving.
+    Use a fresh UUID only on a new explicit keep request.
     Preserve exact player words separately from your agent note. Omit unknown event time and use no planet for the personal book.
     If saving fails, say so. Never silently substitute a caption for a picture."""
     key = pages.scope(planet), str(entry_id)
     with journal().open() as db:
         if pages.is_taken_back(db, key):
             return pages.taken_back_receipt(*key, "single_player_journal")
+        if db.execute("SELECT 1 FROM journal_pages WHERE scope=? AND id=? AND recall=0", key).fetchone():
+            return pages.private_receipt(*key, "single_player_journal")
     return remember_journal_page(entry_id, title, player_text, agent_note, happened_at, read_attachment(picture), planet)
 
 

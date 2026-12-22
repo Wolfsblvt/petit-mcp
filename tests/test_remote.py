@@ -74,6 +74,18 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(replay.structuredContent["status"], "taken_back")
             https.assert_not_called()
             self.assertTrue((await session.call_tool("open_journal_picture", undone_key)).isError)
+            private_key = {**key, "entry_id": str(uuid4())}
+            private_page = {**page, **private_key}
+            kept = (await session.call_tool(tool.name, private_page)).structuredContent
+            withdrawn = await session.call_tool("keep_journal_page_private", {**private_key,
+                "expected_saved_at": kept["recorded_at"], "expected_storage": kept["storage"]})
+            self.assertEqual(withdrawn.structuredContent["status"], "private")
+            https.reset_mock()
+            replay = await session.call_tool(tool.name, private_page)
+            self.assertEqual(replay.structuredContent["status"], "private")
+            self.assertNotIn(page["player_text"], str(replay))
+            https.assert_not_called()
+            self.assertTrue((await session.call_tool("open_journal_picture", private_key)).isError)
         original = await session.call_tool("open_journal_picture", key)
         self.assertEqual(original.content[0].data, png)
         return key, png

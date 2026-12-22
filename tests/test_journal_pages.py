@@ -163,8 +163,9 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 pages.open_picture(book, None, entry)
             with self.assertRaises(ValueError):
                 pages.correct(book, None, entry, "Don't change this.")
-            with self.assertRaises(ValueError):
-                pages.save(book, None, entry, "", "", "", None, PNG)
+            replay = pages.save(book, None, entry, "", "", "", None, PNG)
+            self.assertEqual(replay["status"], "private")
+            self.assertNotIn("image_sha256", replay)
             self.assertEqual(pages.forget(book, None, entry)["status"], "not_found")
             args = ["--state-dir", str(restored), *key]
             with redirect_stdout(StringIO()) as output:
@@ -181,6 +182,41 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 pages.main([*args, "--delete"])
             self.assertEqual(copy.read_bytes(), source.read_bytes())
             self.assertEqual(pages.search(book, None, "", "all", entry, 1, 0, local_player=True)["pages"], [])
+            self.assertEqual(pages.save(book, None, entry, "", "", "", None, PNG)["status"], "taken_back")
+
+    async def test_private_card_choice_survives_replay_and_new_session(self):
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state})
+            key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+            page = {**key, "title": "Orchard", "player_text": "First snow", "agent_note": "Footprints", "image_base64": PNG}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                receipt = (await client.call_tool("remember_journal_page", page)).structuredContent
+                request = {**key, "expected_saved_at": receipt["recorded_at"], "expected_storage": receipt["storage"]}
+                wrong = await client.call_tool("keep_journal_page_private", {**request, "planet": None})
+                self.assertEqual(wrong.structuredContent["status"], "not_current")
+                self.assertTrue((await client.call_tool("keep_journal_page_private", {**request, "expected_storage": "hosted_workspace"})).isError)
+                for _ in range(2):
+                    result = await client.call_tool("keep_journal_page_private", request)
+                    self.assertEqual(result.structuredContent["status"], "private")
+                    self.assertFalse(result.structuredContent["recall"])
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                replay = await client.call_tool("remember_journal_page", page)
+                self.assertEqual(replay.structuredContent["status"], "private")
+                for secret in ("First snow", "Footprints", PNG, "Orchard"):
+                    self.assertNotIn(secret, str(replay))
+                self.assertEqual((await client.call_tool("search_journal_pages", key)).structuredContent["pages"], [])
+                self.assertTrue((await client.call_tool("open_journal_picture", key)).isError)
+                self.assertEqual((await client.call_tool("undo_journal_save", {**key, "undo_id": receipt["undo_id"],
+                    "expected_saved_at": receipt["recorded_at"]})).structuredContent["status"], "not_undoable")
+            book = Journal(Path(state) / "companion.sqlite3")
+            planet = PlanetRole(**key["planet"])
+            entry = UUID(key["entry_id"])
+            local, = pages.search(book, planet, "", "all", entry, 1, 0, local_player=True)["pages"]
+            self.assertEqual((local["player_text"], local["agent_note"]), ("First snow", "Footprints"))
+            self.assertEqual(pages.open_picture(book, planet, entry, local_player=True).to_image_content().data, PNG)
 
     def test_only_a_full_backup_restores_pictures_and_corrections(self):
         with TemporaryDirectory() as state:

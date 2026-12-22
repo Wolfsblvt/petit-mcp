@@ -19,7 +19,7 @@ import jwt
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
+from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -60,11 +60,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.http = client
             yield
 
-    def token(self, player, scopes, *, audience=None):
+    def token(self, player, scopes, *, audience=None, client_id="test-client"):
         claims = {"iss": self.settings.issuer, "sub": player, "aud": audience or self.settings.resource, "scope": scopes,
                   "iat": datetime.now(UTC), "jti": str(uuid4()),
                   "email": "player@example.test", "email_verified": True,
-                  "client_id": "test-client", "exp": datetime.now(UTC) + timedelta(minutes=5)}
+                  "client_id": client_id, "exp": datetime.now(UTC) + timedelta(minutes=5)}
         return jwt.encode(claims, self.signing, algorithm="RS256", headers={"typ": "at+jwt"})
 
     async def call(self, access, name, arguments=None):
@@ -72,6 +72,76 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_private_page_recovery_requires_distinct_owner_grant(self):
+        from test_journal_pages import PNG
+
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
+        await CommunityJournal(self.settings).prepare()
+        alice, bob = str(uuid4()), str(uuid4())
+        writer = self.token(alice, f"{READ} {WRITE}")
+        reader = self.token(alice, READ)
+        other = self.token(bob, f"{READ} {WRITE}")
+        owner = self.token(alice, f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
+        other_owner = self.token(bob, f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
+        wrong_client = self.token(alice, f"{READ} {PRIVATE_JOURNAL}")
+        key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+        page = {**key, "title": "Orchard", "player_text": "First snow", "agent_note": "Footprints", "image_base64": PNG}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result)
+            data = json.loads(result["content"][0]["text"])
+            if "journal" in name:
+                self.assertEqual(result["structuredContent"], data)
+            return data
+
+        async with self.running():
+            saved = await answer(writer, "remember_journal_page", page)
+            await answer(other, "remember_journal_page", {**page, "player_text": "My orchard"})
+            exact = {**key, "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]}
+            self.assertTrue((await self.call(reader, "keep_journal_page_private", exact))["isError"])
+            self.assertEqual((await answer(other, "keep_journal_page_private", exact))["status"], "not_current")
+            self.assertEqual((await answer(writer, "keep_journal_page_private", {**exact, "planet": None}))["status"], "not_current")
+            for _ in range(2):
+                self.assertEqual((await answer(writer, "keep_journal_page_private", exact))["status"], "private")
+            repeated = await answer(writer, "remember_journal_page", page)
+            self.assertEqual(repeated["status"], "private")
+            with patch("petit_mcp.community_pages.read_attachment") as download:
+                repeated = await answer(writer, "remember_journal_attachment", {**key, "picture": {
+                    "file_id": "fixture", "download_url": "https://files.oaiusercontent.com/fixture"}})
+                self.assertEqual(repeated["status"], "private")
+                download.assert_not_called()
+            self.assertEqual((await answer(reader, "search_journal_pages", key))["pages"], [])
+            self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(writer, "correct_journal_page", {**key, "player_correction": "Changed"}))["isError"])
+            self.assertEqual((await answer(writer, "forget_journal_page", key))["status"], "not_found")
+            self.assertEqual((await answer(writer, "undo_journal_save", {**key, "undo_id": saved["undo_id"],
+                "expected_saved_at": saved["recorded_at"]}))["status"], "not_undoable")
+            exported = await answer(reader, "export_workspace_data")
+            for secret in ("First snow", "Footprints", PNG, key["entry_id"], "Orchard"):
+                self.assertNotIn(secret, json.dumps(exported))
+            self.assertEqual(exported["counts"]["private_journal_pages"], 1)
+            route = "/mcp/v1/private-journal-pages"
+            query = {**key["planet"], "entry_id": key["entry_id"]}
+            for access in (reader, writer, wrong_client):
+                response = await self.http.get(route, params=query, headers={"Authorization": "Bearer " + access})
+                self.assertEqual(response.status_code, 403)
+            response = await self.http.get(route, params=query, headers={"Authorization": "Bearer " + other_owner})
+            self.assertEqual(response.status_code, 404)
+            response = await self.http.get(route, params=query, headers={"Authorization": "Bearer " + owner})
+            self.assertEqual(response.status_code, 200)
+            recovered, = response.json()["pages"]
+            self.assertEqual((recovered["player_text"], recovered["agent_note"], recovered["image_base64"]),
+                             ("First snow", "Footprints", PNG))
+            self.assertEqual((await answer(other, "search_journal_pages", key))["pages"][0]["player_text"], "My orchard")
+            cleared = await answer(writer, "clear_workspace_data", {"expected_workspace": exported["workspace_id"],
+                "reviewed_revision": exported["revision"]})
+            self.assertEqual(cleared["removed"]["private_journal_pages"], 1)
+            self.assertEqual((await answer(writer, "remember_journal_page", page))["status"], "taken_back")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_neighbor_cooking_pages_follow_the_authenticated_workspace(self):
@@ -564,6 +634,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
             self.assertEqual(saved["storage"], "hosted_workspace")
+            unavailable = await answer(writer, "keep_journal_page_private", {**key,
+                "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]})
+            self.assertEqual(unavailable["status"], "owner_recovery_unavailable")
             retry = await answer(writer, "remember_journal_page", page)
             self.assertEqual(retry["status"], "already_saved")
             self.assertIsNone(retry["undo_id"])

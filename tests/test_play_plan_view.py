@@ -5941,9 +5941,119 @@ async def connection_browser_specimen(preview: Path | None = None):
                     await context.close()
 
 
+async def kept_page_browser_specimen(preview: Path | None = None):
+    """The inline card uses real scoped MCP results, including the original image block."""
+    from uuid import uuid4
+    from playwright.async_api import async_playwright
+    from test_journal_pages import PNG
+
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            source, = (await client.read_resource("ui://petit-planet/kept-page-v1.html")).contents
+            key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+            words = {**key, "title": "First snow", "player_text": "Snow on the pear trees.",
+                     "agent_note": "Footprints by the gate.", "image_base64": PNG}
+            save = await client.call_tool("remember_journal_page", words)
+            receipt = save.structuredContent
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "view-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    failures = []
+                    page.on("pageerror", lambda error: failures.append(str(error)))
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                        <script>window.requests=[]; onmessage=e=>{const m=e.data;
+                          if(m.method==='ui/initialize')e.source.postMessage({jsonrpc:'2.0',id:m.id,
+                            result:{hostCapabilities:{serverTools:{},message:{text:{}}}}},'*');
+                          else if(m.method==='ui/notifications/initialized')window.ready=true;
+                          else if(m.method==='tools/call')requests.push(m)};</script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source.text)
+                    await page.wait_for_function("window.ready")
+                    frame = page.frame_locator("iframe")
+
+                    async def deliver(**message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def answer(name, arguments, *, denied=False):
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        assert request["params"] == {"name": name, "arguments": arguments}, request
+                        if denied:
+                            await deliver(id=request["id"], error={"code": -32000, "message": "Fixture denied"})
+                        else:
+                            result = await client.call_tool(name, arguments)
+                            assert not result.isError, result
+                            await deliver(id=request["id"], result=result.model_dump(mode="json", by_alias=True, exclude_none=True))
+
+                    async def open_saved(saved, *, denied=False):
+                        target = {**key, "entry_id": saved["entry_id"]}
+                        await answer("search_journal_pages", {**target, "limit": 1})
+                        if saved.get("image_saved"):
+                            await frame.get_by_text("Loading the saved original…").wait_for()
+                            await answer("open_journal_picture", {**target, "expected_saved_at": saved["recorded_at"]}, denied=denied)
+
+                    await deliver(method="ui/notifications/tool-result", params=save.model_dump(mode="json", by_alias=True))
+                    await open_saved(receipt, denied=True)
+                    await frame.get_by_text("The original picture could not be opened.", exact=False).wait_for()
+                    await frame.get_by_text(words["player_text"], exact=True).wait_for()
+                    await frame.get_by_text(words["agent_note"], exact=True).wait_for()
+                    await frame.get_by_role("button", name="Open saved page").click()
+                    await open_saved(receipt)
+                    await frame.locator("#kept-original").wait_for(state="visible")
+                    assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + PNG
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    if preview is not None:
+                        await frame.locator("main").screenshot(path=preview)
+                    await page.set_viewport_size({"width": 720, "height": 844})
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    private = frame.get_by_role("button", name="Keep just for me")
+                    await private.click()
+                    request = {**key, "expected_saved_at": receipt["recorded_at"], "expected_storage": receipt["storage"]}
+                    await answer("keep_journal_page_private", request, denied=True)
+                    await frame.get_by_text("Couldn’t confirm the private choice.", exact=False).wait_for()
+                    await private.click()
+                    await answer("keep_journal_page_private", request)
+                    await frame.get_by_text("Future assistant recall is off.", exact=False).wait_for()
+                    assert await frame.locator("#kept-original").is_visible()
+                    assert await frame.get_by_role("button", name="Just for me: on").is_disabled()
+                    assert await frame.get_by_role("button", name="Undo save").is_hidden()
+                    assert await frame.get_by_text(words["player_text"], exact=True).is_visible()
+                    # The prior receipt can arrive again, but the current search cannot rehydrate it.
+                    await deliver(method="ui/notifications/tool-result", params=save.model_dump(mode="json", by_alias=True))
+                    await answer("search_journal_pages", {**key, "limit": 1})
+                    await frame.get_by_text("This earlier save could not be opened.", exact=False).wait_for()
+                    assert await private.is_hidden()
+                    assert await frame.locator("#kept-original").is_hidden()
+                    assert await frame.get_by_text(words["player_text"], exact=True).count() == 0
+                    # The normal text-only save still has its original scoped Undo and keep-again path.
+                    next_key = {**key, "entry_id": str(uuid4())}
+                    next_save = await client.call_tool("remember_journal_page", {**next_key, "player_text": "A second day"})
+                    next_receipt = next_save.structuredContent
+                    await deliver(method="ui/notifications/tool-result", params=next_save.model_dump(mode="json", by_alias=True))
+                    await open_saved(next_receipt)
+                    await frame.get_by_text("A second day", exact=True).wait_for()
+                    await frame.get_by_role("button", name="Undo save").click()
+                    await answer("undo_journal_save", {**next_key, "undo_id": next_receipt["undo_id"],
+                        "expected_saved_at": next_receipt["recorded_at"]})
+                    await frame.get_by_text("Save taken back.", exact=True).wait_for()
+                    assert await frame.get_by_role("button", name="Keep it after all").is_visible()
+                    assert await frame.get_by_text("A second day", exact=True).count() == 0
+                    assert not failures, failures
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
     asyncio.run(setup_browser_specimen())
     asyncio.run(gift_browser_specimen())
     asyncio.run(calendar_browser_specimen())
     asyncio.run(connection_browser_specimen())
+    asyncio.run(kept_page_browser_specimen())
