@@ -87,9 +87,9 @@ public enum StarmigoShop {
             "expectedOrigin": "https://act.hoyoverse.com", "expectedPath": page.path,
             "includingBoard": includingBoard, "includingSeeds": includingSeeds,
             "timeoutMilliseconds": timeoutMilliseconds ?? 0
-        ], allowed: allowed)
+        ], allowed: allowed, timeout: timeoutMilliseconds.map { .milliseconds($0 + 3000) })
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
-        guard let value = raw as? String else { throw Failure.unavailable }
+        guard let value = raw else { throw Failure.unavailable }
         switch value {
         case "wrong_page": throw Failure.wrongPage
         case "sign_in": throw Failure.signIn
@@ -139,36 +139,79 @@ public enum StarmigoShop {
 /// Lets a reading script check its operation's current consent before each provider request.
 @MainActor public final class ReadingScript: NSObject, WKScriptMessageHandlerWithReply {
     private let allowed: @MainActor @Sendable () async -> Bool
+    private var completion: CheckedContinuation<String?, Error>?
+    private var watchdog: Task<Void, Never>?
+
+    public enum Failure: Error { case timedOut }
 
     private init(allowed: @escaping @MainActor @Sendable () async -> Bool) {
         self.allowed = allowed
     }
 
     public static func run(_ script: String, in browser: WKWebView, arguments: [String: Any],
-                           allowed: (@MainActor @Sendable () async -> Bool)?) async throws -> Any? {
+                           allowed: (@MainActor @Sendable () async -> Bool)?, timeout: Duration? = nil) async throws -> String? {
         var arguments = arguments
-        guard let allowed else {
-            arguments["permissionHandler"] = NSNull()
-            return try await browser.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .defaultClient)
-        }
         try Task.checkCancellation()
-        guard await allowed() else { throw CancellationError() }
+        let permission: @MainActor @Sendable () async -> Bool = allowed ?? { true }
+        guard await permission() else { throw CancellationError() }
+        let bridge = ReadingScript(allowed: permission)
         let name = "readingPermission_" + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
         let controller = browser.configuration.userContentController
-        controller.addScriptMessageHandler(ReadingScript(allowed: allowed), contentWorld: .defaultClient, name: name)
-        defer { controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient) }
-        arguments["permissionHandler"] = name
-        return try await browser.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .defaultClient)
+        if allowed != nil {
+            controller.addScriptMessageHandler(bridge, contentWorld: .defaultClient, name: name)
+            arguments["permissionHandler"] = name
+        } else { arguments["permissionHandler"] = NSNull() }
+        defer { if allowed != nil { controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient) } }
+        // Navigation or process retirement can leave a WebKit async response outstanding. The native caller
+        // owns its completion and the bridge refuses later requests once the operation has settled.
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
+                bridge.completion = continuation
+                let deadline = timeout.map { ContinuousClock.now.advanced(by: $0) }
+                if allowed != nil || deadline != nil {
+                    bridge.watchdog = Task { @MainActor in
+                        while !Task.isCancelled {
+                            do { try await Task.sleep(for: .milliseconds(250)) }
+                            catch { return }
+                            guard bridge.completion != nil else { return }
+                            if !(await permission()) {
+                                bridge.settle(.failure(CancellationError()))
+                                return
+                            }
+                            if let deadline, ContinuousClock.now >= deadline {
+                                bridge.settle(.failure(Failure.timedOut))
+                                return
+                            }
+                        }
+                    }
+                }
+                browser.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .defaultClient) { result in
+                    bridge.settle(result.map { $0 as? String })
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in bridge.settle(.failure(CancellationError())) }
+        }
+    }
+
+    private func settle(_ result: Result<String?, Error>) {
+        guard let completion else { return }
+        self.completion = nil
+        watchdog?.cancel()
+        watchdog = nil
+        completion.resume(with: result)
     }
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                       replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
-        guard message.frameInfo.isMainFrame else {
+        guard message.frameInfo.isMainFrame, completion != nil else {
             replyHandler(false, nil)
             return
         }
         Task { @MainActor in
-            replyHandler(await allowed(), nil)
+            let permitted = await allowed()
+            replyHandler(permitted && completion != nil, nil)
         }
     }
 }

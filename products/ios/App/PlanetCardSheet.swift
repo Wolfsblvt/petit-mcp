@@ -86,6 +86,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     @Published var notice: String?
     #if targetEnvironment(simulator)
     private static var qualificationFactory: ((Bool) -> PlanetCardBrowser)?
+    static private(set) var qualificationStage = "setup"
     private var simulatedDocument = false
     private var fixture: String? {
         guard !simulatedDocument else { return nil }
@@ -277,10 +278,11 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let script = try String(contentsOf: file, encoding: .utf8)
         let expected = role.map { ["uid": $0.uid, "server": $0.server] as Any } ?? NSNull()
         let result = try await ReadingScript.run(script, in: view, arguments: ["expectedRole": expected,
-                                                                                "retainedCard": !interactive || reusedDocument], allowed: allowed)
+                                                                                "retainedCard": !interactive || reusedDocument], allowed: allowed,
+                                                 timeout: .seconds(22))
         if let allowed, !(await allowed()) { throw CancellationError() }
         guard !retired, !view.isLoading, cardPage(view.url) else { throw CardError.cardChanged }
-        guard let json = result as? String else { throw CardError.unavailable }
+        guard let json = result else { throw CardError.unavailable }
         return json
     }
 
@@ -439,6 +441,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     #if targetEnvironment(simulator)
     /// Exercise the actual retained browser and connected save/refresh paths with a local synthetic provider document.
     static func qualifySessionContinuity(in journal: DeviceJournal) async throws -> String {
+        qualificationStage = "setup"
         guard let role = try await journal.roles().first else { return "Missing fixture Card" }
         let scope = PlayGoalScope(journalID: try await journal.journalID(), role: role)
         let provider = SessionFixture()
@@ -448,6 +451,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             provider.opens += 1
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
+            if #available(iOS 17, *) { config.preferences.inactiveSchedulingPolicy = .throttle }
             config.userContentController.addScriptMessageHandler(provider, contentWorld: .defaultClient, name: "sessionFixture")
             config.userContentController.addUserScript(WKUserScript(source: """
                 performance.getEntriesByType = () => ['index', 'role/basicInfo'].map(section => ({name:
@@ -483,11 +487,13 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
 
         let initial = try await journal.readings(for: role)
+        qualificationStage = "initial due Card"
         guard await checkOnceIfDue(role: role, journal: journal, allowed: { true }) == .checked,
               let first = try await journal.latest(for: role), first.observedAt > initial[0].observedAt,
               let document = retained else { return "Initial due check failed" }
         guard await checkOnceIfDue(role: role, journal: journal, allowed: { true }) == nil else { return "Fresh Card checked again before due" }
         let startedRequests = provider.requests
+        qualificationStage = "overlapping explicit Card and check-in"
         let explicitTask = Task { @MainActor in await refreshNow(in: scope, includeNames: true) }
         let startedDeadline = ContinuousClock.now.advanced(by: .seconds(5))
         while provider.requests == startedRequests, ContinuousClock.now < startedDeadline, !explicitTask.isCancelled {
@@ -504,14 +510,18 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         guard checkIn.contains("4 rewards claimed"), retained === document, provider.opens == 1 else { return "Check-in did not reuse the Card: \(checkIn)" }
 
         let beforeMismatch = try await journal.readings(for: role)
+        qualificationStage = "different displayed account"
         let beforeRequests = provider.requests
-        _ = try await document.view.evaluateJavaScript("document.querySelector('.uid-value').textContent = 'UID:9999'")
+        _ = try await ReadingScript.run("document.querySelector('.uid-value').textContent = 'UID:9999'; return 'changed';",
+                                        in: document.view, arguments: [:], allowed: nil, timeout: .seconds(5))
         let mismatch = await refreshNow(in: scope, includeNames: true)
         guard mismatch.receipt.contains("another planet"), provider.requests == beforeRequests,
               try await journal.readings(for: role) == beforeMismatch, retained === document else { return "Wrong account was not refused" }
-        _ = try await document.view.evaluateJavaScript("document.querySelector('.uid-value').textContent = 'UID:\(role.uid)'")
+        _ = try await ReadingScript.run("document.querySelector('.uid-value').textContent = 'UID:\(role.uid)'; return 'changed';",
+                                        in: document.view, arguments: [:], allowed: nil, timeout: .seconds(5))
 
         provider.signedOut = true
+        qualificationStage = "provider refusal and recovery"
         _ = await refreshNow(in: scope, includeNames: true)
         guard retained == nil, try await journal.readings(for: role) == beforeMismatch else { return "Failed session replaced the saved reading" }
         provider.signedOut = false
@@ -519,6 +529,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
               let recovered = retained else { return "Failed document was not reacquired" }
 
         let beforeClear = try await journal.readings(for: role)
+        qualificationStage = "clear during authenticated GET"
         let requestsBeforeClear = provider.requests
         provider.onResponse = {
             beginClearingSession()
@@ -532,6 +543,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         guard provider.opens == 2 else { return "Retired Card reopened without review" }
 
         let review = reviewBrowser()
+        qualificationStage = "review and reconnect"
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
         while review.view.isLoading || !review.cardPage(review.view.url) {
             guard ContinuousClock.now < deadline else { return "Reconnect document did not load" }
@@ -588,8 +600,10 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         var status = "missing response"
         @MainActor func readCard(_ role: PlanetReading.Role, _ permit: @escaping @Sendable () async -> Bool) async throws -> PlanetReading {
             struct Reply: Decodable { let status: String; let reading: PlanetReading? }
-            let result = try await ReadingScript.run(script, in: browser, arguments: ["expectedRole": expected], allowed: permit)
-            guard let json = result as? String else { throw CardError.unavailable }
+            let result: String?
+            do { result = try await ReadingScript.run(script, in: browser, arguments: ["expectedRole": expected], allowed: permit) }
+            catch is CancellationError { status = "native interruption"; throw CancellationError() }
+            guard let json = result else { throw CardError.unavailable }
             let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
             status = reply.status
             if reply.status == "interrupted" { throw CancellationError() }
@@ -611,7 +625,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let after = try await journal.readings(for: role)
         let otherStillAdmitted = await journal.permitsAutomaticCardRequest(for: unrelatedRole, generation: unrelatedGeneration)
         let cancelledStillAdmitted = await journal.permitsAutomaticCardRequest(for: role, generation: generation)
-        guard requests == 1, cancelledStatus == "interrupted", before == after, otherStillAdmitted, !cancelledStillAdmitted else {
+        guard requests == 1, ["interrupted", "native interruption"].contains(cancelledStatus), before == after, otherStillAdmitted, !cancelledStillAdmitted else {
             return "Cancelled Card: \(requests) GETs, \(cancelledStatus), history unchanged \(before == after), other admitted \(otherStillAdmitted), old admitted \(cancelledStillAdmitted)"
         }
         guard let later = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true) else { return "Later check refused" }
@@ -641,16 +655,19 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let browser = try await fixtureBrowser(for: role, retirement: retirement)
         let provider = fixtureProvider(for: role)
         let permit = admittedCardPermission(for: role, journal: journal, generation: generation, allowed: { true })
-        let result = try await ReadingScript.run(provider + "\n" + String(contentsOf: file, encoding: .utf8), in: browser,
-                                                 arguments: ["expectedRole": ["uid": role.uid, "server": role.server]], allowed: permit)
         struct Reply: Decodable { let status: String }
-        guard let json = result as? String else { return false }
-        let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
+        let interrupted: Bool
+        do {
+            let result = try await ReadingScript.run(provider + "\n" + String(contentsOf: file, encoding: .utf8), in: browser,
+                                                     arguments: ["expectedRole": ["uid": role.uid, "server": role.server]], allowed: permit)
+            guard let json = result else { return false }
+            interrupted = try JSONDecoder().decode(Reply.self, from: Data(json.utf8)).status == "interrupted"
+        } catch is CancellationError { interrupted = true }
         let retiredSave = try await journal.saveAutomaticCard(saved, for: role, generation: generation)
         let refused = try await journal.beginAutomaticCardCheck(for: role, interval: 900, force: true)
         let stillPermitted = await permit()
         let after = try await journal.readings(for: role)
-        return reply.status == "interrupted" && retirement.requests == 1 && retiredSave == nil
+        return interrupted && retirement.requests == 1 && retiredSave == nil
             && refused == nil && !stillPermitted && before == after
     }
 

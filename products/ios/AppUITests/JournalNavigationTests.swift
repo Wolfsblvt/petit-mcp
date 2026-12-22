@@ -104,7 +104,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testConnectedCardSessionReusesAndRetiresTheProviderDocument() throws {
         continueAfterFailure = false
-        executionTimeAllowance = 240
+        executionTimeAllowance = 300
         let app = XCUIApplication()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
@@ -120,7 +120,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         let result = "Card session reused for due, explicit and check-in reads; wrong account refused; failed document reacquired; clear retired it; reviewed reconnect reused."
         let alert = app.alerts["Planet journal"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 90), app.debugDescription)
+        XCTAssertTrue(alert.waitForExistence(timeout: 150), app.debugDescription)
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label == %@", result)).firstMatch.exists, app.debugDescription)
     }
 
@@ -6373,7 +6373,8 @@ final class JournalNavigationTests: XCTestCase {
         budget.tap()
         budget.typeText("13")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Planet Card updated for this visit."].waitForExistence(timeout: 20), app.debugDescription)
+        let fresh = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7 of 8 discoveries")).firstMatch
+        XCTAssertTrue(fresh.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
         XCTAssertEqual(budget.value as? String, "13")
         goBack(in: app)

@@ -382,7 +382,8 @@ struct PlanetJournalView: View {
             errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)
         }
         if environment["JOURNAL_TEST_CARD_SESSION"] == "1" {
-            errorMessage = try await PlanetCardBrowser.qualifySessionContinuity(in: cardJournal)
+            do { errorMessage = try await PlanetCardBrowser.qualifySessionContinuity(in: cardJournal) }
+            catch { errorMessage = "Card fixture failed during \(PlanetCardBrowser.qualificationStage): \(error)" }
         }
         if environment["JOURNAL_TEST_MARKET_SESSION"] == "1" {
             errorMessage = try await ForegroundMarket.shared.qualifySessionContinuity()

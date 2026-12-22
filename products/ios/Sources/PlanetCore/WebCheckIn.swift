@@ -58,10 +58,10 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
                 clearTimeout(timeout);
             }
             """
-        let raw = try await ReadingScript.run(script, in: browser, arguments: [:], allowed: allowed)
+        let raw = try await ReadingScript.run(script, in: browser, arguments: [:], allowed: allowed, timeout: .seconds(15))
         try Task.checkCancellation()
         if let allowed, !(await allowed()) { throw CancellationError() }
-        guard onCard(), let value = raw as? String else { throw Failure.unavailable }
+        guard onCard(), let value = raw else { throw Failure.unavailable }
         if value == "interrupted" { throw CancellationError() }
         if value == "sign_in" { throw Failure.signIn }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: Data(value.utf8)) else { throw Failure.unavailable }
