@@ -47,19 +47,25 @@ class OwnerOAuth:
         if not self.client_secret:
             raise ValueError("Configure the owner's confidential OAuth client secret.")
 
-    @classmethod
-    def from_environment(cls):
-        values = [os.environ.get("PETIT_OWNER_" + key) for key in
-                  ("AUTHORIZATION_URL", "TOKEN_URL", "INTROSPECTION_URL", "CLIENT_SECRET")]
-        if not any(values):
-            return None
-        try:
-            if not all(values) or not os.environ.get("PETIT_PRIVATE_JOURNAL_CLIENT_ID"):
-                raise ValueError("Incomplete owner OAuth configuration.")
-            return cls(*values)
-        except ValueError:
-            warnings.warn("Owner journal web recovery is unavailable. Check the owner OAuth configuration.", stacklevel=2)
-            return None
+
+def owner_recovery_from_environment() -> tuple[OwnerOAuth | None, bool]:
+    """Resolve web recovery or an explicitly selected pre-web bearer-only recovery posture."""
+    names = ["PETIT_OWNER_" + key for key in
+             ("AUTHORIZATION_URL", "TOKEN_URL", "INTROSPECTION_URL", "CLIENT_SECRET")]
+    client_id = os.environ.get("PETIT_PRIVATE_JOURNAL_CLIENT_ID")
+    legacy_requested = os.environ.get("PETIT_OWNER_LEGACY_BEARER_RECOVERY") == "1"
+    if not any(name in os.environ for name in names):
+        return None, bool(client_id) and legacy_requested
+    # Even an explicitly empty field is evidence of attempted web configuration.
+    # A broken web grant must never silently become JWT-only authorization.
+    values = [os.environ.get(name) for name in names]
+    try:
+        if not all(values) or not client_id or legacy_requested:
+            raise ValueError("Incomplete or conflicting owner OAuth configuration.")
+        return OwnerOAuth(*values), False
+    except ValueError:
+        warnings.warn("Owner journal recovery is unavailable. Check the owner OAuth configuration.", stacklevel=2)
+        return None, False
 
 
 @dataclass(frozen=True)
@@ -253,6 +259,10 @@ class OwnerJournal:
 
     async def home(self, request):
         if not self.oauth:
+            if self.settings.legacy_owner_recovery:
+                return self.page("Your private journal", "<p>Browser recovery is unavailable on this companion. "
+                    "Use your existing separately authorized owner recovery client to retrieve earlier private pages. "
+                    "Ask the companion operator if you need help.</p>", status=503)
             return self.page("Your private journal", "<p>Private-page recovery is unavailable on this companion. "
                 "Ask its operator to restore the owner sign-in route. Your kept pages remain in the hosted journal.</p>", status=503)
         token = await self.signed_in(request)
@@ -294,6 +304,8 @@ class OwnerJournal:
         return self.page("Your private journal", body, signed_in=True)
 
     async def original(self, request):
+        if not self.oauth:
+            return self.redirect()
         token = await self.signed_in(request)
         if not token:
             return self.reconnect("Reconnect to save your original.")

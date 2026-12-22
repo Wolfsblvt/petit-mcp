@@ -77,12 +77,28 @@ jobs:
           PETIT_OAUTH_ISSUER: https://identity.example.test
           PETIT_OAUTH_JWKS: https://identity.example.test/keys
         run: |
+          set -euo pipefail
           docker run -d --name petit-community --network host \
             -e PETIT_DATABASE_URL -e PETIT_PUBLIC_URL -e PETIT_OAUTH_ISSUER -e PETIT_OAUTH_JWKS \
             petit-planet:test petit-community-http
-          trap 'docker rm -f petit-community >/dev/null' EXIT
+          trap 'docker logs petit-community 2>&1; docker rm -f petit-community >/dev/null' EXIT
           curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:8187/.well-known/oauth-protected-resource/mcp | jq -e --arg url "$PETIT_PUBLIC_URL" '.resource == $url'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8187/mcp)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8187/mcp/v1/workspace)" = 401
           curl --silent --show-error --fail http://127.0.0.1:8187/ | grep -F 'value="https://community.example.test/mcp"'
+          test "$(curl -s -o "$RUNNER_TEMP/petit-journal-disabled.html" -w '%{http_code}' http://127.0.0.1:8187/journal)" = 503
+          grep -F 'Private-page recovery is unavailable' "$RUNNER_TEMP/petit-journal-disabled.html"
+          docker rm -f petit-community >/dev/null
+          docker run -d --name petit-community --network host \
+            -e PETIT_DATABASE_URL -e PETIT_PUBLIC_URL -e PETIT_OAUTH_ISSUER -e PETIT_OAUTH_JWKS \
+            -e PETIT_PRIVATE_JOURNAL_CLIENT_ID=fixture-owner \
+            -e PETIT_OWNER_AUTHORIZATION_URL=https://identity.example.test/authorize \
+            -e PETIT_OWNER_TOKEN_URL=https://identity.example.test/token \
+            -e PETIT_OWNER_INTROSPECTION_URL=https://identity.example.test/introspect \
+            -e PETIT_OWNER_CLIENT_SECRET=synthetic-fixture \
+            petit-planet:test petit-community-http
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8187/.well-known/oauth-protected-resource/mcp | jq -e --arg url "$PETIT_PUBLIC_URL" '.resource == $url'
+          curl --silent --show-error --fail http://127.0.0.1:8187/ | grep -F 'Open your private journal'
+          curl --silent --show-error --fail http://127.0.0.1:8187/journal | grep -F 'Sign in to your private pages'
