@@ -1818,10 +1818,15 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            Text("From your saved checklist. Check the game for tasks you haven’t recorded.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         } header: {
             Text(hasOpenTasks ? "Still open today" : "Your checklist")
-        } footer: {
-            Text("From your saved checklist. Check the game for tasks you haven’t recorded.")
+                .font(.headline)
+                .foregroundStyle(.white)
         }
     }
 
