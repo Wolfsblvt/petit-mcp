@@ -1021,6 +1021,8 @@ class CommunityJournal:
         """Export or clear one consistent view of the authenticated player's journal."""
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
+            if clear_revision is not None:
+                await community_pages.lock_journal(conn, owner, for_clear=True)
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
@@ -2328,6 +2330,12 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
         try:
             query = request.query_params
             uid, server = query.get("uid"), query.get("server")
+            selected_scope = query.get("scope")
+            if selected_scope is not None:
+                if uid is not None or server is not None:
+                    raise ValueError("Give scope or planet fields, not both.")
+                if selected_scope != "personal":
+                    server, uid = selected_scope.split("/", 1)
             if (uid is None) != (server is None):
                 raise ValueError("Give both planet fields or neither.")
             planet = PlanetRole(uid=uid, server=server) if uid is not None else None
@@ -2337,11 +2345,10 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
                 raise ValueError("Invalid page offset.")
         except ValueError:
             return JSONResponse({"error": "invalid_journal_selection"}, 422, headers=private)
-        scope = pages.scope(planet)
+        scope = pages.scope(planet) if planet or entry_id or selected_scope == "personal" else None
         async with journal.connect() as conn:
-            rows = await community_pages.private_records(conn, (settings.issuer, player), scope, entry_id, offset)
-        return JSONResponse({"scope": scope, "pages": rows},
-                            status_code=404 if entry_id and not rows else 200, headers=private)
+            result = await community_pages.private_records(conn, (settings.issuer, player), scope, entry_id, offset)
+        return JSONResponse(result, status_code=404 if entry_id and not result["pages"] else 200, headers=private)
 
     async def session_plan(request):
         try:

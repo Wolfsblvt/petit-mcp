@@ -29,10 +29,16 @@ CREATE_TAKEN_BACK = """CREATE TABLE IF NOT EXISTS petit_journal_taken_back (
     PRIMARY KEY (issuer,player,scope,entry_id))"""
 
 
-async def lock_save(conn, key):
-    """Serialize saves and Undo for the same workspace page even when its row is absent."""
-    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-                       (json.dumps(["journal_page", *key]),))
+async def lock_journal(conn, owner: tuple[str, str], *, for_clear: bool = False):
+    """Serialize journal writes with workspace clear, including absent page identities."""
+    key = json.dumps(["journal_workspace", *owner])
+    if for_clear:
+        # Clear needs its repeatable-read snapshot after waiting for any writer.
+        # Its dedicated connection holds the session lock until it closes, even on failure.
+        await conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (key,))
+        await conn.commit()
+    else:
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
 
 
 async def is_taken_back(conn, key) -> bool:
@@ -63,15 +69,28 @@ async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_
     return rows
 
 
-async def private_records(conn, owner: tuple[str, str], scope: str, entry_id: UUID | None,
-                          offset: int) -> list[dict]:
-    """Owner recovery only. List page text, or retrieve one page with its original bytes."""
+PRIVATE_PAGE_LIMIT = 20
+
+
+async def private_records(conn, owner: tuple[str, str], scope: str | None, entry_id: UUID | None,
+                          offset: int) -> dict:
+    """Owner recovery only. Discover withheld pages or retrieve one scoped original."""
+    if entry_id is not None and scope is None:
+        raise ValueError("An original requires its exact journal scope.")
     columns = COLUMNS + (",image" if entry_id else "")
-    result = await conn.execute(f"""SELECT {columns} FROM petit_journal_pages
-        WHERE issuer=%s AND player=%s AND NOT recall AND scope=%s
-          AND (%s::text IS NULL OR entry_id=%s) ORDER BY recorded_at DESC,entry_id LIMIT 20 OFFSET %s""",
-        (*owner, scope, str(entry_id) if entry_id else None, str(entry_id) if entry_id else None, offset))
+    query = f"SELECT {columns} FROM petit_journal_pages WHERE issuer=%s AND player=%s AND NOT recall"
+    params = list(owner)
+    if scope is not None:
+        query += " AND scope=%s"
+        params.append(scope)
+    if entry_id is not None:
+        query += " AND entry_id=%s"
+        params.append(str(entry_id))
+    query += " ORDER BY recorded_at DESC,scope,entry_id LIMIT %s OFFSET %s"
+    result = await conn.execute(query, (*params, PRIVATE_PAGE_LIMIT + 1, offset))
     rows = await result.fetchall()
+    next_offset = offset + PRIVATE_PAGE_LIMIT if len(rows) > PRIVATE_PAGE_LIMIT else None
+    rows = rows[:PRIVATE_PAGE_LIMIT]
     for row in rows:
         for field in ("recorded_at", "happened_at", "corrected_at"):
             if row[field]:
@@ -81,7 +100,7 @@ async def private_records(conn, owner: tuple[str, str], scope: str, entry_id: UU
             if image and sha256(image).hexdigest() != row["image_sha256"]:
                 raise ValueError("A saved original failed its integrity check.")
             row["image_base64"] = base64.b64encode(image).decode("ascii") if image else None
-    return rows
+    return {"scope": scope, "pages": rows, "next_offset": next_offset}
 
 
 async def is_private(conn, key) -> bool:
@@ -109,7 +128,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         key = (*player, pages.scope(planet), str(entry_id))
         undo_id = str(uuid4())
         async with journal.connect() as conn:
-            await lock_save(conn, key)
+            await lock_journal(conn, player)
             if await is_taken_back(conn, key):
                 return pages.taken_back_receipt(key[2], key[3], "hosted_workspace")
             if await is_private(conn, key):
@@ -160,6 +179,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         player = owner(write=True)
         key = (*player, pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
+            await lock_journal(conn, player)
             if await is_taken_back(conn, key):
                 return pages.taken_back_receipt(key[2], key[3], "hosted_workspace")
             if await is_private(conn, key):
@@ -208,7 +228,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         if not journal.settings.private_journal_client_id:
             return {"status": "owner_recovery_unavailable", "scope": key[2], "entry_id": key[3]}
         async with journal.connect() as conn:
-            await lock_save(conn, key)
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""UPDATE petit_journal_pages SET recall=false,undo_id=NULL
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recorded_at=%s""",
                 (*key, expected_saved_at))
@@ -224,6 +244,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         if not player_correction.strip():
             raise ValueError("Supply the player's correction.")
         async with journal.connect() as conn:
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""UPDATE petit_journal_pages SET correction=%s, corrected_at=now()
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall RETURNING corrected_at""",
                 (player_correction, *key))
@@ -238,6 +259,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         """On explicit request remove one page and picture from this workspace. Other copies remain separate."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""DELETE FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)
         return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
@@ -249,7 +271,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         Never substitute forget_journal_page if this refuses an old, changed or copied page."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
-            await lock_save(conn, key)
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""DELETE FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s
                   AND recall AND undo_id=%s AND recorded_at=%s AND corrected_at IS NULL""",

@@ -74,6 +74,161 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         return response.json()["result"]
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_withheld_retry_overlaps_reviewed_workspace_clear(self):
+        from petit_mcp import community_pages
+        from test_journal_pages import PNG
+
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+        page = {**key, "player_text": "Private bench", "agent_note": "Footprints", "image_base64": PNG}
+
+        async def answer(name, args=None):
+            result = await self.call(writer, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            saved = await answer("remember_journal_page", page)
+            exact = {**key, "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]}
+            stale = await answer("export_workspace_data")
+            self.assertEqual((await answer("keep_journal_page_private", exact))["status"], "private")
+            self.assertEqual((await answer("clear_workspace_data", {"expected_workspace": stale["workspace_id"],
+                "reviewed_revision": stale["revision"]}))["status"], "workspace_changed")
+            reviewed = await answer("export_workspace_data")
+            clear_args = {"expected_workspace": reviewed["workspace_id"], "reviewed_revision": reviewed["revision"]}
+            checked = asyncio.Event()
+            proceed = asyncio.Event()
+            original_check = community_pages.is_taken_back
+            save_pid = None
+
+            async def waiting_for(task, blocker_pid):
+                async with journal.connect() as conn:
+                    while not task.done():
+                        await conn.execute("SELECT pg_stat_clear_snapshot()")
+                        blocked = await (await conn.execute("""SELECT EXISTS(
+                            SELECT 1 FROM pg_stat_activity WHERE %s=ANY(pg_blocking_pids(pid))) AS waiting""",
+                            (blocker_pid,))).fetchone()
+                        if blocked["waiting"]:
+                            return True
+                        await asyncio.sleep(.02)
+                    return False
+
+            async def pause_after_tombstone_read(conn, page_key):
+                nonlocal save_pid
+                result = await original_check(conn, page_key)
+                save_pid = conn.info.backend_pid
+                checked.set()
+                await proceed.wait()
+                return result
+
+            # Pause the real retry just after its negative tombstone read, with its transaction open.
+            # The clear must wait for that transaction, or the next retry statement could see the row disappear.
+            with patch.object(community_pages, "is_taken_back", side_effect=pause_after_tombstone_read):
+                retry = asyncio.create_task(answer("remember_journal_page", page))
+                clear = None
+                try:
+                    await asyncio.wait_for(checked.wait(), 10)
+                    clear = asyncio.create_task(answer("clear_workspace_data", clear_args))
+
+                    waited = await asyncio.wait_for(waiting_for(clear, save_pid), 10)
+                finally:
+                    proceed.set()
+                    overlap = await asyncio.wait_for(retry, 10)
+                    if clear is not None:
+                        cleared = await asyncio.wait_for(clear, 10)
+                self.assertEqual(overlap["status"], "private", overlap)
+                self.assertTrue(waited, "Reviewed clear must serialize with the open save transaction.")
+                self.assertEqual(cleared["removed"]["private_journal_pages"], 1)
+
+            self.assertEqual((await answer("remember_journal_page", page))["status"], "taken_back")
+            self.assertEqual((await answer("search_journal_pages", key))["pages"], [])
+            self.assertTrue((await self.call(writer, "open_journal_picture", key))["isError"])
+            self.assertNotIn("Private bench", json.dumps(await answer("export_workspace_data")))
+            # The same UUID in a different journal is a distinct identity.
+            self.assertEqual((await answer("remember_journal_page", {**page, "planet": None}))["status"], "saved")
+
+            # A clear that starts before a retry holds the same boundary through its commit.
+            other_key = {**key, "entry_id": str(uuid4())}
+            other_page = {**page, **other_key}
+            saved = await answer("remember_journal_page", other_page)
+            self.assertEqual((await answer("keep_journal_page_private", {**other_key,
+                "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]}))["status"], "private")
+            reviewed = await answer("export_workspace_data")
+            checked.clear()
+            proceed.clear()
+            original_records = community_pages.records
+            clear_pid = None
+
+            async def pause_clear_after_snapshot(conn, owner, *args, **kwargs):
+                nonlocal clear_pid
+                result = await original_records(conn, owner, *args, **kwargs)
+                clear_pid = conn.info.backend_pid
+                checked.set()
+                await proceed.wait()
+                return result
+
+            with patch.object(community_pages, "records", side_effect=pause_clear_after_snapshot):
+                clear = asyncio.create_task(answer("clear_workspace_data", {"expected_workspace": reviewed["workspace_id"],
+                    "reviewed_revision": reviewed["revision"]}))
+                retry = None
+                try:
+                    await asyncio.wait_for(checked.wait(), 10)
+                    retry = asyncio.create_task(answer("remember_journal_page", other_page))
+                    # Check the retry has genuinely reached the waiting lock before allowing clear to commit.
+                    waited = await asyncio.wait_for(waiting_for(retry, clear_pid), 10)
+                finally:
+                    proceed.set()
+                    cleared = await asyncio.wait_for(clear, 10)
+                    if retry is not None:
+                        overlap = await asyncio.wait_for(retry, 10)
+                self.assertTrue(waited)
+                self.assertEqual(cleared["removed"]["private_journal_pages"], 1)
+                self.assertEqual(overlap["status"], "taken_back")
+
+            # A withdrawal that wins the lock changes the reviewed revision. Clear must take its
+            # repeatable-read snapshot after waiting, so it cannot clear using a pre-withdrawal review.
+            later_key = {**key, "entry_id": str(uuid4())}
+            saved = await answer("remember_journal_page", {**page, **later_key})
+            reviewed = await answer("export_workspace_data")
+            checked.clear()
+            proceed.clear()
+            original_lock = community_pages.lock_journal
+            withdrawal_pid = None
+
+            async def pause_withdrawal(conn, owner, *, for_clear=False):
+                nonlocal withdrawal_pid
+                await original_lock(conn, owner, for_clear=for_clear)
+                if not for_clear:
+                    withdrawal_pid = conn.info.backend_pid
+                    checked.set()
+                    await proceed.wait()
+
+            with patch.object(community_pages, "lock_journal", side_effect=pause_withdrawal):
+                withdrawal = asyncio.create_task(answer("keep_journal_page_private", {**later_key,
+                    "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]}))
+                clear = None
+                try:
+                    await asyncio.wait_for(checked.wait(), 10)
+                    clear = asyncio.create_task(answer("clear_workspace_data", {"expected_workspace": reviewed["workspace_id"],
+                        "reviewed_revision": reviewed["revision"]}))
+                    waited = await asyncio.wait_for(waiting_for(clear, withdrawal_pid), 10)
+                finally:
+                    proceed.set()
+                    withdrawn = await asyncio.wait_for(withdrawal, 10)
+                    if clear is not None:
+                        cleared = await asyncio.wait_for(clear, 10)
+                self.assertTrue(waited)
+                self.assertEqual(withdrawn["status"], "private")
+                self.assertEqual(cleared["status"], "workspace_changed")
+            self.assertEqual((await answer("export_workspace_data"))["counts"]["private_journal_pages"], 1)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_private_page_recovery_requires_distinct_owner_grant(self):
         from test_journal_pages import PNG
 
@@ -132,7 +287,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 403)
             response = await self.http.get(route, params=query, headers={"Authorization": "Bearer " + other_owner})
             self.assertEqual(response.status_code, 404)
-            response = await self.http.get(route, params=query, headers={"Authorization": "Bearer " + owner})
+            # Recover from the owner grant alone, with no remembered planet or entry ID.
+            response = await self.http.get(route, headers={"Authorization": "Bearer " + owner})
+            self.assertEqual(response.status_code, 200)
+            discovered, = response.json()["pages"]
+            self.assertEqual(discovered["scope"], "fixture/42")
+            self.assertNotIn("image_base64", discovered)
+            self.assertIsNone(response.json()["next_offset"])
+            response = await self.http.get(route, params={"scope": discovered["scope"], "entry_id": discovered["entry_id"]},
+                headers={"Authorization": "Bearer " + owner})
             self.assertEqual(response.status_code, 200)
             recovered, = response.json()["pages"]
             self.assertEqual((recovered["player_text"], recovered["agent_note"], recovered["image_base64"]),
@@ -142,6 +305,87 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 "reviewed_revision": exported["revision"]})
             self.assertEqual(cleared["removed"]["private_journal_pages"], 1)
             self.assertEqual((await answer(writer, "remember_journal_page", page))["status"], "taken_back")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_owner_discovery_pages_across_scopes_without_exposing_other_players(self):
+        from test_journal_pages import PNG
+
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        alice, bob = str(uuid4()), str(uuid4())
+        writer = self.token(alice, f"{READ} {WRITE}")
+        other = self.token(bob, f"{READ} {WRITE}")
+        owner = self.token(alice, f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
+        entry = str(uuid4())
+
+        async def withhold(token, planet, words):
+            key = {"entry_id": entry, "planet": planet}
+            result = await self.call(token, "remember_journal_page", {**key, "player_text": words, "image_base64": PNG})
+            self.assertFalse(result["isError"], result)
+            saved = result["structuredContent"]
+            result = await self.call(token, "keep_journal_page_private", {**key, "expected_saved_at": saved["recorded_at"],
+                "expected_storage": saved["storage"]})
+            self.assertEqual(result["structuredContent"]["status"], "private")
+
+        route = "/mcp/v1/private-journal-pages"
+        async with self.running():
+            await withhold(writer, None, "Personal page")
+            await withhold(writer, {"uid": "42", "server": "forgotten"}, "Forgotten planet")
+            await withhold(other, {"uid": "42", "server": "forgotten"}, "Other owner's original")
+            # Bulk fixture rows share the actual withheld page's timestamp to exercise the stable tie-break.
+            async with journal.connect() as conn:
+                await conn.execute("""INSERT INTO petit_journal_pages(issuer,player,scope,entry_id,request_hash,
+                    recorded_at,happened_at,title,player_text,agent_note,image,image_format,image_sha256,recall)
+                    SELECT issuer,player,'additional/' || n::text,gen_random_uuid()::text,request_hash,
+                    recorded_at,happened_at,title,player_text,agent_note,image,image_format,image_sha256,false
+                    FROM petit_journal_pages CROSS JOIN generate_series(1,19) AS n
+                    WHERE issuer=%s AND player=%s AND scope='personal' AND entry_id=%s""",
+                    (self.settings.issuer, alice, entry))
+
+            async def discover(params=None):
+                response = await self.http.get(route, params=params, headers={"Authorization": "Bearer " + owner})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+                return response.json()
+
+            first = await discover()
+            self.assertEqual(len(first["pages"]), 20)
+            self.assertEqual(first["next_offset"], 20)
+            second = await discover({"offset": first["next_offset"]})
+            self.assertEqual(len(second["pages"]), 1)
+            self.assertIsNone(second["next_offset"])
+            all_pages = first["pages"] + second["pages"]
+            self.assertEqual(len({(row["scope"], row["entry_id"]) for row in all_pages}), 21)
+            self.assertNotIn("Other owner's original", json.dumps(all_pages))
+            self.assertTrue(all("image_base64" not in row for row in all_pages))
+            for scope, words in (("personal", "Personal page"), ("forgotten/42", "Forgotten planet")):
+                match, = [row for row in all_pages if row["scope"] == scope]
+                self.assertEqual(match["entry_id"], entry)
+                result = await discover({"scope": match["scope"], "entry_id": match["entry_id"]})
+                recovered, = result["pages"]
+                self.assertEqual((recovered["player_text"], recovered["image_base64"]), (words, PNG))
+            filtered = await discover({"scope": "personal"})
+            self.assertEqual(len(filtered["pages"]), 1)
+            self.assertIsNone(filtered["next_offset"])
+            exported = await self.call(writer, "export_workspace_data")
+            review = json.loads(exported["content"][0]["text"])
+            self.assertEqual(review["counts"]["private_journal_pages"], 21)
+            self.assertNotIn(entry, json.dumps(review))
+            cleared = await self.call(writer, "clear_workspace_data", {"expected_workspace": review["workspace_id"],
+                "reviewed_revision": review["revision"]})
+            self.assertEqual(json.loads(cleared["content"][0]["text"])["removed"]["private_journal_pages"], 21)
+            for planet in (None, {"uid": "42", "server": "forgotten"}):
+                replay = await self.call(writer, "remember_journal_page", {"entry_id": entry, "planet": planet,
+                    "player_text": "Delayed save", "image_base64": PNG})
+                self.assertEqual(replay["structuredContent"]["status"], "taken_back")
+            other_owner = self.token(bob, f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
+            response = await self.http.get(route, params={"scope": "forgotten/42", "entry_id": entry},
+                headers={"Authorization": "Bearer " + other_owner})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["pages"][0]["player_text"], "Other owner's original")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_neighbor_cooking_pages_follow_the_authenticated_workspace(self):
