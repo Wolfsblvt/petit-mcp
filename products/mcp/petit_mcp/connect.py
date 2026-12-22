@@ -344,14 +344,23 @@ async def refresh_once(directory: Path, channel: str, source: str, *, completed_
 async def refresh_sources(directory: Path, channel: str, sources: list[str], interval_minutes: int | None,
                           notification_destination=None):
     """Refresh each selected page in sequence, optionally repeating until the operator stops it."""
+    from .connection_status import regular_collector_configured, request_collection
+    from .chrome_collector import RELAY_WAIT_SECONDS
+
+    # Keep the user's selected Windows route for the lifetime of this command,
+    # including when Chrome closes or the connection is removed between passes.
+    regular_chrome = sys.platform == "win32" and regular_collector_configured(directory)
     while True:
         results = []
         check_watches = not sources
         for source in sources:
-            result = await refresh_once(directory, channel, source)
+            if regular_chrome:
+                result = await request_collection(directory, source, wait_seconds=RELAY_WAIT_SECONDS)
+            else:
+                result = await refresh_once(directory, channel, source)
             print(json.dumps(result), flush=True)
             results.append(result["status"])
-            if source == "market" and result["status"] == "refreshed":
+            if source == "market" and result["status"] in {"refreshed", "partial"}:
                 check_watches = True
         if notification_destination is not None and check_watches:
             from .alerts import dispatch
@@ -360,7 +369,7 @@ async def refresh_sources(directory: Path, channel: str, sources: list[str], int
             if any(row["status"] != "accepted" for row in delivery["attempts"]):
                 results.append("notification_problem")
         if interval_minutes is None:
-            return all(status == "refreshed" for status in results)
+            return all(status in {"refreshed", "partial"} for status in results)
         await asyncio.sleep(interval_minutes * 60)
 
 
@@ -370,7 +379,7 @@ def main():
     parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"),
                         default="msedge" if sys.platform == "win32" else "chrome")
     parser.add_argument("--refresh", action="store_true",
-                        help="Refresh the selected source without opening a window, using this profile")
+                        help="Refresh the selected source through the configured collector")
     parser.add_argument("--interval-minutes", type=int, help="With --refresh or --notify-watches, repeat after this many minutes until stopped")
     parser.add_argument("--notify-watches", action="store_true",
                         help="Send matching market watches to your configured ntfy topic. Alone, check saved prices once.")

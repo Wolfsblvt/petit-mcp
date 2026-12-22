@@ -31,7 +31,8 @@ def build(output: Path) -> None:
         bundle = stage / "bundle"
         bundle.mkdir()
         for name in ("Connect Petit Planet.cmd", "My Play Plan.cmd", "Try a Sample Planet.cmd",
-                     "Share with workspace.cmd", "companion.py", "read-me.txt"):
+                     "Share with workspace.cmd", "Connect dedicated Edge.cmd", "Disconnect regular Chrome.cmd",
+                     "companion.py", "read-me.txt"):
             shutil.copyfile(ROOT / "distribution" / "windows" / name, bundle / name)
         runtime = bundle / "Runtime"
         archive = stage / "embedded.zip"
@@ -64,10 +65,16 @@ def build(output: Path) -> None:
             destination.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(ROOT / source_file, destination)
         shutil.copyfile(ROOT / GIFT_HINTS, package / "gift-hints.json")
+        # Stage the same Card reader and extension as the Linux collector.
+        subprocess.run([str(runtime / "python.exe"), str(bundle / "companion.py"), "chrome-stage", str(ROOT)], **flags)
+        compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
+        subprocess.run([str(compiler), "/nologo", "/target:winexe", "/platform:x64",
+                        f"/out:{bundle / 'ChromeHost.exe'}", str(ROOT / "distribution/windows/ChromeHost.cs")], **flags)
         shutil.copyfile(ROOT / "LICENSE", bundle / "LICENSE")
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
                                            creationflags=subprocess.CREATE_NO_WINDOW).strip()
-        changes = subprocess.check_output(["git", "status", "--porcelain", "--", "products/mcp", "distribution/windows",
+        changes = subprocess.check_output(["git", "status", "--porcelain", "--", "products/mcp", "products/chrome",
+                                           "products/ios/App/read-planet-card.js", "distribution/windows",
                                            "tools/build_windows_bundle.py", GIFT_HINTS, "pyproject.toml", "uv.lock", "LICENSE"],
                                           cwd=ROOT, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
         label = "Development build with local changes based on" if changes else "Project source"
