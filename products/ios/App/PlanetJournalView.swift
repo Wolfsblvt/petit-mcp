@@ -88,7 +88,7 @@ struct PlanetJournalView: View {
         let id = UUID()
         let orbit: CGRect
     }
-    private let phoneDockHeight: CGFloat = 48
+    private var phoneDockHeight: CGFloat { dynamicTypeSize.isAccessibilitySize ? 64 : 48 }
     private let phoneDockInset: CGFloat = 16
     private let phoneDockPlanetTarget: CGFloat = 48
     private let phoneDockPlanetSize: CGFloat = 40
@@ -466,7 +466,13 @@ struct PlanetJournalView: View {
                     .disabled(clearingSignIn)
         } label: {
             if compact {
-                Label("Planet", systemImage: "chevron.down")
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Image(systemName: "globe")
+                    } else {
+                        Label("Planet", systemImage: "chevron.down")
+                    }
+                }
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
@@ -1512,6 +1518,8 @@ struct PlanetJournalView: View {
                 if room == .today {
                     Text("Today").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("today-room-heading")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 Capsule()
                     .fill(.white.opacity(todayClosePull >= closeDistance ? 0.9 : 0.45))

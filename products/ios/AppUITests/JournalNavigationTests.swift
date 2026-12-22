@@ -316,6 +316,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(minutes.waitForExistence(timeout: 10), app.debugDescription)
         let rail = app.collectionViews["today-evidence-rail"]
         XCTAssertTrue(rail.waitForExistence(timeout: 10), app.debugDescription)
+        let sparse = XCTAttachment(screenshot: app.screenshot())
+        sparse.name = "iPad · sparse Today opening"
+        sparse.lifetime = .keepAlways
+        add(sparse)
         let plan = app.buttons["first-move-plan-picker"]
         XCTAssertTrue(plan.isHittable, app.debugDescription)
         plan.tap()
@@ -432,6 +436,43 @@ final class JournalNavigationTests: XCTestCase {
         route.name = isPad ? "iPad · rich route" : "Phone · rich route"
         route.lifetime = .keepAlways
         add(route)
+    }
+
+    func testTodaySparseEvidenceComposition() throws {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000198", region: "test_region", name: "Reading Garden",
+            instant: Date.now.addingTimeInterval(-240).ISO8601Format(), dishes: 1)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let today = app.buttons["Today"].firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            today.exists && today.isHittable && today.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
+        if !today.isSelected { today.tap() }
+        let list = app.collectionViews["visit-plan"]
+        XCTAssertTrue(list.waitForExistence(timeout: 20), app.debugDescription)
+        let sources = app.descendants(matching: .any)["compact-visit-sources"].firstMatch
+        for _ in 0..<4 where !sources.isHittable { list.swipeUp() }
+        XCTAssertTrue(sources.isHittable, app.debugDescription)
+        XCTAssertTrue(sources.label.contains("Shop unknown"), sources.label)
+        XCTAssertTrue(sources.label.contains("Bag unknown"), sources.label)
+        let collection = app.staticTexts["today-collection-action"]
+        for _ in 0..<4 where !collection.isHittable { list.swipeUp() }
+        XCTAssertTrue(collection.isHittable, app.debugDescription)
+        XCTAssertEqual(app.staticTexts["today-collection-count"].label, "1 of 8 discoveries")
+        XCTAssertTrue(app.staticTexts["today-collection-source"].label.contains("HoYoLAB Planet Card"))
+        let frame = XCTAttachment(screenshot: app.screenshot())
+        frame.name = "Phone · sparse Today"
+        frame.lifetime = .keepAlways
+        add(frame)
     }
 
     func testPullPlanetDownOpensSproutAndReturnsToOrbit() throws {
@@ -683,8 +724,9 @@ final class JournalNavigationTests: XCTestCase {
         let first = app.descendants(matching: .any)["today-first-goal-choice"].firstMatch
         let skipped = app.buttons["Bring back · Water the orchard"]
         let editor = app.textFields["personal-step-title"]
-        let stepTime = app.buttons["personal-step-time"]
-        let repeatChoice = app.buttons["personal-step-repeat"]
+        let tenMinutes = app.buttons["personal-step-time-10"]
+        let threeMinutes = app.buttons["personal-step-time-3"]
+        let repeatChoice = app.buttons["personal-step-repeat-weekly"]
         func checkLayout(wide: Bool) {
             let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 window.exists && (window.frame.width >= 600) == wide
@@ -697,13 +739,14 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertFalse(app.searchFields["Search page words and places"].firstMatch.isHittable)
             XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.isHittable)
         }
-        func checkEditor(wide: Bool, expectedStepTime: String, towardStart: Bool = false) {
+        func checkEditor(wide: Bool, expectedStepTime: Int, towardStart: Bool = false) {
             reveal(editor, towardStart: towardStart)
             XCTAssertEqual(editor.value as? String, "Move the lantern", app.debugDescription)
+            let stepTime = app.buttons["personal-step-time-\(expectedStepTime)"]
             reveal(stepTime)
-            XCTAssertTrue(shows(expectedStepTime, in: stepTime), app.debugDescription)
+            XCTAssertTrue(stepTime.isSelected, app.debugDescription)
             reveal(repeatChoice)
-            XCTAssertTrue(shows("Every week", in: repeatChoice), app.debugDescription)
+            XCTAssertTrue(repeatChoice.isSelected, app.debugDescription)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = wide ? "Duo · Today unfolded" : "Duo · Today folded"
             screenshot.lifetime = .keepAlways
@@ -783,24 +826,21 @@ final class JournalNavigationTests: XCTestCase {
         reveal(editor)
         editor.tap()
         editor.typeText("Move the lantern\n")
-        reveal(stepTime)
-        stepTime.tap()
-        app.buttons["10 min"].tap()
+        reveal(tenMinutes)
+        tenMinutes.tap()
         reveal(repeatChoice)
         repeatChoice.tap()
-        app.buttons["Every week"].tap()
         checkLayout(wide: false)
-        checkEditor(wide: false, expectedStepTime: "10 min", towardStart: true)
+        checkEditor(wide: false, expectedStepTime: 10, towardStart: true)
         hinge.angle = .pi
         checkLayout(wide: true)
-        checkEditor(wide: true, expectedStepTime: "10 min")
-        reveal(stepTime, towardStart: true)
-        stepTime.tap()
-        app.buttons["3 min"].tap()
+        checkEditor(wide: true, expectedStepTime: 10)
+        reveal(threeMinutes, towardStart: true)
+        threeMinutes.tap()
         checkRouteAndPlan()
         hinge.angle = 0
         checkLayout(wide: false)
-        checkEditor(wide: false, expectedStepTime: "3 min")
+        checkEditor(wide: false, expectedStepTime: 3)
         let commit = app.buttons["Add to today"]
         reveal(commit)
         commit.tap()

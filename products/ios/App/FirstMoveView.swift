@@ -131,6 +131,14 @@ final class TodayVisitDraft: ObservableObject {
 struct FirstMoveView: View {
     enum SampleExit: String, CaseIterable {
         case journal = "Journal", market = "Market", almanac = "Almanac"
+
+        var symbol: String {
+            switch self {
+            case .journal: "book.closed"
+            case .market: "tag"
+            case .almanac: "sparkle"
+            }
+        }
     }
     struct Planet: Hashable {
         let origin: DeviceJournal.Origin
@@ -378,18 +386,20 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         reduceTransparency ? OrbitPalette.night : .white.opacity(0.10)
     }
 
-    private func glassPanel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func glassPanel<Content: View>(framed: Bool = true, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
-            .padding(14)
+            .padding(framed ? 12 : 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(glassFill, in: RoundedRectangle(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.24)).allowsHitTesting(false) }
+            .background(framed ? glassFill : .clear, in: RoundedRectangle(cornerRadius: 18))
+            .overlay {
+                if framed { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.24)).allowsHitTesting(false) }
+            }
     }
 
     /// Use the same agenda as the route below; the lead never promises a different plan.
     @ViewBuilder private func visitLead(at now: Date, agenda: PlayAgenda?, route: @escaping () -> Void) -> some View {
         if let saved {
-            glassPanel {
+            glassPanel(framed: !inBook) {
                 if sample {
                     Text("Sample planet · changes discarded on leaving")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -439,7 +449,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         } else {
-            glassPanel {
+            glassPanel(framed: !inBook) {
                 if failed {
                     Text("Couldn’t open this plan").font(.headline)
                     Button("Try again") { attempt += 1 }
@@ -538,33 +548,58 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
             layout {
                 if exitSample != nil {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        Menu("Leave sample") {
-                            ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
-                                Button(room.rawValue) { leavingSample = room }
+                    Group {
+                        if dynamicTypeSize.isAccessibilitySize {
+                            Menu("Leave sample") {
+                                ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
+                                    Button(room.rawValue) { leavingSample = room }
+                                }
+                            }
+                            .frame(minHeight: 44)
+                        } else {
+                            HStack(spacing: 4) {
+                                VStack(spacing: 3) {
+                                    Image(systemName: "sun.max").accessibilityHidden(true)
+                                    Text("Today").font(.caption.weight(.semibold))
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(.white.opacity(0.13), in: Capsule())
+                                .accessibilityAddTraits(.isSelected)
+                                ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
+                                    Button { leavingSample = room } label: {
+                                        VStack(spacing: 3) {
+                                            Image(systemName: room.symbol).accessibilityHidden(true)
+                                            Text(room.rawValue).font(.caption.weight(.semibold))
+                                        }
+                                        .frame(maxWidth: .infinity, minHeight: 48)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .accessibilityHint("Leave the sample and open your \(room.rawValue.lowercased()).")
+                                }
                             }
                         }
-                        .frame(minHeight: 44)
-                    } else {
-                        ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
-                            Button(room.rawValue) { leavingSample = room }
-                                .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .accessibilityHint("Leave the sample and open your \(room.rawValue.lowercased()).")
-                        }
                     }
+                    .padding(4)
+                    .background(reduceTransparency ? OrbitPalette.night : OrbitPalette.navigationGlass.opacity(0.35), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.30)).allowsHitTesting(false) }
                 }
                 NavigationLink { askVisit(saved) } label: {
-                    Text("Ask Sprout").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    HStack(spacing: 5) {
+                        Image("on-dark-2048x1581").resizable().scaledToFit().frame(width: 26, height: 26)
+                            .accessibilityHidden(true)
+                        Text("Ask").font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 48)
+                    .background(reduceTransparency ? OrbitPalette.night : OrbitPalette.navigationGlass.opacity(0.35), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.30)).allowsHitTesting(false) }
                 }
+                .accessibilityLabel("Ask Sprout")
                 .disabled(updating)
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
             .buttonStyle(.borderless)
             .foregroundStyle(.white)
-            .background(OrbitPalette.night, in: RoundedRectangle(cornerRadius: 22))
-            .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
             .padding(.horizontal, 8)
         }
     }
@@ -1288,22 +1323,26 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
                     }
                 }
-                HStack(spacing: 8) {
-                    planControl()
-                    if inBook, saved != nil {
-                        Spacer(minLength: 0)
-                        Button { editing = PlayGoal(title: "") } label: {
-                            Label("Add goal", systemImage: "plus")
-                                .font(.caption.weight(.semibold))
-                                .frame(minHeight: 44)
+                if inBook {
+                    HStack(spacing: 8) {
+                        planControl()
+                        if saved != nil {
+                            Spacer(minLength: 0)
+                            Button { editing = PlayGoal(title: "") } label: {
+                                Label("Add goal", systemImage: "plus")
+                                    .font(.caption.weight(.semibold))
+                                    .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("first-move-add-goal")
+                            .disabled(updating)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityIdentifier("first-move-add-goal")
-                        .disabled(updating)
                     }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                } else {
+                    planControl().listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
-                .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         timeControl(saved?.plan.minutes).fixedSize(horizontal: true, vertical: false)
@@ -1340,6 +1379,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     if inBook && !sample {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName,
                                          title: "Add screenshots to this visit", changed: { attempt += 1 })
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                     bookReadings(at: now)
                 }
@@ -1363,7 +1404,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo(id, anchor: .center) }
                 }
             }
-            .onChange(of: draft.revealRouteRevision) {
+            .onChange(of: draft.revealRouteRevision) { _ in
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
             }
         }
@@ -1675,34 +1716,34 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         return Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 88))], spacing: 8) {
                 ForEach(progress) { board in
-                VStack(alignment: .leading, spacing: 5) {
-                    if board.recordedToday > 0 {
-                        ZStack {
-                            Circle().strokeBorder(.white.opacity(0.20), lineWidth: 3)
-                            Circle()
-                                .trim(from: 0, to: CGFloat(board.checkedToday) / CGFloat(board.recordedToday))
-                                .stroke(OrbitPalette.honey, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                        }
-                        .frame(width: 30, height: 30)
-                        .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(board.board.label).font(.caption.weight(.semibold))
+                    VStack(alignment: .leading, spacing: 5) {
                         if board.recordedToday > 0 {
-                            Text("\(board.checkedToday) of \(board.recordedToday) checked off")
-                                .font(.footnote)
+                            ZStack {
+                                Circle().strokeBorder(.white.opacity(0.20), lineWidth: 3)
+                                Circle()
+                                    .trim(from: 0, to: CGFloat(board.checkedToday) / CGFloat(board.recordedToday))
+                                    .stroke(OrbitPalette.honey, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                            }
+                            .frame(width: 30, height: 30)
+                            .accessibilityHidden(true)
                         }
-                        if board.toRecheck > 0 {
-                            Text("\(board.toRecheck) to recheck in game")
-                                .font(.footnote).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(board.board.label).font(.caption.weight(.semibold))
+                            if board.recordedToday > 0 {
+                                Text("\(board.checkedToday) of \(board.recordedToday) checked off")
+                                    .font(.footnote)
+                            }
+                            if board.toRecheck > 0 {
+                                Text("\(board.toRecheck) to recheck in game")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(glassFill, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityElement(children: .combine)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(glassFill, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityElement(children: .combine)
                 }
             }
             .listRowBackground(Color.clear)
@@ -1782,42 +1823,70 @@ private struct VisitTextButtonStyle: ButtonStyle {
 private struct PersonalStepEditor: View {
     @ObservedObject var draft: PersonalStepDraft
     @FocusState private var editingTitle: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let existing: Bool
     let cancel: () -> Void
     let save: (PersonalVisitStep) -> Void
 
     private var timeChoices: [Int] {
-        Set([0, 3, 5, 10, draft.step.minutes]).sorted()
+        let standard = [3, 5, 10, 0]
+        return standard.contains(draft.step.minutes) ? standard : standard + [draft.step.minutes]
+    }
+
+    private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(selected ? OrbitPalette.honeyInk : .white)
+                .background(selected ? OrbitPalette.honey : .white.opacity(0.10), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(selected ? 0 : 0.26)).allowsHitTesting(false) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(existing ? "Change your step" : "Something of your own")
                 .font(.subheadline.weight(.bold))
+            Text("A step you choose. It stays in the plan and the rest is fitted around it.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("What").font(.caption.weight(.semibold))
             TextField("What", text: $draft.step.title, prompt: Text("Rearrange the porch"))
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.35)).allowsHitTesting(false) }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(editingTitle ? OrbitPalette.honey : .white.opacity(0.35), lineWidth: editingTitle ? 2 : 1)
+                        .allowsHitTesting(false)
+                }
                 .focused($editingTitle)
                 .submitLabel(.done)
                 .onSubmit { editingTitle = false }
                 .accessibilityIdentifier("personal-step-title")
-            Picker("How long", selection: $draft.step.minutes) {
+            Text("How long").font(.caption.weight(.semibold))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 150 : 72), spacing: 6)], spacing: 6) {
                 ForEach(timeChoices, id: \.self) { time in
-                    Text(time == 0 ? "No time" : "\(time) min").tag(time)
+                    choice(time == 0 ? "No time" : "\(time) min", selected: draft.step.minutes == time) {
+                        draft.step.minutes = time
+                    }
+                    .accessibilityIdentifier("personal-step-time-\(time)")
                 }
             }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("personal-step-time")
-            Picker("How often", selection: $draft.step.repeats) {
-                ForEach(PersonalVisitStep.Repeat.allCases) { choice in
-                    Text(choice.label).tag(choice)
+            Text("How often").font(.caption.weight(.semibold))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 150 : 92), spacing: 6)], spacing: 6) {
+                ForEach(PersonalVisitStep.Repeat.allCases) { repetition in
+                    choice(repetition.label, selected: draft.step.repeats == repetition) {
+                        draft.step.repeats = repetition
+                    }
+                    .accessibilityIdentifier("personal-step-repeat-\(repetition.rawValue)")
                 }
             }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("personal-step-repeat")
             HStack {
                 Button("Not now", action: cancel)
                     .buttonStyle(.borderless)
@@ -1832,5 +1901,10 @@ private struct PersonalStepEditor: View {
         }
         .padding(12)
         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .allowsHitTesting(false)
+        }
     }
 }
