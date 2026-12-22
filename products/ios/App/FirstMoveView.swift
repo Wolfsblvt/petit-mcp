@@ -276,6 +276,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var failed = false
     @State private var attempt = 0
     @Environment(\.scenePhase) private var phase
+    @AppStorage(BackgroundReadings.foregroundCardRevisionKey) private var foregroundCardRevision: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkingCard = false
     @State private var cardCheckMessage: String?
@@ -365,7 +366,7 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     @MainActor private func keepCardCurrent(in scope: PlayGoalScope) async {
         guard let role = scope.role, let cardJournal else { return }
-        await PlanetCardBrowser.keepCurrent(in: scope, journal: cardJournal) { event in
+        await PlanetCardBrowser.keepCurrent(in: scope, journal: cardJournal, allowed: BackgroundReadings.currentVisitPermission()) { event in
             guard saved?.scope == scope else { return }
             switch event {
             case .readings(let cards): applyCardReadings(cards, scope: scope, role: role)
@@ -916,7 +917,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                   let role = update.scope.role, cardJournal != nil else { return }
             applyCardReadings(update.readings, scope: update.scope, role: role)
         }
-        .task(id: phase == .active ? saved?.scope : nil) {
+        .task(id: phase == .active ? saved.map { BackgroundReadings.ForegroundCheckKey(scope: $0.scope, revision: foregroundCardRevision) } : nil) {
             guard phase == .active, let scope = saved?.scope else { return }
             await keepCardCurrent(in: scope)
         }

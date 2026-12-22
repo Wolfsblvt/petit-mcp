@@ -41,6 +41,7 @@ struct PlanetChat: View {
     @State private var connectedCards: [PlanetReading]?
     @State private var cardStatus: String?
     @Environment(\.scenePhase) private var phase
+    @AppStorage(BackgroundReadings.foregroundCardRevisionKey) private var foregroundCardRevision: String?
 
     private var currentCards: [PlanetReading] { connectedCards ?? cards }
 
@@ -142,9 +143,9 @@ struct PlanetChat: View {
             guard !sample, let update = change.object as? DeviceJournal.CardUpdate, update.scope == scope else { return }
             applyConnectedCards(update.readings)
         }
-        .task(id: phase == .active ? scope : nil) {
+        .task(id: phase == .active ? BackgroundReadings.ForegroundCheckKey(scope: scope, revision: foregroundCardRevision) : nil) {
             guard phase == .active, !sample else { return }
-            await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards) { event in
+            await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards, allowed: BackgroundReadings.currentVisitPermission()) { event in
                 switch event {
                 case .readings(let readings): applyConnectedCards(readings)
                 case .failed where connectedCards != nil:

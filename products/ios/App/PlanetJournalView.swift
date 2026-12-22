@@ -43,6 +43,7 @@ struct PlanetJournalView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
+    @AppStorage(BackgroundReadings.foregroundCardChoiceKey) private var foregroundCardChoice: Bool?
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var marketGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     @State private var batches: [SharedScreenshots.Batch] = []
@@ -276,7 +277,7 @@ struct PlanetJournalView: View {
                             ForegroundMarket.shared.finishClearingSession()
                         }
                         BackgroundReadings.changePermission(false, for: BackgroundReadings.enabledKey)
-                        BackgroundReadings.changePermission(false, for: BackgroundReadings.openingCardKey)
+                        BackgroundReadings.suspendForegroundCardChecks()
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.lastCardAttemptKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.lastMarketAttemptKey)
@@ -382,6 +383,9 @@ struct PlanetJournalView: View {
         }
         if environment["JOURNAL_TEST_CARD_SESSION"] == "1" {
             errorMessage = try await PlanetCardBrowser.qualifySessionContinuity(in: cardJournal)
+        }
+        if environment["JOURNAL_TEST_MARKET_SESSION"] == "1" {
+            errorMessage = try await ForegroundMarket.shared.qualifySessionContinuity()
         }
         if let source = environment["JOURNAL_TEST_V22_PLAYER"],
            let id = environment["JOURNAL_TEST_V22_ID"].flatMap(UUID.init(uuidString:)) {
@@ -983,31 +987,41 @@ struct PlanetJournalView: View {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Label {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Kept on this \(device)").font(.subheadline.weight(.semibold))
-                    Text("Planet Card · read \(receipt.reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.footnote)
+        return VStack(alignment: .leading, spacing: 6) {
+            layout {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Kept on this \(device)").font(.subheadline.weight(.semibold))
+                        Text("Planet Card · read \(receipt.reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.footnote)
+                    }
+                } icon: {
+                    Image(systemName: "checkmark").foregroundStyle(Color(red: 0.13, green: 0.39, blue: 0.25))
+                        .accessibilityHidden(true)
                 }
-            } icon: {
-                Image(systemName: "checkmark").foregroundStyle(Color(red: 0.13, green: 0.39, blue: 0.25))
-                    .accessibilityHidden(true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("planet-card-kept")
+                if receipt.canUndo {
+                    Button("Undo") { undoCardSave(receipt) }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background { Capsule().strokeBorder(OrbitPalette.honeyInk.opacity(0.35)) }
+                        .buttonStyle(.plain)
+                        .disabled(undoingCard)
+                        .accessibilityHint("Take back this Planet Card reading. Your game sign-in stays.")
+                        .accessibilityIdentifier("undo-planet-card-save")
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("planet-card-kept")
-            if receipt.canUndo {
-                Button("Undo") { undoCardSave(receipt) }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background { Capsule().strokeBorder(OrbitPalette.honeyInk.opacity(0.35)) }
-                    .buttonStyle(.plain)
-                    .disabled(undoingCard)
-                    .accessibilityHint("Take back this Planet Card reading. Your game sign-in stays.")
-                    .accessibilityIdentifier("undo-planet-card-save")
+            Button(action: { showingReadingSettings = true }) {
+                Text(allowOpeningCard ? "Checks during use · Reading settings" :
+                        foregroundCardChoice == false ? "Manual Card checks · Reading settings" : "Checks in visits and chat · Reading settings")
+                    .font(.footnote.weight(.semibold))
+                    .frame(minHeight: 44, alignment: .leading)
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("kept-card-reading-settings")
         }
         .foregroundStyle(OrbitPalette.honeyInk)
         .padding(12)
@@ -2160,6 +2174,8 @@ private struct ReadingStatusView: View {
     @State private var refreshingMarket = false
     @State private var refreshMessage: String?
     @Environment(\.scenePhase) private var phase
+    @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
+    @AppStorage(BackgroundReadings.foregroundCardChoiceKey) private var foregroundCardChoice: Bool?
 
     var body: some View {
         List {
@@ -2186,6 +2202,12 @@ private struct ReadingStatusView: View {
                     }
                 }
                 Button("Open HoYoLAB Planet Card", action: openCard)
+                if !readings.isEmpty {
+                    Button(action: openSettings) {
+                        LabeledContent("Foreground Card checks", value: allowOpeningCard ? "During use" :
+                                          foregroundCardChoice == false ? "Off" : "Visits and chat")
+                    }
+                }
             } header: { Text("Planet Cards") }
             Section {
                 if loading && shop == nil { ProgressView() }

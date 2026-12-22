@@ -2,6 +2,106 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testLegacyOpeningOptOutRemainsVisibleAfterReview() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_LEGACY_OPENING_OFF"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000192", region: "test_region", name: "Legacy choice garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let receipt = app.buttons["kept-card-reading-settings"]
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(receipt.label.contains("Checks in visits and chat"), receipt.label)
+        receipt.tap()
+        let foreground = app.switches["allow-opening-card"]
+        XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(foreground.value as? String, "0")
+        XCTAssertTrue(app.buttons["Pause all foreground Card checks"].exists)
+        changeSwitch(foreground, to: "1")
+        app.buttons["Done"].tap()
+    }
+
+    func testMarketSessionReusesAndRetiresTheProviderDocument() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_MARKET_SESSION"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.staticTexts["Market document reused, failed read preserved the display, reacquisition and clear worked."]
+            .waitForExistence(timeout: 90), app.debugDescription)
+    }
+
+    func testReviewedConnectionsDefaultForegroundChecksAndRetainOptOut() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000193", region: "test_region", name: "Reading choices garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 5)
+        let display: [String: Any] = ["observedAt": Date.now.timeIntervalSinceReferenceDate,
+            "bids": [["itemID":"fixture-wheat", "name":"Fixture wheat", "unitPrice":31]]]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+        func keepCard() {
+            openJournalRow("Open HoYoLAB Planet Card", in: app)
+            app.buttons["Review this card"].tap()
+            openJournalSheetRow("Save to this device", in: app)
+        }
+        keepCard()
+        let receiptSettings = app.buttons["kept-card-reading-settings"]
+        XCTAssertTrue(receiptSettings.waitForExistence(timeout: 12), app.debugDescription)
+        receiptSettings.tap()
+        let foreground = app.switches["allow-opening-card"]
+        let background = app.switches["allow-background-readings"]
+        XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(foreground.value as? String, "1")
+        XCTAssertEqual(background.value as? String, "0")
+        changeSwitch(foreground, to: "0")
+        app.buttons["Done"].tap()
+        openJournalRow("Open saved Planet Card", in: app)
+        openJournalRow("Refresh Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        goBack(in: app)
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Reading refresh settings"].tap()
+        XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(foreground.value as? String, "0")
+        XCTAssertEqual(background.value as? String, "0")
+        changeSwitch(foreground, to: "1")
+        app.buttons["Done"].tap()
+
+        openJournalRow("Market", in: app)
+        func keepShop() {
+            openJournalRow("Open Starmigo shop", in: app)
+            app.buttons["Review crop bids"].tap()
+            openJournalSheetRow("Save this display", in: app)
+        }
+        keepShop()
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(live.value as? String, "1")
+        changeSwitch(live, to: "0")
+        keepShop()
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0")
+        changeSwitch(live, to: "1")
+    }
+
     func testConnectedCardSessionReusesAndRetiresTheProviderDocument() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240
@@ -4277,7 +4377,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save this display", in: app)
         for _ in 0..<4 where !live.isHittable { app.swipeDown() }
         XCTAssertTrue(live.isEnabled)
-        XCTAssertEqual(live.value as? String, "0")
+        XCTAssertEqual(live.value as? String, "1")
     }
 
     func testBackgroundReadingSettingControlsTheSingleRefresh() throws {

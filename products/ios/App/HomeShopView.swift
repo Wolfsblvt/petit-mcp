@@ -286,6 +286,7 @@ struct HomeShopView: View {
                             // Keep the reviewed permission available to manage in this visit, including after turning it off.
                             if automaticGrant != nil { reviewedForLiveChecks = foregroundMarket.reviewEligibilityRevision }
                             guard !enabled || mayEnableLiveChecks else { return }
+                            UserDefaults.standard.set(enabled, forKey: ForegroundMarket.foregroundChoiceKey)
                             automaticGrant = enabled ? UUID().uuidString : nil
                         }))
                         .disabled(automaticGrant == nil && !mayEnableLiveChecks)

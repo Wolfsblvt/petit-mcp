@@ -97,11 +97,13 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
         if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
         const remaining = cardDeadline - Date.now();
         if (remaining <= 0) break;
-        const controller = new AbortController();
-        const timer = Number.isFinite(remaining) ? setTimeout(() => controller.abort(), remaining) : null;
+        // Older iOS WebKit has AbortController but may lack AbortSignal.timeout.
+        const controller = Number.isFinite(remaining) && typeof AbortSignal.timeout !== "function" ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), remaining) : null;
+        const signal = controller ? controller.signal : Number.isFinite(remaining) ? AbortSignal.timeout(remaining) : undefined;
         let data;
         try {
-            const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store", signal: controller.signal});
+            const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store", signal});
             if (Date.now() >= cardDeadline) break;
             if (requireCurrentRoster && response.status === 401) return {status: "sign_in_required"};
             if (!response.ok) continue;

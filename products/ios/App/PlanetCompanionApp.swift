@@ -8,6 +8,20 @@ import PlanetCore
 @main
 struct PlanetCompanionApp: App {
     init() {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_READING_CHOICES"] == "1" {
+            let defaults = UserDefaults.standard
+            for key in [BackgroundReadings.foregroundCardChoiceKey, BackgroundReadings.openingCardKey,
+                        BackgroundReadings.foregroundCardRevisionKey, BackgroundReadings.enabledKey,
+                        BackgroundReadings.enabledKey + "Revision", ForegroundMarket.foregroundChoiceKey,
+                        HomeShopJournal.deviceRefreshGrantKey] {
+                defaults.removeObject(forKey: key)
+            }
+            if ProcessInfo.processInfo.environment["JOURNAL_TEST_LEGACY_OPENING_OFF"] == "1" {
+                defaults.set(false, forKey: BackgroundReadings.openingCardKey)
+            }
+        }
+        #endif
         UNUserNotificationCenter.current().delegate = JournalRequest.shared
     }
 
@@ -33,6 +47,13 @@ struct PlanetCompanionApp: App {
     nonisolated static let lastCardAttemptKey = "lastBackgroundCardAttempt"
     nonisolated static let lastMarketAttemptKey = "lastBackgroundMarketAttempt"
     nonisolated static let openingCardKey = "allowOpeningPlanetCardChecks"
+    nonisolated static let foregroundCardChoiceKey = "foregroundPlanetCardChoice"
+    nonisolated static let foregroundCardRevisionKey = openingCardKey + "Revision"
+
+    struct ForegroundCheckKey: Equatable {
+        let scope: PlayGoalScope
+        let revision: String?
+    }
 
     struct CardAttempt: Codable {
         let finishedAt: Date
@@ -56,6 +77,44 @@ struct PlanetCompanionApp: App {
     static func changePermission(_ allowed: Bool, for key: String) {
         UserDefaults.standard.set(UUID().uuidString, forKey: key + "Revision")
         UserDefaults.standard.set(allowed, forKey: key)
+    }
+
+    static func setForegroundCardChecks(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: foregroundCardChoiceKey)
+        changePermission(enabled, for: openingCardKey)
+    }
+
+    /// Old versions could store an opening-only choice. Preserve it until the player chooses the new all-app control.
+    private static func storedOpeningChoice() -> Bool? {
+        guard let domain = Bundle.main.bundleIdentifier else { return nil }
+        return UserDefaults.standard.persistentDomain(forName: domain)?[openingCardKey] as? Bool
+    }
+
+    static func enableForegroundCardAfterReview() {
+        if let choice = UserDefaults.standard.object(forKey: foregroundCardChoiceKey) as? Bool {
+            changePermission(choice, for: openingCardKey)
+        } else if storedOpeningChoice() == nil {
+            setForegroundCardChecks(true)
+        }
+    }
+
+    static func suspendForegroundCardChecks() {
+        let legacy = storedOpeningChoice()
+        if legacy == true, UserDefaults.standard.object(forKey: foregroundCardChoiceKey) == nil {
+            UserDefaults.standard.set(true, forKey: foregroundCardChoiceKey)
+        }
+        changePermission(false, for: openingCardKey)
+        if legacy == nil, UserDefaults.standard.object(forKey: foregroundCardChoiceKey) == nil {
+            UserDefaults.standard.removeObject(forKey: openingCardKey)
+        }
+    }
+
+    nonisolated static func currentVisitPermission() -> @Sendable () -> Bool {
+        let revision = UserDefaults.standard.string(forKey: foregroundCardRevisionKey)
+        return {
+            (UserDefaults.standard.object(forKey: foregroundCardChoiceKey) as? Bool) != false &&
+                UserDefaults.standard.string(forKey: foregroundCardRevisionKey) == revision
+        }
     }
 
     static func roleData(_ role: PlanetReading.Role) -> Data {
@@ -118,6 +177,7 @@ struct ReadingRefreshSettings: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(BackgroundReadings.enabledKey) private var enabled = false
     @AppStorage(BackgroundReadings.openingCardKey) private var allowOpeningCard = false
+    @AppStorage(BackgroundReadings.foregroundCardChoiceKey) private var foregroundCardChoice: Bool?
     @AppStorage(BackgroundReadings.cardKey) private var selectedCard = Data()
     @AppStorage(BackgroundReadings.lastOpportunityKey) private var lastOpportunity: Double = 0
     @AppStorage(BackgroundReadings.lastCardAttemptKey) private var lastCardAttempt = Data()
@@ -165,11 +225,16 @@ struct ReadingRefreshSettings: View {
                     Text("When iOS gives Dear Planet time, it can check a saved Planet Card and your opted-in Market. It uses the existing game sign-ins. The system chooses when to run these checks. Confirm the reading time before using a price.")
                 }
                 Section("During play") {
-                    Toggle("Check the Planet Card from the opening", isOn: Binding(get: { allowOpeningCard }, set: {
-                        BackgroundReadings.changePermission($0, for: BackgroundReadings.openingCardKey)
+                    Toggle("Keep Planet Card current while using Dear Planet", isOn: Binding(get: { allowOpeningCard }, set: {
+                        BackgroundReadings.setForegroundCardChecks($0)
                     }))
                     .accessibilityIdentifier("allow-opening-card")
-                    Text("This uses your existing sign-in to update the selected connected Card while the app is open. Card checks in visits and chat, manual refresh and your saved readings are still available when this is off.")
+                    if !allowOpeningCard, foregroundCardChoice == nil {
+                        Text("Your earlier setting checks in visits and chat. Turn on to check throughout the app, or pause all foreground checks.")
+                        Button("Pause all foreground Card checks") { BackgroundReadings.setForegroundCardChecks(false) }
+                    } else {
+                        Text("Uses the existing sign-in to check the selected connected Card during use. Manual refresh and saved readings remain available when this is off.")
+                    }
                 }
             }
             .navigationTitle("Reading refresh")

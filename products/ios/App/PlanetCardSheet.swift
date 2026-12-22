@@ -958,7 +958,7 @@ struct PlanetCardSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            footer("Here is what I read. Nothing is kept yet.") {
+            footer("Here is what I read. Nothing is kept yet. A newly connected Card stays current during use. Change this in Reading refresh settings; background checks are separate.") {
                 Button("Back to card") { reviewed = nil }
                     .buttonStyle(.bordered).tint(.white)
                 let keepTitle = inBook ? "Keep on this device" : "Keep on this iPhone"
@@ -969,6 +969,8 @@ struct PlanetCardSheet: View {
                         do {
                             guard let permission else { throw CancellationError() }
                             try await save(reading, permission)
+                            guard permission() else { throw CancellationError() }
+                            BackgroundReadings.enableForegroundCardAfterReview()
                             close()
                         }
                         catch is CancellationError { message = "This connection changed. Close the card and reopen it to read again." }

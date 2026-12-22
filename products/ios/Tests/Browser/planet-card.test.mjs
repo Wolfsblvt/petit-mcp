@@ -6,7 +6,7 @@ const source = await readFile(new URL("../../App/read-planet-card.js", import.me
 const AsyncFunction = (async () => {}).constructor;
 const args = ["location", "document", "performance", "fetch", "expectedRole", "checkIn", "readDeadline",
     "Date", "AbortSignal", "permissionHandler", "window"];
-const nativeCall = "await readDisplayedCard(expectedRole, false, null, Infinity, permitRequest)";
+const nativeCall = 'await readDisplayedCard(expectedRole, typeof retainedCard === "boolean" && retainedCard, null, Date.now() + 18000, permitRequest)';
 assert.ok(source.includes(nativeCall));
 const read = new AsyncFunction(...args, source);
 const readExisting = new AsyncFunction(...args,
