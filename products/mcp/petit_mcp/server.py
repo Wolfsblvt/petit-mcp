@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
+from . import arbor, bag_names, cooking_progress, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -64,6 +64,10 @@ instructions = (
     "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
     "Use list_recipe_book for remembered marks and keep collection goals independent. "
+    "For Chef Level, Banquets, proficiency caps or what to cook next, use plan_cooking_progress with the selected planet and current game-day identifier if confirmed. "
+    "For Simple or Signature cookbook screenshots, transcribe visible level, XP, numeric proficiency and daily-cap indicators separately from learned marks, resolving names with compare_recipe_book. "
+    "On request save the dated cooking report via record_cooking_report and marks via record_recipe_book; never guess unreadable values or reset dates. "
+    "For a confusing quest dish or order use resolve_quest_dish with the dish clue, Memo title, ingredient clue and reserved counts. "
     "For donation screenshots or typed marks, use plan_museum_donations with the selected planet and observation time. "
     "Save confirmed rows on request with record_museum_donations, and use plan_saved_museum_donations in later conversations. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
@@ -814,9 +818,54 @@ def list_collection_entries(uid: PlanetUid | None = None, server: Region | None 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_chef_progress(chef_level: recipes.ChefLevel, language: Language = "eng") -> dict[str, Any]:
-    """Find what it takes to reach the next Chef Level and what it unlocks. Use the level the player sees in game.
-    For particular undiscovered dishes, follow with plan_dish_discoveries using their current level and cookware."""
+    """Find published Chef Level milestones. For a personal pantry-aware rotation use plan_cooking_progress."""
     return await recipes.chef_progress(chef_level, language)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def record_cooking_report(report: cooking_progress.CookingReport, correct: bool = False) -> dict[str, Any]:
+    """Only on request save a dated cooking-screen transcription or typed report. Use confirmed canonical recipe IDs
+    from compare_recipe_book. Leave unreadable values omitted. Save learned/locked marks separately using record_recipe_book.
+    Give a new report_id for a new observation, reuse the existing ID with correct=true only for a confirmed correction.
+    Identify game_day when reporting daily use, cap or remaining cooks; do not infer reset time."""
+    return journal().record_cooking_report(report, correct)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_cooking_reports(uid: PlanetUid, server: Region) -> dict[str, Any]:
+    """Read the selected planet's dated reports, including the IDs needed for correction or forgetting."""
+    return {"reports": journal().cooking_reports(uid, server)}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_cooking_report(uid: PlanetUid, server: Region, report_id: cooking_progress.ReportId) -> dict[str, Any]:
+    """On request forget one report. Earlier observations may still be available; learned marks are independent."""
+    return journal().forget_cooking_report(uid, server, report_id)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
+                                target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
+                                set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    """Use saved progress and recipe marks with dated bag counts for a multi-level cooking plan.
+    Supply the confirmed current game-day identifier to apply daily cap reports. Reserve rare or promised ingredients by ID.
+    Each alternative rotation shares a single budget. Recheck grades, counts, unlocks and current proficiency before cooking.
+    Continue with next_offset for more candidates."""
+    book = journal()
+    return await cooking_progress.progression(uid, server, book.cooking_reports(uid, server),
+        book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server), language, game_day,
+        target_level, set_aside, visits.GiftReports(book.gift_times(uid, server)), offset)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
+                             ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
+                             language: Language = "eng", order_reward_dough: ItemCount | None = None) -> dict[str, Any]:
+    """Compare confusing recipe names against exact catalogue slots and the named quest. Reserve ingredients by ID.
+    A near match remains a candidate; check in-game objective and card. This lookup never records a learned recipe."""
+    book = journal()
+    return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server, book.recipe_planning_evidence(uid, server),
+        book.ingredient_counts(uid, server), language, set_aside, visits.GiftReports(book.gift_times(uid, server)), ingredient_clue, order_reward_dough)
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
