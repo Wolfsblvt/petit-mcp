@@ -1,0 +1,127 @@
+"""Cooking reports and rotations through a real MCP client with a synthetic public catalogue."""
+
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from petit_mcp import catalogue, cooking_progress, server
+from petit_mcp.journal import Journal
+from petit_mcp.transfer import export_player, restore_player
+
+ROLE = {"uid": "42", "server": "test"}
+STAMP = "2026-03-01T10:00:00Z"
+ENTRIES = [{"id": f"recipe.{i}", "kind": "recipe", "slug": f"dish-{i}", "name": name}
+           for i, name in enumerate(("Sample Soup", "Sample Tea", "Sample Congee", "Future Pie"), 1)]
+REPORT = {**ROLE, "report_id": "first", "observed_at": STAMP, "source": "screenshot", "chef_level": 6,
+          "chef_xp": 30, "chef_xp_target": 50, "learned_total": 43, "game_day": "day-one",
+          "cookware": ["Cooking Pot"], "dishes": {"recipe.1": {"proficiency_percent": 40, "daily_cap_reached": True},
+                                                "recipe.2": {"proficiency_percent": 30, "remaining_today": 3}}}
+
+
+async def public_fixture(path, **params):
+    if path == "/datasets/cooking":
+        data = {"sections": [
+            {"id": "chef-levels", "rows": [{"level": 6}, {"level": 7, "requirement": "4 dishes at Proficient proficiency or better"},
+                                           {"level": 8, "requirement": "50 dishes discovered", "unlocks": "Can discover Banquet Dishes"},
+                                           {"level": 10, "requirement": "8 dishes at Proficient proficiency or better"}]},
+            {"id": "proficiency", "rows": [{"level": 1, "from": 0}, {"level": 2, "from": 10}, {"level": 3, "from": 50}]},
+            {"id": "dishes", "rows": [{"chef": 7 if i == 4 else 1, "category": "Simple", "cookware": "Cooking Pot",
+                                       "dish": [{"ref": item["id"], "name": item["name"]}]} for i, item in enumerate(ENTRIES, 1)]}]}
+    elif path in ("/entities", "/search-index"):
+        data = ENTRIES
+    elif path.startswith("/recipe/"):
+        item = next(row for row in ENTRIES if row["slug"] == path.split("/")[-1])
+        data = {**item, "dish": {"cookware": "Cooking Pot", "source": {"type": "chef", "chefLevel": 1}, "slots": [
+            {"label": "Grain", "grade": "Normal", "qty": 1, "options": [{"fits": [
+                {"id": "forage.1", "name": "Sample Grain", "sellPrice": 12}]}]}]}}
+    elif path == "/datasets/quests":
+        data = {"sections": [{"id": "neighbor-memos", "rows": [{"memo": "A Bowl of Congee", "description": "Prepare Sample Congee."}]}]}
+    elif path == "/neighbor":
+        data = []
+    else:
+        raise AssertionError(f"Unexpected public fixture request: {path}")
+    return {"status": "ok", "source": catalogue.SOURCE, "data": data}
+
+
+class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
+    def test_unknown_game_day_retains_dated_cap_without_applying_it(self):
+        report = cooking_progress.CookingReport.model_validate({**REPORT, "game_day": None})
+        view = cooking_progress.report_view([json.loads(report.model_dump_json(exclude_none=True))], "day-two")
+        historical = view["last_daily_observations"]["recipe.1"]["daily_cap_reached"]
+        self.assertTrue(historical["value"])
+        self.assertIsNone(historical["game_day"])
+        self.assertNotIn("daily_cap_reached", view["dishes"]["recipe.1"])
+
+    async def test_report_and_shared_rotation_across_mcp_restarts(self):
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve())],
+                                           env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            for visit in range(2):
+                async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                    initial = await client.initialize()
+                    self.assertIn("plan_cooking_progress", initial.instructions)
+
+                    async def call(name, args):
+                        result = await client.call_tool(name, args)
+                        self.assertFalse(result.isError, result.content)
+                        return result.structuredContent
+
+                    if visit == 0:
+                        marks = await call("compare_recipe_book", {**ROLE, "observed_at": STAMP,
+                            "marks": {"Sample Soup": "learned", "Sample Tea": "learned", "Sample Congee": "unknown"}})
+                        await call("record_recipe_book", {"entries": marks["recipe_book_entries"]})
+                        await call("record_bag_counts", {**ROLE, "counts": {"forage.1": 6}, "observed_at": STAMP})
+                        self.assertEqual((await call("record_cooking_report", {"report": REPORT}))["status"], "recorded")
+                    else:
+                        plan = await call("plan_cooking_progress", {**ROLE, "game_day": "day-one", "set_aside": {"forage.1": 2}})
+                        self.assertEqual([row["level"] for row in plan["milestones"]], [7, 8])
+                        self.assertEqual(plan["gate_progress"]["level_8"]["remaining_from_report"], 7)
+                        self.assertEqual([row["recipe_id"] for row in plan["later_reset"]], ["recipe.1"])
+                        for rotation in plan["rotations"].values():
+                            self.assertLessEqual(rotation["allocated_counts"]["forage.1"], 4)
+                            self.assertEqual({row["recipe_id"] for row in rotation["actions"]}, {"recipe.2", "recipe.3"})
+                        self.assertEqual(plan["future_discoveries"]["dishes"][0]["recipe_id"], "recipe.4")
+                        later = await call("plan_cooking_progress", {**ROLE, "game_day": "day-two"})
+                        self.assertEqual(later["later_reset"], [])
+                        quest = await call("resolve_quest_dish", {**ROLE, "dish_clue": "Sample Conge",
+                            "memo_query": "A Bowl of Congee", "ingredient_clue": "Grain", "order_reward_dough": 20})
+                        match = quest["matches"][0]
+                        self.assertEqual(match["recipe_id"], "recipe.3")
+                        self.assertFalse(match["exact_name"])
+                        self.assertTrue(match["named_in_memo"])
+                        self.assertEqual(match["recipe"]["station"], "Cooking Pot")
+                        self.assertEqual(match["recipe"]["requirements"][0]["grade"], "Normal")
+                        self.assertEqual(match["recipe"]["order_reward_comparison"]["difference_before_other_costs"], 8)
+                        self.assertEqual(match["learned_evidence"], "unrecorded")
+                        self.assertEqual((await call("list_cooking_reports", {**ROLE, "server": "other"}))["reports"], [])
+                        correction = {**REPORT, "learned_total": 44}
+                        self.assertEqual((await call("record_cooking_report", {"report": correction}))["status"], "correction_required")
+                        self.assertEqual((await call("record_cooking_report", {"report": correction, "correct": True}))["status"], "recorded")
+                        self.assertEqual((await call("list_cooking_reports", ROLE))["reports"][0]["learned_total"], 44)
+                        await call("forget_cooking_report", {**ROLE, "report_id": "first"})
+                        self.assertEqual((await call("list_cooking_reports", ROLE))["reports"], [])
+                        self.assertEqual(len((await call("list_recipe_book", ROLE))["entries"]), 2)
+
+    def test_backup_keeps_reports_but_readings_only_omit_them(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            book = Journal(root / "original" / "companion.sqlite3")
+            book.record_cooking_report(cooking_progress.CookingReport.model_validate(REPORT))
+            export_player(root / "original", root / "full.json")
+            packet = json.loads((root / "full.json").read_text(encoding="utf-8"))
+            self.assertEqual(packet["format"], "petit-player-v23")
+            restore_player(root / "full.json", root / "restored")
+            self.assertEqual(Journal(root / "restored" / "companion.sqlite3").cooking_reports(**ROLE), book.cooking_reports(**ROLE))
+            export_player(root / "original", root / "readings.json", readings_only=True)
+            self.assertNotIn("cooking_reports", json.loads((root / "readings.json").read_text(encoding="utf-8")))
+
+
+if __name__ == "__main__":
+    with patch.object(catalogue, "fetch", side_effect=public_fixture):
+        server.mcp.run()

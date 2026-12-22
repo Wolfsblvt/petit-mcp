@@ -15,7 +15,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import Visit, compare_rosters
-from . import museum, recipe_book
+from . import cooking_progress, museum, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -136,6 +136,10 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, recipe_id TEXT NOT NULL,
                         name TEXT NOT NULL, mark TEXT NOT NULL, observed_at TEXT NOT NULL,
                         PRIMARY KEY(uid,server,recipe_id)
+                    );
+                    CREATE TABLE IF NOT EXISTS cooking_reports (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, report_id TEXT NOT NULL, payload TEXT NOT NULL,
+                        PRIMARY KEY(uid,server,report_id)
                     );
                     CREATE TABLE IF NOT EXISTS museum_donations (
                         uid TEXT NOT NULL, server TEXT NOT NULL, creature_id TEXT NOT NULL,
@@ -468,6 +472,22 @@ class Journal:
             return dict(db.execute("""SELECT entry_id,state FROM collection_entries
                 WHERE uid=? AND server=? AND entry_id LIKE 'recipe.%'""", (uid, server)).fetchall())
 
+    def record_cooking_report(self, report: cooking_progress.CookingReport, correct: bool = False) -> dict:
+        with self.open() as db:
+            changed = db.execute("""INSERT INTO cooking_reports VALUES (?,?,?,?)
+                ON CONFLICT(uid,server,report_id) DO UPDATE SET payload=excluded.payload
+                WHERE cooking_reports.payload=excluded.payload OR ?""", (*report.values(), correct)).rowcount
+        return {"report_id": report.report_id, "status": "recorded" if changed else "correction_required"}
+
+    def cooking_reports(self, uid: str, server: str) -> list[dict]:
+        with self.open() as db:
+            return [json.loads(row[0]) for row in db.execute("SELECT payload FROM cooking_reports WHERE uid=? AND server=? ORDER BY report_id", (uid, server))]
+
+    def forget_cooking_report(self, uid: str, server: str, report_id: str) -> dict:
+        with self.open() as db:
+            removed = db.execute("DELETE FROM cooking_reports WHERE uid=? AND server=? AND report_id=?", (uid, server, report_id)).rowcount
+        return {"report_id": report_id, "removed": bool(removed)}
+
     def record_recipe_book(self, entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict:
         recipe_book.validate_batch(entries)
         receipts = []
@@ -587,6 +607,7 @@ class Journal:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
                 UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits
                 UNION SELECT uid,server FROM recipe_book_entries
+                UNION SELECT uid,server FROM cooking_reports
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups
