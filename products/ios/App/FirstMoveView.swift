@@ -756,7 +756,25 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             Text("That goal wasn’t open when this visit started.").font(.footnote)
         }
         if open.count > 1 || preferred != nil {
-            DisclosureGroup(isExpanded: $choosingFirst) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    choosingFirst.toggle()
+                }
+            } label: {
+                HStack {
+                    Text(preferred.map { "First choice · " + $0.title } ?? "Choose a first goal")
+                    Spacer(minLength: 4)
+                    Image(systemName: choosingFirst ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(VisitTextButtonStyle())
+            .accessibilityIdentifier("today-first-goal-choice")
+            .accessibilityValue(choosingFirst ? "Expanded" : "Collapsed")
+            .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
+            .disabled(updating)
+            if choosingFirst {
                 if preferred != nil {
                     Button("Use usual goal order") {
                         draft.firstGoalID = nil
@@ -781,12 +799,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .accessibilityValue(preview ?? "")
                     .disabled(draft.allSkipped.contains(goal.id))
                 }
-            } label: {
-                Text(preferred.map { "First choice · " + $0.title } ?? "Choose a first goal")
-                    .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
             }
-            .accessibilityIdentifier("today-first-goal-choice")
-            .disabled(updating)
             if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true) {
                 Text(choice.text).font(.footnote).textSelection(.enabled)
                 if let goal = choice.deferred {

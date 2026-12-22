@@ -824,6 +824,9 @@ final class JournalNavigationTests: XCTestCase {
         changeRoute.tap()
         reveal(first)
         first.tap()
+        let openedChoices = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Expanded"),
+                                                      object: first)
+        XCTAssertEqual(XCTWaiter.wait(for: [openedChoices], timeout: 8), .completed, app.debugDescription)
         let bench = app.buttons["Place the bench · 5 min"]
         reveal(bench)
         bench.tap()
