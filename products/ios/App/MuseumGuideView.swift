@@ -59,7 +59,12 @@ struct MuseumGuideView: View {
                                 Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? "Unknown")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                        }.buttonStyle(.plain).disabled(scope.role == nil)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .tint(.primary)
+                        .accessibilityIdentifier("museum-mark-" + creature.id)
+                        .disabled(scope.role == nil)
                     }
                     if matches.count > visible { Button("Show more creatures") { visible += 30 } }
                 }

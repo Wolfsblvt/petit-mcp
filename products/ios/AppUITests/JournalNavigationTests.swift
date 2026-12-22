@@ -5989,11 +5989,12 @@ final class JournalNavigationTests: XCTestCase {
         openSamplePlanet(in: app)
         openJournalRow("View Omnidex progress", in: app)
         app.buttons["Omni-Gallery donations"].tap()
-        let donor = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Blue fin")).firstMatch
-        XCTAssertTrue(donor.waitForExistence(timeout: 10), app.debugDescription)
+        let donor = app.buttons["museum-mark-critter.1"]
+        guard donor.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !donor.isHittable { app.swipeUp() }
         donor.tap()
         let save = app.buttons["Save confirmed mark"]
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        guard save.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         save.tap()
         let status = app.staticTexts["0 marked donated · 1 marked not donated"]
         XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
