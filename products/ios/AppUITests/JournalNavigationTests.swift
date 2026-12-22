@@ -2,6 +2,26 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testConnectedCardSessionReusesAndRetiresTheProviderDocument() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000194", region: "test_region", name: "Session Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_CARD_SESSION"] = "1"
+        app.launch()
+        let result = "Card session reused for due, explicit and check-in reads; wrong account refused; failed document reacquired; clear retired it; reviewed reconnect reused."
+        XCTAssertTrue(app.alerts.staticTexts[result].waitForExistence(timeout: 90), app.debugDescription)
+    }
+
     func testConnectedCardRetiresBeforeSecondAuthenticatedRequest() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240

@@ -163,7 +163,7 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed}),
                         querySelectorAll: () => [resident]};
                     const result = await runInNewContext("(" + options.func.toString() + ")(...args)", {
-                        args: options.args, URL, URLSearchParams, Date: sandbox.Date, AbortSignal,
+                        args: options.args, URL, URLSearchParams, Date: sandbox.Date, AbortSignal, AbortController, setTimeout, clearTimeout,
                         location: new URL(openedPage), document: {querySelectorAll: () => [card]},
                         performance: {getEntriesByType: () => ["role/basicInfo", "index"].map(section => ({
                             name: base + section + "?uid=" + displayed + "&region=" + role.server

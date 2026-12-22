@@ -359,7 +359,8 @@ actor DeviceJournal {
         }
     }
 
-    func save(_ card: PlanetReading) throws -> (roles: [PlanetReading.Role], firstForPlanet: Bool) {
+    func save(_ card: PlanetReading, allowed: @Sendable () -> Bool = { true }) throws -> (roles: [PlanetReading.Role], firstForPlanet: Bool) {
+        guard allowed() else { throw CancellationError() }
         let store = try open()
         let firstForPlanet = try store.readings(for: card.role, limit: 1).isEmpty
         try store.remember(card)
@@ -377,7 +378,9 @@ actor DeviceJournal {
     }
 
     /// Append to a still-saved Card and return its current timeline.
-    func refreshCard(_ card: PlanetReading, for role: PlanetReading.Role) throws -> [PlanetReading] {
+    func refreshCard(_ card: PlanetReading, for role: PlanetReading.Role,
+                     allowed: @Sendable () -> Bool = { true }) throws -> [PlanetReading] {
+        guard allowed() else { throw CancellationError() }
         guard origin == .planetCard, card.role == role else { throw RefreshError.differentPlanet }
         let store = try open()
         guard !(try store.readings(for: role, limit: 1)).isEmpty else { throw RefreshError.missingPlanet }
@@ -426,7 +429,7 @@ actor DeviceJournal {
         guard card.role == role else { throw RefreshError.differentPlanet }
         guard let latest = try latest(for: role) else { throw RefreshError.missingPlanet }
         if card.observedAt <= latest.observedAt { return try readings(for: role) }
-        return try refreshCard(card, for: role)
+        return try refreshCard(card, for: role, allowed: allowed)
     }
 
     func stopAutomaticCardChecks() {

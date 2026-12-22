@@ -9,14 +9,16 @@ import WebKit
     @Published var notice: String?
     private(set) var navigationFailure: StarmigoShop.Failure?
     private let interactive: Bool
+    private(set) var retired = false
 
     init(interactive: Bool = true) {
         self.interactive = interactive
         let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
         if !interactive, #available(iOS 17, *) {
             configuration.preferences.inactiveSchedulingPolicy = .throttle
         }
-        view = WKWebView(frame: .zero, configuration: configuration)
+        view = WKWebView(frame: interactive ? .zero : CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -25,6 +27,7 @@ import WebKit
     }
 
     func openShop() {
+        guard !retired, !ForegroundMarket.shared.clearingSession else { return }
         notice = nil
         navigationFailure = nil
         #if targetEnvironment(simulator)
@@ -82,6 +85,19 @@ import WebKit
         navigationFailure = .unavailable
         notice = "Couldn’t open Starmigo. Check the connection and reopen the shop."
     }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        navigationFailure = .unavailable
+        notice = "The shop page closed. Reopen it to check prices."
+    }
+
+    func retire() {
+        retired = true
+        view.stopLoading()
+        view.navigationDelegate = nil
+        view.uiDelegate = nil
+        view.loadHTMLString("", baseURL: nil)
+    }
 }
 
 /// A foreground check reuses the saved game's web session and never operates the sign-in page.
@@ -99,11 +115,32 @@ import WebKit
     private var checkingGrant: String?
     private var waiting: [CheckedContinuation<String, Never>] = []
     private var reviewRevision = UUID()
+    private var automaticBrowser: ShopBrowser?
+    private var reviewBrowsers: [UUID: ShopBrowser] = [:]
+    private(set) var clearingSession = false
 
-    func beginReview(_ id: UUID) {
-        if reviews.insert(id).inserted { reviewRevision = UUID() }
+    fileprivate func beginReview(_ id: UUID, browser: ShopBrowser) {
+        if clearingSession { browser.retire(); return }
+        if reviews.insert(id).inserted {
+            reviewRevision = UUID()
+            retireBrowser()
+        }
+        reviewBrowsers[id] = browser
     }
-    func finishReview(_ id: UUID) { reviews.remove(id) }
+    func finishReview(_ id: UUID) {
+        reviews.remove(id)
+        reviewBrowsers.removeValue(forKey: id)?.retire()
+    }
+
+    func beginClearingSession() {
+        clearingSession = true
+        retireLiveChecks(for: UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey))
+        reviewRevision = UUID()
+        retireBrowser()
+        for browser in reviewBrowsers.values { browser.retire() }
+    }
+
+    func finishClearingSession() { clearingSession = false }
 
     func retireLiveChecks(for grant: String?) {
         let current = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
@@ -111,6 +148,12 @@ import WebKit
         guard current == nil || current == grant else { return }
         reviewEligibilityRevision = UUID()
         UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+        retireBrowser()
+    }
+
+    private func retireBrowser() {
+        automaticBrowser?.retire()
+        automaticBrowser = nil
     }
 
     static func refreshAction(sample: Bool) -> (@Sendable () async -> String)? {
@@ -126,7 +169,7 @@ import WebKit
             return "Live checks are unavailable for the sample display."
         }
         #endif
-        guard !reviewing else { return "Starmigo is open for review. Finish or close it before checking prices." }
+        guard !reviewing, !clearingSession else { return "Starmigo is being reviewed or disconnected. Try again shortly." }
         guard let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else {
             return "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available."
         }
@@ -182,7 +225,7 @@ import WebKit
 
     private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true })
         async -> (delay: TimeInterval, result: String?) {
-        guard allowed(), !checking, !reviewing else { return (interval, nil) }
+        guard allowed(), !checking, !reviewing, !clearingSession else { return (interval, nil) }
         if lastGrant != grant {
             nextRequest = .distantPast
             lastGrant = grant
@@ -271,8 +314,11 @@ import WebKit
             return try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
         }
         #endif
-        let browser = ShopBrowser(interactive: false)
-        defer { browser.view.stopLoading() }
+        if automaticBrowser?.navigationFailure != nil { retireBrowser() }
+        let browser = automaticBrowser ?? ShopBrowser(interactive: false)
+        automaticBrowser = browser
+        var reusable = false
+        defer { if !reusable, automaticBrowser === browser { retireBrowser() } }
         let timeout = ContinuousClock.now.advanced(by: .seconds(15))
         while true {
             try Task.checkCancellation()
@@ -285,10 +331,14 @@ import WebKit
         try Task.checkCancellation()
         guard allowed() else { throw CancellationError() }
         let unavailable = previous.unavailableBoards ?? []
-        return try await StarmigoShop.read(from: browser.view,
+        let reading = try await StarmigoShop.read(from: browser.view,
                                           includingBoard: previous.board != nil || unavailable.contains(.crops),
                                           includingSeeds: previous.seedBoard != nil || unavailable.contains(.seeds),
                                           timeoutMilliseconds: 12_000, allowed: { allowed() })
+        try Task.checkCancellation()
+        guard allowed() else { throw CancellationError() }
+        reusable = true
+        return reading
     }
 }
 
@@ -447,7 +497,10 @@ struct StarmigoShopSheet: View {
                                 busy = true
                                 Task { @MainActor in
                                     defer { busy = false }
-                                    do { try await save(reviewed); dismiss() }
+                                    do {
+                                        guard !browser.retired else { throw CancellationError() }
+                                        try await save(reviewed); dismiss()
+                                    }
                                     catch { message = "Couldn’t save the display. Your reviewed bids are still here." }
                                 }
                             }
@@ -488,11 +541,12 @@ struct StarmigoShopSheet: View {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
-        .onAppear { ForegroundMarket.shared.beginReview(reviewID) }
+        .onAppear { ForegroundMarket.shared.beginReview(reviewID, browser: browser) }
         .onDisappear { ForegroundMarket.shared.finishReview(reviewID) }
     }
 
     private func review() {
+        guard !browser.retired else { message = "This connection changed. Close the shop and reopen it to read again."; return }
         let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
@@ -515,8 +569,12 @@ struct StarmigoShopSheet: View {
         busy = true
         Task { @MainActor in
             defer { busy = false }
-            do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
-                                                        includingSeeds: includingSeeds) }
+            do {
+                let display = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
+                                                         includingSeeds: includingSeeds, allowed: { !browser.retired })
+                guard !browser.retired else { throw CancellationError() }
+                reviewed = display
+            }
             catch StarmigoShop.Failure.signIn { signInNeeded(grant: grant) }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
             catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }

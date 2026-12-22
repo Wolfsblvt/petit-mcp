@@ -79,7 +79,7 @@ Success means obtaining the real fields needed by the product: verified role ide
 
 Credentials remain in device-protected storage. Never put source cookies, refresh tokens or API keys into tool arguments, model context, exported diagnostics or the public repository. Ordinary source login happens with the source, without asking users to paste credentials into chat.
 
-The app implements separate Planet Card and Starmigo web sessions. Simulator journeys with synthetic provider data cover opening the Card, recording a newer reading while using the app, and reviewing a Starmigo display before using its prices in chat. Real sign-in, session renewal and live field coverage still need verification on a signed physical build. The native acceptance condition is a phone-only account flow.
+The app uses its persistent WebKit website data store and retains the Planet Card and Starmigo documents independently. Card checks share one admitted document with account-level web check-in; interactive review can take over and return that document. Each check obtains new provider responses and validates the displayed role. Review, clearance or a failed document retires affected operations and a later check can reacquire the page. The saved observation keeps its original date if a check fails. Real sign-in, session longevity, renewal and live field coverage still need verification on a signed physical build. The native acceptance condition is a phone-only account flow.
 
 ## A useful native interface
 

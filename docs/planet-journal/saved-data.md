@@ -28,7 +28,7 @@ When the provider supplies them, **Profile activity** shows the registration dat
 
 ### If sign-in stops
 
-The game pages in Dear Little Planet use the app’s own sign-in session. Signing in on another device or in your browser leaves the app’s session separate. If the app says a sign-in link leaves HoYoLAB or HoYoverse, return to the game page and choose a sign-in method it offers for the same account. If you have a readings file, use **Import progress readings** to keep working from that dated copy. A refresh still needs a working sign-in.
+The game pages in Dear Little Planet use the app’s own sign-in session. Signing in on another device or in your browser leaves the app’s session separate. During use, Card checks and live web check-in reuse the open in-app Card when possible, and Starmigo retains its own page. Each successful check asks the game for new readings and verifies the selected Card’s planet and region. If a page stops working, the next check can reopen it. The game provider can still end a session or change the selected planet. **Reopen card** and **Reopen shop** let you check the game’s page yourself. If the app says a sign-in link leaves HoYoLAB or HoYoverse, return to the game page and choose a sign-in method it offers for the same account. If you have a readings file, use **Import progress readings** to keep working from that dated copy. A failed check leaves the last saved observation and its date available.
 
 Starmigo uses its own game page in the app. Check **Observed** before selling from a saved display, and refresh the shop when its price period closes. [Read crop bids](crops-and-bids.md#compare-prices-and-plan-a-sale)
 

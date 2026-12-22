@@ -97,10 +97,11 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
         if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
         const remaining = cardDeadline - Date.now();
         if (remaining <= 0) break;
-        const signal = Number.isFinite(remaining) ? AbortSignal.timeout(remaining) : undefined;
+        const controller = new AbortController();
+        const timer = Number.isFinite(remaining) ? setTimeout(() => controller.abort(), remaining) : null;
         let data;
         try {
-            const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store", signal});
+            const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store", signal: controller.signal});
             if (Date.now() >= cardDeadline) break;
             if (requireCurrentRoster && response.status === 401) return {status: "sign_in_required"};
             if (!response.ok) continue;
@@ -110,6 +111,7 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
             if (body.retcode !== 0 || !body.data) continue;
             data = body.data;
         } catch { continue; }
+        finally { if (timer !== null) clearTimeout(timer); }
         if (section === "profile" && typeof data.main_land_name === "string") {
             const label = value => typeof value === "string" && value.trim() && [...value.trim()].length <= 200 &&
                 !/[\u0000-\u001f\u007f]/u.test(value.trim()) ? value.trim() : undefined;
@@ -193,4 +195,4 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
 const permitRequest = typeof permissionHandler === "string"
     ? () => window.webkit.messageHandlers[permissionHandler].postMessage(null)
     : null;
-return JSON.stringify(await readDisplayedCard(expectedRole, false, null, Infinity, permitRequest));
+return JSON.stringify(await readDisplayedCard(expectedRole, typeof retainedCard === "boolean" && retainedCard, null, Date.now() + 18000, permitRequest));

@@ -27,7 +27,8 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
     public enum Failure: Error { case signIn, unavailable }
 
     /// Ask for only the status GET in the signed-in Card's isolated WebKit world.
-    @MainActor public static func read(from browser: WKWebView) async throws -> Self {
+    @MainActor public static func read(from browser: WKWebView,
+                                       allowed: (@MainActor @Sendable () async -> Bool)? = nil) async throws -> Self {
         struct Reply: Decodable { let checkedIn: Bool; let daysClaimed: Int }
         func onCard() -> Bool {
             guard !browser.isLoading, let url = browser.url else { return false }
@@ -36,6 +37,7 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
         }
         guard onCard() else { throw Failure.unavailable }
         let script = """
+            if (permissionHandler && !await window.webkit.messageHandlers[permissionHandler].postMessage(null)) return "interrupted";
             if (location.origin !== "https://act.hoyolab.com" || location.pathname !== "/app/hyg-game-record/index.html")
                 return "unavailable";
             const controller = new AbortController();
@@ -56,8 +58,11 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
                 clearTimeout(timeout);
             }
             """
-        let raw = try await browser.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let raw = try await ReadingScript.run(script, in: browser, arguments: [:], allowed: allowed)
+        try Task.checkCancellation()
+        if let allowed, !(await allowed()) { throw CancellationError() }
         guard onCard(), let value = raw as? String else { throw Failure.unavailable }
+        if value == "interrupted" { throw CancellationError() }
         if value == "sign_in" { throw Failure.signIn }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: Data(value.utf8)) else { throw Failure.unavailable }
         return Self(checkedIn: reply.checkedIn, daysClaimed: reply.daysClaimed, observedAt: .now)
@@ -101,7 +106,8 @@ public actor WebCheckInJournal {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
     }
 
-    public func save(_ reading: WebCheckInReading) throws {
+    public func save(_ reading: WebCheckInReading, allowed: @Sendable () -> Bool = { true }) throws {
+        guard allowed() else { throw CancellationError() }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(reading).write(to: file, options: .atomic)
     }

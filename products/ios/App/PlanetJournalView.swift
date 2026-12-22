@@ -268,14 +268,19 @@ struct PlanetJournalView: View {
             .confirmationDialog("Clear Planet Card and Starmigo sign-ins on this device?", isPresented: $confirmingSignOut) {
                 Button("Clear sign-in", role: .destructive) {
                     websiteReset = .clearing
+                    PlanetCardBrowser.beginClearingSession()
+                    ForegroundMarket.shared.beginClearingSession()
                     Task { @MainActor in
+                        defer {
+                            PlanetCardBrowser.finishClearingSession()
+                            ForegroundMarket.shared.finishClearingSession()
+                        }
                         BackgroundReadings.changePermission(false, for: BackgroundReadings.enabledKey)
                         BackgroundReadings.changePermission(false, for: BackgroundReadings.openingCardKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.cardKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.lastCardAttemptKey)
                         UserDefaults.standard.removeObject(forKey: BackgroundReadings.lastMarketAttemptKey)
                         BackgroundReadings.schedule()
-                        ForegroundMarket.shared.retireLiveChecks(for: marketGrant)
                         await cardJournal.stopAutomaticCardChecks()
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                         do { try await WebCheckInJournal.device.clear() }
@@ -374,6 +379,9 @@ struct PlanetJournalView: View {
         }
         if environment["JOURNAL_TEST_CANCEL_CARD_CHECK"] == "1" {
             errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)
+        }
+        if environment["JOURNAL_TEST_CARD_SESSION"] == "1" {
+            errorMessage = try await PlanetCardBrowser.qualifySessionContinuity(in: cardJournal)
         }
         if let source = environment["JOURNAL_TEST_V22_PLAYER"],
            let id = environment["JOURNAL_TEST_V22_ID"].flatMap(UUID.init(uuidString:)) {
@@ -940,8 +948,8 @@ struct PlanetJournalView: View {
     }
 
     private func planetCard(inBook: Bool) -> some View {
-        PlanetCardSheet(endBookReading: inBook ? { showingCard = false } : nil) { card in
-            let saved = try await cardJournal.save(card)
+        PlanetCardSheet(endBookReading: inBook ? { showingCard = false } : nil) { card, allowed in
+            let saved = try await cardJournal.save(card, allowed: allowed)
             cardReceipt = CardReceipt(reading: card, canUndo: saved.firstForPlanet, previousPlanet: recentPlanet)
             savedCards = saved.roles
             recentPlanet = .init(origin: .planetCard, role: card.role)
