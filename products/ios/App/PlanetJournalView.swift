@@ -375,8 +375,10 @@ struct PlanetJournalView: View {
     @MainActor private func applySimulatorLaunchRequests() async throws {
         let environment = ProcessInfo.processInfo.environment
         if environment["JOURNAL_TEST_RETIRE_CARD_CHECK"] == "1" {
-            let passed = try await PlanetCardBrowser.qualifyRetiredCardCheck(in: cardJournal)
-            errorMessage = passed ? "Card check retired after one request; saved reading unchanged." : "Card retirement fixture failed."
+            do {
+                let passed = try await PlanetCardBrowser.qualifyRetiredCardCheck(in: cardJournal)
+                errorMessage = passed ? "Card check retired after one request; saved reading unchanged." : "Card retirement fixture failed."
+            } catch { errorMessage = "Card retirement fixture failed: \(error)" }
         }
         if environment["JOURNAL_TEST_CANCEL_CARD_CHECK"] == "1" {
             errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)

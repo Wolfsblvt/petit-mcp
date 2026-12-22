@@ -674,6 +674,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     private static func fixtureBrowser(for role: PlanetReading.Role, retirement: CardRetirementFixture) async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        if #available(iOS 17, *) { configuration.preferences.inactiveSchedulingPolicy = .throttle }
         configuration.userContentController.addScriptMessageHandler(retirement, contentWorld: .defaultClient, name: "fixtureResponse")
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
         browser.loadSimulatedRequest(URLRequest(url: page), responseHTML: """

@@ -187,7 +187,15 @@ public enum StarmigoShop {
                     }
                 }
                 browser.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .defaultClient) { result in
-                    bridge.settle(result.map { $0 as? String })
+                    switch result {
+                    case .success(let value): bridge.settle(.success(value as? String))
+                    case .failure(let error):
+                        // WebKit can report a page/bridge error as the operation is revoked. Preserve the
+                        // interruption so callers don't mistake it for a failed provider session.
+                        Task { @MainActor in
+                            bridge.settle(.failure(await permission() ? error : CancellationError()))
+                        }
+                    }
                 }
             }
         } onCancel: {
