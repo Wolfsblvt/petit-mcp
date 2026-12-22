@@ -392,6 +392,10 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(plan.contains("Same-named decoy"), plan)
         let candidates = try await tools.perform("discover_vignettes", argumentsJSON: "{}")
         XCTAssertTrue(candidates.contains("Flexible items to confirm"), candidates)
+        let narrowed = try await tools.perform("discover_vignettes", argumentsJSON: #"{"creature":"critter.1","observed_setups":[{"name":"Sample Garden","section":"eco","status":"completed"}]}"#)
+        XCTAssertTrue(narrowed.contains("Sample Pool"), narrowed)
+        XCTAssertFalse(narrowed.contains("Sample Garden"), narrowed)
+        XCTAssertFalse(narrowed.contains("Same-named decoy"), narrowed)
         await session.close()
     }
 

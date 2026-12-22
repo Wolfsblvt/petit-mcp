@@ -87,6 +87,14 @@ public struct ReferenceTable: Decodable, Sendable {
         public let flexible: Bool
         public let evidence: [String]
         public var id: String { match.id }
+        public var name: String { match.fields.first { $0.id == "name" }?.value ?? match.id }
+        fileprivate var stars: Int { match.fields.first { $0.id == "stars" }.flatMap { Int($0.value) } ?? 0 }
+        public func matchesInterest(_ value: String, field key: String) -> Bool {
+            let query = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return match.fields.first { $0.id == key }?.items.contains {
+                $0.ref == query || $0.title.caseInsensitiveCompare(query) == .orderedSame
+            } == true
+        }
         public var summary: String {
             "\(available) of \(required) exact units counted · \(missing) known short · \(unknown) unchecked" +
                 (flexible ? " · Flexible items to confirm" : "") +
@@ -150,7 +158,9 @@ public struct ReferenceTable: Decodable, Sendable {
             if a.unknown != b.unknown { return a.unknown < b.unknown }
             if a.missing != b.missing { return a.missing < b.missing }
             if a.flexible != b.flexible { return !a.flexible }
-            return a.match.report.localizedStandardCompare(b.match.report) == .orderedAscending
+            if a.stars != b.stars { return a.stars > b.stars }
+            if a.name != b.name { return a.name.localizedStandardCompare(b.name) == .orderedAscending }
+            return a.id < b.id
         }
     }
 

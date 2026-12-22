@@ -147,9 +147,13 @@ public struct NeighborGuide: Sendable {
                 let legacy = plan.recipeCollectionEntry(named: name, recipeID: dish.id, uniqueName: book.uniquelyIdentifies(name, as: dish.id))
                 let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy)
                 guard !learnedOnly || knowledge == .learned else { return nil }
+                let sourceLabels = [
+                    notes.map { "Community guides compared \($0.checked ?? Notes.bundled?.checked ?? "date unavailable")" },
+                    profileFacts.contains(where: { $0.lowercased().hasPrefix("also likes:") || $0.lowercased().hasPrefix("also dislikes:") }) ? "Miracle Parade public Neighbor profile" : nil
+                ].compactMap { $0 }
                 return CookingAlternative(id: dish.id, title: name, slug: slug, clues: matched.sorted(),
                                           avoidClues: traits.intersection(avoids).sorted(), knowledge: knowledge,
-                                          observation: mark, legacy: legacy, conditions: dish.conditions)
+                                          observation: mark, legacy: legacy, conditions: dish.conditions, sources: sourceLabels)
             }.sorted { a, b in
                 if a.avoidClues.isEmpty != b.avoidClues.isEmpty { return a.avoidClues.isEmpty }
                 if (a.knowledge == .learned) != (b.knowledge == .learned) { return a.knowledge == .learned }
@@ -209,12 +213,14 @@ public struct NeighborGuide: Sendable {
         public let observation: RecipeBookEntry?
         public let legacy: CollectionNote?
         public let conditions: String
+        public let sources: [String]
         public var report: String {
             var lines = ["\(title) [\(id)] · Individual reaction unknown", "May like: " + clues.joined(separator: ", ")]
             if !avoidClues.isEmpty { lines.append("May dislike: " + avoidClues.joined(separator: ", ")) }
             lines.append("Recipe knowledge: \(knowledge.rawValue) · " + conditions)
             if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
             if let legacy { lines.append("Collection report: " + legacy.description) }
+            lines += sources
             return lines.joined(separator: "\n")
         }
     }
