@@ -375,6 +375,11 @@ struct PlanetJournalView: View {
         if environment["JOURNAL_TEST_CANCEL_CARD_CHECK"] == "1" {
             errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)
         }
+        if let source = environment["JOURNAL_TEST_V22_PLAYER"],
+           let id = environment["JOURNAL_TEST_V22_ID"].flatMap(UUID.init(uuidString:)) {
+            let file = URL.documentsDirectory.appendingPathComponent("Synthetic v22 player \(id.uuidString).json")
+            try Data(source.utf8).write(to: file, options: .atomic)
+        }
         if environment["JOURNAL_TEST_QUEUE_SCREENSHOT"] == "1",
            let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") {
             var intent = QueuePlanetScreenshotIntent()

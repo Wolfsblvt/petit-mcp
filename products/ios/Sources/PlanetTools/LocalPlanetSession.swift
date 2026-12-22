@@ -615,7 +615,8 @@ public struct LocalPlanetSession: Sendable {
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
-            CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
+            CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
+            CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CreatureOutingTool.tool,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check saved gifts against one bag and see dated community gift clues for unplanned stops. Today follows the device calendar. Visit marks do not confirm gifts.",
@@ -962,7 +963,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
             }
             if request.name == NeighborLookup.fromBag.name {
-                let report = try await NeighborLookup.bagReport(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
+                let report = try await NeighborLookup.bagReport(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope, recipes: recipes)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == RecipeLookup.gathering.name {
@@ -999,6 +1000,15 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan,
                                                                  reader: gradeReader, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CollectionTools.compareBook.name {
+                let guide = samplePrices ? DishGuide.sample : try await recipes.dishGuide()
+                let report = try CollectionTools.compareRecipeBook(request.arguments ?? [:], guide: guide, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if [CollectionTools.listBook.name, CollectionTools.recordBook.name, CollectionTools.forgetBook.name].contains(request.name) {
+                let report = try await CollectionTools.recipeBook(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.addNames.name {

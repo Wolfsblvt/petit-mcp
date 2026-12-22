@@ -4,6 +4,124 @@ import PlanetCore
 
 /// Personal entries are available only in the selected planet's session.
 enum CollectionTools {
+    private static let bookMark: Value = ["type": "string", "enum": ["learned", "locked"]]
+    private static let roleField: Value = ["type": "string", "minLength": 1]
+    static let compareBook = Tool(name: "compare_recipe_book", title: "Match visible recipe marks",
+        description: "Match readable recipe labels to unique canonical IDs. Give the screenshot capture time when known. Unknown marks are excluded from saveable observations. This preview does not save.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["marks"], "properties": [
+            "marks": ["type": "object", "additionalProperties": ["type": "string", "enum": ["learned", "locked", "unknown"]]],
+            "observed_at": ["type": "string", "format": "date-time"], "uid": roleField, "server": roleField]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func compareRecipeBook(_ arguments: [String: Value], guide: DishGuide, scope: PlayGoalScope) throws -> String {
+        guard let role = scope.role, arguments.keys.allSatisfy(["marks", "observed_at", "uid", "server"].contains),
+              case .object(let marks) = arguments["marks"], !marks.isEmpty else {
+            throw MCPError.invalidParams("Supply visible recipe labels and marks for the selected planet.")
+        }
+        if arguments["uid"] != nil || arguments["server"] != nil {
+            guard arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server) else {
+                throw MCPError.invalidParams("Use the selected planet UID and server.")
+            }
+        }
+        var date: String?
+        if let value = arguments["observed_at"] {
+            guard case .string(let stamp) = value, let instant = PlanetReading.instant(stamp) else {
+                throw MCPError.invalidParams("Use an offset-bearing observation date.")
+            }
+            if instant > Date.now.addingTimeInterval(120) {
+                return "Check your device clock. A reading cannot be more than two minutes in the future. No saveable marks."
+            }
+            date = stamp
+        }
+        var entries: [RecipeBookEntry] = []
+        var lines: [String] = []
+        for label in marks.keys.sorted() {
+            guard case .string(let raw) = marks[label], ["learned", "locked", "unknown"].contains(raw) else {
+                throw MCPError.invalidParams("Choose learned, locked or unknown for each label.")
+            }
+            guard let dish = guide.recipeBookMatches([label]).first, let name = dish.name else {
+                lines.append("\(label): no unique recipe match")
+                continue
+            }
+            lines.append("\(name) [\(dish.id)] · \(raw) · \(dish.conditions)")
+            if let date, let mark = RecipeBookEntry.Mark(rawValue: raw) {
+                let entry = RecipeBookEntry(uid: role.uid, server: role.server, recipeID: dish.id, name: name, mark: mark, observedAt: date)
+                if entry.valid(for: role) { entries.append(entry) }
+            }
+        }
+        lines.append("recipe_book_entries: " + String(decoding: try JSONEncoder().encode(entries), as: UTF8.self))
+        return lines.joined(separator: "\n")
+    }
+    static let listBook = Tool(name: "list_recipe_book", title: "Read my recipe book",
+        description: "Read dated learned or locked observations on the selected planet. Unlisted recipes are unknown. Collection notes remain separate.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["uid", "server"],
+                      "properties": ["uid": roleField, "server": roleField, "mark": bookMark]],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+    static let recordBook = Tool(name: "record_recipe_book", title: "Save recipe book observations",
+        description: "Only on explicit player save or confirmed screenshot marks. Use exact matched recipe IDs and capture dates. Confirm contradictory same-date marks before setting confirm_conflicts.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["entries"], "properties": [
+            "entries": ["type": "array", "minItems": 1, "items": ["type": "object", "additionalProperties": false,
+                "required": ["uid", "server", "recipe_id", "name", "mark", "observed_at"], "properties": [
+                    "uid": ["type": "string"], "server": ["type": "string"], "recipe_id": ["type": "string"],
+                    "name": ["type": "string"], "mark": bookMark, "observed_at": ["type": "string", "format": "date-time"]]]],
+            "confirm_conflicts": ["type": "boolean", "default": false]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+    static let forgetBook = Tool(name: "forget_recipe_book_entry", title: "Forget a recipe book observation",
+        description: "Remove a recipe book observation only on explicit player request. Collection notes remain separate.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["uid", "server", "recipe_id"],
+                      "properties": ["uid": roleField, "server": roleField, "recipe_id": roleField]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
+    static func recipeBook(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
+                           scope: PlayGoalScope) async throws -> String {
+        guard let role = scope.role else { throw MCPError.invalidParams("Open the planet whose recipe book you want to use.") }
+        if operation == listBook.name {
+            guard arguments.keys.allSatisfy(["uid", "server", "mark"].contains),
+                  arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server) else {
+                throw MCPError.invalidParams("Use the selected planet UID and server, with an optional mark filter.")
+            }
+            var mark: RecipeBookEntry.Mark?
+            if let value = arguments["mark"] {
+                guard case .string(let raw) = value, let selected = RecipeBookEntry.Mark(rawValue: raw) else {
+                    throw MCPError.invalidParams("Choose learned or locked.")
+                }
+                mark = selected
+            }
+            let rows = try await journal.read(scope).recipeBookEntries.filter { mark == nil || $0.mark == mark }
+            return String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
+        }
+        if operation == forgetBook.name {
+            guard arguments.count == 3, arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server),
+                  case .string(let id) = arguments["recipe_id"] else { throw MCPError.invalidParams("Use the selected planet and exact recipe ID.") }
+            if let entry = try await journal.read(scope).recipeBookEntries.first(where: { $0.recipeID == id }) {
+                try await journal.removeRecipeBook(entry, in: scope)
+            }
+            return "Recipe book observation absent."
+        }
+        guard arguments.keys.allSatisfy(["entries", "confirm_conflicts"].contains),
+              case .array(let values) = arguments["entries"], !values.isEmpty,
+              case .bool(let confirmed) = arguments["confirm_conflicts"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Supply dated recipe book entries and optional confirmation.")
+        }
+        let entries = try values.map { value -> RecipeBookEntry in
+            guard case .object(let row) = value, row.count == 6,
+                  case .string(let uid) = row["uid"], case .string(let server) = row["server"],
+                  case .string(let id) = row["recipe_id"], case .string(let name) = row["name"],
+                  case .string(let raw) = row["mark"], let mark = RecipeBookEntry.Mark(rawValue: raw),
+                  case .string(let date) = row["observed_at"] else { throw MCPError.invalidParams("Use exact dated recipe rows.") }
+            let entry = RecipeBookEntry(uid: uid, server: server, recipeID: id, name: name, mark: mark, observedAt: date)
+            guard entry.valid(for: role) else { throw MCPError.invalidParams("Use the selected planet, canonical recipe ID and offset-bearing date.") }
+            return entry
+        }
+        do {
+            let count = try await journal.recordRecipeBook(entries, in: scope, confirmConflict: confirmed)
+            return "Saved \(count) recipe book observations. Newer observations were kept."
+        } catch PlayGoalJournal.InputError.conflictingRecipeBook {
+            return "Contradictory marks at the same observation time. Confirm the correction with the player before retrying. Nothing saved."
+        } catch PlayGoalJournal.InputError.futureRecipeBook {
+            return "Check your device clock. A reading cannot be more than two minutes in the future. Nothing saved."
+        }
+    }
     private static let categorySchema: Value = [
         "type": "string", "enum": .array(CollectionNote.Category.allCases.map { .string($0.rawValue) })
     ]
