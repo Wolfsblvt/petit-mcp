@@ -13,10 +13,14 @@ public actor RecipeGuide {
         private let name: LocalText
         private let extra: [Fact]?
         public let dish: Dish?
+        private let output: Output?
+        public let outputQty: Int?
+        public var outputID: String? { output?.id }
+        private struct Output: Decodable, Sendable { let id: String? }
         fileprivate let materials: [Material]?
         fileprivate var materialNames: [String: String] = [:]
         fileprivate(set) var marketIDs: [String: String]?
-        private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish, materials }
+        private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish, materials, output, outputQty }
         public var title: String { name.eng ?? slug }
         public var ingredients: String? { fact("Ingredients") }
         public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
@@ -104,6 +108,21 @@ public actor RecipeGuide {
                 }
             }
         }
+    }
+
+    public struct CraftLead: Decodable, Identifiable, Sendable {
+        public let id, slug: String
+        private let name: [String: String]?
+        private let output: Output?
+        private struct Output: Decodable, Sendable { let id: String? }
+        public var outputID: String? { output?.id }
+        public var title: String { name?["eng"] ?? slug }
+    }
+
+    /// Fetch the public recipe index once and match exact output IDs on-device.
+    public func craftingRecipes(for ids: Set<String>) async throws -> [CraftLead] {
+        let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [])
+        return index.filter { $0.outputID.map(ids.contains) == true }
     }
 
     public func search(_ query: String) async throws -> [Recipe] {

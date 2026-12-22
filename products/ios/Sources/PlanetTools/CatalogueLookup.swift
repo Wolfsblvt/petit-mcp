@@ -83,7 +83,8 @@ enum CatalogueLookup {
     static let vignette = Tool(name: "plan_vignette", title: "Plan a Vignette from the public checklist",
         description: "Look up a named Vignette in Miracle Parade and compare its specific items with dated counts from the open journal. Includes public Giftarium prices and conditional Glenn's Goods prices when listed, including in the personal journal before connecting a planet. Confirm flexible categories, placement and open shop offers in game. Use visible screenshot requirements when they differ.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
-                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
+                      "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160],
+                                     "include_crafting": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let vignetteCandidates = Tool(name: "discover_vignettes", title: "Find Vignettes close to my counted bag",
@@ -150,7 +151,8 @@ enum CatalogueLookup {
 
     static func vignetteReport(_ arguments: [String: Value], reader: CatalogueReader, recipes: RecipeGuide,
                                goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) async throws -> String {
-        guard arguments.count == 1, case .string(let raw) = arguments["name"] else {
+        guard arguments.keys.allSatisfy(["name", "include_crafting"].contains), case .string(let raw) = arguments["name"],
+              case .bool(let includeCrafting) = arguments["include_crafting"] ?? .bool(false) else {
             throw MCPError.invalidParams("Give a Vignette name.")
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -176,6 +178,31 @@ enum CatalogueLookup {
         if !targets.isEmpty, scope.role != nil || !sample {
             let plan = try await goals.read(scope)
             lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
+            if includeCrafting && !sample {
+                do {
+                    let leads = try await recipes.craftingRecipes(for: Set(targets.keys))
+                    for lead in leads {
+                        guard let output = lead.outputID, let target = targets[output] else { continue }
+                        let stack = plan.recordedIngredients.first { $0.itemID == output }
+                        let known = stack.flatMap { plan.needsRecount($0, ingredientID: output) ? nil : $0.quantity }
+                        let missing = max(0, target - max(0, known ?? 0))
+                        if missing == 0 { continue }
+                        let detail = try await recipes.recipe(lead.slug)
+                        guard detail.id == lead.id, detail.outputID == output, detail.isMaterialCraft,
+                              let outputQuantity = detail.outputQty, outputQuantity > 0 else {
+                            lines.append("\(lead.title) · Verify the output quantity in game.")
+                            continue
+                        }
+                        let crafts = (missing - 1) / outputQuantity + 1
+                        lines.append("\(detail.title) · \(crafts) crafts \(known == nil ? "if none are in the bag" : "for recorded shortage") · \(detail.source.absoluteString)")
+                        lines.append(SavedRecipe(detail).packing(in: plan, crafts: crafts).report)
+                    }
+                    lines.append("Crafting options use the same bag separately. Recipe unlock and current access require confirmation.")
+                } catch {
+                    try Task.checkCancellation()
+                    lines.append("Crafting reference unavailable; the checklist and acquisition comparison remain available.")
+                }
+            }
         }
         lines.append("Published reference only. Use the current screenshot's visible requirements if they differ, and confirm flexible items and placement in game.")
         return lines.joined(separator: "\n\n")

@@ -5983,6 +5983,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Blue fin"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testSaveASampleMuseumMarkAndReopenDonationGuide() {
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("View Omnidex progress", in: app)
+        app.buttons["Omni-Gallery donations"].tap()
+        let donor = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Blue fin")).firstMatch
+        XCTAssertTrue(donor.waitForExistence(timeout: 10), app.debugDescription)
+        donor.tap()
+        let save = app.buttons["Save confirmed mark"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        let status = app.staticTexts["0 marked donated · 1 marked not donated"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Omni-Gallery sample donation report"
+        capture.lifetime = .keepAlways
+        add(capture)
+        goBack(in: app)
+        app.buttons["Omni-Gallery donations"].tap()
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+    }
+
     func testPlanASampleCreatureOutingFromAName() {
         let app = XCUIApplication()
         app.launch()

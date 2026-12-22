@@ -535,6 +535,11 @@ private struct ReferenceRowsView: View {
                             }
                             if listing.key == "vignettes", !sample, let readAt,
                                let goal = match.vignetteGoal(readAt: readAt) {
+                                if let setup = goal.setup, !setup.gatheringTargets.isEmpty {
+                                    NavigationLink("Acquisition and crafting") {
+                                        VignetteAcquisitionView(setup: setup, journal: journal, scope: scope)
+                                    }
+                                }
                                 if saved.contains(match.id) {
                                     Text("Added to your play plan").font(.footnote).foregroundStyle(.secondary)
                                 } else {
@@ -580,6 +585,53 @@ private struct ReferenceRowsView: View {
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(entry.matchID)
                            }, delete: {})
+        }
+    }
+}
+
+private struct VignetteAcquisitionView: View {
+    let setup: SavedSetup
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var comparison: String?
+    @State private var crafts: [RecipeGuide.CraftLead]?
+    @State private var comparisonError: String?
+    @State private var craftError: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Section("Gather or buy") {
+                if let comparison { Text(comparison).textSelection(.enabled) }
+                else if let comparisonError { Text(comparisonError) }
+                else { ProgressView("Checking the recorded bag…") }
+            }
+            Section("Published crafting recipes") {
+                if let crafts {
+                    if crafts.isEmpty { Text("No matching recipe outputs listed.") }
+                    ForEach(crafts) { recipe in
+                        NavigationLink(recipe.title) {
+                            CatalogueRecipeView(recipeID: recipe.id, slug: recipe.slug, journal: journal, scope: scope)
+                        }
+                    }
+                    Text("Open a recipe to compare its materials. Check unlocks and current bag before crafting.").font(.footnote)
+                } else if let craftError { Text(craftError) }
+                else { ProgressView("Finding public recipe outputs…") }
+            }
+            if comparisonError != nil || craftError != nil { Button("Try again") { attempt += 1 } }
+            Text("Flexible categories need a player-confirmed choice. No counts or progress changed.").font(.footnote)
+        }
+        .navigationTitle(setup.referenceName ?? "Acquisition")
+        .task(id: attempt) {
+            comparisonError = nil
+            craftError = nil
+            do {
+                let plan = try await journal.read(scope)
+                comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan)
+            } catch { if !Task.isCancelled { comparisonError = error.localizedDescription } }
+            do {
+                crafts = try await RecipeGuide.shared.craftingRecipes(for: Set(setup.gatheringTargets.keys))
+            } catch { if !Task.isCancelled { craftError = error.localizedDescription } }
         }
     }
 }

@@ -3,6 +3,18 @@ import MCP
 import PlanetCore
 
 enum MuseumLookup {
+    private static let reportFields: [String: Value] = [
+        "creature": ["type": "string"], "mark": ["type": "string", "enum": ["donated", "not_donated"]],
+        "source": ["type": "string", "enum": ["player_report", "screenshot"]],
+        "observed_at": ["type": "string", "format": "date-time"]]
+    private static let entrySchema: Value = ["type": "object", "additionalProperties": false,
+        "required": ["creature", "mark", "source", "observed_at"], "properties": .object(reportFields)]
+
+    static let preview = Tool(name: "plan_museum_donations", title: "Match a reviewed Omni-Gallery report",
+        description: "Match visible or typed donation marks locally to unique public creature names or IDs. Return matched rows, unresolved names and conflicting duplicate rows for review. No marks are saved by this operation.",
+        inputSchema: ["type": "object", "required": ["entries"], "additionalProperties": false,
+            "properties": ["entries": ["type": "array", "minItems": 1, "items": entrySchema]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
     static let list = Tool(name: "list_museum_donations", title: "Read my dated Omni-Gallery marks",
         description: "Read the selected planet’s explicit donation observations. Missing marks are unknown; discovery totals do not prove donation.",
         inputSchema: ["type": "object", "additionalProperties": false],
@@ -10,11 +22,8 @@ enum MuseumLookup {
 
     static let record = Tool(name: "record_museum_donations", title: "Save a confirmed Omni-Gallery mark",
         description: "When asked, record a confirmed donated or not_donated mark from a player report or screenshot. Use an exact public creature ID or unambiguous English name and the observation's actual timestamp. Omitted creatures stay unknown.",
-        inputSchema: ["type": "object", "additionalProperties": false,
-            "required": ["creature", "mark", "source", "observed_at"], "properties": [
-                "creature": ["type": "string"], "mark": ["type": "string", "enum": ["donated", "not_donated"]],
-                "source": ["type": "string", "enum": ["player_report", "screenshot"]],
-                "observed_at": ["type": "string", "format": "date-time"], "confirm_conflict": ["type": "boolean"]]],
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["entries"],
+            "properties": ["entries": ["type": "array", "minItems": 1, "items": entrySchema], "confirm_conflict": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static let forget = Tool(name: "forget_museum_donation", title: "Forget a saved donation mark",
@@ -50,19 +59,32 @@ enum MuseumLookup {
             try await journal.forgetMuseumDonation(entry, in: scope)
             return "Forgot the donation mark for \(entry.name). Donation status is unknown."
         }
-        if name == record.name {
-            guard arguments.keys.allSatisfy(["creature", "mark", "source", "observed_at", "confirm_conflict"].contains),
-                  case .string(let query) = arguments["creature"], case .string(let raw) = arguments["mark"],
-                  let mark = MuseumDonation.Mark(rawValue: raw), case .string(let origin) = arguments["source"],
-                  let source = MuseumDonation.Source(rawValue: origin), case .string(let stamp) = arguments["observed_at"],
-                  let at = PlanetReading.instant(stamp), case .bool(let confirm) = arguments["confirm_conflict"] ?? .bool(false) else {
-                throw MCPError.invalidParams("Give a creature, confirmed mark, observation source and timestamp.")
+        if name == record.name || name == preview.name {
+            let writing = name == record.name
+            guard arguments.keys.allSatisfy((writing ? ["entries", "confirm_conflict"] : ["entries"]).contains),
+                  case .array(let rows) = arguments["entries"], !rows.isEmpty,
+                  case .bool(let confirm) = arguments["confirm_conflict"] ?? .bool(false) else {
+                throw MCPError.invalidParams("Give reviewed donation observation entries.")
             }
             let directory = sample ? try CreatureGuide.sample().directory : try await CreatureGuide.loadDirectory(using: reader)
-            guard let creature = directory.museumMatch(query) else { throw MCPError.invalidParams("Resolve a unique creature in the public directory before saving.") }
-            let entry = MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: at)
-            let count = try await journal.recordMuseumDonations([entry], in: scope, confirmConflict: confirm)
-            return count == 0 ? "Existing same or newer mark retained." : "Saved " + entry.report
+            var matches: [MuseumDonation] = []
+            var gaps: [String] = []
+            for row in rows {
+                guard case .object(let fields) = row, fields.count == 4,
+                      case .string(let query) = fields["creature"], case .string(let raw) = fields["mark"],
+                      let mark = MuseumDonation.Mark(rawValue: raw), case .string(let origin) = fields["source"],
+                      let source = MuseumDonation.Source(rawValue: origin), case .string(let stamp) = fields["observed_at"],
+                      let at = PlanetReading.instant(stamp) else {
+                    throw MCPError.invalidParams("Each entry needs a creature, visible mark, observation source and timestamp.")
+                }
+                guard let creature = directory.museumMatch(query) else { gaps.append("Unresolved creature: " + query); continue }
+                matches.append(MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: at))
+            }
+            for (id, entries) in Dictionary(grouping: matches, by: \.id) where entries.count > 1 { gaps.append("Resolve duplicate marks for \(id)") }
+            if !writing { return (matches.map(\.report) + gaps + ["Review these exact observations before saving. Other creatures are unknown."]).joined(separator: "\n") }
+            guard gaps.isEmpty else { throw MCPError.invalidParams(gaps.joined(separator: "\n")) }
+            let count = try await journal.recordMuseumDonations(matches, in: scope, confirmConflict: confirm)
+            return "Saved \(count) of \(matches.count) marks. Same or newer saved marks retained."
         }
         let filters = try CreatureOutingTool.selection(arguments)
         let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader)
