@@ -480,6 +480,13 @@ actor DeviceJournal {
         origin == .planetCard && automaticCardChecksEnabled && activeCardChecks[role] == generation
     }
 
+    func delayUntilCardCheck(for role: PlanetReading.Role, interval: TimeInterval) -> TimeInterval {
+        if activeCardChecks[role] != nil { return 5 }
+        guard automaticCardChecksEnabled else { return interval }
+        guard let next = nextCardCheck[role] else { return 5 }
+        return min(interval, max(1, next.timeIntervalSinceNow))
+    }
+
     func finishAutomaticCardCheck(for role: PlanetReading.Role, generation: UUID, interrupted: Bool = false) {
         if activeCardChecks[role] == generation {
             activeCardChecks.removeValue(forKey: role)

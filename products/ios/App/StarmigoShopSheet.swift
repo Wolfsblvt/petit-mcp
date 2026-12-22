@@ -1,4 +1,5 @@
 import PlanetCore
+import os
 import SwiftUI
 import WebKit
 
@@ -121,6 +122,7 @@ import WebKit
     private var waiting: [CheckedContinuation<String, Never>] = []
     private var reviewRevision = UUID()
     private var automaticBrowser: ShopBrowser?
+    private var activePermission: OSAllocatedUnfairLock<Bool>?
     private var reviewBrowsers: [UUID: ShopBrowser] = [:]
     private(set) var clearingSession = false
     #if targetEnvironment(simulator)
@@ -131,6 +133,7 @@ import WebKit
         if clearingSession { browser.retire(); return }
         if reviews.insert(id).inserted {
             reviewRevision = UUID()
+            activePermission?.withLock { $0 = false }
             retireBrowser()
         }
         reviewBrowsers[id] = browser
@@ -175,6 +178,7 @@ import WebKit
         guard current == nil || current == grant else { return }
         reviewEligibilityRevision = UUID()
         UserDefaults.standard.removeObject(forKey: HomeShopJournal.deviceRefreshGrantKey)
+        activePermission?.withLock { $0 = false }
         retireBrowser()
     }
 
@@ -281,6 +285,18 @@ import WebKit
     }
 
     private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> String {
+        let permission = OSAllocatedUnfairLock(initialState: true)
+        activePermission = permission
+        defer {
+            permission.withLock { $0 = false }
+            activePermission = nil
+        }
+        return await withTaskCancellationHandler {
+            await performAdmittedCheck(previous, grant: grant, allowed: { allowed() && permission.withLock { $0 } })
+        } onCancel: { permission.withLock { $0 = false } }
+    }
+
+    private func performAdmittedCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool) async -> String {
         guard allowed(), !Task.isCancelled else { return "The live check was interrupted. Your saved display is still available." }
         checking = true
         checkingGrant = grant
@@ -414,8 +430,11 @@ import WebKit
         provider.failed = false
         _ = await refreshNow()
         guard provider.opens == 2, let recovered = try await journal.read(), recovered.observedAt > second.observedAt else { return "Market document did not recover" }
-        beginClearingSession()
-        finishClearingSession()
+        provider.onResponse = {
+            self.beginClearingSession()
+            self.finishClearingSession()
+        }
+        _ = await refreshNow()
         guard automaticBrowser == nil, try await journal.read() == recovered else { return "Market clear lost the saved display" }
         return "Market document reused, failed read preserved the display, reacquisition and clear worked."
     }
@@ -424,12 +443,16 @@ import WebKit
         var opens = 0
         var price = 30
         var failed = false
+        var onResponse: (@MainActor () -> Void)?
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                    replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
             price += 1
+            let action = onResponse
+            onResponse = nil
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(150))
+                action?()
                 replyHandler(failed ? -1 : price, nil)
             }
         }

@@ -349,6 +349,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                        !Task.isCancelled {
                         update(.readings(updated))
                     }
+                } else {
+                    delay = await journal.delayUntilCardCheck(for: role, interval: interval)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -816,7 +818,9 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                 }
                 try await Task.sleep(for: .milliseconds(500))
             }
-            let reading = try await browser.readCheckIn(allowed: allowed)
+            let reading = try await withTaskCancellationHandler {
+                try await browser.readCheckIn(allowed: allowed)
+            } onCancel: { permission.withLock { $0 = false } }
             try Task.checkCancellation()
             guard await allowed() else { throw CancellationError() }
             reusable = true
