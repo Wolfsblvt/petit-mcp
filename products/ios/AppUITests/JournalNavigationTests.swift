@@ -790,7 +790,7 @@ final class JournalNavigationTests: XCTestCase {
         today.tap()
         XCTAssertTrue(picker.waitForExistence(timeout: 15), app.debugDescription)
         let openedPlanet = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            shows("Hinge Garden", in: picker)
+            shows("Hinge Garden · Planet 100000197 · test_region · Planet Card", in: picker)
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [openedPlanet], timeout: 15), .completed, app.debugDescription)
         picker.tap()
