@@ -697,7 +697,9 @@ private struct ScreenshotRow: View {
             VStack(alignment: .leading) {
                 Text("Picture \(number) · \(item.subject.rawValue)").font(.headline)
                 if let problem = item.problem { Text(problem).foregroundStyle(.red) }
-                if item.saved != nil { Text("Saved to journal") }
+                if let saved = item.saved {
+                    Text(saved.allowsRecall ? "Saved to journal" : "Saved to journal · Just for you")
+                }
                 if let change = item.applied {
                     Text("Updated \(change.applied.count) · Check remaining stacks")
                 } else if item.needsTime { Text("Check capture time") }
@@ -1131,6 +1133,10 @@ private struct ScreenshotCard: View {
             inventoryReview
             if let saved = item.saved {
                 Text("Saved to \(name)").font(.headline)
+                if item.subject == .inventory && !item.slots.isEmpty {
+                    Text(saved.allowsRecall ? "Sprout can recall this picture." : "Just for you · Change under Review journal page.")
+                        .font(.footnote)
+                }
                 if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
                 if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
                 Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
@@ -1741,6 +1747,10 @@ private struct BatchBackpackPicture: View {
             Text(item.inventoryTime.map { "Counts at " + $0.formatted() } ??
                  item.automaticCapture.map { "Captured " + $0.formatted() } ?? "Capture time needs confirmation")
                 .font(.footnote)
+            if let saved = item.saved {
+                Text(saved.allowsRecall ? "Original available to Sprout" : "Original kept just for you · Change in the picture’s journal page")
+                    .font(.footnote)
+            }
             if let applied = item.applied {
                 ForEach(applied.applied) { row in Text("\(row.label) × \(row.quantity) · Updated automatically") }
                 Button("Undo automatic counts") {

@@ -790,6 +790,8 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Use sample backpack batch", in: app)
         XCTAssertTrue(app.buttons["Review backpack batch"].waitForExistence(timeout: 90), app.debugDescription)
         openJournalSheetRow("Review backpack batch", in: app)
+        XCTAssertTrue(app.staticTexts["Original kept just for you · Change in the picture’s journal page"].firstMatch
+            .waitForExistence(timeout: 15), app.debugDescription)
         let slot = app.buttons["Bag slot 1"].firstMatch
         XCTAssertTrue(slot.waitForExistence(timeout: 30), app.debugDescription)
         openJournalSheetRow("Bag slot 1", in: app)
