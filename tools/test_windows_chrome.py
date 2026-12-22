@@ -113,7 +113,7 @@ def pipe_journey(state):
     script = ("import runpy,sys; runpy.run_path(sys.argv[1])['load_packages'](); "
               "from petit_mcp.chrome_collector import native_session; from pathlib import Path; "
               "native_session(Path(sys.argv[2]), {'uid':'42','server':'fixture'}, sys.argv[3], sys.argv[3])")
-    cmd = [sys.executable, "-c", script, str(ENTRY), str(state), origin]
+    cmd = [str(ROOT / "Runtime" / "pythonw.exe"), "-c", script, str(ENTRY), str(state), origin]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=CREATE_QUIET) as host:
         try:
             chrome_collector.write_message(host.stdin, {"operation": "listen"})
@@ -164,7 +164,7 @@ def quiet_host_specimen():
     assert len(launchers) == 1, "Expected one Chrome refresh listener"
     host_pid = launchers[0].ProcessId
     children = list(wmi.ExecQuery(f"SELECT ProcessId, Name FROM Win32_Process WHERE ParentProcessId={host_pid}"))
-    assert len(children) == 1 and children[0].Name.lower() == "python.exe", "Expected one Python child"
+    assert len(children) == 1 and children[0].Name.lower() == "pythonw.exe", "Expected one windowless Python child"
     # A separate no-console probe avoids changing the test runner's console attachment.
     probe = ("import ctypes,sys; k=ctypes.WinDLL('kernel32',use_last_error=True); "
              "k.FreeConsole(); ctypes.set_last_error(0); "
