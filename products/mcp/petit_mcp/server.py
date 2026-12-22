@@ -46,7 +46,11 @@ instructions = (
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
     "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
-    "Journaled gifts can guide the next stop. The game shows the task counter. "
+    "For gifts the player explicitly reports having given, use record_neighbor_visit with the actual planet, Neighbor, gift and dated time, including earlier days. "
+    "Clarify uncertain dates or planet, never save a proposed gift as given, and use list_neighbor_visits to recall or correct prior reports. "
+    "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
+    "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
+    "Use plan_gathering_trip for replenishment routes and search_game_guides for clothing gifts, outfit suggestions and dye questions; keep their mechanics distinct. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
@@ -644,7 +648,9 @@ def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime,
                           gift: Name | None = None, note: Note = "") -> dict:
-    """Record a visit the player reports. Reuse its name and timestamp to replace the gift and note."""
+    """Record a visit or actual gift explicitly reported by the player, including a dated earlier gift from their in-game history.
+    Use the actual planet and time with timezone; clarify an unknown date. Never record a suggestion, intention or inference as given.
+    Reuse the name and timestamp to correct the gift and note, or forget_neighbor_visit to remove the report."""
     return journal().record_visit(visits.Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note))
 
 
@@ -678,16 +684,60 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
-                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
+                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 100,
                                    language: Language = "eng", keep_order: bool = False,
-                                   lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None) -> dict[str, Any]:
+                                   lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
+                                   keep_in_bag: dict[ItemId, ItemCount] | None = None,
+                                   goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
     """Pack favorites from your dated bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
     to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
-    or lowest_favor_first to prioritize low Card levels when gifts are scarce."""
-    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first,
-                                    gifted_since=gifted_since)
+    or lowest_favor_first to prioritize low Card levels when gifts are scarce. Prefer varied, plentiful gifts.
+    Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
+    the remaining bag; check cookware, stale counts and unknown recipes. Alternatives are substitutions, not extra gifts."""
     book = journal()
-    return await neighbors.pack_round(itinerary, book.ingredient_counts(uid, server), language, book.gift_times(uid, server))
+    roster = get_observed_neighbors(uid, server)
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
+    itinerary = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit, keep_order=keep_order,
+                            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    itinerary.update(_card_warnings(roster))
+    itinerary["roster_status"] = roster.get("status")
+    itinerary["unnamed_roster_rows"] = visits.roster_names(roster)[1] if roster.get("status") == "observed" else None
+    if candidates is None and (roster.get("status") != "observed" or itinerary["unnamed_roster_rows"]):
+        itinerary["roster_action"] = "Check or report the current resident names before treating this as the whole roster."
+    records, times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
+    budget = await _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids)
+    itinerary.update(budget)
+    itinerary["role"] = {"uid": uid, "server": server}
+    if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
+        return {**itinerary, "gift_status": "goal_requirements_unavailable", "packing_list": []}
+    result = await neighbors.pack_round(itinerary, records, language, times,
+                                        history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
+                                        states=book.recipe_planning_evidence(uid, server))
+    if not sample_active.get():
+        for stop in result["suggestions"]:
+            if "favor_level" in stop and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
+                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, stop["favor_level"], language)
+                stop["next_bond"]["source_level"] = "dated Planet Card favor level; confirm current Bond and Memo in game"
+    return result
+
+
+async def _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids):
+    """Keep the chosen recipe goals and explicit reserves in one dated bag budget."""
+    goals = goals_for_planet(book.list_goals(), uid, server, book.planning_roles())
+    reserves = dict(keep_in_bag or {})
+    budget = {"reserved_counts": reserves,
+              "reserve_coverage": "Only supplied reserves and selected goal allocations are protected; confirm any other plans.",
+              "competing_recipe_goals": [{"id": goal["id"], "title": goal["title"], "crafts": goal["crafts"]}
+                                         for goal in goals if goal.get("crafts")]}
+    if goal_ids:
+        saved = recipes.saved_batches(goals, goal_ids)
+        goal_plan = await recipes.plan_session(None, language, uid, server, records, set_aside=reserves,
+                                               reports=visits.GiftReports(times), saved=saved)
+        budget["competing_goal_plan"] = goal_plan
+        if goal_plan["status"] == "ok":
+            for item, amount in goal_plan["stock_comparison"]["allocated_counts"].items():
+                reserves[item] = reserves.get(item, 0) + amount
+    return budget
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -698,7 +748,7 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     book = journal()
     roster = get_observed_neighbors(uid, server)
     result = await neighbors.birthdays(roster, book.ingredient_counts(uid, server),
-                                       starting, days, language, book.gift_times(uid, server))
+                                       starting, days, language, book.gift_times(uid, server), history=book.latest_neighbor_gifts(uid, server))
     return {**result, **_card_warnings(roster)}
 
 
@@ -708,9 +758,13 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
                                           cooking_offset: Annotated[int, Field(ge=0)] = 0,
                                           learned_only: bool = False,
                                           gift_effect: Name | None = None,
-                                          category_cooking_offset: Annotated[int, Field(ge=0)] | None = None) -> dict[str, Any]:
+                                          category_cooking_offset: Annotated[int, Field(ge=0)] | None = None,
+                                          keep_in_bag: dict[ItemId, ItemCount] | None = None,
+                                          goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
-    counts. Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
+    counts. Prefer usable surplus and variety, show the last actual gift, and use keep_in_bag for known reserves
+    or goal_ids to reserve ingredients for competing open recipe goals.
+    Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
     Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
@@ -723,12 +777,19 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
     book = journal()
     records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
-    result = await neighbors.gift_from_records(slug, language, records, gift_times)
+    budget = await _gift_budget(book, uid, server, language, records, gift_times, keep_in_bag, goal_ids)
+    reserves = budget["reserved_counts"]
+    if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
+        return {**budget, "status": "goal_requirements_unavailable", "role": {"uid": uid, "server": server}}
+    result = await neighbors.gift_from_records(slug, language, records, gift_times,
+                                               history=book.latest_neighbor_gifts(uid, server), reserves=reserves)
     result["role"] = {"uid": uid, "server": server}
     if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
+        usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
-            book.recipe_planning_evidence(uid, server), records, gift_times, language, cooking_offset,
+            book.recipe_planning_evidence(uid, server), usable_records, gift_times, language, cooking_offset,
             learned_only=learned_only, gift_effect=gift_effect, category_offset=category_cooking_offset)
+    result.update(budget)
     return result
 
 
@@ -1667,7 +1728,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
-        lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports)
+        lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
+        history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None)
     shopping = None
     seed_board = {}
     if seed_order is not None:

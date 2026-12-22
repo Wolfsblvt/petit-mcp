@@ -19,12 +19,102 @@ async def connect(directory, *options):
     entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
     args = [entry, "serve"] if entry else ["-m", "petit_mcp.stdio"]
     params = StdioServerParameters(command=sys.executable, args=[*args, *options],
-                                   env={"PETIT_STATE_DIR": directory})
+                                   env={"PETIT_STATE_DIR": directory, "PETIT_HOYOLAB_SESSION": ""})
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        yield client, await client.initialize()
+
+
+@asynccontextmanager
+async def connect_gift_fixture(directory):
+    """Use the normal persistent stdio server with a deterministic public catalogue substitute."""
+    script = '''
+from unittest.mock import patch
+from petit_mcp import sample, stdio
+
+async def fetch(path, **params):
+    if path == "/neighbor":
+        return sample.resident_guide()
+    raise AssertionError(path)
+
+async def detail(kind, slug, language):
+    assert kind == "neighbor"
+    return sample.resident_guide(slug)
+
+async def describe(refs, language, **kwargs):
+    return {ref["id"]: {"id": ref["id"], "name": ref["name"]["eng"]} for ref in refs}
+
+with patch("petit_mcp.catalogue.fetch", fetch), patch("petit_mcp.catalogue.detail", detail), \\
+        patch("petit_mcp.catalogue.describe_items", describe):
+    stdio.main([])
+'''
+    params = StdioServerParameters(command=sys.executable, args=["-c", script],
+                                   env={"PETIT_STATE_DIR": directory, "PETIT_HOYOLAB_SESSION": ""})
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         yield client, await client.initialize()
 
 
 class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reported_gift_memory_and_varied_round_over_mcp(self):
+        with TemporaryDirectory() as state:
+            role = {"uid": "42", "server": "sample"}
+            yesterday = "2026-03-01T10:00:00Z"
+            today = "2026-03-02T10:00:00Z"
+            async with connect(state, "--sample") as (client, hello):
+                self.assertIn("record_neighbor_visit", hello.instructions)
+                async def call(name, args):
+                    result = await client.call_tool(name, args)
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent or json.loads(result.content[0].text)
+
+                await call("record_neighbor_visit", {**role, "name": "Cove", "visited_at": yesterday, "gift": "Wheat"})
+                await call("record_neighbor_visit", {**role, "name": "Cove", "visited_at": today})
+                await call("record_neighbor_visit", {"uid": "42", "server": "other", "name": "Cove",
+                                                      "visited_at": yesterday, "gift": "Sample beans"})
+                await call("record_ingredient_count", {**role, "item_id": "crop.2", "quantity": 8, "observed_at": today})
+                result = await call("plan_neighbor_gift_round", {**role, "gifted_since": today, "keep_in_bag": {"crop.2": 2}})
+                cove = next(stop for stop in result["suggestions"] if stop["name"] == "Cove")
+                self.assertEqual(cove["last_reported_gift"]["gift"], "Wheat")
+                self.assertEqual(cove["gift"]["id"], "crop.2")
+                self.assertEqual(cove["gift"]["remaining_after_round"], 7)
+                self.assertEqual(result["already_gifted_count"], 0)
+                self.assertGreaterEqual(len(cove["recorded_choices"]), 2)
+                other = await call("list_neighbor_visits", {"uid": "42", "server": "other"})
+                self.assertEqual(other["visits"][0]["gift"], "Sample beans")
+                await call("forget_neighbor_visit", {**role, "name": "Cove", "visited_at": yesterday})
+                solo = await call("plan_neighbor_gift_from_journal", {**role, "slug": "sample-cove"})
+                self.assertIsNone(solo["last_reported_gift"])
+
+    async def test_report_survives_new_private_mcp_session(self):
+        with TemporaryDirectory() as state:
+            role = {"uid": "42", "server": "one"}
+            today = "2026-03-02T10:00:00Z"
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.remember({"role": role, "source": "Fictional Card", "observed_at": today,
+                           "facts": {"neighbors": {"entries": [{"name": name} for name in ("Cove", "Dawn", "Vale")]}}})
+            async with connect_gift_fixture(state) as (client, hello):
+                self.assertIn("record_neighbor_visit", hello.instructions)
+                result = await client.call_tool("record_neighbor_visit", {**role, "name": "Cove", "gift": "Wheat",
+                                                "visited_at": "2026-03-01T10:00:00Z"})
+                self.assertFalse(result.isError, result.content)
+                for which, item, amount in ((role, "crop.1", 3), (role, "crop.2", 12),
+                                           ({"uid": "43", "server": "two"}, "crop.2", 1)):
+                    result = await client.call_tool("record_ingredient_count", {**which, "item_id": item,
+                                              "quantity": amount, "observed_at": today})
+                    self.assertFalse(result.isError, result.content)
+            async with connect_gift_fixture(state) as (client, _):
+                result = await client.call_tool("plan_neighbor_gift_round", {**role, "gifted_since": today})
+                self.assertFalse(result.isError, result.content)
+                stops = {stop["name"]: stop for stop in result.structuredContent["suggestions"]}
+                self.assertEqual(stops["Cove"]["last_reported_gift"]["gift"], "Wheat")
+                self.assertEqual(stops["Cove"]["gift"]["id"], "crop.2")
+                self.assertEqual(stops["Dawn"]["gift"]["id"], "crop.1")
+                self.assertEqual(stops["Vale"]["gift"]["id"], "crop.1")
+                self.assertEqual(result.structuredContent["remaining_counts"]["crop.2"]["quantity"], 11)
+                other = await client.call_tool("plan_neighbor_gift_round", {"uid": "43", "server": "two", "candidates": ["Cove"]})
+                self.assertFalse(other.isError, other.content)
+                self.assertIsNone(other.structuredContent["suggestions"][0]["last_reported_gift"])
+                self.assertEqual(other.structuredContent["remaining_counts"]["crop.2"]["quantity"], 0)
+
     async def test_practice_restarts_and_keeps_the_players_journal_separate(self):
         with TemporaryDirectory() as state:
             path = Path(state) / "companion.sqlite3"

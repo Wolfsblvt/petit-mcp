@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import neighbors, server
+from petit_mcp import neighbors, recipes, server
 from petit_mcp.journal import Journal
 
 
@@ -782,6 +782,52 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["packing_list"], [])
         self.assertNotIn("gift", heyu)
 
+    async def test_round_cooking_and_direct_gifts_share_remaining_stock(self):
+        at = "2026-03-01T10:00:00+00:00"
+        recipe = {"id": "recipe.1", "name": "Soup", "slug": "fixture-soup"}
+        root = {"id": "forage.1", "name": "Root"}
+        refs = {"recipe.1": recipe, "forage.1": root}
+        entries = {}
+        for name, gift in (("Aster", root), ("Brook", recipe), ("Cove", recipe)):
+            entry = {"kind": "neighbor", "id": f"neighbor.{name}", "name": {"eng": name}, "lovedGifts": [gift]}
+            entries[name.casefold()] = [(entry, neighbors.preferences_for(entry))]
+        itinerary = {"suggestions": [{"name": name} for name in ("Aster", "Brook", "Cove")]}
+        records = [{"item_id": "forage.1", "quantity": 3, "observed_at": at}]
+        detail = {"status": "ok", "requirements": [{"label": "Root", "quantity": 1, "alternatives": [root]}]}
+        with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
+                patch.object(neighbors, "gift_names", return_value=refs), patch.object(recipes, "plan", return_value=detail):
+            result = await neighbors.pack_round(itinerary, records, "eng", {}, reserves={"forage.1": 1},
+                                                states={"recipe.1": "discovered"})
+        aster, brook, cove = result["suggestions"]
+        self.assertEqual(aster["gift"]["id"], "forage.1")
+        self.assertEqual(brook["cooking_gift"]["id"], "recipe.1")
+        self.assertNotIn("cooking_gift", cove)
+        self.assertEqual(cove["cooking_choices"][0]["stock_status"], "need_more_ingredients")
+        self.assertEqual(result["cooking_ingredients_reserved"], {"forage.1": 1})
+        self.assertEqual(result["remaining_counts"]["forage.1"]["quantity"], 1)
+        self.assertEqual(result["remaining_counts"]["forage.1"]["usable_quantity"], 0)
+        self.assertEqual(aster["gift"]["remaining_after_round"], 1)
+
+    async def test_round_protects_selected_goal_and_keeps_other_planets_out(self):
+        at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        root = {"id": "forage.1", "name": "Root"}
+        entry = {"kind": "neighbor", "id": "neighbor.1", "name": {"eng": "Vale"}, "lovedGifts": [root]}
+        detail = {"status": "ok", "requirements": [{"label": "Root", "quantity": 1, "alternatives": [root]}]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"},
+                             {"vale": [(entry, neighbors.preferences_for(entry))]}, [root])), \
+                patch.object(neighbors, "gift_names", return_value={"forage.1": root}), \
+                patch.object(recipes, "plan", return_value=detail):
+            server.record_ingredient_count("42", "one", "forage.1", 2, at)
+            server.record_ingredient_count("42", "two", "forage.1", 9, at)
+            server.save_goal("order", "Quest soup", crafts={"fixture-soup": 1})
+            result = await server.plan_neighbor_gift_round("42", "one", ["Vale"],
+                                                         goal_ids=["order"], keep_in_bag={"forage.1": 1})
+        self.assertEqual(result["reserved_counts"], {"forage.1": 2})
+        self.assertEqual(result["packing_list"], [])
+        self.assertEqual(result["suggestions"][0]["gift_status"], "recorded_favorites_reserved")
+        self.assertEqual(result["remaining_counts"]["forage.1"]["quantity"], 2)
+
     def test_roster_reading_survives_partial_card_and_is_scoped_to_role(self):
         with TemporaryDirectory() as temp:
             journal = Journal(Path(temp) / "player.sqlite3")
@@ -823,13 +869,17 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             server.record_ingredient_count("42", "two", "forage.3", 5, at)
             gift = await server.plan_neighbor_gift_from_journal("42", "one", "fixture")
             self.assertEqual(gift["suggestion"], {"id": "forage.4", "reaction": "liked", "quantity": 2,
-                                                 "counted_at": at.isoformat(timespec="microseconds")})
+                                                 "counted_at": at.isoformat(timespec="microseconds"),
+                                                 "reserved_quantity": 0, "usable_quantity": 2,
+                                                 "repeats_last_reported_gift": False, "remaining_after_gift": 1})
             self.assertEqual([r["id"] for r in gift["check_bag_for"]], ["forage.3"])
             self.assertEqual([r["id"] for r in gift["recorded_zero"]], ["forage.1"])
             self.assertEqual([r["id"] for r in gift["recorded_choices"]], ["forage.4"])
             self.assertNotIn("local.private-note", str(lookup.await_args))
             server.record_ingredient_count("42", "one", "forage.1", 1, at)
-            self.assertEqual((await server.plan_neighbor_gift_from_journal("42", "one", "fixture"))["suggestion"]["reaction"], "loved")
+            self.assertEqual((await server.plan_neighbor_gift_from_journal("42", "one", "fixture"))["suggestion"]["reaction"], "liked")
+            reserved = await server.plan_neighbor_gift_from_journal("42", "one", "fixture", keep_in_bag={"forage.4": 2})
+            self.assertEqual(reserved["suggestion"]["reaction"], "loved")
 
     async def test_only_offer_a_positive_match_from_supplied_items(self):
         result = await self.plan(["furniture.2", "furniture.9", "furniture.1"], loves=["furniture.1", "furniture.3"],
