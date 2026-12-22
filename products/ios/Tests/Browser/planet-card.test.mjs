@@ -4,19 +4,22 @@ import test from "node:test";
 
 const source = await readFile(new URL("../../App/read-planet-card.js", import.meta.url), "utf8");
 const AsyncFunction = (async () => {}).constructor;
-const read = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", source);
-const readExisting = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole",
-    source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true)"));
-const readWithCheckIn = new AsyncFunction("location", "document", "performance", "fetch", "expectedRole", "checkIn",
-    "readDeadline", "Date", "AbortSignal",
-    source.replace("await readDisplayedCard(expectedRole)", "await readDisplayedCard(expectedRole, true, checkIn, readDeadline)"));
+const args = ["location", "document", "performance", "fetch", "expectedRole", "checkIn", "readDeadline",
+    "Date", "AbortSignal", "permissionHandler", "window"];
+const nativeCall = 'await readDisplayedCard(expectedRole, typeof retainedCard === "boolean" && retainedCard, null, Date.now() + 18000, permitRequest)';
+assert.ok(source.includes(nativeCall));
+const read = new AsyncFunction(...args, source);
+const readExisting = new AsyncFunction(...args,
+    source.replace(nativeCall, "await readDisplayedCard(expectedRole, true, null, readDeadline, permitRequest)"));
+const readWithCheckIn = new AsyncFunction(...args,
+    source.replace(nativeCall, "await readDisplayedCard(expectedRole, true, checkIn, readDeadline, permitRequest)"));
 const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
 async function visit({origin = page, regions = ["test_region"], changeRole = false, changeRegion = false, expectedRole, declined = false, profile = {}, reused = false,
                       residents = [], npcs, checkIn, eventDenied = false, changeDuringEvent = false, authDenied = false,
-                      eventFailure = false, deadlineMs, cardRequestMs = 0, eventRequestMs = 0,
+                      eventFailure = false, deadlineMs, cardRequestMs = 0, eventRequestMs = 0, permitRequest, duringResponse,
                       codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
@@ -61,12 +64,27 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         const data = url.pathname.endsWith("/index")
             ? {codex, npc_list: npcs}
             : {main_land_name: "  Pebble  ", galaxy_name: "Little Dipper", nickname: "private name", level: "24", ...profile};
-        return {ok: true, json: async () => ({retcode: authDenied ? -100 : declined ? -1 : 0, data})};
+        return {ok: true, json: async () => {
+            if (duringResponse) await duringResponse(calls.length);
+            return {retcode: authDenied ? -100 : declined ? -1 : 0, data};
+        }};
     }
+    const window = {webkit: {messageHandlers: {testPermission: {postMessage: permitRequest}}}};
     const result = await (checkIn ? readWithCheckIn : reused ? readExisting : read)(
-        origin, document, {getEntriesByType: () => resources}, fetch, expectedRole, checkIn, deadlineMs, clock, abort);
+        origin, document, {getEntriesByType: () => resources}, fetch, expectedRole, checkIn, deadlineMs, clock, abort,
+        permitRequest ? "testPermission" : null, window);
     return {result: JSON.parse(result), calls, ...(deadlineMs === undefined ? {} : {budgets})};
 }
+
+test("revoking a Card check during the first response admits no next request", async () => {
+    let allowed = true;
+    const {result, calls} = await visit({
+        permitRequest: async () => allowed,
+        duringResponse: async () => { allowed = false; }
+    });
+    assert.deepEqual(result, {status: "interrupted"});
+    assert.equal(calls.length, 1);
+});
 
 test("favor follows unique portraits across reordered lists without exporting assets or IDs", async () => {
     const a = "https://example.test/a", b = "https://example.test/b";
@@ -112,6 +130,10 @@ test("the selected Card reads the exact check-in event using its own document", 
     const {result, calls} = await visit(options);
     assert.equal(calls.length, 3);
     assert.deepEqual(result.checkIn, {status: "ok", checked_in: false, days_claimed: 4});
+    let permits = 0;
+    const interrupted = await visit({...options, permitRequest: async () => ++permits <= 2});
+    assert.equal(interrupted.result.status, "interrupted");
+    assert.equal(interrupted.calls.length, 2);
     assert.equal((await visit({...options, eventDenied: true})).result.checkIn.status, "sign_in_required");
     assert.equal((await visit({...options, eventFailure: true})).result.checkIn.status, "no_complete_observation");
     assert.equal((await visit({...options, changeDuringEvent: true})).result.status, "card_changed");

@@ -28,7 +28,7 @@ struct CropCareView: View {
                 NavigationLink("Upcoming crop rotations") { GameCalendarView() }
             }
             if let guide {
-                let plan = guide.plan(grade: grade, skill: level, watered: watered, pests: pests)
+                let plan = guide.plan(grade: grade, skill: level, watered: watered, pests: pests, crop: crop)
                 Section {
                     if let table {
                         Picker("Crop", selection: $crop) {
@@ -74,8 +74,11 @@ struct CropCareView: View {
                 }
                 lines("Next skill level", plan.nextLevel)
                 lines("Fertilizers at your level", plan.fertilizers)
+                lines("Yield thresholds", plan.yieldSteps)
+                lines("Pest risk thresholds", plan.pestRiskSteps)
                 Section {
                     Text(FarmingGuide.coverage)
+                    if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { Text(FarmingGuide.thresholdCoverage) }
                     if !sample {
                         Link("Miracle Parade · Farming", destination: FarmingGuide.source)
                         if table != nil { Link("Crops and seeds", destination: CropTable.source) }

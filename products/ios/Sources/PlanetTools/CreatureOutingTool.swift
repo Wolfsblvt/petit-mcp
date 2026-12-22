@@ -6,6 +6,7 @@ import PlanetCore
 public struct CreatureOutingSelection: Hashable, Sendable {
     public let query: String
     public let conditions: CreatureGuide.Conditions
+    public var includeVignettes = false
 }
 
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
@@ -18,9 +19,11 @@ enum CreatureOutingTool {
     ]
 
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
-        description: "Match wanted creatures with Miracle Parade by English name. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Use only reported game conditions. Missing rules are uncertain.",
+        description: "Match wanted creatures with Miracle Parade by English name. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Set include_vignettes to check published setups that attract the matched creatures. Use only reported game conditions. Missing rules are uncertain.",
         inputSchema: ["type": "object", "additionalProperties": false,
-                      "properties": .object(conditionFields.merging(["query": ["type": "string", "minLength": 1]]) { _, new in new })],
+                      "properties": .object(conditionFields.merging([
+                        "query": ["type": "string", "minLength": 1], "include_vignettes": ["type": "boolean"]
+                      ]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let clueFields: [String: Value] = conditionFields.merging([
@@ -44,8 +47,9 @@ enum CreatureOutingTool {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func selection(_ arguments: [String: Value]) throws -> CreatureOutingSelection {
-        guard arguments.keys.allSatisfy(["query", "biome", "season", "weather", "planet_hour"].contains) else {
-            throw MCPError.invalidParams("Use a name or clue and the planet’s biome, season, weather or hour.")
+        guard arguments.keys.allSatisfy(["query", "biome", "season", "weather", "planet_hour", "include_vignettes"].contains),
+              case .bool(let includeVignettes) = arguments["include_vignettes"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Use a name or clue, game conditions, and true or false for include_vignettes.")
         }
         var query = ""
         if let field = arguments["query"] {
@@ -54,7 +58,7 @@ enum CreatureOutingTool {
             }
             query = value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return CreatureOutingSelection(query: query, conditions: try conditions(arguments))
+        return CreatureOutingSelection(query: query, conditions: try conditions(arguments), includeVignettes: includeVignettes)
     }
 
     private static func conditions(_ arguments: [String: Value]) throws -> CreatureGuide.Conditions {
@@ -147,7 +151,8 @@ enum CreatureOutingTool {
         return lines.joined(separator: "\n")
     }
 
-    static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader) async throws -> String {
+    static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader,
+                       sample: Bool) async throws -> String {
         let filters = try selection(arguments)
         let query = filters.query
         let conditions = filters.conditions
@@ -180,6 +185,23 @@ enum CreatureOutingTool {
             }
         }
         for name in outing.unmatched { lines.append("No unique English match · " + name) }
+        if filters.includeVignettes && sample {
+            lines.append("Vignette leads are available from the live catalogue outside the sample journal.")
+        } else if filters.includeVignettes && !outing.targets.isEmpty {
+            do {
+                let table = try await reader.referenceTable("vignettes")
+                let leads = table.vignetteLeads(for: outing.targets)
+                lines.append("Published Vignette leads · Check setup requirements and catch conditions in game.")
+                if leads.isEmpty { lines.append("No published Vignettes listed for these targets.") }
+                for lead in leads {
+                    lines.append(lead.name + " · May attract " + lead.creatures.map(\.title).joined(separator: ", "))
+                }
+                lines.append("Vignettes · " + ReferenceTable.source("vignettes").absoluteString)
+            } catch {
+                try Task.checkCancellation()
+                lines.append("Couldn’t read the public Vignette table. The other creature clues are still available.")
+            }
+        }
         lines.append("Miracle Parade · https://api.miracleparade.com/v1/critter?langs=eng · https://api.miracleparade.com/v1/islet?langs=eng")
         return lines.joined(separator: "\n")
     }

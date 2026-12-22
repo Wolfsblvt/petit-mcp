@@ -13,6 +13,7 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
@@ -47,16 +48,20 @@ final class PublicGuideTests: XCTestCase {
 
     func testCropCareKeepsUnknownConditionsSeparateFromReportedProblems() async throws {
         let guide = try await FarmingGuide.load(using: fixtureReader())
-        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil)
+        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil, crop: " Sunbean ")
         XCTAssertEqual(dry.care, ["Water this plot. A dry stage reduces quality.", "Check the plant for pests. Protect the seedlings."])
         XCTAssertTrue(dry.target.contains("Your level meets the requirement."))
-        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3"])
+        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3", "Unlocks Sunbean trellis."])
+        XCTAssertEqual(dry.yieldSteps, ["50 yield points · More chance of an extra harvest."])
+        XCTAssertEqual(dry.pestRiskSteps, ["15 pest points · \(0.1.formatted(.percent)) chance"])
         XCTAssertEqual(dry.fertilizers.count, 1)
         XCTAssertTrue(dry.fertilizers[0].contains("Only before flowering."))
         let clear = guide.plan(grade: .regular, skill: nil, watered: true, pests: false)
         XCTAssertEqual(clear.care, ["Watered and free of pests at this stage."])
         XCTAssertTrue(clear.nextLevel.isEmpty)
         XCTAssertTrue(clear.fertilizers.isEmpty)
+        XCTAssertTrue(clear.yieldSteps.isEmpty)
+        XCTAssertTrue(clear.pestRiskSteps.isEmpty)
         XCTAssertTrue(guide.plan(grade: .stunted, skill: nil, watered: false, pests: true).care.isEmpty)
     }
 
@@ -72,9 +77,12 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Seed price · 7 Dough"))
         XCTAssertTrue(answer.contains("Growth stages · 2"))
         XCTAssertTrue(answer.contains("Copper Sunbean, Silver Sunbean"))
+        XCTAssertTrue(answer.contains("50 yield points · More chance of an extra harvest."))
+        XCTAssertTrue(answer.contains("Unlocks Sunbean trellis."))
         let unknown = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"crop":"other"}"#)
         XCTAssertTrue(unknown.contains("Choose one crop: Sunbean"))
         XCTAssertFalse(unknown.contains("Seed price"))
+        XCTAssertFalse(unknown.contains("yield points"))
         await session.close()
     }
 
@@ -338,6 +346,30 @@ final class PublicGuideTests: XCTestCase {
             let result = try? await tools.perform("narrow_creature_sighting", argumentsJSON: invalid)
             XCTAssertNil(result)
         }
+        await session.close()
+    }
+
+    func testCreatureOutingRanksVignettesByExactWantedCreatureIDs() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        for name in ["Blue fin", "Gold beetle"] {
+            try await journal.recordCollection(name, category: .creatures, state: .wanted, replacing: nil, in: scope)
+        }
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let plain = try await tools.perform("plan_creature_outing", argumentsJSON: "{}")
+        XCTAssertFalse(plain.contains("Vignette leads"), plain)
+        let result = try await tools.reply("plan_creature_outing", argumentsJSON: #"{"include_vignettes":true}"#)
+        XCTAssertEqual(result.outing?.includeVignettes, true)
+        XCTAssertTrue(result.text.contains("Sample Pool · May attract"), result.text)
+        let pool = try XCTUnwrap(result.text.range(of: "Sample Pool"))
+        let garden = try XCTUnwrap(result.text.range(of: "Sample Garden"))
+        XCTAssertLessThan(pool.lowerBound, garden.lowerBound)
+        XCTAssertFalse(result.text.contains("Same-named decoy"), result.text)
+        let narrowed = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"query":"Gold beetle","include_vignettes":true}"#)
+        XCTAssertTrue(narrowed.contains("Sample Pool · May attract Gold beetle"), narrowed)
+        XCTAssertFalse(narrowed.contains("Sample Garden"), narrowed)
         await session.close()
     }
 

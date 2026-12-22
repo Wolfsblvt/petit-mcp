@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Start with [a first visit in the iPhone simulator](planet-journal/README.md#try-a-first-visit-offline), [a local play plan](#your-first-play-plan) or [the portable Windows build](#portable-windows-build). Planet Journal runs independently on the phone. For a local MCP installation, the stdio client and server run under the same player account.
+Start with [a first visit in the iPhone simulator](planet-journal/README.md#try-a-first-visit-offline), [a local play plan](#your-first-play-plan) or [the portable Windows build](#portable-windows-build). Dear Little Planet runs independently on the phone. For a local MCP installation, the stdio client and server run under the same player account.
 
 ## Start a server
 
@@ -577,9 +577,13 @@ Select **Run the Swift package tests on macOS and skip iPhone and iPad simulator
 
 Select **Build and run the focused iPad journeys without starting an iPhone simulator** to exercise harvest comparison, screenshot search, and journal recovery on a fresh iPad simulator independently.
 
-Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result.
+Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result. Set `ipad_test` with the same method-name syntax to choose specific iPad journeys, together with `ipad_only` or `include_ipad`. Leave it blank to run the established iPad checks.
 
-Select **Run the iPhone journeys on an iPhone Duo simulator** for a fresh Duo device on a compatible installed runtime. Use the same `phone_test` option for focused checks. For a fold or unfold test, use the Duo controls in Xcode’s Device Hub and keep a picture comparison, journal draft or Sprout conversation open while moving between displays. The automated run exercises the chosen device in its starting pose. [Apple’s iPhone Duo simulator guide](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)
+For motion or gesture reviews, select `record_phone_video` with a focused `phone_test`. The workflow keeps the MP4 in the `phone-journey-video` artifact for seven days. Ordinary runs still capture screenshots. [Example recording run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50661132304)
+
+Select **Run the iPhone journeys on an iPhone Duo simulator** for a fresh Duo device. Set `phone_test` to `testDuoKeepsTheSelectedRoomAcrossHinge` to check that the room survives opening and closing. The hinge test uses Xcode 27.3 and the iOS 27.3 simulator runtime. The runner downloads that runtime when it is missing, so allow time for a large download. Other Duo journeys use the newest compatible installed runtime. [Room continuity test run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50582226939) · [Apple’s XCTest hinge API](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes#UI-Automation)
+
+For hands-on checks, keep a picture comparison, journal draft or Sprout conversation open while switching displays in Xcode’s Device Hub. Check the same interactions on a physical Duo before reporting device support. [Apple’s Device Hub guide](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)
 
 A main-branch push queues a full native run while the current run finishes. GitHub keeps the newest pending revision. Simulator results still apply to the revision tested. [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 

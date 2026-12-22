@@ -23,17 +23,25 @@ on:
         description: Run specific JournalNavigationTests methods on iPhone, separated by commas
         type: string
         default: ''
+      record_phone_video:
+        description: Record the simulator display during a focused iPhone journey
+        type: boolean
+        default: false
+      ipad_test:
+        description: Run specific JournalNavigationTests methods on iPad, separated by commas
+        type: string
+        default: ''
   push:
     branches: [main]
-    paths: ['products/ios/**', '.github/workflows/native.yml']
+    paths: ['products/ios/**', '.github/workflows/native.yml', 'tests/native_player_transfer.py', 'products/mcp/petit_mcp/transfer.py']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['products/ios/**', '.github/workflows/native.yml']
+    paths: ['products/ios/**', '.github/workflows/native.yml', 'tests/native_player_transfer.py', 'products/mcp/petit_mcp/transfer.py']
 
-# Let a running main suite finish for its candidate. Keep the newest pending run and independent manual checks.
+# Keep the newest automatic run per PR. Main and explicitly requested simulator runs retain their own evidence.
 concurrency:
-  group: native-companion-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: false
+  group: native-companion-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -54,7 +62,15 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          set -e
+          # Exercise both real persistence implementations with synthetic player files.
+          python3 -m venv "$RUNNER_TEMP/player-transfer-tools"
+          "$RUNNER_TEMP/player-transfer-tools/bin/python" -m pip install uv==0.13.14
+          export PETIT_NATIVE_TRANSFER_DIR="$RUNNER_TEMP/player-transfer"
+          uv_tool="$RUNNER_TEMP/player-transfer-tools/bin/uv"
+          "$uv_tool" run --project ../.. --locked --python 3.12 python ../../tests/native_player_transfer.py prepare "$PETIT_NATIVE_TRANSFER_DIR"
           swift test 2>&1 | tee "$RUNNER_TEMP/planet-swift.log"
+          "$uv_tool" run --project ../.. --locked --python 3.12 python ../../tests/native_player_transfer.py verify "$PETIT_NATIVE_TRANSFER_DIR"
       - name: Upload the Swift log on failure
         if: ${{ failure() && steps.core.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
@@ -67,11 +83,38 @@ jobs:
         env:
           PHONE_TEST: ${{ inputs.phone_test }}
           USE_DUO: ${{ inputs.duo }}
+          RECORD_PHONE_VIDEO: ${{ inputs.record_phone_video }}
         run: |
           set -o pipefail
           if [[ -n "$PHONE_TEST" && ! "$PHONE_TEST" =~ ^test[A-Za-z0-9_]+(,test[A-Za-z0-9_]+)*$ ]]; then
             echo "Enter JournalNavigationTests method names separated by commas without spaces"
             exit 1
+          fi
+          if [[ "$RECORD_PHONE_VIDEO" == "true" && -z "$PHONE_TEST" ]]; then
+            echo "Choose a focused iPhone test before recording the simulator display."
+            exit 1
+          fi
+          build_settings=()
+          required_runtime=''
+          if [[ ",$PHONE_TEST," =~ ,testDuo[A-Za-z0-9]+AcrossHinge, ]]; then
+            if [[ "$USE_DUO" != "true" ]]; then
+              echo "::error::Select the iPhone Duo simulator for its hinge journey."
+              exit 1
+            fi
+            export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+            if [[ ! -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ]]; then
+              echo "::error::Xcode 27.3 is required for the native iPhone Duo hinge test."
+              exit 1
+            fi
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+            xcodebuild -version
+            # The 27.3 SDK alone did not enable hinge automation on the 27.2 Duo runtime.
+            required_runtime=27.3
+            if ! xcrun simctl list runtimes --json | jq -e --arg version "$required_runtime" '
+              any(.runtimes[]; .isAvailable and .version == $version)' >/dev/null; then
+              xcodebuild -downloadPlatform iOS -buildVersion "$required_runtime" -architectureVariant arm64
+            fi
+            build_settings+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) JOURNAL_DUO_HINGE')
           fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           if [[ "$USE_DUO" == "true" ]]; then
@@ -80,10 +123,11 @@ jobs:
               echo "::error::This Xcode installation does not provide the iPhone Duo simulator device type."
               exit 1
             fi
-            if ! runtime=$(xcrun simctl list runtimes --json | jq -er --arg type "$duo_type" '
-              [.runtimes[] | select(.isAvailable and any(.supportedDeviceTypes[]?; .identifier == $type))]
+            if ! runtime=$(xcrun simctl list runtimes --json | jq -er --arg type "$duo_type" --arg version "$required_runtime" '
+              [.runtimes[] | select(.isAvailable and ($version == "" or .version == $version)
+                and any(.supportedDeviceTypes[]?; .identifier == $type))]
               | max_by(.version | split(".") | map(tonumber)).identifier // empty'); then
-              echo "::error::This runner has no installed runtime for the iPhone Duo simulator."
+              echo "::error::This runner has no installed ${required_runtime:+$required_runtime }runtime for the iPhone Duo simulator."
               exit 1
             fi
             echo "Creating a fresh iPhone Duo with $runtime"
@@ -116,11 +160,19 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi
-          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          if [[ "$RECORD_PHONE_VIDEO" == "true" ]]; then
+            xcrun simctl io "$phone" recordVideo --codec=h264 "$RUNNER_TEMP/phone-journey.mp4" &
+            recording=$!
+            # SIGINT lets Simulator finish writing the movie even when XCTest fails.
+            trap 'kill -INT "$recording" 2>/dev/null || true; wait "$recording" || true' EXIT
+          fi
+          # Avoid shared SwiftPM repository-cache entries disappearing during another job.
+          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             "${selection[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 420 \
+            "${build_settings[@]}" \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/journal-test.log"
           for selected in "${selection[@]}"; do
@@ -146,10 +198,23 @@ jobs:
         with:
           name: sample-planet-screen
           path: ${{ runner.temp }}/journal-screens/*.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && inputs.record_phone_video && steps.simulator.outcome != 'skipped' }}
+        with:
+          name: phone-journey-video
+          path: ${{ runner.temp }}/phone-journey.mp4
+          if-no-files-found: error
+          retention-days: 7
       - name: Exercise the journal on iPad
         if: ${{ !cancelled() && !inputs.swift_only && (inputs.ipad_only || ((github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true'))) }}
         id: tablet
+        env:
+          IPAD_TEST: ${{ inputs.ipad_test }}
         run: |
+          if [[ -n "$IPAD_TEST" && ! "$IPAD_TEST" =~ ^test[A-Za-z0-9_]+(,test[A-Za-z0-9_]+)*$ ]]; then
+            echo "Enter JournalNavigationTests method names separated by commas without spaces"
+            exit 1
+          fi
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
           # A newer device entry can exist even when Xcode cannot install on its runtime.
           chosen=$(xcrun simctl list devices available --json | jq -ec --arg sdk "$sdk" '
@@ -171,8 +236,16 @@ jobs:
               'any(.devices[][]; .udid == $phone and .state == "Shutdown")'
           fi
           xcrun simctl bootstatus "$tablet" -b
-          selection=(-only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer)
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          selection=()
+          if [[ -n "$IPAD_TEST" ]]; then
+            IFS=, read -r -a methods <<< "$IPAD_TEST"
+            for method in "${methods[@]}"; do
+              selection+=("-only-testing:JournalUITests/JournalNavigationTests/$method")
+            done
+          else
+            selection=(-only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer)
+          fi
+          if [[ -z "$IPAD_TEST" && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             selection+=(
               -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
@@ -181,7 +254,7 @@ jobs:
             )
           fi
           set -o pipefail
-          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
             -destination "id=$tablet" -parallel-testing-enabled NO \
             "${selection[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
@@ -228,4 +301,4 @@ jobs:
         with:
           name: sample-harvest-wide
           path: ${{ runner.temp }}/tablet-screens/*.png
-          if-no-files-found: error
+          if-no-files-found: ${{ inputs.ipad_test && 'warn' || 'error' }}

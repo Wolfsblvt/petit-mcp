@@ -118,6 +118,19 @@ private struct RecipeDetailView: View {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
+                if let teacher = recipe.neighborTeacher {
+                    LabeledContent("Recipe teacher", value: teacher)
+                }
+                if !sample, let memo = recipe.cookwareMemo {
+                    NavigationLink {
+                        MemoGuideView(journal: journal, scope: scope, sample: false, initialQuery: memo)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text("Getting this cookware")
+                            Text(memo).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             if !recipe.isMaterialCraft {
                 Section("Ingredients") {
@@ -263,7 +276,7 @@ struct TravelingRecipeView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let card = try TravelingRecipe(file: Data(contentsOf: url))
             load(card)
-        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Planet Journal." }
+        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Dear Little Planet." }
     }
 
     private func load(_ card: TravelingRecipe) {

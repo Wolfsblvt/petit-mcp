@@ -1,3 +1,4 @@
+import Combine
 import PhotosUI
 #if canImport(FoundationModels) && compiler(>=6.4)
 import FoundationModels
@@ -8,6 +9,12 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
+
+private extension Font {
+    static var journalAgentNote: Font {
+        .custom("ShantellSansNormal-Regular", size: 17, relativeTo: .body)
+    }
+}
 
 struct PageMoveDestination: Identifiable {
     let id: FirstMoveView.Planet?
@@ -20,6 +27,7 @@ struct MemoryBookView: View {
     let files: DeviceJournal
     let cards: DeviceJournal
     let planets: [FirstMoveView.Planet]
+    var openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil
     @State private var selected: FirstMoveView.Planet?
     @State private var loaded: FirstMoveView.Planet?
     @State private var scope: PlayGoalScope?
@@ -42,7 +50,7 @@ struct MemoryBookView: View {
                 Button("Try again") { Task { await load() } }
             } else if let scope, loaded == selected {
                 DatedPages(scope: scope, name: selected.map(journalTitle) ?? "Personal journal",
-                           moveDestinations: moveDestinations) { selected = $0.id }
+                           moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview) { selected = $0.id }
                     .id(scope)
             } else { ProgressView() }
         }
@@ -52,16 +60,11 @@ struct MemoryBookView: View {
     }
 
     private func journalTitle(_ planet: FirstMoveView.Planet) -> String {
-        guard let name = planetNames[planet] else { return planet.title }
-        return "\(name) · \(planet.title)"
+        planet.displayTitle(named: planetNames[planet])
     }
 
     private func loadPlanetNames() async {
-        var names: [FirstMoveView.Planet: String] = [:]
-        for planet in planets {
-            let journal = planet.origin == .planetCard ? cards : files
-            names[planet] = try? await journal.latest(for: planet.role)?.planetName
-        }
+        let names = await FirstMoveView.Planet.savedNames(for: planets, files: files, cards: cards)
         if !Task.isCancelled { planetNames = names }
     }
 
@@ -118,6 +121,8 @@ struct DatedPages: View {
     private let allowsPlaceRename: Bool
     private let moveDestinations: [PageMoveDestination]
     private let didMove: ((PageMoveDestination) -> Void)?
+    private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
+    @Environment(\.horizontalSizeClass) private var journalWidth
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -132,16 +137,20 @@ struct DatedPages: View {
     @State private var drafts: [MemoryPage] = []
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
+    @State private var showingSettings = false
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
 
     init(scope: PlayGoalScope, name: String, startingAt place: String? = nil,
-         moveDestinations: [PageMoveDestination] = [], didMove: ((PageMoveDestination) -> Void)? = nil) {
+         moveDestinations: [PageMoveDestination] = [],
+         openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil,
+         didMove: ((PageMoveDestination) -> Void)? = nil) {
         self.scope = scope
         self.name = name
         self.moveDestinations = moveDestinations
         self.didMove = didMove
+        self.openScreenshotReview = openScreenshotReview
         allowsPlaceRename = place == nil
         _place = State(initialValue: place)
     }
@@ -229,23 +238,6 @@ struct DatedPages: View {
                     }
                 }
             }
-            #if canImport(FoundationModels) && compiler(>=6.4)
-            if #available(iOS 27, *) {
-                WriteAlongSwitch(scope: scope, writing: $writing)
-            }
-            #endif
-            NavigationLink("Back up or restore pages") {
-                MemoryTransferView(scope: scope, name: name)
-            }
-            NavigationLink("Make a keepsake") {
-                JournalKeepsakeView(scope: scope)
-            }
-            NavigationLink("Traveling invitations") {
-                TravelingInvitationView(scope: scope)
-            }
-            NavigationLink("Paired postcards") {
-                TravelingPostcardView(scope: scope)
-            }
             if failure {
                 Button("Couldn’t read these pages. Try again") { Task { await reload() } }
             } else if pages.isEmpty {
@@ -264,10 +256,61 @@ struct DatedPages: View {
                     }
                 }
             }
+            Section("Keep or share") {
+                NavigationLink("Back up or restore pages") {
+                    MemoryTransferView(scope: scope, name: name)
+                }
+                NavigationLink("Make a keepsake") {
+                    JournalKeepsakeView(scope: scope)
+                }
+                NavigationLink("Traveling invitations") {
+                    TravelingInvitationView(scope: scope)
+                }
+                NavigationLink("Paired postcards") {
+                    TravelingPostcardView(scope: scope)
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
-        .searchable(text: $query, prompt: "Search page words and places")
-        .toolbar { ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } } }
+        .searchable(text: $query,
+                    placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
+                    prompt: "Search page words and places")
+        .toolbar {
+            #if canImport(FoundationModels) && compiler(>=6.4)
+            if #available(iOS 27, *) {
+                Button { showingSettings = true } label: {
+                    Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                }
+            }
+            #endif
+            if let openScreenshotReview {
+                Button { openScreenshotReview(scope, name, place) } label: {
+                    Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
+                        .labelStyle(.iconOnly)
+                }
+            } else {
+                ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
+                    .accessibilityLabel("Add screenshots to this journal")
+            }
+        }
+        #if canImport(FoundationModels) && compiler(>=6.4)
+        .sheet(isPresented: $showingSettings) {
+            if #available(iOS 27, *) {
+                NavigationStack {
+                    Form {
+                        Section(name) { WriteAlongSwitch(scope: scope, writing: $writing) }
+                    }
+                    .navigationTitle("Journal settings")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingSettings = false }
+                        }
+                    }
+                }
+            }
+        }
+        #endif
         .alert("Rename this place", isPresented: $renamingPlace) {
             TextField("Place name", text: $newPlaceName)
             Button("Rename") {
@@ -309,6 +352,10 @@ struct DatedPages: View {
             }
         }
         .task { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.journalDidChange).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task { await reload() }
+        }
         .sheet(item: $resuming, onDismiss: { Task { await reload() } }) { draft in
             WriteMemoryPage(scope: scope, name: name, agentNote: draft.agentNote,
                             agentName: draft.agentName ?? "Sprout", resume: draft,
@@ -471,13 +518,20 @@ private struct PictureGallery: View {
                                 .frame(maxWidth: .infinity).frame(height: 110)
                         }
                         .accessibilityHint("Look again or compare pictures")
+                        if !page.title.isEmpty {
+                            Text(page.title).font(.system(.headline, design: .serif))
+                        }
                         Text(page.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
-                        if !page.title.isEmpty { Text(page.title).font(.subheadline.bold()).lineLimit(2) }
-                        if !page.allowsRecall { Text("Just for me").font(.caption) }
+                        if let place = page.place { Text(place).font(.caption) }
+                        if !page.allowsRecall { Text("Just for me").font(.caption.weight(.semibold)) }
                         Button("Open page") { editing = page }
-                            .font(.subheadline).frame(minHeight: 44)
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                             .accessibilityLabel("Open page \(page.title) from \(page.date.formatted())")
                     }
+                    .foregroundStyle(OrbitPalette.honeyInk)
+                    .padding(9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(OrbitPalette.paper, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
         }
@@ -542,7 +596,7 @@ private struct MemoryTransferView: View {
         .disabled(busy)
         .task { await load() }
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
-                      defaultFilename: "Planet Journal backup") { result in
+                      defaultFilename: "Dear Little Planet backup") { result in
             document = nil
             switch result {
             case .success(let url): message = "Saved " + url.lastPathComponent
@@ -637,7 +691,7 @@ private struct PageContent: View {
             }
             if voice != .player && !page.agentNote.isEmpty {
                 Text(page.agentName ?? "Agent").font(.caption.bold()).foregroundStyle(.secondary)
-                Text(page.agentNote)
+                Text(page.agentNote).font(.journalAgentNote)
             }
             if let correction = page.correction {
                 Text("Player correction").font(.caption.bold()).foregroundStyle(.secondary)
@@ -656,7 +710,16 @@ private struct WidgetLandmarkChoice: Codable {
     let scope: PlayGoalScope
     let pageID: UUID
 
-    static let key = "journal-widget-landmark"
+    static let key: String = {
+        let key = "journal-widget-landmark"
+        #if targetEnvironment(simulator)
+        if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_WIDGET_LANDMARK_ID"],
+           let id = UUID(uuidString: fixture) {
+            return key + "-" + id.uuidString
+        }
+        #endif
+        return key
+    }()
 }
 
 struct WidgetLandmarkDestination: View {
@@ -917,7 +980,7 @@ private struct JournalKeepsakeView: View {
                 let included = draft.order.filter { !draft.omitted.contains($0) }.compactMap { byID[$0] }
                 let excluded = draft.order.filter { draft.omitted.contains($0) }.compactMap { byID[$0] }
                 Section("Cover") {
-                    TextField("Title", text: $draft.title, prompt: Text("Planet Journal"))
+                    TextField("Title", text: $draft.title, prompt: Text("Dear Little Planet"))
                         .accessibilityIdentifier("keepsake-title")
                     Picker("Voices", selection: $draft.voice) {
                         Text("Both").tag(MemoryPage.Voice.all)
@@ -1102,7 +1165,7 @@ private struct JournalKeepsakeView: View {
         Task {
             defer { busy = false }
             do {
-                let heading = name.isEmpty ? "Planet Journal" : name
+                let heading = name.isEmpty ? "Dear Little Planet" : name
                 let file = try StagedKeepsake()
                 try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
                     matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
@@ -1136,7 +1199,7 @@ private final class StagedKeepsake {
 
     init() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        url = directory.appendingPathComponent("Planet Journal keepsake.html")
+        url = directory.appendingPathComponent("Dear Little Planet keepsake.html")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
@@ -1397,7 +1460,7 @@ struct WriteMemoryPage: View {
                             .accessibilityIdentifier("memory-words")
                         if !agentNote.isEmpty {
                             Text(agentName).font(.headline)
-                            Text(agentNote)
+                            Text(agentNote).font(.journalAgentNote)
                         }
                         Toggle("Choose when it happened", isOn: $backdate)
                         if backdate { DatePicker("When", selection: $date) }
@@ -1434,7 +1497,7 @@ struct WriteMemoryPage: View {
                         }
                     } footer: { Text("The journal keeps its own copy of each selected picture on this device.") }
                     Section {
-                        Toggle("Keep just for me", isOn: $privatePage)
+                        Toggle("Just for you", isOn: $privatePage)
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
                     if draftFailure {
@@ -1820,7 +1883,7 @@ struct ReviewMemoryPage: View {
             }
             Section {
                 TextField("My correction", text: $correction, axis: .vertical)
-                Toggle("Keep just for me", isOn: $privatePage)
+                Toggle("Just for you", isOn: $privatePage)
                 if wouldBeEmpty { Text("Add your words to keep a text page, or delete the entire page below.") }
             } header: { Text("Correct the record") } footer: {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
@@ -1862,7 +1925,7 @@ struct ReviewMemoryPage: View {
         .disabled(busy)
         .interactiveDismissDisabled(busy)
         .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .json,
-                      defaultFilename: "Planet Journal page") { result in
+                      defaultFilename: "Dear Little Planet page") { result in
             exportDocument = nil
             switch result {
             case .success(let url): exportMessage = "Saved " + url.lastPathComponent

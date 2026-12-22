@@ -79,17 +79,17 @@ Success means obtaining the real fields needed by the product: verified role ide
 
 Credentials remain in device-protected storage. Never put source cookies, refresh tokens or API keys into tool arguments, model context, exported diagnostics or the public repository. Ordinary source login happens with the source, without asking users to paste credentials into chat.
 
-The app implements separate Planet Card and Starmigo web sessions. Simulator journeys with synthetic provider data cover opening the Card, recording a newer reading while using the app, and reviewing a Starmigo display before using its prices in chat. Real sign-in, session renewal and live field coverage still need verification on a signed physical build. The native acceptance condition is a phone-only account flow.
+The app uses its persistent WebKit website data store and retains the Planet Card and Starmigo documents independently. Card checks share one admitted document with account-level web check-in; interactive review can take over and return that document. Each check obtains new provider responses and validates the displayed role. Review, clearance or a failed document retires affected operations and a later check can reacquire the page. The saved observation keeps its original date if a check fails. Real sign-in, session longevity, renewal and live field coverage still need verification on a signed physical build. The native acceptance condition is a phone-only account flow.
 
 ## A useful native interface
 
 ### Opening and window layouts
 
-Orbit is the opening on a normal iPhone. From that first view, the player can reach Today, their journal and other planet information quickly, and open Sprout with their preferred provider. Keep direct, accessible entry points alongside gestures. The planet opening leads into the journal and play tools. [Selected phone direction](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7756090219)
+Orbit is the opening on a normal iPhone. The phone preview has a four-room book with Today, Journal, Market and Almanac. The latest source links the planet's opening and dock positions as the book rises. Reduce Motion uses a short cross-fade. The small planet, the upper handle and the Today tab provide direct routes back to Orbit. [Ratified phone design](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7856547741)
 
-Give iPad a composition of its own. Adapt that wider composition for the open Duo, with a usable phone composition in narrow windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Verify a continuous visit through a size change and back. The exact visual layouts in the [iPad and Duo proposal](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7760482130) are still under design.
+The [ratified iPad and Duo design](https://github.com/Wolfsblvt/emergency-meeting/issues/1185#issuecomment-7857701082) puts the book beside the planet on wide screens and below it in narrower windows. Across a resize or unfold, keep the selected journal, page or place, unfinished words and pictures, and the current Sprout conversation. Continuous resize and use on a physical Duo still need verification.
 
-The iPad simulator exercised a harvest comparison with quantities and results side by side. On the Duo simulator in its starting pose, a journal search found an original screenshot from words visible in it and opened that picture. The current iPhone opening uses a native list with direct entries for Today, Journal and Sprout. Continuous resizing, the Orbit opening and physical Duo use are still open. [iPad simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481) · [Duo simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50081101584)
+The iPad simulator exercised a harvest comparison with quantities and results side by side. On the Duo simulator in its starting pose, a journal search found an original screenshot from words visible in it. The cover uses prototype artwork. Remembered place names rotate around it and open the corresponding journal pages. Final planet artwork remains open. [Earlier iPad simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/49978415481) · [Earlier Duo simulator run](https://github.com/Wolfsblvt/petit-mcp/actions/runs/50081101584)
 
 ### Play tools
 
@@ -222,6 +222,8 @@ Rich chat presentation comes from structured operations and native views: a pric
 
 Run source refreshes when the app is active and through system-supported background opportunities. Cache observations with source time and fetch time. A stale record remains a dated observation, not “live” because the app displays it attractively.
 
+The optional **Connection → Reading refresh settings** uses a SwiftUI app-refresh task with its registered background-fetch identifier. With the setting enabled, one system opportunity can check a due saved Card and an already opted-in Market. A single connected Card can be selected automatically; with several Cards the player selects one explicitly. The same readers, due times, source permissions and checked save operations are used. Clearing game website sign-ins also disables background checks. Settings records when iOS last granted an opportunity, independently of the actual reading dates. The OS may provide no opportunity at all. Real scheduling and signed-in WebKit execution require physical-device qualification. [Apple app-refresh tasks](https://developer.apple.com/documentation/backgroundtasks/bgapprefreshtask)
+
 iOS does not promise a permanently running application process or precise periodic background polling. Consequently, an entirely phone-operated price watch can notify only after the app has had a chance to obtain a qualifying observation. Schedule known time-based reminders locally. Do not advertise guaranteed instant market alerts while the app is suspended or force-closed. [Apple background execution guidance](https://developer.apple.com/forums/thread/685525)
 
 This is a lifecycle property to explain in watch settings and status. It is not a reason to require a hosted backend. Any future hosted alert service would be separately optional and would disclose the changed data/operation boundary.
@@ -255,15 +257,49 @@ The public native destination is delivered when:
 
 Public release also needs accurate privacy/support pages, source attribution, a buildable repository and normal contributor/support information. The project’s existing AGPL-3.0-or-later decision remains in force. Resolve the exact native distribution/dependency license terms before submission; any required additional permission or license change is a concrete maintainer decision, not something silently introduced by this architecture update.
 
-The development app links to [Privacy and data](planet-journal/privacy.md) and [Planet Journal support](planet-journal/support.md) from **About Planet Journal**. Before submission, confirm the final operator disclosure and contact details, verify the published destinations, and complete the App Privacy answers for the exact distributed build and its providers. [Apple App Privacy instructions](https://developer.apple.com/app-store/app-privacy-details/) · [App Review submission requirements](https://developer.apple.com/app-store/review/)
+### App Store product page draft
 
-In App Store Connect, use a Support URL that reaches current contact information without a sign-in. From a clean install, verify that **About Planet Journal** reaches both help and privacy, **Connection → Manage saved data** removes a selected local journal, and **Clear game website sign-ins** disconnects the game sites on that device. Explain these controls in the review notes. The current app creates no Planet Journal account. Check the exact submission’s game sign-in flow for any exposed account creation and apply Apple’s in-app deletion requirement if that flow qualifies. [App Store Connect Support URL](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) · [Apple’s account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+This English copy is for the first native listing. Check it against the submission build. The selected subtitle needs the same third-party name and metadata review as the rest of the listing.
+
+| Field | Draft |
+| --- | --- |
+| Name | Dear Little Planet |
+| Subtitle | Companion for Petit Planet |
+| Promotional text | Every little world has a story. Plan a short visit, keep a picture of your favorite corner, and bring Sprout along for the memories. |
+| Keywords | journal,planner,scrapbook,harvest,photobook,recipes,market,garden,keepsake |
+
+**Description**
+
+Give your next visit to Petit Planet a little direction, then keep the moments you want to come back to.
+
+Plan what fits into the time you have. Keep a harvest list, look up a recipe, or check a saved crop price and see when it was read. Try a sample planet before connecting a game account.
+
+Bring game screenshots from Photos or Files. Keep a photo with friends, turn a quest screenshot into a goal, or add confirmed backpack counts to your saved planet. Find a memory by date, place, or something you wrote. Put your favorite pages into a printable album or share a postcard as an image.
+
+On supported devices, ask Sprout about a place you kept and open the saved page behind the answer. You choose which pages stay just for you. The journal and visit planner work offline, and optional online features explain their connection when you use them.
+
+Dear Little Planet is an independent, open-source companion for Petit Planet, built by Wolfsblvt Works.
+
+**Screenshot order**
+
+1. **What fits into fifteen minutes?** Show the first move and remaining time in the sample visit on a standard iPhone.
+2. **Some moments deserve a page.** Open a dated journal page with a picture and clearly attributed writing. Use an original or cleared image and a synthetic journal.
+3. **Remember the corner you made yours.** On a supported device, capture a real Sprout answer with a link back to its saved page.
+4. **Give the journal room to breathe.** Capture the native iPad layout at its actual viewport, with a page and its companion navigation visible where the shipped layout supports that. Add a Duo capture only when its distinct layout is verified in the submission build.
+
+Use the real submission build for captures. Check the first screenshots at listing size and the final files against the device specifications. The [Apple product-page guide](https://developer.apple.com/app-store/product-page/), [metadata reference](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) and [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) define the store inputs.
+
+### App Review and distribution
+
+The development app links to [Privacy and data](planet-journal/privacy.md) and [Dear Little Planet support](planet-journal/support.md) from **About Dear Little Planet**. Before submission, confirm the final operator disclosure and contact details, verify the published destinations, and complete the App Privacy answers for the exact distributed build and its providers. [Apple App Privacy instructions](https://developer.apple.com/app-store/app-privacy-details/) · [App Review submission requirements](https://developer.apple.com/app-store/review/)
+
+In App Store Connect, use a Support URL that reaches current contact information without a sign-in. From a clean install, verify that **About Dear Little Planet** reaches both help and privacy, **Connection → Manage saved data** removes a selected local journal, and **Clear game website sign-ins** disconnects the game sites on that device. Explain these controls in the review notes. The current app creates no Dear Little Planet account. Check the exact submission’s game sign-in flow for any exposed account creation and apply Apple’s in-app deletion requirement if that flow qualifies. [App Store Connect Support URL](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) · [Apple’s account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
 
 Before choosing an App Store agreement, resolve how the store’s limits on license transfer and use apply to the binary. Apple’s minimum terms still apply to a custom agreement, while AGPL section 10 protects recipients from further restrictions on the rights it grants. Review the actual distribution terms with the exact app, Share extension, widget and runtime dependencies in scope. If the store build requires separate licensing permission, establish who can grant it for the material in that build and record the maintainer’s decision before submission. The repository’s AGPL-3.0-or-later license remains selected. [App Store license settings](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement/) · [Required minimum terms](https://www.apple.com/legal/internet-services/itunes/dev/minterms/) · [Project license](../LICENSE)
 
 The device-build workflow stamps its source revision into the app. **About** uses that revision to open the corresponding repository tree. For a submission candidate, verify that this link resolves to the buildable source for the distributed binary and that the archive includes the applicable license notices.
 
-For review, **Explore a sample planet → Try a 15-minute visit** shows the local plan, and **Home crop bids → Explore a sample shop** shows a synthetic market. **Open my journal** supports writing and screenshot import without a game login. These entry points demonstrate the on-device workflow. Review of live Planet Card and Starmigo access needs a provider-authorized test route or Apple’s prior approval of a demo that covers the account features. Keep the maintainer’s personal account out of review materials. [App Review guideline 2.1](https://developer.apple.com/app-store/review/guidelines/#performance)
+For review, **Explore a sample planet → Try a 15-minute visit** shows the local plan, and **Home crop bids → Explore a sample shop** shows a synthetic market. To try the journal without a game login, tap **Open my journal**, add a picture from Photos or Files, and save it as a moment. Reopen it from **Pictures** to check that the original stays with the page. These entry points demonstrate the on-device workflow. Review of live Planet Card and Starmigo access needs a provider-authorized test route or Apple’s prior approval of a demo that covers the account features. Keep the maintainer’s personal account out of review materials. [App Review guideline 2.1](https://developer.apple.com/app-store/review/guidelines/#performance)
 
 Apple can ask for authorization for third-party services. Miracle Parade publishes terms for its hosted API. Confirm permission to distribute the live HoYoLAB and Starmigo integrations. Review the app’s artwork and listing materials against the applicable permissions before submission. [App Review guideline 5.2.2](https://developer.apple.com/app-store/review/guidelines/#intellectual-property) · [Miracle Parade API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md) · [Petit Planet Fan Creations Guide](https://planet.hoyoverse.com/en-us/news/168315)
 

@@ -201,7 +201,8 @@ private struct CheckInSummary: View {
 private struct AccountCheckInSheet: View {
     let saved: (WebCheckInReading) -> Void
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var browser = PlanetCardBrowser()
+    @StateObject private var browser = PlanetCardBrowser.reviewBrowser()
+    @State private var permission: (@Sendable () -> Bool)?
     @State private var preview: WebCheckInReading?
     @State private var busy = false
     @State private var message: String?
@@ -218,7 +219,8 @@ private struct AccountCheckInSheet: View {
                             Task {
                                 defer { busy = false }
                                 do {
-                                    try await WebCheckInJournal.device.save(preview)
+                                    guard let permission else { throw CancellationError() }
+                                    try await WebCheckInJournal.device.save(preview, allowed: permission)
                                     saved(preview)
                                     dismiss()
                                 } catch { message = "Couldn’t save. Your reading is still here." }
@@ -233,13 +235,16 @@ private struct AccountCheckInSheet: View {
                     ProviderPage(browser: browser)
                     if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
                     HStack {
-                        Button("Reopen card") { browser.openCard() }
+                        Button("Reopen card") { if let permission { browser.reopenReviewCard(allowed: permission) } }
                         Spacer()
                         Button(busy ? "Reading…" : "Review check-in") {
                             busy = true
                             Task {
                                 defer { busy = false }
-                                do { preview = try await WebCheckInReading.read(from: browser.view) }
+                                do {
+                                    guard let permission else { throw CancellationError() }
+                                    preview = try await browser.readCheckIn(allowed: { permission() })
+                                }
                                 catch WebCheckInReading.Failure.signIn { message = "Sign in to HoYoLAB on the card page first." }
                                 catch { message = "Couldn’t read this account. Wait for the card to load or check the official web event." }
                             }
@@ -255,5 +260,7 @@ private struct AccountCheckInSheet: View {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
         }
+        .onAppear { if permission == nil { permission = browser.reviewAllowed() } }
+        .onDisappear { if let permission { browser.finishReview(allowed: permission) } }
     }
 }

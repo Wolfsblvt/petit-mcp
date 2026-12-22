@@ -3,6 +3,7 @@ import Foundation
 /// The public recipe instructions a player deliberately kept with a goal.
 public struct SavedRecipe: Codable, Equatable, Sendable {
     public let slug: String
+    public private(set) var recipeID: String?
     public let title: String
     public let station: String?
     public let quality: String?
@@ -21,6 +22,7 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
 
     public init(_ recipe: RecipeGuide.Recipe, at date: Date = Date()) {
         slug = recipe.slug
+        recipeID = recipe.id
         title = recipe.title
         station = recipe.station
         quality = recipe.quality

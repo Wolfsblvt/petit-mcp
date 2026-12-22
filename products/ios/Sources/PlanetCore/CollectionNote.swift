@@ -13,16 +13,19 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     public let note: String
     public let reportedAt: Date
     public let screenshotCapturedAt: Date?
+    /// An imported collection row keeps its original portable identity.
+    public let portableEntryID: String?
     public var id: String { category.rawValue + "/" + name.lowercased() }
 
     public init(category: Category, name: String, state: State, note: String, reportedAt: Date,
-                screenshotCapturedAt: Date? = nil) {
+                screenshotCapturedAt: Date? = nil, portableEntryID: String? = nil) {
         self.category = category
         self.name = name
         self.state = state
         self.note = note
         self.reportedAt = reportedAt
         self.screenshotCapturedAt = screenshotCapturedAt
+        self.portableEntryID = portableEntryID
     }
 
     /// Use the same literal text search for the notes screen and the local assistant.
@@ -101,10 +104,33 @@ extension Array where Element == CollectionNote {
 }
 
 extension PlayGoals {
+    /// Collection intentions do not override a learned mark. A lock and a discovery
+    /// recorded at the same instant are contradictory evidence.
+    public enum RecipeKnowledge: String, Sendable {
+        case learned, locked, conflicting, wanted, unrecorded
+    }
+
+    public static func recipeKnowledge(_ observation: RecipeBookEntry?, legacy: CollectionNote?) -> RecipeKnowledge {
+        guard let observation else {
+            if legacy?.state == .discovered { return .learned }
+            return legacy == nil ? .unrecorded : .wanted
+        }
+        if observation.mark == .learned { return .learned }
+        guard let legacy, legacy.state == .discovered, let markedAt = observation.instant else { return .locked }
+        let discoveredAt = legacy.screenshotCapturedAt ?? legacy.reportedAt
+        if markedAt == discoveredAt { return .conflicting }
+        return markedAt < discoveredAt ? .learned : .locked
+    }
+
     /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.
     public func wantedCreatures(matching phrase: String) -> [CollectionNote] {
         let query = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
-        return collectionNotes.filter { $0.category == .creatures && $0.state == .wanted && $0.matches(query) }
+        return recentWants.filter { $0.category == .creatures && $0.matches(query) }
+    }
+
+    private var recentWants: [CollectionNote] {
+        // Swift's stable sort keeps the player's existing order when reports share an instant.
+        collectionNotes.filter { $0.state == .wanted }.sorted { $0.reportedAt > $1.reportedAt }
     }
 
     public func collectionEntry(named name: String, category: CollectionNote.Category) -> CollectionNote? {
@@ -112,9 +138,19 @@ extension PlayGoals {
         return collectionNotes.first { $0.category == category && $0.name.lowercased() == key }
     }
 
+    /// Portable canonical recipe IDs win over name-only legacy evidence.
+    public func recipeCollectionEntry(named name: String, recipeID: String?, uniqueName: Bool = false) -> CollectionNote? {
+        if let recipeID, let exact = collectionNotes.first(where: { $0.category == .dishes && $0.portableEntryID == recipeID }) {
+            return exact
+        }
+        guard uniqueName, let legacy = collectionEntry(named: name, category: .dishes),
+              legacy.portableEntryID?.hasPrefix("recipe.") != true else { return nil }
+        return legacy
+    }
+
     /// Prefer a named target in the suggested category, then the player's most recent other want.
     public func nextWanted(for focus: CollectionVisit?) -> CollectionNote? {
-        let wanted = collectionNotes.filter { $0.state == .wanted }
+        let wanted = recentWants
         return wanted.first(where: { $0.category.rawValue == focus?.category }) ?? wanted.first
     }
 }

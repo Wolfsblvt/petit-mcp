@@ -56,6 +56,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/neighbor/orchard-friend", fields == ["langs": "eng"] {
             body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"lovedGifts":[{"id":"crop.001"}]}"#
             status = 200
+        } else if url.path == "/v1/neighbor/tart-friend", fields == ["langs": "eng"] {
+            body = #"{"id":"neighbor.2","kind":"neighbor","slug":"tart-friend","name":{"eng":"Tart Friend"},"lovedGifts":[{"id":"recipe.9"}]}"#
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "recipe.9"] {
+            body = #"[{"id":"recipe.9","name":{"eng":"Fruit Tart"}}]"#
+            status = 200
         } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Pear", "limit": "2"] {
             body = """
             {"groups":[{"results":[{"id":"recipe.9","kind":"recipe","slug":"fruit-tart","name":"Pear Tart"}]},
@@ -73,7 +79,21 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
             status = 200
         } else if url.path == "/v1/datasets/events", fields == ["langs": "eng"] {
-            body = #"{"sections":[{"rows":[{"id":"ongoing","name":{"eng":"Until claimed reward"},"start":"2026-12-04","untilClaimed":"yes"},{"id":"unknown","name":{"eng":"Unknown ending"},"start":"2026-12-06"},{"id":"future","name":{"eng":"Future event"},"start":"2026-12-20","end":"2027-01-01"},{"id":"closed","name":{"eng":"Closed event"},"start":"2026-12-04","end":"2026-12-14"},{"id":"deadline","name":{"eng":"Sample deadline"},"start":"2026-12-04","end":"2026-12-15T05:59:59+08:00","href":"https://planet.hoyoverse.com/en-us/news?detail=123","when":{"eng":"Available after daily reset"},"rewards":{"eng":"Sample gifts"}},{"id":"date-only","name":{"eng":"Date only event"},"start":"2026-12-04","end":"2026-12-17","when":{"eng":"From 2026-12-04 to 2026-12-17"},"href":"https://example.test/unsupported"}]}]}"#
+            body = """
+            {"sections":[{"rows":[
+                {"id":"ongoing","name":{"eng":"Until claimed reward"},"start":"2026-12-04","untilClaimed":"yes"},
+                {"id":"unknown","name":{"eng":"Unknown ending"},"start":"2026-12-06"},
+                {"id":"future","name":{"eng":"Future event"},"start":"2026-12-20","end":"2027-01-01"},
+                {"id":"closed","name":{"eng":"Closed event"},"start":"2026-12-04","end":"2026-12-14"},
+                {"id":"long","name":{"eng":"Long-running event"},"start":"2026-12-04","end":"2026-12-22"},
+                {"id":"short","name":{"eng":"Short weekend event"},"start":"2026-12-18","end":"2026-12-19"},
+                {"id":"deadline","name":{"eng":"Sample deadline"},"start":"2026-12-04","end":"2026-12-15T05:59:59+08:00",
+                 "href":"https://planet.hoyoverse.com/en-us/news?detail=123",
+                 "when":{"eng":"Available after daily reset"},"rewards":{"eng":"Sample gifts"}},
+                {"id":"date-only","name":{"eng":"Date only event"},"start":"2026-12-04","end":"2026-12-17",
+                 "when":{"eng":"From 2026-12-04 to 2026-12-17"},"href":"https://example.test/unsupported"}
+            ]}]}
+            """
             status = 200
         } else if url.path == "/v1/news", fields == ["langs": "eng", "limit": "8", "since": "2026-12-04"] {
             body = #"[{"date":"2026-12-04","officialId":"123","officialTitles":{"eng":"Sample event"},"summary":{"eng":"Sample community summary"}}]"#
@@ -85,7 +105,37 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"{"title":{"eng":"Bond Levels"},"sections":[{"id":"bond-memos","columns":[{"key":"neighbor","label":{"eng":"Neighbor"}},{"key":"level","label":{"eng":"Reaches Bond level"}},{"key":"memo","label":{"eng":"What to complete"}}],"rows":[{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":3,"memo":{"eng":"Sample Memo"}},{"neighbor":[{"ref":"neighbor.2","name":{"eng":"Other Friend"}}],"level":4,"memo":{"eng":"Other Memo"}},{"neighbor":[{"ref":"neighbor.1","name":{"eng":"Sample Friend"}}],"level":5,"memo":{"eng":"Next Memo"}}]}]}"#
             status = 200
         } else if url.path == "/v1/datasets/vignettes", fields == ["langs": "eng"] {
-            body = #"{"title":{"eng":"Vignettes"},"sections":[{"id":"more","columns":[{"key":"name","label":{"eng":"Vignette"}},{"key":"size","label":{"eng":"Setup area"}},{"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Other"}}],"rows":[{"name":{"eng":"Sample Garden"},"size":{"eng":"4 x 4"},"items":[{"ref":"crop.001","name":{"eng":"Pear"},"qty":5},{"ref":"forage.77","name":{"eng":"Pear"},"qty":4}],"other":{"eng":"Flower Plant x4"}}]}]}"#
+            body = #"""
+            {"title":{"eng":"Vignettes"},"sections":[{"id":"more","columns":[
+              {"key":"name","label":{"eng":"Vignette"}},{"key":"size","label":{"eng":"Setup area"}},
+              {"key":"items","label":{"eng":"Specific items"}},{"key":"other","label":{"eng":"Other"}}],"rows":[
+              {"name":{"eng":"Sample Garden"},"size":{"eng":"4 x 4"},"items":[{"ref":"crop.001","name":{"eng":"Pear"},"qty":5},
+                {"ref":"forage.77","name":{"eng":"Pear"},"qty":4}],"other":{"eng":"Flower Plant x4"}},
+              {"name":{"eng":"Sample Courtyard"},"items":[{"ref":"furniture.1","name":{"eng":"Sample Gate"},"qty":3},
+                {"ref":"furniture.2","name":{"eng":"Sample Planter"},"qty":1},
+                {"ref":"furniture.3","name":{"eng":"Sample Bench"},"qty":2}]}]}]}
+            """#
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "furniture.1,furniture.2,furniture.3"] {
+            body = #"""
+            [{"id":"furniture.1","name":{"eng":"Sample Gate"},"extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]},
+             {"id":"furniture.2","name":{"eng":"Sample Planter"},"extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]},
+             {"id":"furniture.3","name":{"eng":"Sample Bench"},"extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Glenn's Goods"}}]}]
+            """#
+            status = 200
+        } else if url.path == "/v1/datasets/neighbor-services", fields == ["langs": "eng"] {
+            body = #"""
+            {"sections":[{"id":"giftarium","columns":[],"rows":[
+              {"item":[{"ref":"furniture.1"}],"price":[{"qty":12,"name":{"eng":"Omni-Voucher"}}]},
+              {"item":[{"ref":"furniture.2"}],"price":[{"qty":15,"name":{"eng":"Omni-Voucher"}}]},
+              {"item":[{"ref":"furniture.4"}],"price":[{"qty":1,"name":{"eng":"Omni-Voucher"}}]}]}]}
+            """#
+            status = 200
+        } else if url.path == "/v1/datasets/shops", fields == ["langs": "eng"] {
+            body = #"""
+            {"sections":[{"id":"glenn-offers","columns":[],"rows":[
+              {"item":[{"ref":"furniture.3"}],"price":25,"currency":{"eng":"Dough"},"level":2,"limit":10}]}]}
+            """#
             status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
@@ -156,7 +206,80 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
     }
 }
 
+private final class AmbiguousCookingFixture: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "api.miracleparade.com" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let body: String
+        switch url.path {
+        case "/v1/datasets/cooking":
+            body = #"{"sections":[{"id":"dishes","rows":[{"chef":1,"cookware":{"eng":"Cooking Pot"},"dish":[{"ref":"recipe.1","name":{"eng":"Tea"}}]},{"chef":2,"cookware":{"eng":"Blender"},"dish":[{"ref":"recipe.2","name":{"eng":"TEA"}}]}]}]}"#
+        case "/v1/recipe":
+            body = #"[{"id":"recipe.1","slug":"tea","name":{"eng":"Tea"}},{"id":"recipe.2","slug":"iced-tea","name":{"eng":"TEA"}}]"#
+        case "/v1/recipe/tea":
+            body = #"{"id":"recipe.1","slug":"tea","name":{"eng":"Tea"},"dish":{"slots":[]}}"#
+        case "/v1/recipe/iced-tea":
+            body = #"{"id":"recipe.2","slug":"iced-tea","name":{"eng":"TEA"},"dish":{"slots":[]}}"#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 final class RecipeGuideTests: XCTestCase {
+    func testNativeVignetteUsesShopOffersWithOnePlanetsDatedCounts() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide, gradeReader: guide.reader)
+        let tools = try await session.catalogue()
+        let arguments = #"{"name":"Sample Courtyard"}"#
+        let match = try JSONDecoder().decode(CatalogueReader.SearchMatch.self,
+            from: Data(#"{"id":"furniture.1","kind":"furniture","slug":"sample-gate","name":"Sample Gate"}"#.utf8))
+        let identified = try await guide.reader.backpackItem(match)
+        let slot = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 1, confident: true)
+        _ = try await journal.identifySlot(slot, name: "", grade: nil, catalogueItem: identified,
+                                           quantity: 1, replacing: nil, in: scope, takenAt: Date(timeIntervalSince1970: 3600))
+        let report = try await tools.perform("plan_vignette", argumentsJSON: arguments)
+        XCTAssertTrue(report.contains("24 Omni-Vouchers for recorded shortages"), report)
+        XCTAssertTrue(report.contains("39 Omni-Vouchers if the unchecked pieces are missing"), report)
+        XCTAssertTrue(report.contains("25 Dough each if the offer is open · Shop level 2 · 10 per purchase"), report)
+        XCTAssertFalse(report.contains("furniture.4"), report)
+        await session.close()
+
+        let personalSession = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal,
+                                                               recipes: guide, gradeReader: guide.reader)
+        let personalTools = try await personalSession.catalogue()
+        let personalReport = try await personalTools.perform("plan_vignette", argumentsJSON: arguments)
+        XCTAssertTrue(personalReport.contains("Sample Gate [furniture.1] · target 3 · No saved count"), personalReport)
+        XCTAssertTrue(personalReport.contains("51 Omni-Vouchers if the unchecked pieces are missing"), personalReport)
+        XCTAssertTrue(personalReport.contains("25 Dough each if the offer is open"), personalReport)
+        XCTAssertFalse(personalReport.contains("for recorded shortages"), personalReport)
+        await personalSession.close()
+    }
+
+    func testRecipeKeepsItsTeacherAndCookwareMemoAsSeparateClues() throws {
+        let payload = #"""
+        {"id":"recipe.72","slug":"sample-tart","name":{"eng":"Sample Tart"},
+         "dish":{"cookware":{"eng":"Oven"},"source":{"type":"neighbor","neighbor":{"name":{"eng":"Sample Teacher"}}}}}
+        """#
+        let recipe = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data(payload.utf8))
+        XCTAssertEqual(recipe.station, "Oven")
+        XCTAssertEqual(recipe.cookwareMemo, "Try Out New Kitchen Appliances")
+        XCTAssertEqual(recipe.neighborTeacher, "Sample Teacher")
+    }
+
     func testShoppingCombinesOnlyExactGapsAfterSavingAndPacking() async throws {
         let egg = #"{"id":"forage.31","name":{"eng":"Egg"}}"#
         let milk = #"{"id":"forage.32","name":{"eng":"Milk"}}"#
@@ -254,13 +377,20 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(calendar.contains("Featured crops: Rice"), calendar)
         XCTAssertTrue(calendar.contains("2026-12-15T05:59:59"), calendar)
         let events = try await guide.reader.eventCalendar(starting: "2026-12-15")
-        XCTAssertEqual(events.events.map(\.title), ["Sample deadline", "Date only event", "Until claimed reward", "Unknown ending", "Future event"])
+        XCTAssertEqual(events.events.map(\.title), [
+            "Sample deadline", "Date only event", "Short weekend event", "Long-running event",
+            "Until claimed reward", "Unknown ending", "Future event",
+        ])
+        let limitedEvents = try await guide.reader.eventCalendar(starting: "2026-12-15", limit: 1)
+        XCTAssertEqual(limitedEvents.weekDeadlineCount, 3)
+        XCTAssertEqual(limitedEvents.events.map(\.title), ["Sample deadline"])
         XCTAssertEqual(events.events.first?.end, "2026-12-15T05:59:59+08:00")
         XCTAssertEqual(events.events.first?.supplementalTiming, "Available after daily reset")
         XCTAssertNil(events.events[1].supplementalTiming)
         XCTAssertEqual(events.events[1].timing, "From 2026-12-04 to 2026-12-17")
         XCTAssertNil(events.events[1].announcementURL)
         let eventReport = try await tools.perform("get_event_calendar", argumentsJSON: #"{"starting":"2026-12-15"}"#)
+        XCTAssertTrue(eventReport.contains("Published deadlines in the next 7 game days: 3"), eventReport)
         XCTAssertTrue(eventReport.contains("2026-12-15 05:59:59+08:00"), eventReport)
         XCTAssertTrue(eventReport.contains("Published timing: Available after daily reset"), eventReport)
         XCTAssertTrue(eventReport.contains("Until claimed · check eligibility"), eventReport)
@@ -394,6 +524,8 @@ final class RecipeGuideTests: XCTestCase {
         let updated = try await tools.perform("plan_dish_discoveries", argumentsJSON: filters)
         XCTAssertFalse(updated.contains("Fruit Tart"), updated)
         XCTAssertTrue(updated.contains("Orchard Soup · Unrecorded"), updated)
+        let learned = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"learned_only":true,"meal_effect":"Sample Joy"}"#)
+        XCTAssertTrue(learned.contains("Fruit Tart"), learned)
         let later = try await tools.perform("plan_dish_discoveries", argumentsJSON:
             #"{"chef_level":1,"cookware":"Oven","offset":1}"#)
         XCTAssertTrue(later.contains("No dish ideas on this page."), later)
@@ -415,6 +547,78 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(ideas.map(\.id), ["recipe.3", "recipe.1"])
         XCTAssertTrue(ideas[1].ambiguous)
         XCTAssertNil(ideas[1].entry)
+    }
+
+    func testAmbiguousLegacyNameDoesNotQualifyCookingOnlineOrOffline() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AmbiguousCookingFixture.self]
+        let recipes = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCollection("Tea", category: .dishes, state: .discovered, replacing: nil, in: scope)
+        let first = SavedRecipe(try await recipes.recipe("tea"))
+        _ = try await journal.change(.save, title: "Make Tea", recipe: first, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes)
+        let tools = try await session.catalogue()
+        let offline = #"{"learned_only":true}"#
+        let browse = #"{"browse":true,"chef_level":1,"learned_only":true}"#
+        for arguments in [offline, browse] {
+            let report = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: arguments)
+            XCTAssertTrue(report.contains("No dishes on this page have uncontradicted learned evidence."), report)
+        }
+        let table = try await recipes.dishGuide()
+        let legacy = try await journal.exportPortablePlayer(in: scope, dishGuide: table)
+        XCTAssertTrue(legacy.omitted.contains { $0.contains("Tea") && $0.contains("association is unresolved") })
+        _ = try await journal.recordRecipeBook([.init(uid: "1", server: "fixture", recipeID: "recipe.1",
+            name: "Tea", mark: .learned, observedAt: "2026-01-01T10:00:00Z")], in: scope)
+        for arguments in [offline, browse] {
+            let report = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: arguments)
+            XCTAssertTrue(report.contains("Recipe book: learned"), report)
+        }
+        let plan = try await journal.read(scope)
+        XCTAssertEqual(table.ideas(in: plan, chefLevel: nil, cookware: nil).map(\.id), ["recipe.2"])
+        await session.close()
+    }
+
+    func testNamedGiftOnlyWithholdsMatchingCountWhenPublicNamesAreAvailable() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let packet = Data(#"{"format":"petit-player-v9","exported_at":"2026-01-02T00:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],"home_price_history":[],"collection_entries":[],"play_preferences":{},"home_stock_history":[],"ingredient_counts":[{"uid":"1","server":"fixture","item_id":"forage.77","quantity":2,"observed_at":"2026-01-01T10:00:00Z"},{"uid":"1","server":"fixture","item_id":"forage.78","quantity":3,"observed_at":"2026-01-01T10:00:00Z"}],"neighbor_visits":[{"uid":"1","server":"fixture","name":"Friend","visited_at":"2026-01-01T11:00:00Z","gift":"Berry"}]}"#.utf8)
+        let offline = try await journal.previewPortablePlayer(packet, in: scope)
+        XCTAssertTrue(offline.plan.incoming.ingredientBag.isEmpty)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope, catalogue: guide())
+        XCTAssertEqual(preview.plan.incoming.ingredientBag.map(\.itemID), ["forage.78"])
+        XCTAssertTrue(preview.skipped.contains { $0.contains("forage.77") && $0.contains("Berry") && $0.contains("recount") })
+        XCTAssertFalse(preview.skipped.contains { $0.contains("forage.78") && $0.contains("recount") })
+    }
+
+    func testEqualTimeLockAndDiscoveryRemainConflictingInCookingTools() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let recipes = guide()
+        let table = try await recipes.dishGuide()
+        let date = try XCTUnwrap(PlanetReading.instant("2026-01-01T12:00:00Z"))
+        _ = try await journal.confirmLearnedDishes(table.recipeBookMatches(["Fruit Tart"]), capturedAt: date, in: scope)
+        _ = try await journal.recordRecipeBook([.init(uid: "1", server: "fixture", recipeID: "recipe.9",
+            name: "Fruit Tart", mark: .locked, observedAt: "2026-01-01T13:00:00+01:00")], in: scope)
+        let plan = try await journal.read(scope)
+        let idea = try XCTUnwrap(table.ideas(in: plan, chefLevel: nil, cookware: nil).first { $0.id == "recipe.9" })
+        XCTAssertTrue(idea.status.contains("Conflicting"), idea.status)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureRecipes.self]
+        let neighbors = NeighborGuide(session: URLSession(configuration: config))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await session.catalogue()
+        let general = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"meal_effect":"Sample Joy"}"#)
+        XCTAssertTrue(general.contains("Conflicting recipe book and collection reports"), general)
+        let learned = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"meal_effect":"Sample Joy","learned_only":true}"#)
+        XCTAssertFalse(learned.contains("Fruit Tart"), learned)
+        XCTAssertTrue(learned.contains("No dishes on this page have uncontradicted learned evidence."), learned)
+        let gifts = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"tart-friend","include_cooking":true}"#)
+        XCTAssertTrue(gifts.contains("conflicting reports; check in game"), gifts)
+        let learnedGifts = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"tart-friend","learned_only":true}"#)
+        XCTAssertFalse(learnedGifts.contains("recipe recipe.9"), learnedGifts)
+        await session.close()
     }
 
     func testMealEffectFiltersDiscoveryAndBagWithoutSendingTheQueryToTheCatalogue() async throws {

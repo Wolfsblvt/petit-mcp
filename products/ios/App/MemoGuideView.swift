@@ -6,12 +6,19 @@ struct MemoGuideView: View {
     let scope: PlayGoalScope
     let sample: Bool
     @State private var guide: MemoGuide?
-    @State private var query = ""
+    @State private var query: String
     @State private var neighbor = ""
     @State private var failure: String?
     @State private var attempt = 0
     @State private var draft: MemoGuide.Entry?
     @State private var saved = Set<String>()
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, initialQuery: String = "") {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+        _query = State(initialValue: initialQuery)
+    }
 
     var body: some View {
         List {
@@ -293,9 +300,15 @@ struct GameEventCalendarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
-                Text("Current published deadlines appear first. Check the game for your eligibility and claims.")
-                    .font(.footnote).foregroundStyle(.secondary)
                 if let calendar, let loadedDay {
+                    if calendar.weekDeadlineCount == 0 {
+                        Text("No published deadlines in the next 7 game days.").font(.title3.weight(.semibold))
+                    } else {
+                        let count = calendar.weekDeadlineCount
+                        Text(count == 1 ? "1 published deadline in the next 7 game days."
+                             : "\(count) published deadlines in the next 7 game days.")
+                            .font(.title3.weight(.semibold))
+                    }
                     Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
                     if calendar.events.isEmpty { Text("No published event windows from this date.") }
                     ForEach(calendar.events) { event in
@@ -322,7 +335,7 @@ struct GameEventCalendarView: View {
                     ProgressView("Reading event dates…")
                 }
                 Link("Miracle Parade · Published events", destination: ReferenceTable.source("events"))
-                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone.")
+                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone. Check the game for your eligibility and claims.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: 720, alignment: .leading)

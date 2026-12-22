@@ -14,13 +14,13 @@ public enum PlayPlanFileError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable: "Choose a Planet Journal play-plan file with valid goals and counts."
+        case .unreadable: "Choose a Dear Little Planet play-plan file with valid goals and counts."
         case .wrongPlan(let role):
             role.map { "Open the play plan for planet \($0.uid) on \($0.server) to import this file." }
                 ?? "Open My play plan on the journal home screen to import this device plan."
         case .planChanged: "This plan changed while the file was open. Import the file again to review the current plan."
         case .readingsOnly(let filename):
-            "Saved only \(filename) in Planet Journal. The plan could not be saved. Check free space and export the plan separately."
+            "Saved only \(filename) in this app’s Files folder. The plan could not be saved. Check free space and export the plan separately."
         }
     }
 }
@@ -68,6 +68,10 @@ extension PlayGoalJournal {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               file.format == "petit-play-plan-v1", file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
         guard file.role == scope.role else { throw PlayPlanFileError.wrongPlan(file.role) }
+        guard Set(file.plan.recipeBookEntries.map(\.recipeID)).count == file.plan.recipeBookEntries.count,
+              file.plan.recipeBookEntries.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
+            throw PlayPlanFileError.unreadable
+        }
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
             !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty {
@@ -81,6 +85,8 @@ private extension PlayGoals {
     var hasValidRecords: Bool {
         guard checklist?.valid != false, minutes.map({ (1...1440).contains($0) }) != false,
               Set(goals.map(\.id)).count == goals.count else { return false }
+        guard Set(personalSteps.map(\.id)).count == personalSteps.count,
+              personalSteps.allSatisfy(\.valid) else { return false }
         guard Set(collectionNotes.map(\.id)).count == collectionNotes.count,
               collectionNotes.allSatisfy({ !$0.name.isEmpty && $0.name == $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return false

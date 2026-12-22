@@ -6,7 +6,7 @@
   },
   "source": {
     "repository": "Wolfsblvt/petit-mcp",
-    "commit": "91d8f73f0822610220b71f1b34d780c3fd58fe88",
+    "commit": "ad6259ac9befadcc1dde4a5cbde2c21b30e7edaa",
     "exporter": "brand/source/planet-journal/export.py"
   },
   "assets": [
@@ -49,6 +49,80 @@
               },
               "width": 1024,
               "height": 1024,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "mark.primary",
+      "label": "Sprout",
+      "variants": [
+        {
+          "appearance": "on-light",
+          "colorMode": "full-color",
+          "minimumWidthPx": 29,
+          "qualifiedBackgrounds": [
+            "light"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/mark-primary/qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/mark-primary/on-light.svg",
+                "byteCount": 1842,
+                "sha256": "6640ee849d556ec1899f53f5b17a7eeb4cf7be8a29b3be1ad91773a54456a0c6"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/mark-primary/on-light-2048x1581.png",
+                "byteCount": 1015393,
+                "sha256": "7fe59914970ba63ec8107f15add6e2cbb6c86abd0a2448adf4a48c6dacb3b4e3"
+              },
+              "width": 2048,
+              "height": 1581,
+              "pixelDensity": 1
+            }
+          ]
+        },
+        {
+          "appearance": "on-dark",
+          "colorMode": "full-color",
+          "minimumWidthPx": 29,
+          "qualifiedBackgrounds": [
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "sourcePath": "brand/source/planet-journal/mark-primary/qualification.png"
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/mark-primary/on-dark.svg",
+                "byteCount": 1353,
+                "sha256": "15d1c6744856e28a488f8cfe0241048084758fb1c5632e38a69e60f92f0c4be0"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/mark-primary/on-dark-2048x1581.png",
+                "byteCount": 1014849,
+                "sha256": "06b146fa14570702b481fe5c8ce06f122e096bb27e864b8275843914c6effbc1"
+              },
+              "width": 2048,
+              "height": 1581,
               "pixelDensity": 1
             }
           ]
@@ -384,5 +458,5 @@
       ]
     }
   ],
-  "bundleSha256": "f23c2ccd31282c07ae9e8f113d834158b06b66372a432e9d9a7ed89ab1670a25"
+  "bundleSha256": "8e72400a72f3cbb78b119b30963ff3dae39c3876c22f441a2d0c4392b36b8cbc"
 }

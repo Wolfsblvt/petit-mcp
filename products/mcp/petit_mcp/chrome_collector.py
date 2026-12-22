@@ -29,7 +29,11 @@ from .transfer import ingest_packet, player_packet
 
 HOST = "com.wolfsblvt.petit_planet"
 SOURCE = "HoYoLAB Planet Card"
-READER_END = "\nreturn JSON.stringify(await readDisplayedCard(expectedRole));"
+READER_END = """
+const permitRequest = typeof permissionHandler === "string"
+    ? () => window.webkit.messageHandlers[permissionHandler].postMessage(null)
+    : null;
+return JSON.stringify(await readDisplayedCard(expectedRole, typeof retainedCard === "boolean" && retainedCard, null, Date.now() + 18000, permitRequest));"""
 MAX_MESSAGE = 1024 * 1024
 RELAY_WAIT_SECONDS = 120
 REQUESTS = {b"planet_card\n": "planet_card", b"market\n": "market", b"web_check_in\n": "web_check_in"}

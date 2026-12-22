@@ -1,3 +1,4 @@
+import Combine
 import PlanetCore
 import PlanetTools
 import SwiftUI
@@ -11,6 +12,15 @@ extension Array where Element == HarvestStack {
     }
 }
 
+enum SproutEntry: String, CaseIterable, Identifiable {
+    case device = "On device"
+    case appleCloud = "Private Cloud Compute"
+    case openAI = "OpenAI"
+    case claude = "Claude"
+
+    var id: String { rawValue }
+}
+
 struct PlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
@@ -22,14 +32,25 @@ struct PlanetChat: View {
     var harvest: [HarvestStack]?
     var targetDough: Int?
     var travel = SaleTravel()
+    var entry = SproutEntry.device
+    var focusDraftOnOpen = false
     @State private var showingQuestions = false
     @State private var showingAnswer = false
-    @State private var showingAPI = false
+    @State private var providerSetup: SproutEntry?
+    @State private var openedEntry = false
     @State private var connectedCards: [PlanetReading]?
     @State private var cardStatus: String?
     @Environment(\.scenePhase) private var phase
+    @AppStorage(BackgroundReadings.foregroundCardRevisionKey) private var foregroundCardRevision: String?
 
     private var currentCards: [PlanetReading] { connectedCards ?? cards }
+
+    private func applyConnectedCards(_ readings: [PlanetReading]) {
+        guard connectedCards != readings,
+              (readings.first?.observedAt ?? .distantPast) >= (currentCards.first?.observedAt ?? .distantPast) else { return }
+        if currentCards != readings { cardStatus = "Planet Card updated for this chat." }
+        connectedCards = readings
+    }
 
     private var offlineAnswer: Button<Text> {
         let label: String
@@ -78,14 +99,15 @@ struct PlanetChat: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: currentCards, goals: goals, sample: sample, provider: .device,
-                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue, draft: openingQuestion)
+                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
+                                focusDraftOnOpen: focusDraftOnOpen && entry == .device, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
             #else
             unavailable("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.")
             #endif
-        }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("Ask Sprout").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if !sample {
@@ -102,7 +124,7 @@ struct PlanetChat: View {
                     Spacer()
                 }
                 if !sample { ReadStarmigoButton(title: "Market").accessibilityLabel("Read current Starmigo prices") }
-                Button("API chat") { showingAPI = true }
+                Button("API chat") { providerSetup = .openAI }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -117,21 +139,50 @@ struct PlanetChat: View {
             connectedCards = nil
             cardStatus = nil
         }
-        .task(id: phase == .active ? scope : nil) {
+        .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
+            guard !sample, let update = change.object as? DeviceJournal.CardUpdate, update.scope == scope else { return }
+            applyConnectedCards(update.readings)
+        }
+        .task(id: phase == .active ? BackgroundReadings.ForegroundCheckKey(scope: scope, revision: foregroundCardRevision) : nil) {
             guard phase == .active, !sample else { return }
-            await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards) { event in
+            await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards, allowed: BackgroundReadings.currentVisitPermission()) { event in
                 switch event {
-                case .readings(let readings) where connectedCards != readings:
-                    if connectedCards != nil { cardStatus = "Planet Card updated for this chat." }
-                    connectedCards = readings
+                case .readings(let readings): applyConnectedCards(readings)
                 case .failed where connectedCards != nil:
                     cardStatus = "Couldn’t update the Planet Card. Tap Refresh Planet Card to check."
                 default: break
                 }
             }
         }
-        .sheet(isPresented: $showingAPI) {
-            APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
+        .onAppear {
+            guard !openedEntry else { return }
+            openedEntry = true
+            if entry != .device && !sample { providerSetup = entry }
+        }
+        .sheet(item: $providerSetup) { selected in
+            let sharedCards = currentCards.map(\.withoutProfileNames)
+            switch selected {
+            case .device:
+                EmptyView()
+            case .openAI, .claude:
+                APIChatSetup(scope: scope, cards: sharedCards, goals: goals, sample: sample,
+                             startingWith: selected == .claude ? .claude : .openAI)
+            case .appleCloud:
+                NavigationStack {
+                    Group {
+                        #if canImport(FoundationModels) && compiler(>=6.4)
+                        if #available(iOS 27, *) {
+                            CloudConversation(scope: scope, cards: sharedCards, goals: goals, sample: false)
+                        } else {
+                            Text("Private Cloud Compute needs iOS 27 or later.").padding()
+                        }
+                        #else
+                        Text("Private Cloud Compute is unavailable in this build.").padding()
+                        #endif
+                    }
+                    .toolbar { Button("Done") { providerSetup = nil } }
+                }
+            }
         }
         .sheet(isPresented: $showingAnswer) {
             PlanetQuestions(scope: scope, cards: currentCards, goals: goals, sample: sample, savedGoal: savedGoal, clue: clue, visit: visit,
@@ -841,11 +892,11 @@ private struct CloudConversation: View {
                         Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
                         Toggle("Include this journal", isOn: $includeJournal)
                         if includeJournal {
-                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. Changes you request are saved in the same journal on this phone.")
+                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. Sprout can check your connected Planet Card, the current status of the signed-in HoYoLAB check-in account, and any live prices enabled in Market. Changes you request are saved in the same journal on this phone.")
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }
-                        Text("Return to Planet chat to use the on-device model. Switching back leaves this conversation behind.")
+                        Text("Return to Ask Sprout to use the on-device model. Switching back leaves this conversation behind.")
                     }
                     Section("Apple cloud access") {
                         if let reason = provider.unavailable() {
@@ -878,6 +929,9 @@ private struct ApplePlanetChat: View {
     var offlineAnswer: Button<Text>? = nil
     var savedGoal: PlayGoal?
     var clue: CollectionSearch?
+    var focusDraftOnOpen = false
+    @FocusState private var draftFocused: Bool
+    @State private var openedDraft = false
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var connectionCards: [PlanetReading] = []
@@ -948,6 +1002,7 @@ private struct ApplePlanetChat: View {
                               text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                         .disabled(captureBusy)
+                        .focused($draftFocused)
                         .accessibilityIdentifier("planet-chat-draft")
                     if let response { Button("Stop response") { response.cancel() } }
                     else if canKeepJournalPage {
@@ -985,6 +1040,11 @@ private struct ApplePlanetChat: View {
         }
         #endif
         .task(id: attempt) { await connect() }
+        .onChange(of: catalogue != nil) { _, available in
+            guard available, focusDraftOnOpen, !openedDraft else { return }
+            openedDraft = true
+            draftFocused = true
+        }
         .onDisappear {
             response?.cancel()
             if let connection { Task { await connection.close() } }
@@ -1004,8 +1064,12 @@ private struct ApplePlanetChat: View {
     @MainActor
     private func currentLocalTools() async throws -> (LocalPlanetSession, LocalPlanetSession.Catalogue) {
         var current = guidesOnly ? [] : cards
-        if !guidesOnly, !sample, !provider.isCloud {
-            do { current = try await DeviceJournal.connectedCards.connectedReadings(in: scope) ?? cards }
+        if !guidesOnly, !sample {
+            do {
+                if let connected = try await DeviceJournal.connectedCards.connectedReadings(in: scope) {
+                    current = provider.isCloud ? connected.map(\.withoutProfileNames) : connected
+                }
+            }
             catch { notice = "Couldn’t reload the Card. Your local tools can still use the dated readings from this chat." }
         }
         try Task.checkCancellation()
@@ -1016,10 +1080,15 @@ private struct ApplePlanetChat: View {
             opened = try await LocalPlanetSession.openGuides()
         } else {
             let shop = sample ? try HomeShopReading.bundledSample() : nil
+            let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
+            let cardRefresh = await PlanetCardBrowser.refreshAction(in: scope, includeNames: !provider.isCloud, sample: sample)
             opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals, homeShop: shop,
                                                        samplePrices: sample, checkIn: .device,
                                                        memories: provider.isCloud || sample ? nil : .device,
-                                                       shopJournal: sample ? nil : .appDisplay)
+                                                       shopJournal: sample ? nil : .appDisplay,
+                                                       marketRefresh: marketRefresh,
+                                                       cardRefresh: cardRefresh,
+                                                       checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
         }
         let discovered: LocalPlanetSession.Catalogue
         do {
@@ -1080,7 +1149,7 @@ private struct ApplePlanetChat: View {
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
             Cite sources and dates. Category totals cannot identify missing items. The home shop has no planet ID.
-            Recheck bids before recommending a sale. Earlier buyer codes can go out of date.
+            Recheck bids before recommending a sale. Earlier buyer codes can go out of date. Use refresh_market when current prices matter and refresh_planet_card when the current connected Card matters, when available. If a check fails, identify the saved reading's date and limits.
             For options missing from a specialized tool, discover its full schema and use perform_journal_tool.
             Additional selected operations and their MCP input schemas:
             \(schemas)
@@ -1149,7 +1218,8 @@ private struct ApplePlanetChat: View {
                 }
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.
-                    For a saved recipe find its goal ID first. Only select a change when the player asks to make it.
+                    For a saved recipe find its goal ID first. Only select a player-record change when the player asks to make it.
+                    For a time-sensitive market or planet progress question, select refresh_market or refresh_planet_card when available so the answer can use a newly checked display.
                     \(catalogue.index)
                     """)
                 let screen = guidesOnly ? "Public guides only" : (scope.role == nil ? "Personal play plan" : "Selected planet")

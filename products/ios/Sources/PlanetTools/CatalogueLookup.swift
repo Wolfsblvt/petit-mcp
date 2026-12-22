@@ -34,7 +34,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
-        description: "Find published current and upcoming event deadlines and rewards by the player's explicit in-game date. Current fixed deadlines appear first; until-claimed rewards and eligibility need checking in game. Read original announcements before relying on a deadline.",
+        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Check original notices and in-game eligibility.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
@@ -48,6 +48,7 @@ enum CatalogueLookup {
         }
         let calendar = try await reader.eventCalendar(starting: day, limit: limit)
         var lines = ["Miracle Parade · Published events · \(ReferenceTable.source("events").absoluteString)", "From \(day) · \(calendar.totalMatching) matching events"]
+        lines.append("Published deadlines in the next 7 game days: \(calendar.weekDeadlineCount)")
         for event in calendar.events {
             let status: String
             if event.upcoming(on: day) { status = "Upcoming" }
@@ -80,7 +81,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let vignette = Tool(name: "plan_vignette", title: "Plan a Vignette from the public checklist",
-        description: "Look up a named Vignette in Miracle Parade and compare its published specific items against the open planet's dated counts. Flexible categories, actual setup state and placement eligibility need in-game confirmation. Compare visible screenshot requirements separately when available.",
+        description: "Look up a named Vignette in Miracle Parade and compare its specific items with dated counts from the open journal. Includes public Giftarium prices and conditional Glenn's Goods prices when listed, including in the personal journal before connecting a planet. Confirm flexible categories, placement and open shop offers in game. Use visible screenshot requirements when they differ.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],
                       "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -149,7 +150,7 @@ enum CatalogueLookup {
             guard !sum.overflow else { throw MCPError.invalidParams("The published item count is too large to compare.") }
             targets[ref] = sum.partialValue
         }
-        if !targets.isEmpty, scope.role != nil {
+        if !targets.isEmpty, scope.role != nil || !sample {
             let plan = try await goals.read(scope)
             lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
         }

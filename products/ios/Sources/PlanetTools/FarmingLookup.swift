@@ -89,7 +89,7 @@ enum FarmingLookup {
         let watered = try flag("watered_this_stage")
         let pests = try flag("pests_present")
         let guide = try await FarmingGuide.load(using: reader)
-        let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests)
+        let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests, crop: crop)
         var lines = plan.care + plan.target
         if let crop {
             do {
@@ -103,6 +103,8 @@ enum FarmingLookup {
         }
         if !plan.nextLevel.isEmpty { lines.append("Next unlock · " + plan.nextLevel.joined(separator: " · ")) }
         lines += plan.fertilizers
+        lines += plan.yieldSteps + plan.pestRiskSteps
+        if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { lines.append(FarmingGuide.thresholdCoverage) }
         lines += [FarmingGuide.coverage, FarmingGuide.source.absoluteString]
         return lines.joined(separator: "\n")
     }

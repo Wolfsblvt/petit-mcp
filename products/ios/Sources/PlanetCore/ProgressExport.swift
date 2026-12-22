@@ -49,7 +49,8 @@ extension PlanetReading {
                 "observed_at": Self.exportTimestamp(observedAt), "facts": sections]
     }
 
-    private static func exportTimestamp(_ date: Date) -> String {
+    /// Keep a recorded instant's fractional seconds when writing portable timestamps.
+    public static func exportTimestamp(_ date: Date) -> String {
         let whole = Date(timeIntervalSinceReferenceDate: floor(date.timeIntervalSinceReferenceDate))
         let fraction = date.timeIntervalSince(whole)
         guard fraction != 0 else { return whole.ISO8601Format() }

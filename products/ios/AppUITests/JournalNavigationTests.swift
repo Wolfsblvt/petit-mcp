@@ -2,6 +2,840 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testLegacyOpeningOptOutRemainsVisibleAfterReview() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_LEGACY_OPENING_OFF"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000192", region: "test_region", name: "Legacy choice garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let receipt = app.buttons["kept-card-reading-settings"]
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(receipt.label.contains("Checks in visits and chat"), receipt.label)
+        receipt.tap()
+        let foreground = app.switches["allow-opening-card"]
+        XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(foreground.value as? String, "0")
+        XCTAssertTrue(app.buttons["Pause all foreground Card checks"].exists)
+        changeSwitch(foreground, to: "1")
+        app.buttons["Done"].tap()
+    }
+
+    func testMarketSessionReusesAndRetiresTheProviderDocument() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_MARKET_SESSION"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.staticTexts["Market document reused, failed read preserved the display, reacquisition and clear worked."]
+            .waitForExistence(timeout: 90), app.debugDescription)
+    }
+
+    func testReviewedConnectionsDefaultForegroundChecksAndRetainOptOut() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000193", region: "test_region", name: "Reading choices garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 5)
+        let display: [String: Any] = ["observedAt": Date.now.timeIntervalSinceReferenceDate,
+            "bids": [["itemID":"fixture-wheat", "name":"Fixture wheat", "unitPrice":31]]]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+        func keepCard() {
+            openJournalRow("Open HoYoLAB Planet Card", in: app)
+            app.buttons["Review this card"].tap()
+            openJournalSheetRow("Save to this device", in: app)
+        }
+        keepCard()
+        let receiptSettings = app.buttons["kept-card-reading-settings"]
+        XCTAssertTrue(receiptSettings.waitForExistence(timeout: 12), app.debugDescription)
+        receiptSettings.tap()
+        let foreground = app.switches["allow-opening-card"]
+        let background = app.switches["allow-background-readings"]
+        XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(foreground.value as? String, "1")
+        XCTAssertEqual(background.value as? String, "0")
+        changeSwitch(foreground, to: "0")
+        app.buttons["Done"].tap()
+        openJournalRow("Open saved Planet Card", in: app)
+        openJournalRow("Refresh Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        goBack(in: app)
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Reading refresh settings"].tap()
+        XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(foreground.value as? String, "0")
+        XCTAssertEqual(background.value as? String, "0")
+        changeSwitch(foreground, to: "1")
+        app.buttons["Done"].tap()
+
+        openJournalRow("Market", in: app)
+        func keepShop() {
+            openJournalRow("Open Starmigo shop", in: app)
+            app.buttons["Review crop bids"].tap()
+            openJournalSheetRow("Save this display", in: app)
+        }
+        keepShop()
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(live.value as? String, "1")
+        changeSwitch(live, to: "0")
+        keepShop()
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0")
+        changeSwitch(live, to: "1")
+    }
+
+    func testConnectedCardSessionReusesAndRetiresTheProviderDocument() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000194", region: "test_region", name: "Session Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_CARD_SESSION"] = "1"
+        app.launch()
+        let result = "Card session reused for due, explicit and check-in reads; wrong account refused; failed document reacquired; clear retired it; reviewed reconnect reused."
+        let alert = app.alerts["Planet journal"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 150), app.debugDescription)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label == %@", result)).firstMatch.exists, app.debugDescription)
+    }
+
+    func testConnectedCardRetiresBeforeSecondAuthenticatedRequest() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000196", region: "test_region", name: "Retirement Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_RETIRE_CARD_CHECK"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.staticTexts["Card check retired after one request; saved reading unchanged."].waitForExistence(timeout: 30),
+                      app.debugDescription)
+    }
+
+    func testConnectedCardOwnerCancellationDeniesSecondRequest() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000196", region: "test_region", name: "Cancellation Garden",
+            instant: ISO8601DateFormatter().string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_CANCEL_CARD_CHECK"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.staticTexts["Cancelled Card denied the second GET; saved history intact; later check worked; unrelated check survived."]
+            .waitForExistence(timeout: 30), app.debugDescription)
+    }
+
+    func testIPadCountBatchKeepsReceiptAndUndoDuringRoomNavigation() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportCountBatch"]
+        app.launch()
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 15), app.debugDescription)
+        journal.tap()
+        let add = app.buttons["Add screenshots to this journal"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 15), app.debugDescription)
+        add.tap()
+        let batch = app.buttons["Use sample count batch"]
+        XCTAssertTrue(batch.waitForExistence(timeout: 10), app.debugDescription)
+        let today = app.buttons["Today"].firstMatch
+        batch.tap()
+        XCTAssertFalse(app.buttons["close-screenshot-import"].isEnabled, app.debugDescription)
+        today.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(journal.isSelected, app.debugDescription)
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(journal.isSelected, app.debugDescription)
+        XCTAssertFalse(today.isEnabled, app.debugDescription)
+        let first = app.buttons["batch-picture-0"]
+        let second = app.buttons["batch-picture-1"]
+        let committed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            first.exists && second.exists && first.isEnabled && second.isEnabled &&
+                first.label.contains("Updated 1") && second.label.contains("Updated 1")
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [committed], timeout: 45), .completed, app.debugDescription)
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(journal.isSelected, app.debugDescription)
+        XCTAssertTrue(first.exists && second.exists)
+        first.tap()
+        let undo = app.buttons["Undo automatic counts"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 12), app.debugDescription)
+        for _ in 0..<4 where !undo.isHittable { app.swipeUp() }
+        let undoReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in undo.isEnabled && undo.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [undoReady], timeout: 12), .completed, app.debugDescription)
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Automatic counts undone."].waitForExistence(timeout: 12), app.debugDescription)
+        let back = app.buttons["Back to batch"]
+        for _ in 0..<5 where !back.isHittable { app.swipeUp() }
+        XCTAssertTrue(back.isHittable, app.debugDescription)
+        back.tap()
+        XCTAssertTrue(second.label.contains("Updated 1"), second.label)
+        second.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !undo.isHittable { app.swipeUp() }
+        let secondUndoReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in undo.isEnabled && undo.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [secondUndoReady], timeout: 12), .completed, app.debugDescription)
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Automatic counts undone."].waitForExistence(timeout: 12), app.debugDescription)
+        for _ in 0..<5 where !back.isHittable { app.swipeUp() }
+        XCTAssertTrue(back.isHittable, app.debugDescription)
+        back.tap()
+        closeScreenshotImport(in: app)
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(today.isSelected, app.debugDescription)
+    }
+    func testIPadKeyboardOpensOrbitRoomsAndSprout() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+
+        let planet = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        for (key, title) in [("2", "Journal"), ("3", "Market"), ("4", "Almanac"), ("1", "Today")] {
+            let room = app.buttons[title].firstMatch
+            XCTAssertTrue(room.waitForExistence(timeout: 5), app.debugDescription)
+            app.typeKey(key, modifierFlags: .command)
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in room.isSelected }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed, app.debugDescription)
+            XCTAssertTrue(planet.exists)
+        }
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testIPadReadingStatusOpensBesideOrbit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+        let planet = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        let readings = app.buttons["orbit-reading-status"]
+        XCTAssertTrue(readings.waitForExistence(timeout: 10), app.debugDescription)
+        readings.tap()
+        let status = app.navigationBars["Reading status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertLessThan(status.frame.width, app.windows.firstMatch.frame.width, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Starmigo market"].exists, app.debugDescription)
+        let popover = XCTAttachment(screenshot: app.screenshot())
+        popover.name = "Reading status under the iPad greeting"
+        popover.lifetime = .keepAlways
+        add(popover)
+        app.buttons["close-orbit-reading-status"].tap()
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(readings.isHittable, app.debugDescription)
+    }
+
+    func testYourPlanetOpensCopiesAndSproutWithoutConnecting() throws {
+        continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+
+        XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            let window = app.windows.firstMatch
+            let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.frame.width > window.frame.height
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
+        }
+        app.buttons["Connection"].tap()
+        app.buttons["open-planet-overview"].tap()
+
+        let copies = app.descendants(matching: .any)["planet-overview-copies"].firstMatch
+        let sprout = app.descendants(matching: .any)["planet-overview-sprout"].firstMatch
+        XCTAssertTrue(copies.waitForExistence(timeout: 10), app.debugDescription)
+        let overview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        overview.name = "Your planet and its local data routes"
+        overview.lifetime = .keepAlways
+        add(overview)
+        copies.tap()
+        XCTAssertTrue(app.buttons["Import progress readings"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Device plan copies"].exists, app.debugDescription)
+
+        if !sprout.isHittable { goBack(in: app) }
+        XCTAssertTrue(sprout.waitForExistence(timeout: 10), app.debugDescription)
+        sprout.tap()
+        let provider = app.descendants(matching: .any)["planet-overview-provider"].firstMatch
+        XCTAssertTrue(provider.waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertLessThan(sprout.frame.midX, provider.frame.midX)
+            XCTAssertTrue(app.buttons["Close Your planet"].exists)
+        } else {
+            goBack(in: app)
+        }
+        let status = app.descendants(matching: .any)["planet-overview-reading-status"].firstMatch
+        let overviewMenu = app.collectionViews.containing(.any, identifier: "planet-overview-sprout").firstMatch
+        for _ in 0..<4 where !status.isHittable { overviewMenu.swipeUp() }
+        XCTAssertTrue(status.isHittable, app.debugDescription)
+        status.tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testIPadPlanetCardStaysBesideItsReading() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000099", region: "test_region", name: "Evening Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+        let window = app.windows.firstMatch
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.frame.width > window.frame.height
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
+
+        let guide = app.staticTexts["What stays here"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 10), app.debugDescription)
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "First evening beside Orbit on iPad"
+        opening.lifetime = .keepAlways
+        add(opening)
+        app.buttons["Plan on this device"].tap()
+        XCTAssertTrue(app.textFields["Minutes for this visit"].waitForExistence(timeout: 10), app.debugDescription)
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        let finding = app.staticTexts["Finding your planet"]
+        let source = app.staticTexts["Sample Planet Card"]
+        XCTAssertTrue(finding.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(source.exists)
+        app.buttons["Review this card"].tap()
+        let preview = app.staticTexts["Evening Garden"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(source.exists)
+        XCTAssertLessThan(source.frame.midX, preview.frame.midX)
+        XCTAssertTrue(finding.exists)
+        let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        spread.name = "Planet Card beside its reading on iPad"
+        spread.lifetime = .keepAlways
+        add(spread)
+
+        app.buttons["Save to this device"].tap()
+        let heading = app.staticTexts["orbit-planet-name"]
+        expectation(for: NSPredicate(format: "label == %@", "Dear Evening Garden,"), evaluatedWith: heading)
+        waitForExpectations(timeout: 20)
+        XCTAssertFalse(source.exists)
+    }
+
+    func testFirstOrbitOffersConnectionSampleAndAnOfflinePage() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000098", region: "test_region", name: "Evening Landing",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+
+        let heading = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 10), app.debugDescription)
+        let find = app.buttons["Open HoYoLAB Planet Card"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(heading.label, "Dear little planet,")
+        XCTAssertEqual(find.label, "Find my planet")
+        XCTAssertTrue(app.staticTexts["Which little world is yours?"].isHittable)
+        for button in [find, app.buttons["Explore a sample planet"].firstMatch, app.buttons["Write a page"].firstMatch] {
+            XCTAssertTrue(button.isHittable, app.debugDescription)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.label)
+        }
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "First evening on Orbit"
+        opening.lifetime = .keepAlways
+        add(opening)
+
+        openJournalRow("Write a page", in: app)
+        XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Personal journal"].exists)
+        app.buttons["Close"].tap()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Try a 15-minute visit"].exists, app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        let read = app.buttons["Review this card"]
+        XCTAssertTrue(read.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Sample Planet Card"].exists)
+        read.tap()
+        let keep = app.buttons["Save to this device"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Evening Landing"].exists)
+        let review = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        review.name = "First evening Planet Card review"
+        review.lifetime = .keepAlways
+        add(review)
+
+        app.buttons["Back to card"].tap()
+        XCTAssertTrue(read.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close"].tap()
+        XCTAssertEqual(heading.label, "Dear little planet,")
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        read.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10), app.debugDescription)
+        keep.tap()
+        expectation(for: NSPredicate(format: "label == %@", "Dear Evening Landing,"), evaluatedWith: heading)
+        waitForExpectations(timeout: 20)
+    }
+
+    func testIPadTodayKeepsReadingsBesideTheVisit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000097", region: "test_region", name: "Reading Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+        let window = app.windows.firstMatch
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.frame.width > window.frame.height
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let heading = app.staticTexts["orbit-planet-name"]
+        expectation(for: NSPredicate(format: "label == %@", "Dear Reading Garden,"), evaluatedWith: heading)
+        waitForExpectations(timeout: 20)
+        let cue = app.buttons["Open Today"]
+        XCTAssertTrue(cue.waitForExistence(timeout: 10), app.debugDescription)
+        cue.tap()
+        let minutes = app.textFields["Minutes for this visit"]
+        let reading = app.buttons["Refresh Planet Card"].firstMatch
+        XCTAssertTrue(minutes.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(reading.waitForExistence(timeout: 10), app.debugDescription)
+        let plan = app.buttons["first-move-plan-picker"]
+        XCTAssertTrue(plan.isHittable, app.debugDescription)
+        plan.tap()
+        let namedPlan = app.buttons["Reading Garden · Planet 100000097 · test_region · Planet Card"]
+        XCTAssertTrue(namedPlan.waitForExistence(timeout: 8), app.debugDescription)
+        namedPlan.tap()
+        XCTAssertLessThan(minutes.frame.midX, reading.frame.midX)
+        let market = app.buttons["Read current Starmigo prices"].firstMatch
+        let backpack = app.buttons["Add a backpack screenshot"].firstMatch
+        XCTAssertTrue(market.exists, app.debugDescription)
+        XCTAssertTrue(backpack.exists, app.debugDescription)
+        XCTAssertLessThan(minutes.frame.midX, backpack.frame.midX)
+        XCTAssertEqual(app.navigationBars.buttons.matching(identifier: "Add screenshots").count, 1)
+        XCTAssertTrue(app.staticTexts["today-collection-action"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.staticTexts["today-collection-count"].label, "1 of 8 discoveries")
+        XCTAssertTrue(app.staticTexts["today-collection-source"].label.contains("HoYoLAB Planet Card"))
+        let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        spread.name = "Today visit and reading on iPad"
+        spread.lifetime = .keepAlways
+        add(spread)
+        backpack.tap()
+        XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars["Add screenshots"].buttons["Close"].tap()
+        XCTAssertTrue(backpack.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testHomeOpensSproutAndKeepsTheOfflineAnswerAvailable() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Open my journal"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].exists, app.debugDescription)
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        opening.name = "Orbit opening"
+        opening.lifetime = .keepAlways
+        add(opening)
+        openJournalRow("Ask Sprout", in: app)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+        if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
+        XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPullPlanetDownOpensSproutAndReturnsToOrbit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000091", region: "test_region", name: "Sprout Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let greeting = app.staticTexts["orbit-planet-name"]
+        expectation(for: NSPredicate(format: "label == %@", "Dear Sprout Garden,"), evaluatedWith: greeting)
+        waitForExpectations(timeout: 15)
+        let illustration = app.descendants(matching: .any)["orbit-planet-illustration"].firstMatch
+        XCTAssertTrue(illustration.waitForExistence(timeout: 10), app.debugDescription)
+        let planet = illustration.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        planet.press(forDuration: 0.05, thenDragTo: planet.withOffset(CGVector(dx: 0, dy: 125)))
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10), app.debugDescription)
+
+        goBack(in: app)
+        XCTAssertTrue(greeting.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Ask Sprout"].exists)
+    }
+
+    func testPullOpeningCardUpOpensTodayAndKeepsTheTodayButton() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launch()
+
+        let today = app.buttons["Today"].firstMatch
+        let opening = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(today.isHittable, "Today should be reachable before scrolling Orbit")
+        XCTAssertTrue(app.buttons["Ask Sprout"].isHittable, "Sprout should be reachable alongside the rooms")
+        let cover = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        cover.name = "Orbit before opening Today"
+        cover.lifetime = .keepAlways
+        add(cover)
+        let invitation = app.staticTexts["Which little world is yours?"]
+        XCTAssertTrue(invitation.isHittable, app.debugDescription)
+        let start = invitation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -116)))
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+
+        let sources = app.descendants(matching: .any)["compact-visit-sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertGreaterThan(sources.frame.midY, budget.frame.midY)
+        let quickTimes = app.buttons["Quick visit times"]
+        XCTAssertTrue(quickTimes.waitForExistence(timeout: 10), app.debugDescription)
+        quickTimes.tap()
+        app.buttons["5 minutes"].tap()
+        let selectedBudget = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5"), object: budget)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedBudget], timeout: 10), .completed, app.debugDescription)
+        let readingStatus = app.buttons["today-reading-status"]
+        XCTAssertTrue(readingStatus.isHittable, app.debugDescription)
+        readingStatus.tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "5")
+        let orbit = app.buttons["Return to Orbit"]
+        XCTAssertTrue(orbit.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertLessThan(orbit.frame.maxX, app.frame.midX, app.debugDescription)
+        let dock = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        dock.name = "Planet docked above Today"
+        dock.lifetime = .keepAlways
+        add(dock)
+        orbit.tap()
+        XCTAssertTrue(opening.waitForExistence(timeout: 10), app.debugDescription)
+        today.tap()
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+
+        let grip = orbit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: app.frame.midX - orbit.frame.midX, dy: 0))
+        grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 116)))
+        XCTAssertTrue(opening.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPhoneBookSlidesBetweenRoomsWithoutReturningToOrbit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launch()
+
+        let today = app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 10), app.debugDescription)
+        today.tap()
+        let dock = app.buttons["Return to Orbit"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.textFields["Minutes for this visit"].waitForExistence(timeout: 10), app.debugDescription)
+        let plan = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        plan.name = "Phone book - Today"
+        plan.lifetime = .keepAlways
+        add(plan)
+
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.83, dy: 0.58))
+        let finish = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.58))
+        start.press(forDuration: 0.05, thenDragTo: finish)
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(dock.isHittable, app.debugDescription)
+        XCTAssertTrue(app.buttons["Open my journal"].firstMatch.isSelected, app.debugDescription)
+        let journalBar = app.navigationBars["My journal"]
+        XCTAssertTrue(journalBar.buttons["Add screenshots to this journal"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(journalBar.buttons["Add screenshots"].exists, app.debugDescription)
+        let search = app.searchFields["Search page words and places"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertLessThan(search.frame.midY, today.frame.midY, "Search should sit above the room dock")
+        let journal = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        journal.name = "Phone book - Journal"
+        journal.lifetime = .keepAlways
+        add(journal)
+
+        app.buttons["Market"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Almanac"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+        openAlmanacGuide("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+        dock.tap()
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPhoneKeepsTheSelectedRoomAcrossWidthChanges() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .portrait
+        defer { device.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launch()
+        let window = app.windows.firstMatch
+        XCTAssertLessThan(window.frame.width, 600)
+        openJournalRow("Market", in: app)
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+
+        device.orientation = .landscapeLeft
+        let wide = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in window.frame.width >= 600 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [wide], timeout: 12), .completed, app.debugDescription)
+        let almanac = app.buttons["Almanac"].firstMatch
+        XCTAssertTrue(almanac.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].firstMatch.isSelected, app.debugDescription)
+        almanac.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+
+        device.orientation = .portrait
+        let narrow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in window.frame.width < 600 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [narrow], timeout: 12), .completed, app.debugDescription)
+        XCTAssertTrue(app.buttons["Return to Orbit"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
+    }
+
+    #if JOURNAL_DUO_HINGE && targetEnvironment(simulator)
+    @MainActor
+    func testDuoKeepsTheSelectedRoomAcrossHinge() throws {
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
+        device.orientation = .portrait
+        hinge.angle = 0
+        defer { hinge.angle = 0 }
+
+        let app = XCUIApplication()
+        app.launch()
+        let window = app.windows.firstMatch
+        func expectBookWidth(wide: Bool) {
+            let resized = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.exists && (window.frame.width >= 600) == wide
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 15), .completed, app.debugDescription)
+        }
+
+        expectBookWidth(wide: false)
+        openJournalRow("Market", in: app)
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+
+        hinge.angle = .pi
+        expectBookWidth(wide: true)
+        let almanac = app.buttons["Almanac"].firstMatch
+        XCTAssertTrue(almanac.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Market"].firstMatch.isSelected, app.debugDescription)
+        almanac.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+
+        hinge.angle = 0
+        expectBookWidth(wide: false)
+        XCTAssertTrue(app.buttons["Return to Orbit"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
+    }
+
+    @MainActor
+    func testDuoKeepsAnOpenScreenshotDraftAcrossHinge() throws {
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
+        device.orientation = .portrait
+        hinge.angle = .pi
+        defer { hinge.angle = 0 }
+
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        let window = app.windows.firstMatch
+        let open = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && window.frame.width >= 600
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 15), .completed, app.debugDescription)
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        journal.tap()
+        let addScreenshot = app.buttons["Add screenshots to this journal"]
+        XCTAssertTrue(addScreenshot.waitForExistence(timeout: 10), app.debugDescription)
+        addScreenshot.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        sample.tap()
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        let words = "From the inner screen"
+        input.tap()
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12), app.debugDescription)
+
+        hinge.angle = 0
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && window.frame.width < 600
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, app.debugDescription)
+        XCTAssertTrue(input.waitForExistence(timeout: 10), "The review should remain open on the outer screen. " + app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+
+        hinge.angle = .pi
+        let reopened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && window.frame.width >= 600
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [reopened], timeout: 15), .completed, app.debugDescription)
+        XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+        closeScreenshotImport(in: app)
+    }
+    #endif
+
+    func testOrbitOpensEachPrimaryRoomIndependently() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launch()
+        try XCTSkipUnless(app.windows.firstMatch.frame.width < 600, "This journey exercises the compact Orbit.")
+        let destinations = [
+            ("Today", app.textFields["Minutes for this visit"]),
+            ("Open my journal", app.buttons["Write a page"].firstMatch),
+            ("Market", app.navigationBars["Home crop bids"]),
+            ("Almanac", app.collectionViews["phone-almanac"])
+        ]
+        for (button, destination) in destinations {
+            XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
+            openJournalRow(button, in: app)
+            XCTAssertTrue(destination.waitForExistence(timeout: 10), app.debugDescription)
+            let dock = app.buttons["Return to Orbit"]
+            XCTAssertTrue(dock.isHittable, app.debugDescription)
+            dock.tap()
+        }
+    }
+
+    func testOrbitAlmanacOpensTheNativeRecipeGuide() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    private func openAlmanacGuide(_ name: String, in app: XCUIApplication) {
+        let phoneAlmanac = app.collectionViews["phone-almanac"]
+        // The wider book keeps its guide links in the main list.
+        if UIDevice.current.userInterfaceIdiom == .phone,
+           phoneAlmanac.waitForExistence(timeout: 5) {
+            let guide = phoneAlmanac.buttons[name]
+            XCTAssertTrue(guide.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(guide.isHittable, app.debugDescription)
+            guide.tap()
+        } else {
+            openJournalRow(name, in: app)
+        }
+    }
+
+    func testWideOrbitKeepsPlanetVisibleAcrossRooms() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        try XCTSkipUnless(app.windows.firstMatch.frame.width >= 600, "Run on an iPad or an open Duo to keep the planet beside the book.")
+        let planet = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        for room in ["Today", "Journal", "Market", "Almanac"] {
+            let tab = app.buttons[room].firstMatch
+            XCTAssertTrue(tab.isHittable, app.debugDescription)
+            tab.tap()
+            XCTAssertTrue(tab.isSelected, app.debugDescription)
+            XCTAssertTrue(planet.isHittable, app.debugDescription)
+        }
+        app.buttons["Today"].firstMatch.tap()
+        let ask = app.buttons["Ask Sprout"].firstMatch
+        XCTAssertTrue(ask.isHittable, app.debugDescription)
+        if app.frame.height > app.frame.width {
+            XCTAssertLessThan(ask.frame.maxY, app.buttons["Today"].firstMatch.frame.minY, app.debugDescription)
+        }
+        let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        spread.name = "Orbit and Today side by side"
+        spread.lifetime = .keepAlways
+        add(spread)
+    }
+
     func testOpenPublicUsesFromARecordedCrop() {
         executionTimeAllowance = 420
         continueAfterFailure = false
@@ -113,9 +947,17 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         let writeAlong = app.switches["Write along"].firstMatch
-        let restoreWriteAlong = writeAlong.exists && writeAlong.value as? String == "1"
-        if restoreWriteAlong { changeSwitch(writeAlong, to: "0") }
-        let add = app.buttons["Add screenshots"].firstMatch
+        var restoreWriteAlong = false
+        if #available(iOS 27, *) {
+            let settings = openJournalSettings(in: app)
+            let loaded = NSPredicate { _, _ in writeAlong.exists && writeAlong.isEnabled }
+            expectation(for: loaded, evaluatedWith: writeAlong)
+            waitForExpectations(timeout: 10)
+            restoreWriteAlong = writeAlong.value as? String == "1"
+            if restoreWriteAlong { changeSwitch(writeAlong, to: "0") }
+            settings.buttons["Done"].tap()
+        }
+        let add = app.buttons["Add screenshots to this journal"].firstMatch
         guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
         add.tap()
         openJournalSheetRow("Use sample moment batch", in: app)
@@ -139,7 +981,66 @@ final class JournalNavigationTests: XCTestCase {
             openJournalSheetRow("Back to batch", in: app)
         }
         closeScreenshotImport(in: app)
-        if restoreWriteAlong { changeSwitch(writeAlong, to: "1") }
+        if restoreWriteAlong {
+            let settings = openJournalSettings(in: app)
+            XCTAssertTrue(app.staticTexts["Sprout only saves when you ask."].waitForExistence(timeout: 10))
+            changeSwitch(writeAlong, to: "1")
+            settings.buttons["Done"].tap()
+        }
+    }
+
+    func testMakingAnOutingPagePrivateRequiresStartingTheReplacement() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Write a page", in: app)
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8), app.debugDescription)
+        words.tap()
+        words.typeText("I can see the sunset from this bench.")
+        openJournalSheetRow("Save page", in: app)
+
+        let place = "Sunset bench " + String(UUID().uuidString.prefix(6))
+        let field = app.textFields["journal-page-place"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        field.tap()
+        field.typeText(place)
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Take me somewhere", in: app)
+        let journal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Journal")).firstMatch
+        if journal.exists {
+            journal.tap()
+            app.buttons["My journal"].tap()
+        }
+        func tapOuting(_ label: String) {
+            XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+            openJournalSheetRow(label, in: app)
+        }
+        tapOuting("Give me a hint")
+        tapOuting("Show the outing")
+        let destination = app.staticTexts["Go back to \(place) and stop for a look."]
+        XCTAssertTrue(destination.waitForExistence(timeout: 8), app.debugDescription)
+        tapOuting("Start this outing")
+        let started = app.staticTexts["Outing started · 15 min"]
+        XCTAssertTrue(started.waitForExistence(timeout: 8), app.debugDescription)
+        tapOuting("Open the journal page")
+        let keepPrivate = app.switches.matching(NSPredicate(format: "label IN %@",
+                                                          ["Keep just for me", "Just for you"])).firstMatch
+        for _ in 0..<5 where !keepPrivate.isHittable { app.swipeUp() }
+        XCTAssertTrue(keepPrivate.isHittable, app.debugDescription)
+        XCTAssertEqual(keepPrivate.value as? String, "0", app.debugDescription)
+        changeSwitch(keepPrivate, to: "1")
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(app.buttons["Start this outing"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(started.exists)
+        XCTAssertFalse(app.buttons["Keep a memory"].exists)
+        XCTAssertFalse(destination.exists)
     }
 
     func testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture() {
@@ -147,7 +1048,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Add screenshots to this journal"].firstMatch.tap()
         let batch = app.buttons["Use sample batch"]
         guard batch.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         batch.tap()
@@ -183,11 +1084,12 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testAddScreenshotAndUndoPageWithoutLeavingJournal() {
-        let app = XCUIApplication()
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        let add = app.buttons["Add screenshots"].firstMatch
+        let add = app.buttons["Add screenshots to this journal"]
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
         let sample = app.buttons["Use sample screenshot"]
@@ -202,17 +1104,37 @@ final class JournalNavigationTests: XCTestCase {
         if !undo.isHittable { app.swipeDown() }
         undo.tap()
         XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["Close"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Write a page"].waitForExistence(timeout: 8))
+        let note = "Kept from the screenshot importer"
+        let words = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        for _ in 0..<4 where !words.isHittable { app.swipeUp() }
+        XCTAssertTrue(words.isHittable, app.debugDescription)
+        words.tap()
+        words.typeText(note)
+        XCTAssertEqual(words.value as? String, note, app.debugDescription)
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Me · " + note].exists, app.debugDescription)
+        closeScreenshotImport(in: app)
+        XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testSavingAnInventoryReferenceKeepsCropReviewAvailable() {
         continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
         let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
-        openJournalRow("Open my journal", in: app)
-        let add = app.buttons["Add screenshots"].firstMatch
+        if isPad {
+            let journal = app.buttons["Journal"].firstMatch
+            XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+            journal.tap()
+        } else {
+            openJournalRow("Open my journal", in: app)
+        }
+        let add = app.buttons["Add screenshots to this journal"].firstMatch
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         add.tap()
         app.buttons["Use sample screenshot"].tap()
@@ -230,7 +1152,51 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         save.tap()
         XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(review.exists, app.debugDescription)
+        for _ in 0..<4 where !review.isHittable { app.swipeUp() }
+        XCTAssertTrue(review.isHittable, app.debugDescription)
+        review.tap()
+        if isPad {
+            let heading = app.staticTexts["Crop screenshot"]
+            let back = app.buttons["back-to-screenshot-review"]
+            XCTAssertTrue(heading.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
+            XCTAssertLessThan(app.staticTexts["orbit-planet-name"].frame.midX, heading.frame.minX)
+            XCTAssertTrue(app.buttons["Add a crop grade"].waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(back.isHittable, app.debugDescription)
+            back.tap()
+        } else {
+            XCTAssertTrue(app.navigationBars["Crop screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+            goBack(in: app)
+        }
+        XCTAssertTrue(app.buttons["Review journal page"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testManuallyClassifiedSettingsScreenshotStartsPrivate() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Add screenshots to this journal", in: app)
+        openJournalSheetRow("Use sample screenshot", in: app)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        subject.tap()
+        app.buttons["Settings"].tap()
+
+        let privacy = app.switches["Just for you"].firstMatch
+        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        XCTAssertEqual(privacy.value as? String, "1")
+        changeSwitch(privacy, to: "0")
+        changeSwitch(privacy, to: "1")
+        openJournalSheetRow("save-screenshot", in: app)
+        guard app.buttons["Review journal page"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalSheetRow("Review journal page", in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        XCTAssertEqual(privacy.value as? String, "1")
     }
 
     func testPlanFromSavedQuestScreenshotWithoutReopeningJournalPage() {
@@ -239,18 +1205,23 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Add screenshots to this journal", in: app)
         openJournalSheetRow("Use sample screenshot", in: app)
         let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         subject.tap()
         app.buttons["Quest"].tap()
+        let note = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        for _ in 0..<4 where !note.isHittable { app.swipeUp() }
+        guard note.isHittable else { return XCTFail(app.debugDescription) }
+        note.tap()
+        note.typeText("Bring shells to the dock")
         openJournalSheetRow("save-screenshot", in: app)
         XCTAssertTrue(app.buttons["Plan from this page"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Plan from this page", in: app)
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(title.value as? String, "Quest · Screenshot")
+        XCTAssertEqual(title.value as? String, "Bring shells to the dock")
         app.buttons["Save"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["page-goal-saved"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Review journal page"].exists)
@@ -262,7 +1233,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalSheetRow("Add screenshots", in: app)
+        openJournalSheetRow("Add screenshots to this journal", in: app)
         openJournalSheetRow("Use sample screenshot", in: app)
         let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
@@ -310,23 +1281,141 @@ final class JournalNavigationTests: XCTestCase {
         let app = screenshotJournalApp()
         app.launchArguments += ["-ImportRecipeBook"]
         app.launch()
-        openJournalRow("Open my journal", in: app)
-        openJournalSheetRow("Add screenshots", in: app)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let journal = app.buttons["Journal"].firstMatch
+            guard journal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            journal.tap()
+        } else {
+            openJournalRow("Open my journal", in: app)
+        }
+        openJournalSheetRow("Add screenshots to this journal", in: app)
         openJournalSheetRow("Use sample cooking book", in: app)
         let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
         guard subject.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(subject.label.contains("Cooking book"), app.debugDescription)
         openJournalSheetRow("save-screenshot", in: app)
-        openJournalSheetRow("Review learned recipes", in: app)
-        let loaf = app.segmentedControls["recipe-mark-sample.loaf"]
+        openJournalSheetRow("Review recipe book", in: app)
+        let loaf = app.segmentedControls["recipe-mark-recipe.900001"]
         guard loaf.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
-        let crackers = app.segmentedControls["recipe-mark-sample.crackers"]
+        let crackers = app.segmentedControls["recipe-mark-recipe.900002"]
         for _ in 0..<4 where !crackers.isHittable { app.swipeUp() }
         crackers.buttons["Locked"].tap()
         for _ in 0..<4 where !loaf.isHittable { app.swipeDown() }
         loaf.buttons["Learned"].tap()
-        openJournalSheetRow("Save learned recipes", in: app)
-        XCTAssertTrue(app.staticTexts["Learned recipes saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+        let date = app.switches["I confirm this observation date"].firstMatch
+        let save = app.buttons["Save recipe book marks"].firstMatch
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        if !save.isEnabled {
+            for _ in 0..<3 where !date.isHittable { app.swipeDown() }
+            guard date.isHittable else { return XCTFail(app.debugDescription) }
+            if date.value as? String != "1" { changeSwitch(date, to: "1") }
+        }
+        XCTAssertTrue(save.isEnabled, app.debugDescription)
+        openJournalSheetRow("Save recipe book marks", in: app)
+        XCTAssertTrue(app.staticTexts["Recipe book observations saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPreviewPartialPlayerExportFromPlanetPlan() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        openJournalRow("My collection notes", in: app)
+        app.buttons["Add entry"].tap()
+        let entry = app.textFields["Entry name"]
+        guard entry.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        entry.tap()
+        entry.typeText("Sample moth")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["collection-wanted-creatures/sample moth"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Transfer play plan", in: app)
+        openJournalRow("Preview portable player export", in: app)
+        XCTAssertTrue(app.staticTexts["1 collection note"].waitForExistence(timeout: 10), app.debugDescription)
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "original pictures remain in their native stores")).firstMatch
+        for _ in 0..<4 where !remainder.exists { app.swipeUp() }
+        XCTAssertTrue(remainder.exists, app.debugDescription)
+        openJournalRow("Cancel export", in: app)
+        for _ in 0..<4 where !app.buttons["Export this plan to Files"].exists { app.swipeDown() }
+        XCTAssertTrue(app.buttons["Export this plan to Files"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testImportV22PlayerRecordsAndExportPartialFile() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = XCUIApplication()
+        let id = UUID()
+        app.launchEnvironment["JOURNAL_TEST_V22_ID"] = id.uuidString
+        app.launchEnvironment["JOURNAL_TEST_V22_PLAYER"] = """
+            {"format":"petit-player-v22","exported_at":"2026-01-02T03:04:05Z",
+             "observations":[],"markets":{},"goals":[],"crop_watches":[],
+             "ingredient_counts":[{"uid":"1","server":"fixture","item_id":"forage.10","quantity":3,"observed_at":"2026-01-02T00:00:00Z"}],
+             "collection_entries":[{"uid":"1","server":"fixture","entry_id":"critter.1","name":"Portable moth","state":"wanted","category":"creatures","note":"","observed_at":"2026-01-02T00:00:00Z"}],
+             "play_preferences":{},"home_price_history":[],"home_stock_history":[],
+             "neighbor_visits":[{"uid":"1","server":"fixture","name":"Sample Friend","visited_at":"2026-01-02T00:00:00Z","gift":null,"note":""}],
+             "journal_pages":[{"scope":"fixture/1","id":"00000000-0000-4000-8000-000000000023",
+                "request_hash":"c8346c1dbf5d72801e526ce0f08d0f3ad0a7c5acc55c4963961b938db8a7e6ea",
+                "recorded_at":"2026-01-02T03:04:05Z","happened_at":null,"title":"Kept garden","player_text":"Archive only","agent_note":"",
+                "image":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                "image_sha256":"431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+                "correction":null,"corrected_at":null,"recall":true}],
+             "saved_task_boards":[],"recipe_book_entries":[{"uid":"1","server":"fixture","recipe_id":"recipe.900001","name":"Sample Garden Loaf","mark":"learned","observed_at":"2026-01-02T00:00:00Z"}],
+             "museum_donations":[],
+             "journal_taken_back":[{"scope":"fixture/1","id":"00000000-0000-4000-8000-000000000022"},
+                {"scope":"personal","id":"00000000-0000-4000-8000-000000000022"}]}
+            """
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        openJournalRow("Transfer play plan", in: app)
+        openJournalRow("Import player records from Files", in: app)
+        openJournalSheetRow("Synthetic v22 player \(id.uuidString).json", in: app)
+        let recipe = app.staticTexts["Recipe book · Sample Garden Loaf · learned"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 12), app.debugDescription)
+        let archive = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Journal archive · 1 page stays")).firstMatch
+        for _ in 0..<4 where !archive.isHittable { app.swipeUp() }
+        XCTAssertTrue(archive.isHittable, app.debugDescription)
+        let takeBack = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Journal take-back · fixture/1 · 00000000-0000-4000-8000-000000000022")).firstMatch
+        for _ in 0..<4 where !takeBack.isHittable { app.swipeUp() }
+        XCTAssertTrue(takeBack.isHittable, app.debugDescription)
+        let retained = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Keep the original journal archive")).firstMatch
+        for _ in 0..<4 where !retained.isHittable { app.swipeUp() }
+        XCTAssertTrue(retained.isHittable, app.debugDescription)
+        openJournalRow("Import listed records", in: app)
+        let receipt = app.staticTexts["plan-file-feedback"]
+        for _ in 0..<4 where !receipt.exists { app.swipeDown() }
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(receipt.label.contains("Player records imported"), receipt.label)
+        openJournalRow("Preview portable player export", in: app)
+        XCTAssertTrue(app.staticTexts["1 recipe mark"].waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["1 collection note"].exists, app.debugDescription)
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "journal take-back decisions are outside this partial export")).firstMatch
+        for _ in 0..<4 where !remainder.isHittable { app.swipeUp() }
+        XCTAssertTrue(remainder.isHittable, app.debugDescription)
+        openJournalRow("Export listed player records", in: app)
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+        // Files may start at On My iPhone rather than the journal folder. Choose
+        // the journal folder explicitly so the exported file can be reopened there.
+        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
+        if !currentFolder.exists {
+            let folder = journalFilesFolder(in: app)
+            XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
+            folder.tap()
+        }
+        XCTAssertTrue(currentFolder.waitForExistence(timeout: 10), app.debugDescription)
+        save.tap()
+        let exported = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Exported Petit Planet player records ")).firstMatch
+        XCTAssertTrue(exported.waitForExistence(timeout: 20), app.debugDescription)
+        let filename = String(exported.label.dropFirst("Exported ".count))
+        openJournalRow("Import player records from Files", in: app)
+        openJournalSheetRow(filename, in: app)
+        XCTAssertTrue(app.staticTexts["No new supported records to import."].waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertFalse(app.buttons["Import listed records"].isEnabled, app.debugDescription)
+        openJournalRow("Cancel import", in: app)
     }
 
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {
@@ -334,11 +1423,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         let search = app.searchFields["Goal, ingredient, note or bookmark"]
         // A populated plan can leave this row's tap point under the floating search bar.
         openJournalRow("Chat about this plan", in: app, above: search)
-        let chat = app.navigationBars["Planet chat"]
+        let chat = app.navigationBars["Ask Sprout"]
         guard chat.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let add = app.buttons["Add screenshots"].firstMatch
         guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -405,10 +1494,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
         app.launch()
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
-        guard planet.isHittable else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        openJournalRow("Open imported readings", in: app)
         openJournalRow("Plan this planet visit", in: app)
         openSavedJournalGoal(name, in: app)
         let requirement = app.staticTexts["Garden Bench × 2 required · exact item unconfirmed"]
@@ -418,10 +1504,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launchArguments = app.launchArguments.map { $0 == "-ImportSetup" ? "-ImportBalance" : $0 }
         app.launch()
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<5 where !planet.isHittable { app.collectionViews.firstMatch.swipeDown() }
-        guard planet.isHittable else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        openJournalRow("Open imported readings", in: app)
         guard add.waitForExistence(timeout: 10), add.isHittable else { return XCTFail(app.debugDescription) }
         add.tap()
         openJournalSheetRow("Use sample screenshot", in: app)
@@ -450,7 +1533,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Chat about this plan", in: app)
         let input = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
         guard input.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -524,7 +1607,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         save.tap()
         let receipt = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH 'Saved Planet Journal keepsake' AND label ENDSWITH '.html'"
+            format: "label BEGINSWITH 'Saved Dear Little Planet keepsake' AND label ENDSWITH '.html'"
         )).firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 20), app.debugDescription)
     }
@@ -535,7 +1618,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-JournalPlanet"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalRow("My little planet", in: app)
+        openJournalPlanet(in: app)
         let orchard = app.buttons["Open Orchard"]
         XCTAssertTrue(orchard.waitForExistence(timeout: 8), app.debugDescription)
         openJournalRow("Turn left", in: app)
@@ -552,16 +1635,99 @@ final class JournalNavigationTests: XCTestCase {
         guard #available(iOS 17, *) else { throw XCTSkip("The widget link test uses URL-based launch.") }
         continueAfterFailure = false
         let app = screenshotJournalApp()
-        app.launchArguments += ["-JournalPlanet"]
+        app.launchArguments += ["-JournalPlanet", "-JournalWidgetLinkInRoom"]
+        app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalRow("My little planet", in: app)
+        openJournalPlanet(in: app)
         openJournalRow("widget-landmark-choice", in: app)
         app.buttons["Pond"].firstMatch.tap()
+        let landmark = try XCTUnwrap(URL(string: "planetjournal-widget://landmark"))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            goBack(in: app)
+            XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+            // XCUIApplication.open launches the app; the simulator hook sends the URL to this running room.
+            app.buttons["Open widget link"].tap()
+            XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
+            goBack(in: app)
+            XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+        }
         app.terminate()
-        app.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        app.open(landmark)
         XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
+    }
+
+    @MainActor
+    func testWidgetLinkWaitsForInBookScreenshotReview() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad, #available(iOS 27, *) else {
+            throw XCTSkip("This journey opens a system URL during an in-book review.")
+        }
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .landscapeLeft
+        defer { device.orientation = .portrait }
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
+        app.launch()
+
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        journal.tap()
+        let addScreenshot = app.buttons["Add screenshots to this journal"]
+        XCTAssertTrue(addScreenshot.waitForExistence(timeout: 10), app.debugDescription)
+        addScreenshot.tap()
+        app.buttons["Use sample screenshot"].tap()
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        input.tap()
+        input.typeText("Still working on this page")
+        XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12))
+
+        device.system.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        XCTAssertTrue(input.isHittable, app.debugDescription)
+        XCTAssertEqual(input.value as? String, "Still working on this page")
+        closeScreenshotImport(in: app)
+        let openedJournal = app.navigationBars["My journal"].firstMatch
+        let openedAtWindowWidth = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            openedJournal.exists && openedJournal.frame.width > app.windows.firstMatch.frame.width * 0.9
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [openedAtWindowWidth], timeout: 12), .completed, app.debugDescription)
+    }
+
+    @MainActor
+    func testWidgetLinkWaitsForFirstPageEditor() throws {
+        guard #available(iOS 27, *) else {
+            throw XCTSkip("This journey opens a system URL during first-page editing.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
+        app.launch()
+
+        openJournalRow("Write a page", in: app)
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+        input.tap()
+        let words = "A quiet evening " + String(UUID().uuidString.prefix(6))
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["memory-draft-saved"].waitForExistence(timeout: 10), app.debugDescription)
+
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        let editor = app.navigationBars["New page"].firstMatch
+        let journal = app.navigationBars["My journal"].firstMatch
+        XCTAssertTrue(editor.isHittable, app.debugDescription)
+        XCTAssertFalse(journal.isHittable, app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+        app.buttons["Keep draft"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(journal.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testKeepsakeTitleSurvivesRelaunch() {
@@ -594,7 +1760,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Book preview"].waitForExistence(timeout: 12), app.debugDescription)
         // iPad exposes multiple nested WebViews. Search their text before choosing the first match.
         let bookText = app.webViews.descendants(matching: .staticText)
-        let cover = bookText.matching(NSPredicate(format: "label == %@", "Planet Journal")).firstMatch
+        let cover = bookText.matching(NSPredicate(format: "label == %@", "Dear Little Planet")).firstMatch
         let firstPage = bookText.matching(NSPredicate(format: "label == %@", "The earlier garden")).firstMatch
         XCTAssertTrue(cover.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(firstPage.exists, app.debugDescription)
@@ -616,11 +1782,12 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testResumeScreenshotNoteAfterRelaunch() {
-        let app = XCUIApplication()
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
-        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Add screenshots to this journal"].firstMatch.tap()
         let sample = app.buttons["Use sample screenshot"]
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         sample.tap()
@@ -643,17 +1810,19 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open my journal", in: app)
         let resume = app.buttons["Resume"].firstMatch
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Add screenshots to this journal"].firstMatch.tap()
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         sample.tap()
         guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(input.value as? String, words)
         XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
-        app.buttons["Done"].firstMatch.tap()
+        closeScreenshotImport(in: app)
         guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<4 where !resume.isHittable { app.swipeUp() }
+        XCTAssertTrue(resume.isHittable, app.debugDescription)
         resume.tap()
         let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
-        XCTAssertTrue(recovered.waitForExistence(timeout: 10))
+        XCTAssertTrue(recovered.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(recovered.value as? String, words)
         XCTAssertTrue(app.images["Selected picture 1"].waitForExistence(timeout: 10), app.debugDescription)
         let save = app.buttons["Save page"]
@@ -663,6 +1832,93 @@ final class JournalNavigationTests: XCTestCase {
         let savedDate = app.staticTexts["Showing when you saved the page. Choose a date if it happened earlier."]
         for _ in 0..<3 where !savedDate.isHittable { app.swipeUp() }
         XCTAssertTrue(savedDate.exists, app.debugDescription)
+    }
+
+    @MainActor
+    func testKeepScreenshotDraftAcrossIPadRotation() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("This journey changes iPad orientation.") }
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let device = XCUIDevice.shared
+        defer { device.orientation = .portrait }
+        device.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        let window = app.windows.firstMatch
+        func expectOrientation(landscape: Bool) {
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                landscape ? window.frame.width > window.frame.height : window.frame.height > window.frame.width
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 12), .completed, app.debugDescription)
+        }
+        expectOrientation(landscape: false)
+        let journal = app.buttons["Journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        journal.tap()
+        let addScreenshot = app.buttons["Add screenshots to this journal"]
+        XCTAssertTrue(addScreenshot.waitForExistence(timeout: 10), app.debugDescription)
+        addScreenshot.tap()
+        let sample = app.buttons["Use sample screenshot"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        sample.tap()
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 30), app.debugDescription)
+        let subject = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep as,'")).firstMatch
+        XCTAssertTrue(subject.waitForExistence(timeout: 8))
+        subject.tap()
+        app.buttons["Trading Rack"].tap()
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        let words = "Rotating garden " + String(UUID().uuidString.prefix(6))
+        input.tap()
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12))
+        let orbit = app.staticTexts["orbit-planet-name"]
+        let reviewHeading = app.staticTexts["Add screenshots"]
+        let close = app.buttons["close-screenshot-import"]
+        func expectBookBesideOrbit(_ beside: Bool) {
+            let arranged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard orbit.exists, reviewHeading.exists, close.isHittable,
+                      window.frame.contains(close.frame) else { return false }
+                return (reviewHeading.frame.midX > orbit.frame.midX) == beside
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [arranged], timeout: 10), .completed, app.debugDescription)
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.exists, app.debugDescription)
+        expectBookBesideOrbit(false)
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            device.orientation = orientation
+            expectOrientation(landscape: orientation == .landscapeLeft)
+            expectBookBesideOrbit(orientation == .landscapeLeft)
+            XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(input.value as? String, words)
+            let importActions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add screenshots"))
+            XCTAssertLessThanOrEqual(importActions.count, 1, app.debugDescription)
+            if orientation == .landscapeLeft {
+                let picture = app.images["Selected screenshot"]
+                XCTAssertTrue(picture.exists, app.debugDescription)
+                // The review stays beside Orbit, with the screenshot at the left of the words.
+                XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.exists, app.debugDescription)
+                XCTAssertGreaterThan(input.frame.minX, picture.frame.minX, app.debugDescription)
+            }
+            XCTAssertTrue(subject.label.contains("Trading Rack"), subject.label)
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = orientation == .landscapeLeft ? "Draft in landscape" : "Draft in portrait"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
+        closeScreenshotImport(in: app)
+        let resume = app.buttons["Resume"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10), app.debugDescription)
+        resume.tap()
+        let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(recovered.waitForExistence(timeout: 10))
+        XCTAssertEqual(recovered.value as? String, words)
+        XCTAssertTrue(app.images["Selected picture 1"].waitForExistence(timeout: 10), app.debugDescription)
+        let save = app.buttons["Save page"]
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testResumeUnfinishedJournalPageAfterRelaunch() {
@@ -733,7 +1989,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
 
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openSavedJournalGoal(words, in: app)
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
@@ -772,7 +2028,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
 
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openSavedJournalGoal(legend, in: app)
         openJournalSheetRow("Link a journal page", in: app)
         let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", report)).firstMatch
@@ -820,7 +2076,8 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        openJournalRow("Recipe guide", in: app)
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Recipe guide", in: app)
         openJournalRow("Pass the Bowl", in: app)
         func enter(_ value: String, in identifier: String) {
             let field = app.descendants(matching: .any)[identifier].firstMatch
@@ -927,9 +2184,11 @@ final class JournalNavigationTests: XCTestCase {
 
     func testQuietJournalStaysQuietAfterRelaunch() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
-        let app = XCUIApplication()
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        _ = openJournalSettings(in: app)
         let toggle = app.switches["Write along"].firstMatch
         let enabled = app.staticTexts["Sprout can save milestones from pictures you send to this journal."]
         let quiet = app.staticTexts["Sprout only saves when you ask."]
@@ -939,9 +2198,21 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
+        let settings = openJournalSettings(in: app)
         XCTAssertTrue(quiet.waitForExistence(timeout: 10), app.debugDescription)
         changeSwitch(toggle, to: "1")
         XCTAssertTrue(enabled.waitForExistence(timeout: 5), app.debugDescription)
+        settings.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["An afternoon harvest"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    private func openJournalSettings(in app: XCUIApplication) -> XCUIElement {
+        let button = app.buttons["Journal settings"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), app.debugDescription)
+        button.tap()
+        let settings = app.navigationBars["Journal settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)
+        return settings
     }
 
     func testFindScreenshotByVisibleTextAndOpenOriginal() {
@@ -951,6 +2222,10 @@ final class JournalNavigationTests: XCTestCase {
         let pictures = app.buttons["Pictures"].firstMatch
         guard pictures.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         pictures.tap()
+        let gallery = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        gallery.name = "Journal picture cards"
+        gallery.lifetime = .keepAlways
+        add(gallery)
         let search = app.searchFields.firstMatch
         if !search.isHittable { app.swipeDown() }
         if !search.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }
@@ -1055,7 +2330,8 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Open my journal", in: app)
-        let write = app.buttons["Write a page"]
+        // Orbit and the wide Journal can both offer a page. Exercise the Journal's own button.
+        let write = app.collectionViews.buttons["Write a page"].firstMatch
         XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
         write.tap()
         let input = app.descendants(matching: .any)["memory-words"].firstMatch
@@ -1079,8 +2355,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
-        goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openSavedJournalGoal(words, in: app)
         openJournalSheetRow("Open original journal page", in: app)
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
@@ -1104,7 +2379,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         func keepDraft(_ words: String) {
-            app.buttons["Write a page"].tap()
+            XCTAssertTrue(write.waitForExistence(timeout: 8), app.debugDescription)
+            write.tap()
             XCTAssertTrue(input.waitForExistence(timeout: 8), app.debugDescription)
             input.tap()
             input.typeText(words)
@@ -1228,8 +2504,19 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
+        // The first-evening cover can expose its actions before there is a collection in the book.
+        let phoneRow = app.buttons[name].firstMatch
+        // The wide book's persistent room control is labelled Journal.
+        let coverRow = name == "Open my journal" && !phoneRow.isHittable
+            ? app.buttons["Journal"].firstMatch : phoneRow
+        if ["Today", "Open my journal", "Market", "Ask Sprout", "Almanac", "Open HoYoLAB Planet Card",
+            "Open saved Planet Card", "Open imported readings", "Explore a sample planet"].contains(name),
+           coverRow.isHittable, overlay.map({ !$0.exists || coverRow.frame.midY < $0.frame.minY }) ?? true {
+            coverRow.tap()
+            return
+        }
         let list = app.collectionViews.firstMatch
-        guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        guard list.waitForExistence(timeout: 5) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         let row = list.buttons[name]
         func canTap() -> Bool {
             guard row.isHittable else { return false }
@@ -1241,12 +2528,58 @@ final class JournalNavigationTests: XCTestCase {
         row.tap()
     }
 
+    private func openJournalPlanet(in app: XCUIApplication) {
+        let room = app.collectionViews["orbit-room-pages"]
+        let region = room.exists ? room : app.collectionViews.firstMatch
+        XCTAssertTrue(region.waitForExistence(timeout: 8), app.debugDescription)
+        let planet = app.buttons["My little planet"].firstMatch
+        // A full swipe in the compact book can jump from the filters to the bottom of the journal.
+        let start = region.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let end = region.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.43))
+        for _ in 0..<4 where !planet.isHittable { start.press(forDuration: 0.05, thenDragTo: end) }
+        XCTAssertTrue(planet.isHittable, app.debugDescription)
+        planet.tap()
+    }
+
+    private func openPersonalPlayPlan(in app: XCUIApplication) {
+        let almanac = app.buttons["Almanac"].firstMatch
+        if almanac.isHittable && !almanac.isSelected { almanac.tap() }
+
+        let phoneAlmanac = app.collectionViews["phone-almanac"]
+        let list = app.collectionViews["orbit-room-pages"].exists ? phoneAlmanac : app.collectionViews.firstMatch
+        guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let plan = list.buttons["My play plan"]
+        // Returning from another Almanac destination can retain a position below Plans.
+        for _ in 0..<4 where !plan.isHittable { list.swipeDown() }
+        for _ in 0..<4 where !plan.isHittable { list.swipeUp() }
+        guard plan.isHittable else { return XCTFail("Could not reach My play plan\n" + app.debugDescription) }
+        plan.tap()
+    }
+
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
         // The journal list stays in the accessibility tree behind a presented form.
         let row = app.buttons[name].firstMatch
         for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
+    }
+
+    private func verifyNoSavedPlanetReadings(in app: XCUIApplication) {
+        openJournalRow("Almanac", in: app)
+        let almanac = app.collectionViews["phone-almanac"]
+        guard almanac.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        let planet = almanac.buttons["Your planet"]
+        for _ in 0..<4 where !planet.isHittable { almanac.swipeDown() }
+        guard planet.isHittable else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        openJournalSheetRow("Planet readings", in: app)
+        XCTAssertTrue(app.staticTexts["No planet readings have been kept here."].waitForExistence(timeout: 10),
+                      app.debugDescription)
+        goBack(in: app)
+        openJournalSheetRow("Close", in: app)
+        goBack(in: app)
+        XCTAssertFalse(app.buttons["Open imported readings"].exists)
+        XCTAssertFalse(app.buttons["Open saved Planet Card"].exists)
     }
 
     private func planetCardResponse(uid: String, region: String, name: String, instant: String, dishes: Int) throws -> String {
@@ -1260,6 +2593,18 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func goBack(in app: XCUIApplication) {
+        // On Duo, SwiftUI can place Back in a vertical toolbar outside the navigation bar.
+        let separateBack = app.buttons["BackButton"].firstMatch
+        if separateBack.exists && separateBack.isHittable {
+            separateBack.tap()
+            return
+        }
+        // A compact Orbit room has its own return control and no navigation Back button.
+        let orbit = app.buttons["Return to Orbit"].firstMatch
+        if orbit.isHittable {
+            orbit.tap()
+            return
+        }
         let back = app.navigationBars.buttons.firstMatch
         if back.exists {
             back.tap()
@@ -1398,6 +2743,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCheckAPlotAndPlanAnotherVisit() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)
         let water = app.segmentedControls.element(boundBy: 0)
@@ -1412,8 +2758,14 @@ final class JournalNavigationTests: XCTestCase {
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, "Check the plot for Regular growth")
+        let editor = app.navigationBars["Play goal"]
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["In your plan · Check the plot for Regular growth"].waitForExistence(timeout: 5))
+        guard editor.waitForNonExistence(timeout: 12) else {
+            return XCTFail("The plot goal editor stayed open after saving.\n" + app.debugDescription)
+        }
+        let saved = app.staticTexts["In your plan · Check the plot for Regular growth"]
+        for _ in 0..<4 where !saved.exists { list.swipeUp() }
+        XCTAssertTrue(saved.exists, app.debugDescription)
     }
 
     func testTryASmallerMixWithoutSpendingTheTripBudget() {
@@ -1516,11 +2868,16 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testExportDevicePlanUsingFiles() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        openJournalRow("My play plan", in: app)
-        openJournalRow("Transfer play plan", in: app)
-        app.buttons["Export this plan to Files"].tap()
+        let connection = app.buttons["Connection"]
+        guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        connection.tap()
+        openJournalSheetRow("open-planet-overview", in: app)
+        openJournalSheetRow("planet-overview-copies", in: app)
+        openJournalSheetRow("Device plan copies", in: app)
+        openJournalSheetRow("Export this plan to Files", in: app)
         let save = app.buttons["Save"]
         guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
         save.tap()
@@ -1534,18 +2891,13 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
-        // A separate imported journal keeps the restored fixture out of other simulator journeys.
-        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString,
+                               "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
         func openPlan() {
             let plan = app.buttons["Plan this planet visit"]
             for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
             plan.tap()
-        }
-        func chooseFile(_ name: String) {
-            let file = app.buttons[name]
-            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            file.tap()
         }
         openJournalRow("Explore a sample planet", in: app)
         openPlan()
@@ -1572,26 +2924,27 @@ final class JournalNavigationTests: XCTestCase {
         else { return XCTFail(receipt.label) }
         app.terminate()
         app.launch()
-        app.buttons["Import progress readings"].tap()
-        chooseFile(readingsFile)
-        let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "What should I do first?", "Saved · Planet 1 · fixture · Files")).firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
-        saved.tap()
-        let advice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-            "Open Dishes in your Omnidex. You have 7 of 8 discoveries.")).firstMatch
+        let connection = app.buttons["Connection"]
+        guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        connection.tap()
+        openJournalSheetRow("open-planet-overview", in: app)
+        openJournalSheetRow("planet-overview-copies", in: app)
+        openJournalSheetRow("Import progress readings", in: app)
+        openJournalSheetRow(readingsFile, in: app)
+        XCTAssertTrue(app.buttons["Open imported readings"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Today", in: app)
+        let advice = app.staticTexts["today-collection-action"]
         XCTAssertTrue(advice.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(advice.label, "Open Dishes in your Omnidex")
+        XCTAssertEqual(app.staticTexts["today-collection-count"].label, "7 of 8 discoveries")
         goBack(in: app)
-        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
-                                                      "Mooncake", "fixture", "Little Dipper")).firstMatch
-        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        planet.tap()
+        openJournalRow("Open imported readings", in: app)
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
         openPlan()
         XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
         app.buttons["Transfer play plan"].tap()
         app.buttons["Import a plan from Files"].tap()
-        chooseFile(planFile)
+        openJournalSheetRow(planFile, in: app)
         XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
         app.buttons["Restore this plan"].tap()
         XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
@@ -1608,8 +2961,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(wanted.waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
         app.launch()
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
-        saved.tap()
+        openJournalRow("Today", in: app)
         let edit = app.buttons["Edit this plan"]
         for _ in 0..<3 where !edit.isHittable { app.swipeUp() }
         edit.tap()
@@ -1679,9 +3031,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan an outing with this clue"].exists)
 
         // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
+        let importedReadings = app.buttons["Open imported readings"]
         app.terminate()
         app.launch()
-        XCTAssertTrue(planet.waitForExistence(timeout: 10))
+        XCTAssertTrue(importedReadings.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Connection"].firstMatch.tap()
         app.buttons["Manage saved data"].tap()
         let imported = app.buttons["Planet 1 · fixture"]
@@ -1699,12 +3052,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["local-data-result"].waitForExistence(timeout: 5))
         XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
         app.navigationBars["Saved data"].buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
-        XCTAssertFalse(saved.exists)
+        XCTAssertTrue(importedReadings.waitForNonExistence(timeout: 5), app.debugDescription)
+        verifyNoSavedPlanetReadings(in: app)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
-        XCTAssertFalse(planet.exists)
+        verifyNoSavedPlanetReadings(in: app)
+        XCTAssertFalse(importedReadings.exists)
         openJournalRow("Find goals and clues", in: app)
         let field = searchField()
         field.tap()
@@ -2210,7 +3563,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCompareSampleHomeBidsWithoutBuyerListings() {
         let app = XCUIApplication()
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         app.buttons["Explore a sample shop"].tap()
         app.buttons["Seeds and goods"].tap()
         XCTAssertTrue(app.staticTexts["Newly listed · Rice Seeds [42]"].waitForExistence(timeout: 5))
@@ -2248,11 +3601,17 @@ final class JournalNavigationTests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .phone { executionTimeAllowance = 300 }
         let app = XCUIApplication()
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         app.buttons["Explore a sample shop"].tap()
         app.buttons["Compare my harvest"].tap()
         let wheat = app.textFields["Units of Wheat"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        let estimate = app.buttons["harvest-result-jump"]
+        XCTAssertFalse(estimate.exists)
+        let opening = XCTAttachment(screenshot: app.screenshot())
+        opening.name = "Harvest before entering quantities"
+        opening.lifetime = .keepAlways
+        add(opening)
         wheat.tap()
         wheat.typeText("2")
         app.buttons["Done"].tap()
@@ -2260,6 +3619,11 @@ final class JournalNavigationTests: XCTestCase {
         turnip.tap()
         turnip.typeText("8")
         app.buttons["Done"].tap()
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(estimate.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertEqual(estimate.value as? String, "Total: 130 Dough")
+            estimate.tap()
+        }
         let result = app.staticTexts["Total: 130 Dough"]
         if !result.exists { app.swipeUp() }
         XCTAssertTrue(result.waitForExistence(timeout: 5))
@@ -2267,6 +3631,12 @@ final class JournalNavigationTests: XCTestCase {
         let copy = app.buttons["Copy Star Code"]
         for _ in 0..<3 where !copy.isHittable { app.swipeUp() }
         XCTAssertEqual(copy.value as? String, "Sample Hill")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "Sample harvest on iPhone"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
         if UIDevice.current.userInterfaceIdiom == .pad {
             for (crop, amount) in [("Wheat", "34 Dough"), ("Turnip", "96 Dough")] {
                 let row = app.descendants(matching: .any).matching(NSPredicate(
@@ -2310,7 +3680,7 @@ final class JournalNavigationTests: XCTestCase {
         let chat = app.buttons["Ask about this harvest"]
         for _ in 0..<3 where !chat.isHittable { app.swipeUp() }
         chat.tap()
-        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 5))
         let stacks = "2 × sample-wheat, 8 × sample-turnip"
         let draft = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@ OR value CONTAINS %@", stacks, stacks
@@ -2340,6 +3710,26 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(draft.waitForExistence(timeout: 5))
         }
         #endif
+    }
+
+    func testRemoveAnExtraCropFromHarvest() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Market", in: app)
+        app.buttons["Explore a sample shop"].tap()
+        app.buttons["Compare my harvest"].tap()
+        let add = app.buttons["Add another crop"]
+        XCTAssertTrue(add.waitForExistence(timeout: 8))
+        for _ in 0..<3 where !add.isHittable { app.swipeUp() }
+        add.tap()
+        let crop = app.textFields["Crop name or item ID"]
+        XCTAssertTrue(crop.waitForExistence(timeout: 8))
+        let remove = app.buttons["Remove crop"]
+        for _ in 0..<3 where !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        XCTAssertFalse(crop.exists)
+        XCTAssertTrue(app.textFields["Units of Wheat"].exists)
     }
 
     func testCheckWebRewardOrderWithoutSigningIn() {
@@ -2372,9 +3762,13 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
-        openJournalRow("Neighbor gift guide", in: app)
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Neighbor gift guide", in: app)
         let name = app.textFields["Neighbor name"]
         guard name.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let clue = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "May like · white")).firstMatch
@@ -2386,17 +3780,49 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
     }
 
-    func testReadingStatusOpensTheSourcesWithoutSigningIn() {
+    func testReadingStatusOpensTheSourcesWithoutSigningIn() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date()
+        let seen = now.addingTimeInterval(-3600)
+        let homeEnd = now.addingTimeInterval(-1800)
+        let boardEnd = now.addingTimeInterval(3600)
+        let display: [String: Any] = [
+            "observedAt": seen.timeIntervalSinceReferenceDate,
+            "endsAt": homeEnd.timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "wheat", "name": "Wheat", "unitPrice": 17]],
+            "board": ["observedAt": seen.timeIntervalSinceReferenceDate, "rowsSeen": 1,
+                      "offers": [["itemID": "wheat", "code": "SAMPLE", "unitPrice": 22]],
+                      "endsAt": boardEnd.timeIntervalSinceReferenceDate]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
+        XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Connection"].tap()
+        app.buttons["open-reading-status"].tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
         openJournalRow("Reading status", in: app)
-        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Open HoYoLAB Planet Card"].waitForExistence(timeout: 8))
+        let refresh = app.buttons["Refresh market now"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 8))
+        if !refresh.isHittable { app.swipeUp() }
+        refresh.tap()
+        XCTAssertTrue(app.staticTexts["Live checks are unavailable for the sample display."].waitForExistence(timeout: 8))
         let market = app.buttons["Open Starmigo market"]
         XCTAssertTrue(market.waitForExistence(timeout: 8))
         if !market.isHittable { app.swipeUp() }
         market.tap()
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 8))
+        openJournalRow("Open Starmigo shop", in: app)
+        let review = app.buttons["Review crop bids"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8), app.debugDescription)
+        review.tap()
+        openJournalSheetRow("Save this display", in: app)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
         let check = app.buttons["Check saved readings"]
@@ -2404,14 +3830,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 8))
         check.tap()
         XCTAssertTrue(app.navigationBars["Reading status"].exists)
+        let homeExpired = app.staticTexts["Expired " + homeEnd.formatted()]
+        let boardCurrent = app.staticTexts["Recorded until " + boardEnd.formatted()]
+        // Checking readings preserves the scroll position. The earlier home row can be
+        // outside the list's realized cells even while the buyer board is present.
+        for _ in 0..<4 where !boardCurrent.exists { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssertTrue(boardCurrent.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !homeExpired.exists { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssertTrue(homeExpired.waitForExistence(timeout: 8), app.debugDescription)
+        let settings = app.buttons["Reading refresh settings"]
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 8))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8))
     }
 
     func testReadingStatusShowsSectionCoverageForSavedCard() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        let olderReading = Date.now.addingTimeInterval(-3 * 24 * 60 * 60)
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000199", region: "test_region", name: "Section Landing",
-            instant: "2026-12-01T10:00:00Z", dishes: 5)
+            instant: ISO8601DateFormatter().string(from: olderReading), dishes: 5)
         app.launch()
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
@@ -2420,6 +3862,7 @@ final class JournalNavigationTests: XCTestCase {
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                      "Section Landing", "Omnidex categories")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(card.label.contains("Older reading"))
         XCTAssertTrue(card.label.contains("Neighbor list"))
         XCTAssertTrue(card.label.contains("Not recorded"))
     }
@@ -2427,6 +3870,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPlayerCanOpenGameGuidesBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
+        openJournalRow("Almanac", in: app)
         openJournalRow("Game guides", in: app)
         XCTAssertTrue(app.navigationBars["Game guides"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Raise Neighbor Bond"].waitForExistence(timeout: 5))
@@ -2442,6 +3886,60 @@ final class JournalNavigationTests: XCTestCase {
         events.tap()
         XCTAssertTrue(app.navigationBars["Event deadlines"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testOrbitReadsTheSavedHomeBidDeadline() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date()
+        let end = now.addingTimeInterval(3600)
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000098", region: "test_region", name: "Evening Landing",
+            instant: now.ISO8601Format(), dishes: 1)
+        let display: [String: Any] = [
+            "observedAt": now.addingTimeInterval(-60).timeIntervalSinceReferenceDate,
+            "endsAt": end.timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "ring-wheat", "name": "Ring Wheat", "unitPrice": 17]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        let read = app.buttons["Review this card"]
+        XCTAssertTrue(read.waitForExistence(timeout: 10), app.debugDescription)
+        read.tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let orbit = app.staticTexts["orbit-planet-name"]
+        expectation(for: NSPredicate(format: "label == %@", "Dear Evening Landing,"), evaluatedWith: orbit)
+        waitForExpectations(timeout: 20)
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        app.terminate()
+        app.launch()
+
+        let deadline = app.descendants(matching: .any)["orbit-market-deadline"].firstMatch
+        XCTAssertTrue(deadline.waitForExistence(timeout: 10), app.debugDescription)
+        let expected = "Home bids end at " + end.formatted(date: .omitted, time: .shortened)
+        XCTAssertEqual(deadline.value as? String, expected)
+        let ring = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        ring.name = "Orbit and the saved Starmigo deadline"
+        ring.lifetime = .keepAlways
+        add(ring)
+        let marker = deadline.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        marker.press(forDuration: 0.05, thenDragTo: marker.withOffset(CGVector(dx: -100, dy: 0)))
+        XCTAssertFalse(app.navigationBars["Home crop bids"].exists, app.debugDescription)
+        XCTAssertTrue(deadline.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(deadline.value as? String, expected)
+        XCTAssertTrue(orbit.exists)
+        deadline.tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
@@ -2462,12 +3960,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["The saved display below doesn’t match the reminder’s deadline."].exists)
         XCTAssertTrue(app.staticTexts["Within recorded price period"].exists, app.debugDescription)
         goBack(in: app)
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8))
         XCTAssertFalse(expired.exists)
     }
 
     func testScheduleChangeAndCancelHomeBidReminder() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
         let now = Date()
         let end = Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down) + 7200)
@@ -2480,11 +3979,11 @@ final class JournalNavigationTests: XCTestCase {
             let data = try JSONSerialization.data(withJSONObject: reading)
             app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: data, as: UTF8.self)
             app.launch()
-            openJournalRow("Home crop bids", in: app)
+            openJournalRow("Market", in: app)
         }
         try openShop()
         let initial = app.buttons["Remind me before bids expire"]
-        XCTAssertTrue(initial.waitForExistence(timeout: 10), app.debugDescription)
+        revealHomeMarketRow(initial, in: app)
         initial.tap()
         app.buttons["15 minutes before"].tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -2519,7 +4018,7 @@ final class JournalNavigationTests: XCTestCase {
         reading["endsAt"] = end.addingTimeInterval(600).timeIntervalSinceReferenceDate
         try openShop()
         let cancel = app.buttons["Cancel reminder"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        revealHomeMarketRow(cancel, in: app)
         XCTAssertEqual(scheduled.value as? String, newTime)
         XCTAssertTrue(app.staticTexts["For the previously saved period ending " + end.formatted() + "."].exists, app.debugDescription)
         cancel.tap()
@@ -2527,14 +4026,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Reminder canceled."].waitForExistence(timeout: 5))
         app.terminate()
         try openShop()
-        XCTAssertTrue(initial.waitForExistence(timeout: 10))
+        revealHomeMarketRow(initial, in: app)
         XCTAssertFalse(cancel.exists)
     }
 
     func testPracticeWatchTracksTheBestListedPriceAndCanBeRemoved() {
         let app = XCUIApplication()
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         app.buttons["Explore a sample shop"].tap()
         app.buttons["Price watches"].tap()
         let minimum = app.textFields["Minimum Dough per unit"]
@@ -2592,10 +4091,12 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         let open = app.buttons["Open Starmigo shop"]
         for _ in 0..<4 where !open.isHittable { app.swipeUp() }
         open.tap()
@@ -2619,12 +4120,12 @@ final class JournalNavigationTests: XCTestCase {
         let save = app.buttons["Save this display"]
         if !save.isHittable { app.swipeUp() }
         save.tap()
-        XCTAssertTrue(app.buttons["Listed buyer codes"].waitForExistence(timeout: 5))
+        let listings = app.buttons["Listed buyer codes"]
+        revealHomeMarketRow(listings, in: app)
         app.terminate()
         app.launch()
-        openJournalRow("Home crop bids", in: app)
-        let listings = app.buttons["Listed buyer codes"]
-        XCTAssertTrue(listings.waitForExistence(timeout: 5))
+        openJournalRow("Market", in: app)
+        revealHomeMarketRow(listings, in: app)
         listings.tap()
         checkListings()
     }
@@ -2635,7 +4136,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot", "-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
-        openJournalRow("What should I do first?", in: app)
+        openJournalRow("Today", in: app)
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
         budget.tap()
@@ -2647,8 +4148,21 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Personal journal"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Use sample screenshot"].tap()
         XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
+        let full = app.buttons["View full screenshot"]
+        for _ in 0..<4 where !full.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(full.isHittable, app.debugDescription)
+        full.tap()
+        XCTAssertTrue(app.images["Original screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+        let fit = app.buttons["Fit screenshot"]
+        XCTAssertFalse(fit.isEnabled)
+        app.buttons["Zoom in"].tap()
+        XCTAssertTrue(fit.isEnabled)
+        fit.tap()
+        XCTAssertFalse(fit.isEnabled)
+        app.navigationBars["Screenshot"].buttons["Done"].tap()
+        XCTAssertTrue(full.waitForExistence(timeout: 10), app.debugDescription)
         closeScreenshotImport(in: app)
-        XCTAssertTrue(app.navigationBars["First move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(budget.value as? String, "13")
     }
 
@@ -2658,12 +4172,13 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ImportScreenshot", "-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         let market = app.navigationBars["Home crop bids"]
         XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
-        let add = app.buttons["Add screenshots"]
-        guard add.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        add.tap()
+        let imports = market.buttons.matching(identifier: "Add screenshots")
+        guard imports.firstMatch.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(imports.count, 1, app.debugDescription)
+        imports.firstMatch.tap()
         let sample = app.buttons["Use sample screenshot"]
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertTrue(app.staticTexts["Personal journal"].exists)
@@ -2675,7 +4190,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testRefreshMarketFromFirstMoveWithoutLosingVisitTime() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = isolatedPlayPlanApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         let now = Date()
         let grade = "test-visit-wheat-" + UUID().uuidString
@@ -2693,7 +4208,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
             observed: now, ends: now.addingTimeInterval(3600), price: 27, unavailableBoards: ["seeds"])
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         app.buttons["Price watches"].tap()
         let target = app.textFields["Minimum Dough per unit"]
         XCTAssertTrue(target.waitForExistence(timeout: 8), app.debugDescription)
@@ -2702,8 +4217,8 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Watch this price"].tap()
         XCTAssertTrue(app.buttons["Update target"].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
-        goBack(in: app)
-        openJournalRow("What should I do first?", in: app)
+        if !app.buttons["Return to Orbit"].isHittable { goBack(in: app) }
+        openJournalRow("Today", in: app)
         if app.buttons["Plan"].exists {
             app.buttons["Plan"].tap()
             app.buttons["My device plan"].tap()
@@ -2723,11 +4238,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save this display", in: app)
         XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Seed board was unavailable during this read."].exists)
-        XCTAssertEqual(budget.value as? String, "13")
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
-        for _ in 0..<4 where !result.isHittable { app.swipeUp() }
+        // The compact book puts the action above readings and returns near the row that opened Starmigo.
+        for _ in 0..<4 where !result.isHittable { app.swipeDown() }
         XCTAssertTrue(result.isHittable, app.debugDescription)
-        for _ in 0..<4 where !app.buttons["Read current Starmigo prices"].isHittable { app.swipeDown() }
+        // The market result and the budget can be on different virtualized parts of Today.
+        for _ in 0..<4 where !budget.isHittable { app.swipeDown() }
+        XCTAssertTrue(budget.isHittable, app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "13")
         openJournalRow("Read current Starmigo prices", in: app)
         XCTAssertTrue(seedToggle.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(seedToggle.value as? String, "1")
@@ -2738,6 +4256,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 180
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         let now = Date.now
         let wheat = ["itemID": "test-wheat", "name": "Visit wheat", "unitPrice": 2] as [String: Any]
         let extra = ["itemID": "test-pear", "name": "Visit pear", "unitPrice": 3] as [String: Any]
@@ -2753,7 +4272,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
             at: now, ends: now.addingTimeInterval(3600), bids: [wheat.merging(["unitPrice": 27]) { _, bid in bid }])
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         openJournalRow("Compare my harvest", in: app)
         let quantities = [("Units of Visit wheat", "3"), ("Units of Visit pear", "2"), ("Dough to raise (optional)", "40")]
         for (label, amount) in quantities {
@@ -2764,13 +4283,11 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Done"].tap()
         }
         changeSwitch(app.switches["Stay home this time"].firstMatch, to: "1")
-        openJournalRow("Read current Starmigo prices", in: app)
+        openJournalSheetRow("Read current Starmigo prices", in: app)
         openJournalSheetRow("Review crop bids", in: app)
         openJournalSheetRow("Save this display", in: app)
         XCTAssertTrue(app.navigationBars["Compare my harvest"].waitForExistence(timeout: 8), app.debugDescription)
-        let total = app.staticTexts["Total: 54 Dough"]
-        for _ in 0..<4 where !total.isHittable { app.swipeUp() }
-        XCTAssertTrue(total.isHittable, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Total: 54 Dough"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(app.switches["Stay home this time"].firstMatch.value as? String, "1")
         for (label, amount) in quantities {
             for _ in 0..<4 where !app.textFields[label].isHittable { app.swipeDown() }
@@ -2792,7 +4309,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
             decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Chat about this plan", in: app)
         let questions = app.buttons["Ask the journal"]
         XCTAssertTrue(questions.waitForExistence(timeout: 10), app.debugDescription)
@@ -2816,6 +4333,203 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(units.value as? String, "4")
         XCTAssertTrue(app.navigationBars["Journal answer"].exists)
+    }
+
+    func testMarketSignInFailureRequiresAnotherReviewedDisplay() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP_SIGN_IN"] = "1"
+        let data: [String: Any] = [
+            "observedAt": Date.now.timeIntervalSinceReferenceDate,
+            "bids": [["itemID": "test-reviewed-wheat", "name": "Reviewed wheat", "unitPrice": 31]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "0" { changeSwitch(live, to: "1") }
+        XCTAssertEqual(live.value as? String, "1")
+
+        func observeSignInFailure() {
+            openJournalRow("Open Starmigo shop", in: app)
+            app.buttons["Review crop bids"].tap()
+            let alert = app.alerts["Starmigo"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 8), app.debugDescription)
+            alert.buttons["OK"].tap()
+        }
+
+        observeSignInFailure()
+        app.buttons["Close"].tap()
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0")
+        XCTAssertFalse(live.isEnabled)
+        let savedBid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reviewed wheat")).firstMatch
+        for _ in 0..<4 where !savedBid.exists { app.swipeUp() }
+        XCTAssertTrue(savedBid.exists, app.debugDescription)
+
+        observeSignInFailure()
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.isEnabled)
+        XCTAssertEqual(live.value as? String, "1")
+    }
+
+    func testBackgroundReadingSettingControlsTheSingleRefresh() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date.now
+        func display(at time: Date, price: Int) throws -> String {
+            let data: [String: Any] = [
+                "observedAt": time.timeIntervalSinceReferenceDate,
+                "endsAt": time.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+                "bids": [["itemID": "test-background-wheat", "name": "Background wheat", "unitPrice": price]]
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        }
+        func settings() {
+            let connection = app.buttons["Connection"].firstMatch
+            XCTAssertTrue(connection.waitForExistence(timeout: 10) && connection.isHittable, app.debugDescription)
+            connection.tap()
+            let refreshSettings = app.buttons["Reading refresh settings"]
+            XCTAssertTrue(refreshSettings.waitForExistence(timeout: 10), app.debugDescription)
+            refreshSettings.tap()
+            XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
+        }
+
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(at: now.addingTimeInterval(-1800), price: 31)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "0" { changeSwitch(live, to: "1") }
+        XCTAssertEqual(live.value as? String, "1")
+        // The Market room exposes the Orbit control, not a NavigationStack Back button.
+        let orbit = app.buttons["Return to Orbit"]
+        XCTAssertTrue(orbit.waitForExistence(timeout: 10) && orbit.isHittable, app.debugDescription)
+        orbit.tap()
+        settings()
+        let background = app.switches["allow-background-readings"]
+        if background.value as? String == "0" { changeSwitch(background, to: "1") }
+        XCTAssertEqual(background.value as? String, "1")
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        // Run the very same handler directly in the simulator, with active-play readers disabled.
+        // This tests the handler and its saved grant, not the system's physical background scheduling.
+        app.launchEnvironment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: now.addingTimeInterval(-1000), price: 47)
+        app.launch()
+        settings()
+        XCTAssertEqual(background.value as? String, "1")
+        let opportunity = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Last background opportunity")).firstMatch
+        XCTAssertTrue(opportunity.waitForExistence(timeout: 12), app.debugDescription)
+        let receipt = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Saved a fresh Starmigo display")).firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Done"].tap()
+        openJournalRow("Ask Sprout", in: app)
+        if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Background wheat", "47 Dough per unit")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "JOURNAL_TEST_DIRECT_BACKGROUND_READINGS")
+        app.launchEnvironment.removeValue(forKey: "JOURNAL_TEST_AUTOMATIC_SHOP")
+        app.launch()
+        settings()
+        XCTAssertTrue(receipt.waitForExistence(timeout: 12), app.debugDescription)
+        changeSwitch(background, to: "0")
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
+        app.launch()
+        settings()
+        XCTAssertEqual(background.value as? String, "0")
+        app.buttons["Done"].tap()
+        openJournalRow("Ask Sprout", in: app)
+        if app.buttons["My journal"].exists { app.buttons["My journal"].tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+    }
+
+    func testForegroundRefreshUpdatesAnOfflineAnswerWithoutOpeningMarketAgain() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        let now = Date.now
+        func display(at time: Date, price: Int) throws -> String {
+            let data: [String: Any] = [
+                "observedAt": time.timeIntervalSinceReferenceDate,
+                "endsAt": time.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
+                "bids": [["itemID": "test-foreground-wheat", "name": "Foreground wheat", "unitPrice": price]]
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+        }
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(at: now.addingTimeInterval(-1800), price: 31)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Open Starmigo shop", in: app)
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        let live = app.switches["Allow live price checks"]
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
+        if live.value as? String == "1" { changeSwitch(live, to: "0") }
+        changeSwitch(live, to: "1")
+        app.terminate()
+
+        // No Market screen is opened before the offline answer in the second visit.
+        // Leave the newer reading due for another check after a later relaunch, so revocation is observable.
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: now.addingTimeInterval(-1000), price: 47)
+        app.launch()
+        openJournalRow("Ask Sprout", in: app)
+        let personal = app.buttons["My journal"]
+        if personal.exists { personal.tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Foreground wheat", "47 Dough per unit")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Market", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        if live.value as? String == "1" { changeSwitch(live, to: "0") }
+        XCTAssertEqual(live.value as? String, "0")
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
+        app.launch()
+        openJournalRow("Market", in: app)
+        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        XCTAssertEqual(live.value as? String, "0", app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Ask Sprout", in: app)
+        if personal.exists { personal.tap() }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What did my home shop offer?", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
     }
 
     func testReadStarmigoFromPlanetChatBeforeAskingAboutPrices() throws {
@@ -2846,7 +4560,7 @@ final class JournalNavigationTests: XCTestCase {
         market.tap()
         app.buttons["Review crop bids"].tap()
         openJournalSheetRow("Save this display", in: app)
-        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Ask the journal"].tap()
         openJournalSheetRow("What did my home shop offer?", in: app)
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
@@ -2872,7 +4586,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
             decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         openJournalRow("Chat about this plan", in: app)
         let questions = app.buttons["Ask the journal"]
         guard questions.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -2898,9 +4612,13 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenHomeShopBeforeConnectingAPlanet() {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard", "-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
         app.buttons["Price watches"].tap()
@@ -2915,23 +4633,40 @@ final class JournalNavigationTests: XCTestCase {
         guard includeBuyerBoard(in: app) else { return }
         app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
-        let units = app.textFields["Units of one crop (optional)"]
-        XCTAssertTrue(units.waitForExistence(timeout: 5))
+        let units = app.textFields["home-crop-units"]
+        revealHomeMarketRow(units, in: app)
+        XCTAssertTrue(units.isHittable, app.debugDescription)
         units.tap()
         units.typeText("8")
+        XCTAssertEqual(units.value as? String, "8", app.debugDescription)
+        app.buttons["Done"].tap()
         let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "136 Dough for 8", "136 Dough for 8")).firstMatch
-        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        let market = app.collectionViews["home-crop-bids"]
+        for _ in 0..<4 where !value.exists { market.swipeUp() }
+        XCTAssertTrue(value.waitForExistence(timeout: 5), app.debugDescription)
         let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "32 more than home")).firstMatch
-        XCTAssertTrue(visit.waitForExistence(timeout: 5))
+        XCTAssertTrue(visit.waitForExistence(timeout: 5), app.debugDescription)
         let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Sample Hill", "96 Dough for 8")).firstMatch
-        let list = app.collectionViews.firstMatch
+        let list = app.collectionViews["home-crop-bids"]
         for _ in 0..<6 where !turnips.exists { list.swipeUp() }
         XCTAssertTrue(turnips.exists, app.debugDescription)
         app.terminate()
         app.launch()
-        openJournalRow("Home crop bids", in: app)
+        openJournalRow("Market", in: app)
         XCTAssertTrue(app.buttons["Explore a sample shop"].waitForExistence(timeout: 5))
+    }
+
+    private func revealHomeMarketRow(_ row: XCUIElement, in app: XCUIApplication) {
+        let market = app.collectionViews["home-crop-bids"]
+        guard market.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        // A full swipe in the compact book can jump past an entire input row.
+        // Drag within the actual market list in smaller increments.
+        let upper = market.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+        let lower = market.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        for _ in 0..<12 where !row.isHittable { upper.press(forDuration: 0.05, thenDragTo: lower) }
+        for _ in 0..<16 where !row.isHittable { lower.press(forDuration: 0.05, thenDragTo: upper) }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
     }
 
     func testFirstMoveShortcutOpensOnceWithoutChangingTheUsualBudget() {
@@ -2944,7 +4679,7 @@ final class JournalNavigationTests: XCTestCase {
         let remaining = app.staticTexts["17 min left after planned goals."]
         XCTAssertTrue(remaining.waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
-        let first = app.buttons["What should I do first?"]
+        let first = app.buttons["Today"]
         guard first.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         first.tap()
         XCTAssertTrue(budget.waitForExistence(timeout: 8))
@@ -2953,16 +4688,83 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testTodayKeepsMyOwnStepAndPlansAroundIt() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
+        app.launch()
+
+        func reveal(_ element: XCUIElement) {
+            for _ in 0..<7 where !element.isHittable { app.collectionViews.firstMatch.swipeUp() }
+            XCTAssertTrue(element.isHittable, app.debugDescription)
+        }
+
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 12), app.debugDescription)
+        let add = app.buttons["Add your own"]
+        reveal(add)
+        add.tap()
+        let title = app.textFields["personal-step-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        title.tap()
+        title.typeText("Rearrange the porch\n")
+        app.buttons["Add to today"].tap()
+        let finish = app.buttons["Complete Rearrange the porch"]
+        reveal(finish)
+        XCTAssertTrue(app.staticTexts["5 min set aside for your own steps."].exists)
+        finish.tap()
+        XCTAssertTrue(app.buttons["Undo completion of Rearrange the porch"].waitForExistence(timeout: 5))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(budget.waitForExistence(timeout: 12))
+        let undo = app.buttons["Undo completion of Rearrange the porch"]
+        reveal(undo)
+        undo.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+    }
+
     func testScreenshotShortcutQueuesAnOriginalForReview() {
+        continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
         let app = XCUIApplication()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_SHARE_INBOX"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_QUEUE_SCREENSHOT"] = "1"
         app.launch()
+        let inbox = app.buttons["orbit-shared-screenshots"]
+        guard inbox.waitForExistence(timeout: 12), inbox.isHittable else { return XCTFail(app.debugDescription) }
+        let journal = app.navigationBars["My journal"]
+        if isPad {
+            app.buttons["Journal"].firstMatch.tap()
+            XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+        }
+        inbox.tap()
+        let screenshots = isPad ? app.staticTexts["Shared screenshots"] : app.navigationBars["Shared screenshots"]
+        XCTAssertTrue(screenshots.waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
+            XCTAssertLessThan(screenshots.frame.width, app.windows.firstMatch.frame.width, app.debugDescription)
+            app.buttons["close-book-shared-screenshots"].tap()
+            XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+            inbox.tap()
+        }
         let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review 1 picture")).firstMatch
-        guard review.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        guard review.waitForExistence(timeout: 10), review.isHittable else { return XCTFail(app.debugDescription) }
         review.tap()
-        XCTAssertTrue(app.navigationBars["Add screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        let importPage = isPad ? app.staticTexts["Add screenshots"] : app.navigationBars["Add screenshots"]
+        XCTAssertTrue(importPage.waitForExistence(timeout: 10), app.debugDescription)
+        if isPad {
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].exists, app.debugDescription)
+            let close = app.buttons["close-screenshot-import"]
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in close.isHittable && close.isEnabled }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
+            close.tap()
+            XCTAssertTrue(screenshots.waitForExistence(timeout: 10), app.debugDescription)
+        }
     }
 
     func testPutAnIdeaAwayAndBringBackItsBookmark() {
@@ -3219,9 +5021,11 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testTryFirstGoalWithoutChangingSavedPriorities() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
         let app = isolatedPlayPlanApp()
         app.launch()
-        app.buttons["What should I do first?"].tap()
+        app.buttons["Today"].tap()
         let budget = app.textFields["Minutes for this visit"]
         budget.tap()
         budget.typeText("12")
@@ -3257,17 +5061,34 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(preview.contains("2 min free instead of 8"), preview)
         XCTAssertTrue(first.exists)
         openJournalRow("Plant seedlings · 10 min", in: app)
-        XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 2 min")
         let change = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "6 fewer minutes free")).firstMatch
-        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        revealVisitRow(change, in: app)
+        revealVisitRow(app.staticTexts["2 min left after planned goals."], in: app)
+        revealVisitRow(app.buttons["First choice · Plant seedlings"], in: app, towardStart: true)
         openJournalRow("First choice · Plant seedlings", in: app)
         openJournalRow("Use usual goal order", in: app)
-        XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 8 min")
         XCTAssertFalse(change.exists)
+        revealVisitRow(app.staticTexts["8 min left after planned goals."], in: app)
+
+        let list = app.collectionViews.firstMatch
+        let skip = list.buttons["Skip goal for now"].firstMatch
+        let restore = list.buttons["Bring back what I left out"]
+        revealVisitRow(skip, in: app, towardStart: true)
+        skip.tap()
+        revealVisitRow(app.staticTexts["2 min left after planned goals."], in: app)
+        XCTAssertFalse(restore.exists)
+        revealVisitRow(skip, in: app, towardStart: true)
+        skip.tap()
+        revealVisitRow(app.staticTexts["12 min left after planned goals."], in: app)
+        revealVisitRow(restore, in: app, towardStart: true)
+        restore.tap()
+        revealVisitRow(app.staticTexts["8 min left after planned goals."], in: app)
+        XCTAssertTrue(restore.waitForNonExistence(timeout: 5))
+
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         for (name, _) in goals {
             let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
             guard goal.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -3282,12 +5103,25 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    private func revealVisitRow(_ row: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<4 where !row.isHittable {
+            if towardStart { list.swipeDown() } else { list.swipeUp() }
+        }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+    }
+
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         continueAfterFailure = false
         executionTimeAllowance = 300
         let app = isolatedPlayPlanApp()
         app.launch()
-        app.buttons["What should I do first?"].tap()
+
+        func revealVisitRow(_ row: XCUIElement, towardStart: Bool = false) {
+            self.revealVisitRow(row, in: app, towardStart: towardStart)
+        }
+
+        app.buttons["Today"].tap()
         let budget = app.textFields["Minutes for this visit"]
         budget.tap()
         budget.typeText("15")
@@ -3313,9 +5147,14 @@ final class JournalNavigationTests: XCTestCase {
         dialog.textFields.firstMatch.tap()
         dialog.textFields.firstMatch.typeText("8")
         dialog.buttons["Try estimate"].tap()
-        XCTAssertTrue(app.staticTexts["7 min left after planned goals."].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 7 min")
-        app.buttons["Ask about this visit"].tap()
+        let applied = app.buttons["This visit only · 8 min"]
+        guard applied.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let estimatedFinish = app.buttons["finish-first-goal"]
+        XCTAssertTrue(estimatedFinish.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(estimatedFinish.label, "Finish and plan for 7 min", app.debugDescription)
+
+        revealVisitRow(app.staticTexts["7 min left after planned goals."])
+        openJournalRow("Ask about this visit", in: app)
         let ask = app.buttons["Ask the journal"]
         XCTAssertTrue(ask.waitForExistence(timeout: 10))
         ask.tap()
@@ -3347,7 +5186,7 @@ final class JournalNavigationTests: XCTestCase {
         guard link.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
-        app.navigationBars["Planet chat"].buttons.element(boundBy: 0).tap()
+        app.navigationBars["Ask Sprout"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["This visit only · 8 min"].waitForExistence(timeout: 5))
         app.buttons["This visit only · 8 min"].tap()
         dialog.buttons["Use saved time"].tap()
@@ -3366,19 +5205,28 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 10))
         app.terminate()
         app.launch()
-        app.buttons["What should I do first?"].tap()
+        app.buttons["Today"].tap()
         let next = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. Water my seedlings")).firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         XCTAssertTrue(next.label.contains("Your note: Start by the pond"))
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
-        app.buttons["Skip goal for now"].tap()
-        XCTAssertTrue(app.staticTexts["15 min left after planned goals."].waitForExistence(timeout: 5))
+        let freeTime = app.staticTexts["5 min left after planned goals."]
+        let itinerary = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        itinerary.name = "Today — a saved goal with its time and note"
+        itinerary.lifetime = .keepAlways
+        add(itinerary)
+        revealVisitRow(freeTime)
+        let skip = app.buttons["Skip goal for now"]
+        revealVisitRow(skip, towardStart: true)
+        skip.tap()
+        revealVisitRow(app.staticTexts["15 min left after planned goals."])
         XCTAssertFalse(next.exists)
-        app.buttons["Bring back · Water my seedlings"].tap()
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
+        let bringBack = app.buttons["Bring back · Water my seedlings"]
+        revealVisitRow(bringBack, towardStart: true)
+        bringBack.tap()
+        revealVisitRow(freeTime)
         let visit = app.textFields["Minutes for this visit"]
         let finish = app.buttons["finish-first-goal"]
+        revealVisitRow(finish, towardStart: true)
         XCTAssertEqual(finish.label, "Finish and plan for 5 min")
         guard finish.isEnabled && finish.isHittable else { return XCTFail(app.debugDescription) }
         finish.tap()
@@ -3390,10 +5238,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(next.exists)
         undo.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].exists)
+        revealVisitRow(freeTime)
+        revealVisitRow(visit, towardStart: true)
         visit.tap()
         visit.typeText("10")
         app.buttons["Done"].tap()
+        revealVisitRow(finish)
         XCTAssertEqual(finish.label, "Finish this goal and end the visit")
         finish.tap()
         XCTAssertTrue(app.staticTexts["That’s all the time planned. Enter more minutes to keep playing."].waitForExistence(timeout: 5))
@@ -3407,8 +5257,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertEqual(visit.value as? String, "10")
         XCTAssertFalse(longer.exists)
-        goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        app.buttons["Almanac"].firstMatch.tap()
+        let almanac = app.collectionViews["phone-almanac"]
+        guard almanac.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let playPlan = almanac.buttons["My play plan"]
+        for _ in 0..<4 where !playPlan.isHittable { almanac.swipeUp() }
+        guard playPlan.isHittable else { return XCTFail(app.debugDescription) }
+        playPlan.tap()
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 5))
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
@@ -3467,6 +5322,45 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.switches["Include this journal"].waitForExistence(timeout: 10))
     }
 
+    func testHomeOpensTheSavedSproutProviderWithoutStartingAChat() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        func selectProvider(_ name: String) {
+            app.buttons["Connection"].firstMatch.tap()
+            // SwiftUI exposes the picker options directly inside the Connection menu.
+            let provider = app.buttons[name].firstMatch
+            guard provider.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+            provider.tap()
+        }
+
+        func openHomeChat() -> Bool {
+            openJournalRow("Ask Sprout", in: app)
+            let personal = app.buttons["My journal"]
+            if personal.exists { personal.tap(); return true }
+            return false
+        }
+
+        selectProvider("Claude")
+        app.terminate()
+        app.launch()
+        let openedJournalPicker = openHomeChat()
+        let include = app.switches["Include this journal"]
+        XCTAssertTrue(include.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.segmentedControls.buttons["Claude"].isSelected)
+        XCTAssertEqual(include.value as? String, "0")
+        XCTAssertFalse(app.buttons["Send to Claude"].exists)
+        app.buttons["Done"].firstMatch.tap()
+        goBack(in: app)
+        if openedJournalPicker { goBack(in: app) }
+        selectProvider("On device")
+        _ = openHomeChat()
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(include.exists)
+    }
+
     func testAPIChatStartsWithOnlyGuidesOnEachProvider() {
         // A slow simulator reached the final journal switch check at 180 seconds.
         executionTimeAllowance = 300
@@ -3496,7 +5390,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenOnDeviceChatAndSeeItsAvailability() {
         let app = XCUIApplication()
         openSampleGuide("Chat on this device", in: app)
-        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10))
         let available = app.staticTexts["Apple Intelligence · On this device"]
         let unavailable = app.buttons["Check availability again"]
         let settled = NSPredicate { _, _ in available.exists || unavailable.exists }
@@ -3541,7 +5435,7 @@ final class JournalNavigationTests: XCTestCase {
             if !access.isHittable { app.swipeUp() }
             XCTAssertTrue(access.isHittable, app.debugDescription)
             goBack(in: app)
-            XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10))
         }
         #endif
         app.buttons["Ask the journal"].tap()
@@ -3581,7 +5475,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         let samplePage = app.navigationBars["Sample planet"]
         let ready = NSPredicate(format: "exists == true AND enabled == true")
-        let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["What should I do first?"])
+        let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["Today"])
         // On a cold simulator a single readiness check took almost the entire 15-second wait.
         guard XCTWaiter.wait(for: [homeReady], timeout: 45) == .completed else { return XCTFail(app.debugDescription) }
         openJournalRow("Explore a sample planet", in: app)
@@ -4026,7 +5920,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["JOURNAL_TEST_OFFLINE_SIGHTING"] = "1"
         app.launch()
-        guard app.buttons["What should I do first?"].waitForExistence(timeout: 45) else {
+        guard app.buttons["Today"].waitForExistence(timeout: 45) else {
             return XCTFail(app.debugDescription)
         }
         openJournalRow("What did I see?", in: app)
@@ -4052,9 +5946,11 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.buttons["What should I do first?"].waitForExistence(timeout: 45), app.debugDescription)
-        openJournalRow("Take me somewhere", in: app)
-        app.buttons["Set a different time"].tap()
+        XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 45), app.debugDescription)
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Take me somewhere", in: app)
+        XCTAssertTrue(app.navigationBars["Take me somewhere"].waitForExistence(timeout: 8), app.debugDescription)
+        openJournalSheetRow("Set a different time", in: app)
         let minutes = app.alerts["Minutes for this outing"].textFields["Minutes"]
         XCTAssertTrue(minutes.waitForExistence(timeout: 8), app.debugDescription)
         minutes.tap()
@@ -4083,7 +5979,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["JOURNAL_TEST_OFFLINE_SIGHTING"] = "1"
         app.launch()
-        XCTAssertTrue(app.buttons["What should I do first?"].waitForExistence(timeout: 45), app.debugDescription)
+        XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 45), app.debugDescription)
         openJournalRow("What did I see?", in: app)
         let habitat = app.descendants(matching: .any)["sighting-habitat"].firstMatch
         XCTAssertTrue(habitat.waitForExistence(timeout: 10), app.debugDescription)
@@ -4094,7 +5990,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["In your plan · Revisit a sighting · Inland river"].waitForExistence(timeout: 8))
         goBack(in: app)
-        openJournalRow("My play plan", in: app)
+        openPersonalPlayPlan(in: app)
         let goal = app.buttons["latest-bookmark"]
         XCTAssertTrue(goal.waitForExistence(timeout: 8), app.debugDescription)
         goal.tap()
@@ -4330,7 +6226,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000091"
         let server = "test_region"
-        let savedCard = "saved-card-\(uid)-\(server)"
+        let savedCard = "Open saved Planet Card"
 
         func launchCard(name: String, region: String, instant: String, dishes: Int) throws {
             app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
@@ -4343,6 +6239,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        let orbitName = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(orbitName.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(orbitName.label, "Dear Quiet Landing,")
         app.terminate()
 
         try launchCard(name: "Wrong Region", region: "other_region", instant: "2026-12-02T10:00:00Z", dishes: 6)
@@ -4375,17 +6274,62 @@ final class JournalNavigationTests: XCTestCase {
         let difference = app.staticTexts["Since the previous reading"]
         for _ in 0..<4 where !difference.isHittable { app.swipeUp() }
         XCTAssertTrue(difference.isHittable, app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<4 where !orbitName.isHittable { app.swipeDown() }
+        let renamed = NSPredicate(format: "label == %@", "Dear Lantern Landing,")
+        expectation(for: renamed, evaluatedWith: orbitName)
+        waitForExpectations(timeout: 8)
     }
 
-    func testClosePlanetCardWithoutSavingAReading() {
+    func testFirstCardReceiptCanUndoItsReading() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000096", region: "test_region", name: "Paper Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let receipt = app.descendants(matching: .any)["planet-card-kept"].firstMatch
+        let undo = app.buttons["undo-planet-card-save"].firstMatch
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), app.debugDescription)
+        let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        kept.name = "First Planet Card kept on Orbit"
+        kept.lifetime = .keepAlways
+        add(kept)
+
+        undo.tap()
+        let start = app.buttons["Open HoYoLAB Planet Card"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(receipt.exists)
+        XCTAssertFalse(undo.exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(receipt.exists)
+    }
+
+    func testClosePlanetCardWithoutSavingAReading() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000093", region: "test_region", name: "Unkept Garden",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
         app.launch()
         app.buttons["Open HoYoLAB Planet Card"].tap()
         XCTAssertTrue(app.navigationBars["HoYoLAB Planet Card"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Review this card"].exists)
-        app.buttons["Close"].tap()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planet 1'")).firstMatch.exists)
+        app.navigationBars["HoYoLAB Planet Card"].buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["Which little world is yours?"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Open saved Planet Card"].exists)
         // Clear only the simulator app’s website data. This never requires a live account.
         app.buttons["Connection"].firstMatch.tap()
         app.buttons["Clear game website sign-ins"].tap()
@@ -4415,7 +6359,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        let savedCard = "saved-card-\(uid)-\(region)"
+        let savedCard = "Open saved Planet Card"
         XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
 
@@ -4429,11 +6373,69 @@ final class JournalNavigationTests: XCTestCase {
         budget.tap()
         budget.typeText("13")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Planet Card updated for this visit."].waitForExistence(timeout: 20), app.debugDescription)
+        let fresh = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7 of 8 discoveries")).firstMatch
+        XCTAssertTrue(fresh.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
         XCTAssertEqual(budget.value as? String, "13")
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 12), app.debugDescription)
+    }
+
+    func testBackgroundReadingsUpdateOnlyTheMatchingCard() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-ReviewSampleBoard"]
+        let uid = "100000097"
+        let region = "test_region"
+        let clock = ISO8601DateFormatter()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Quiet Landing", instant: clock.string(from: .now.addingTimeInterval(-3600)), dishes: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let home = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(home.waitForExistence(timeout: 8), app.debugDescription)
+
+        func settings() {
+            app.buttons["Connection"].firstMatch.tap()
+            app.buttons["Reading refresh settings"].tap()
+            XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
+        }
+        settings()
+        let background = app.switches["allow-background-readings"]
+        if background.value as? String == "0" { changeSwitch(background, to: "1") }
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_DIRECT_BACKGROUND_READINGS"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: "other_region",
+            name: "Wrong Landing", instant: clock.string(from: .now), dishes: 9)
+        app.launch()
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let wrong = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Wrong Landing"), object: home)
+        wrong.isInverted = true
+        wait(for: [wrong], timeout: 5)
+        XCTAssertTrue(home.label.contains("Quiet Landing"), app.debugDescription)
+        settings()
+        XCTAssertTrue(app.staticTexts["HoYoLAB showed a different planet or region. Open the Planet Card to select yours."]
+            .waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Done"].tap()
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
+            name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
+        app.launch()
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
+        wait(for: [renamed], timeout: 20)
+        settings()
+        XCTAssertTrue(app.staticTexts["Planet Card checked. See the saved reading date for its age."]
+            .waitForExistence(timeout: 10), app.debugDescription)
+        changeSwitch(background, to: "0")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(home.label.contains("Lantern Landing"), app.debugDescription)
     }
 
     func testPlanetChatReadsTheAutomaticallyUpdatedCard() throws {
@@ -4450,16 +6452,29 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        let savedCard = "saved-card-\(uid)-\(region)"
-        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        let home = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(home.waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
 
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Lantern Landing", instant: clock.string(from: .now), dishes: 7)
         app.launch()
-        openJournalRow(savedCard, in: app)
+        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let unchanged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), object: home)
+        unchanged.isInverted = true
+        wait(for: [unchanged], timeout: 4)
+        XCTAssertTrue(home.label.contains("Quiet Landing"), app.debugDescription)
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Reading refresh settings"].tap()
+        let opening = app.switches["allow-opening-card"]
+        XCTAssertTrue(opening.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(opening.value as? String, "0")
+        changeSwitch(opening, to: "1")
+        app.buttons["Done"].tap()
+        let renamed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Landing"), evaluatedWith: home)
+        wait(for: [renamed], timeout: 20)
+        openJournalRow("Open saved Planet Card", in: app)
         openJournalRow("Chat on this device", in: app)
-        XCTAssertTrue(app.staticTexts["Planet Card updated for this chat."].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
         app.buttons["Ask the journal"].tap()
         openJournalSheetRow("What’s in my latest planet reading?", in: app)
@@ -4474,7 +6489,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000096"
         let region = "test_region"
-        let savedCard = "saved-card-\(uid)-\(region)"
+        let savedCard = "Open saved Planet Card"
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Quiet Landing", instant: "2026-12-01T10:00:00Z", dishes: 5)
         app.launch()
@@ -4487,14 +6502,14 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(uid: uid, region: region,
             name: "Lantern Landing", instant: "2026-12-02T10:00:00Z", dishes: 7)
         app.launch()
-        openJournalRow(savedCard, in: app)
+        openJournalSheetRow(savedCard, in: app)
         openJournalRow("Chat on this device", in: app)
         let refresh = app.buttons["Refresh Planet Card"].firstMatch
         XCTAssertTrue(refresh.waitForExistence(timeout: 10), app.debugDescription)
         refresh.tap()
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
-        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Ask the journal"].tap()
         openJournalSheetRow("What’s in my latest planet reading?", in: app)
         let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Planet: Lantern Landing")).firstMatch
@@ -4507,11 +6522,11 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
+        verifyNoSavedPlanetReadings(in: app)
         let invitation = app.buttons["Explore a sample planet"]
         guard invitation.isHittable else { return XCTFail(app.debugDescription) }
         let home = XCTAttachment(screenshot: app.screenshot())
-        home.name = "First visit to Planet Journal"
+        home.name = "First visit to Dear Little Planet"
         home.lifetime = .keepAlways
         add(home)
         invitation.tap()
@@ -4561,6 +6576,6 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         goBack(in: app)
         goBack(in: app)
-        XCTAssertTrue(app.staticTexts["No readings saved on this device."].exists)
+        verifyNoSavedPlanetReadings(in: app)
     }
 }

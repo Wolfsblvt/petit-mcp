@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import PlanetCore
 import SwiftUI
@@ -31,13 +32,15 @@ struct ScreenshotButton: View {
     var cards: DeviceJournal?
     var shared: SharedScreenshots.Batch?
     var place: String?
+    var title: String?
+    var openInBook: ((FirstMoveView.Planet?) -> Void)?
     var changed: () -> Void = {}
     @State private var presenting = false
     @State private var target: FirstMoveView.Planet?
 
     var body: some View {
         if planets.isEmpty {
-            Button { presenting = true } label: { label }
+            Button { open(nil) } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
                     ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
                                     shared: shared, place: place) { presenting = false }
@@ -45,9 +48,9 @@ struct ScreenshotButton: View {
         } else {
             Menu {
                 ForEach(planets, id: \.self) { planet in
-                    Button(planet.title) { target = planet; presenting = true }
+                    Button(planet.title) { open(planet) }
                 }
-                Button("Personal journal") { target = nil; presenting = true }
+                Button("Personal journal") { open(nil) }
             } label: { label }
             .sheet(isPresented: $presenting, onDismiss: changed) {
                 if let target, let journal = target.origin == .planetCard ? cards : files {
@@ -56,6 +59,15 @@ struct ScreenshotButton: View {
                     ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
                 }
             }
+        }
+    }
+
+    private func open(_ planet: FirstMoveView.Planet?) {
+        if let openInBook {
+            openInBook(planet)
+        } else {
+            target = planet
+            presenting = true
         }
     }
 
@@ -69,25 +81,40 @@ struct ScreenshotButton: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            Label("Add screenshots", systemImage: "photo.badge.plus")
-                .labelStyle(.iconOnly)
+            if let title {
+                Label(title, systemImage: "photo.badge.plus")
+            } else {
+                Label("Add screenshots", systemImage: "photo.badge.plus")
+                    .labelStyle(.iconOnly)
+            }
         }
     }
 }
 
-private struct PlanetInbox: View {
+struct PlanetInbox: View {
     let planet: FirstMoveView.Planet
     let journal: DeviceJournal
     let shared: SharedScreenshots.Batch?
+    var inBook = false
     let close: () -> Void
     @State private var scope: PlayGoalScope?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared, close: close) }
-            else if failed { Text("Couldn’t open this planet. Close and try again.") }
-            else { ProgressView() }
+            if let scope { ScreenshotInbox(scope: scope, name: planet.title, shared: shared, inBook: inBook, close: close) }
+            else {
+                VStack(spacing: 0) {
+                    if inBook {
+                        ScreenshotBookHeader(title: "Add screenshots", identifier: "close-screenshot-import", close: close)
+                    }
+                    Group {
+                        if failed { Text("Couldn’t open this planet. Close and try again.") }
+                        else { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .task {
             do {
@@ -95,6 +122,28 @@ private struct PlanetInbox: View {
                 scope = PlayGoalScope(journalID: id, role: planet.role)
             } catch { failed = true }
         }
+    }
+}
+
+/// Keep the in-book view's title and close action with its contents across window changes.
+struct ScreenshotBookHeader: View {
+    let title: String
+    let identifier: String
+    var actionTitle = "Close"
+    var closeDisabled = false
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            Button(action: close) {
+                Text(actionTitle).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier(identifier)
+            .disabled(closeDisabled)
+        }
+        .padding(.horizontal, 12)
     }
 }
 
@@ -107,10 +156,12 @@ private struct DroppedScreenshot: Transferable {
 
 /// Process the selected originals one at a time. Opening Photos never grants access to the rest of the library.
 struct ScreenshotInbox: View {
+    @Environment(\.colorScheme) private var colorScheme
     let scope: PlayGoalScope
     let name: String
     let place: String?
-    // Close only the import sheet, even when it opens over a pushed navigation destination.
+    let inBook: Bool
+    // Close only this import, preserving the journal or chat that opened it.
     let close: () -> Void
     @State private var photos: [PhotosPickerItem] = []
     @State private var sources: [ScreenshotSource]
@@ -122,6 +173,7 @@ struct ScreenshotInbox: View {
     @State private var processing = false
     @State private var reviewOnly = false
     @State private var reviewing = false
+    @State private var reviewingCrops = false
     @State private var writing = false
     @State private var choosingBatchTime = false
     @State private var batchTime = Date()
@@ -136,11 +188,12 @@ struct ScreenshotInbox: View {
     @State private var savingMoments = false
     @State private var momentReceipt: String?
 
-    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil,
+    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil, inBook: Bool = false,
          close: @escaping () -> Void) {
         self.scope = scope
         self.name = name
         self.place = place
+        self.inBook = inBook
         self.close = close
         _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
     }
@@ -149,6 +202,7 @@ struct ScreenshotInbox: View {
         self.scope = scope
         self.name = name
         place = nil
+        inBook = false
         self.close = close
         _sources = State(initialValue: [.pasted(picture)])
     }
@@ -156,104 +210,136 @@ struct ScreenshotInbox: View {
     private var total: Int { sources.count }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if total == 0 {
-                    ScrollView {
-                        VStack(spacing: 20) {
-                            Text(name).font(.headline)
-                            if let place, place != name { Text("Place · " + place) }
-                            Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
-                                .font(.footnote)
-                            Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
-                                 : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
-                            PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
-                                         matching: .images, preferredItemEncoding: .current)
-                                .buttonStyle(.borderedProminent)
-                            Button("Choose from Files") { choosingFiles = true }
-                            PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }
-                            Text("Or drop pictures here").foregroundStyle(.secondary)
-                            #if targetEnvironment(simulator)
-                            let arguments = ProcessInfo.processInfo.arguments
-                            if arguments.contains("-ImportRecipeBook") {
-                                Button("Use sample cooking book") {
-                                    let content = VStack(alignment: .leading, spacing: 28) {
-                                        Text("Cooking book").font(.system(size: 44, weight: .bold))
-                                        Text("Sample Garden Loaf")
-                                        Text("Sample Wheat Crackers")
-                                    }
-                                    .font(.system(size: 36)).foregroundStyle(.black)
-                                    .padding(42).background(.white)
-                                    let renderer = ImageRenderer(content: content)
-                                    renderer.scale = 2
-                                    if let data = renderer.uiImage?.pngData() { accept([.pasted(data)]) }
+        if inBook {
+            // The book keeps its room stack mounted while reviewing. Keep the review's
+            // close action in the page so rotation cannot move it to the hidden stack.
+            VStack(spacing: 0) {
+                if !reviewingCrops {
+                    ScreenshotBookHeader(title: title, identifier: "close-screenshot-import",
+                                         closeDisabled: reviewing || processing || writing, close: close)
+                }
+                contents
+            }
+        } else {
+            // Match the native sheet background and toolbar to the journal controls.
+            NavigationStack {
+                contents
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { closeButton } }
+            }
+            .preferredColorScheme(colorScheme)
+        }
+    }
+
+    private var title: String {
+        guard total > 1 else { return "Add screenshots" }
+        return selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots"
+    }
+
+    private var closeButton: some View {
+        Button("Close", action: close)
+            .accessibilityIdentifier("close-screenshot-import")
+            .disabled(reviewing || processing || writing)
+    }
+
+    private var contents: some View {
+        Group {
+            if total == 0 {
+                ScrollView {
+                    VStack(spacing: 20) {
+                        Text(name).font(.headline)
+                        if let place, place != name { Text("Place · " + place) }
+                        Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
+                            .font(.footnote)
+                        Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
+                             : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
+                        PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
+                                     matching: .images, preferredItemEncoding: .current)
+                            .buttonStyle(.borderedProminent)
+                        Button("Choose from Files") { choosingFiles = true }
+                        PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }
+                        Text("Or drop pictures here").foregroundStyle(.secondary)
+                        #if targetEnvironment(simulator)
+                        let arguments = ProcessInfo.processInfo.arguments
+                        if arguments.contains("-ImportRecipeBook") {
+                            Button("Use sample cooking book") {
+                                let content = VStack(alignment: .leading, spacing: 28) {
+                                    Text("Cooking book").font(.system(size: 44, weight: .bold))
+                                    Text("Sample Garden Loaf")
+                                    Text("Sample Wheat Crackers")
                                 }
+                                .font(.system(size: 36)).foregroundStyle(.black)
+                                .padding(42).background(.white)
+                                let renderer = ImageRenderer(content: content)
+                                renderer.scale = 2
+                                if let data = renderer.uiImage?.pngData() { accept([.pasted(data)]) }
                             }
-                            if arguments.contains("-ImportMoments"),
-                               let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
-                               let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
-                                Button("Use sample moment batch") { accept([.document(first), .document(second)]) }
-                            }
-                            let sample: String = if arguments.contains("-ImportBalance") { "sample-backpack-balance" }
-                                else if arguments.contains("-ImportSetup") { "sample-setup-checklist" }
-                                else if arguments.contains("-ImportGrid") { "sample-backpack-grid" }
-                                else { "sample-crop-bag" }
-                            if arguments.contains("-ImportScreenshot"),
-                               let url = Bundle.main.url(forResource: sample, withExtension: "png") {
-                                Button("Use sample screenshot") {
-                                    accept([.document(url)])
-                                }
-                                Button("Use sample batch") {
-                                    if let data = try? Data(contentsOf: url) {
-                                        accept([.pasted(data), .pasted(Data())])
-                                    }
-                                }
-                            }
-                            #endif
                         }
-                        .multilineTextAlignment(.center).padding()
-                        .frame(maxWidth: .infinity)
+                        if arguments.contains("-ImportMoments"),
+                           let first = Bundle.main.url(forResource: "1797249600000", withExtension: "png"),
+                           let second = Bundle.main.url(forResource: "1797163200000", withExtension: "png") {
+                            Button("Use sample moment batch") { accept([.document(first), .document(second)]) }
+                        }
+                        let sample: String = if arguments.contains("-ImportBalance") { "sample-backpack-balance" }
+                            else if arguments.contains("-ImportSetup") { "sample-setup-checklist" }
+                            else if arguments.contains("-ImportGrid") { "sample-backpack-grid" }
+                            else { "sample-crop-bag" }
+                        if arguments.contains("-ImportScreenshot"),
+                           let url = Bundle.main.url(forResource: sample, withExtension: "png") {
+                            Button("Use sample screenshot") {
+                                accept([.document(url)])
+                            }
+                            Button("Use sample batch") {
+                                if let data = try? Data(contentsOf: url) {
+                                    accept([.pasted(data), .pasted(Data())])
+                                }
+                            }
+                        }
+                        if arguments.contains("-ImportCountBatch") {
+                            Button("Use sample count batch") {
+                                let pictures = ["Wheat x12", "Turnip x8"].compactMap { countFixture($0) }
+                                if pictures.count == 2 { accept(pictures.map(ScreenshotSource.pasted)) }
+                            }
+                        }
+                        #endif
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .dropDestination(for: DroppedScreenshot.self) { items, _ in
-                        guard sources.isEmpty else { return false }
-                        accept(items.map { .pasted($0.data) })
-                        return !items.isEmpty
-                    }
-                } else if let selected {
-                    ScreenshotCard(item: items[selected], name: name, busy: $reviewing, writing: $writing,
-                                   done: total == 1 ? "Done" : "Back to batch") {
-                        if total == 1 { close() } else { self.selected = nil }
-                    }.id(selected)
-                } else {
-                    batch
+                    .multilineTextAlignment(.center).padding()
+                    .frame(maxWidth: .infinity)
                 }
-            }
-            .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close", action: close)
-                    .accessibilityIdentifier("close-screenshot-import")
-                    .disabled(reviewing || processing || writing)
-            } }
-            .interactiveDismissDisabled(reviewing || processing || writing)
-            .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }
-            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
-                switch $0 {
-                case .success(let urls): accept(urls.map(ScreenshotSource.document))
-                case .failure: fileSelectionFailed = true
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .dropDestination(for: DroppedScreenshot.self) { items, _ in
+                    guard sources.isEmpty else { return false }
+                    accept(items.map { .pasted($0.data) })
+                    return !items.isEmpty
                 }
+            } else if let selected {
+                ScreenshotCard(item: items[selected], name: name, inBook: inBook, reviewingCrops: $reviewingCrops,
+                               busy: $reviewing, writing: $writing,
+                               done: total == 1 ? "Done" : "Back to batch") {
+                    if total == 1 { close() } else { self.selected = nil }
+                }.id(selected)
+            } else {
+                batch
             }
-            .alert("Couldn’t open Files", isPresented: $fileSelectionFailed) {
-                Button("OK", role: .cancel) {}
-            } message: { Text("Try choosing the pictures again.") }
-            .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
-            .sheet(isPresented: $choosingMoments) { momentSheet }
-            .task(id: total) {
-                guard total > 0, items.isEmpty else { return }
-                await process()
+        }
+        .interactiveDismissDisabled(reviewing || processing || writing)
+        .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) {
+            switch $0 {
+            case .success(let urls): accept(urls.map(ScreenshotSource.document))
+            case .failure: fileSelectionFailed = true
             }
+        }
+        .alert("Couldn’t open Files", isPresented: $fileSelectionFailed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Try choosing the pictures again.") }
+        .sheet(isPresented: $choosingBatchTime) { batchTimeSheet }
+        .sheet(isPresented: $choosingMoments) { momentSheet }
+        .task(id: total) {
+            guard total > 0, items.isEmpty else { return }
+            await process()
         }
     }
 
@@ -261,6 +347,30 @@ struct ScreenshotInbox: View {
         // A late picker or drop must not replace the remaining pictures in an active batch.
         if sources.isEmpty { sources = selection }
     }
+
+    #if targetEnvironment(simulator)
+    private func countFixture(_ stack: String) -> Data? {
+        let content = VStack(alignment: .leading, spacing: 28) {
+            Text("Inventory").font(.system(size: 44))
+            Text(stack).font(.system(size: 44))
+        }
+        .foregroundStyle(.black).padding(42).background(.white)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        let bytes = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let capture = formatter.string(from: Date.now.addingTimeInterval(-3600))
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyExifDictionary: [
+            kCGImagePropertyExifDateTimeOriginal: capture, kCGImagePropertyExifOffsetTimeOriginal: "+00:00"
+        ]] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? bytes as Data : nil
+    }
+    #endif
 
     private var batch: some View {
         List {
@@ -310,7 +420,11 @@ struct ScreenshotInbox: View {
             } header: { Text(name) }
             ForEach(items.indices, id: \.self) { i in
                 if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil || !items[i].repeatedStacks.isEmpty {
-                    Button { selected = i } label: { ScreenshotRow(item: items[i], number: i + 1) }
+                    Button { selected = i } label: {
+                        ScreenshotRow(item: items[i], number: i + 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                         .buttonStyle(.plain)
                         .disabled(processing)
                         .accessibilityIdentifier("batch-picture-\(i)")
@@ -470,6 +584,11 @@ struct ScreenshotInbox: View {
         processing = true
         stopAfterCurrent = false
         defer { processing = false }
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ImportCountBatch") {
+            try? await Task.sleep(for: .seconds(6))
+        }
+        #endif
         let selection = sources
         while items.count < selection.count && !stopAfterCurrent && !Task.isCancelled {
             let item = ScreenshotItem(scope: scope, source: selection[items.count], place: place)
@@ -498,7 +617,15 @@ struct ScreenshotInbox: View {
             do {
                 let needsGrades = group.contains { if case .text = $0.reading { true } else { false } }
                 if needsGrades && loadedGrades == nil {
+                    #if targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("-ImportCountBatch") {
+                        loadedGrades = CropGrade.screenshotFixture
+                    } else {
+                        loadedGrades = try await CatalogueReader.shared.cropGrades()
+                    }
+                    #else
                     loadedGrades = try await CatalogueReader.shared.cropGrades()
+                    #endif
                 }
                 try Task.checkCancellation()
                 let result = try await PlayGoalJournal.device.applyScreenshotBatch(group.map(\.reading),
@@ -599,7 +726,7 @@ private final class ScreenshotItem: ObservableObject {
         self.place = place
     }
     @Published var text: ScreenshotText?
-    @Published var subject = ScreenshotText.Subject.memory
+    @Published private(set) var subject = ScreenshotText.Subject.memory
     @Published var time = Date()
     @Published var inventoryTime: Date?
     private(set) var automaticCapture: Date?
@@ -641,6 +768,12 @@ private final class ScreenshotItem: ObservableObject {
         let current = edits
         return draft.title == current.title && draft.playerText == current.words &&
             draft.happenedAt == current.time && draft.allowsRecall == !current.privatePage
+    }
+
+    func selectSubject(_ selection: ScreenshotText.Subject) {
+        guard selection != subject else { return }
+        if selection == .settings { privatePage = true }
+        subject = selection
     }
 
     /// Only writing a note starts recovery. A bag review alone leaves no new picture in the book.
@@ -694,8 +827,7 @@ private final class ScreenshotItem: ObservableObject {
             let reading = try await ScreenshotText.read(bytes)
             text = reading
             slots = await BackpackGrid.slots(in: bytes)
-            subject = reading.suggestedSubject ?? (slots.isEmpty ? .memory : .inventory)
-            privatePage = subject == .settings
+            selectSubject(reading.suggestedSubject ?? (slots.isEmpty ? .memory : .inventory))
             if let recovered = try await MemoryBook.device.screenshotDraft(for: bytes, in: scope, place: place) {
                 draft = recovered
                 words = recovered.playerText
@@ -808,7 +940,11 @@ private final class ScreenshotItem: ObservableObject {
 private struct ScreenshotCard: View {
     @ObservedObject var item: ScreenshotItem
     let name: String
+    let inBook: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var editing: MemoryPage?
+    @Binding var reviewingCrops: Bool
     @Binding var busy: Bool
     @Binding var writing: Bool
     @State private var writer: Task<Void, Never>?
@@ -816,58 +952,56 @@ private struct ScreenshotCard: View {
     let advance: () -> Void
     @State private var data: Data?
     @State private var slotImage: CGImage?
+    @State private var viewingOriginal = false
     @State private var started = false
     private var scope: PlayGoalScope { item.scope }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(name).font(.headline)
-                if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
-                if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
-                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
-                    if let source = slotImage {
-                        BackpackStrip(source: source, slots: item.slots, scope: scope,
-                                      known: item.bag + item.otherStacks, ingredients: item.ingredients,
-                                      time: bagCountTime) { plan in
-                            item.refreshBag(plan)
-                            item.reviewed = true
+        ZStack {
+            // Keep the picture and its scroll position mounted while reviewing counts in this page.
+            pictureReview
+                .opacity(reviewingCrops ? 0 : 1)
+                .accessibilityHidden(reviewingCrops)
+                .allowsHitTesting(!reviewingCrops)
+            if reviewingCrops, let data {
+                cropReview(data, backInBook: { reviewingCrops = false })
+            }
+        }
+    }
+
+    private var pictureReview: some View {
+        GeometryReader { available in
+            let spread = inBook && available.size.width >= 580 && !textSize.isAccessibilitySize
+            let layout = spread ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            ScrollView {
+                layout {
+                    pictureLeaf
+                        .padding(spread ? 18 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    reviewLeaf
+                        .padding(spread ? 18 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(spread && item.saved != nil ? OrbitPalette.honeyInk : .primary)
+                .tint(spread && item.saved != nil ? OrbitPalette.honeyInk : .accentColor)
+                .background(spread ? spreadFill : .clear, in: RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    if spread {
+                        Rectangle()
+                            .fill((item.saved == nil ? Color.white : OrbitPalette.honeyInk).opacity(0.18))
+                            .frame(width: 1)
+                            .allowsHitTesting(false)
+                        if item.saved == nil {
+                            RoundedRectangle(cornerRadius: 16)
+                                .strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                                .allowsHitTesting(false)
                         }
                     }
                 }
-                if let applied = item.applied {
-                    ForEach(applied.applied) { row in
-                        Text("\(row.label) × \(row.quantity) · Added to bag automatically")
-                    }
-                    Button("Undo automatic counts") { undo(applied) }
-                }
-                if let status = item.status { Text(status).foregroundStyle(.secondary) }
-                if !item.repeatedStacks.isEmpty {
-                    Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
-                }
-                inventoryReview
-                if let saved = item.saved {
-                    Text("Saved to \(name)").font(.headline)
-                    if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
-                    if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
-                    Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
-                    if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
-                        JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
-                    }
-                    DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
-                    RecipeBookReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
-                    SetupBagReviewButton(scope: scope, page: saved)
-                    Button("Review journal page") { editing = saved }
-                    Button("Undo page") { forget(saved) }
-                } else if !busy, let data {
-                    editor(data)
-                }
-                if busy { ProgressView("Working on this device…") }
-                if let problem = item.problem { Text(problem).foregroundStyle(.red) }
-                if !busy {
-                    Button(done, action: advance).disabled(writing)
-                }
-            }.padding().frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .disabled(busy)
         .scrollDismissesKeyboard(.interactively)
@@ -905,6 +1039,70 @@ private struct ScreenshotCard: View {
         }
     }
 
+    private var spreadFill: Color {
+        if item.saved != nil { return OrbitPalette.paper }
+        return reduceTransparency ? OrbitPalette.night : .white.opacity(0.09)
+    }
+
+    private var pictureLeaf: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(name).font(.headline)
+            if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
+            if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
+                Button("View full screenshot") { viewingOriginal = true }
+                    .fullScreenCover(isPresented: $viewingOriginal) {
+                        ScreenshotDetail(image: image) { viewingOriginal = false }
+                    }
+                if let source = slotImage {
+                    BackpackStrip(source: source, slots: item.slots, scope: scope,
+                                  known: item.bag + item.otherStacks, ingredients: item.ingredients,
+                                  time: bagCountTime) { plan in
+                        item.refreshBag(plan)
+                        item.reviewed = true
+                    }
+                }
+            }
+        }
+    }
+
+    private var reviewLeaf: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let applied = item.applied {
+                ForEach(applied.applied) { row in
+                    Text("\(row.label) × \(row.quantity) · Added to bag automatically")
+                }
+                Button("Undo automatic counts") { undo(applied) }
+            }
+            if let status = item.status { Text(status).foregroundStyle(.secondary) }
+            if !item.repeatedStacks.isEmpty {
+                Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
+            }
+            inventoryReview
+            if let saved = item.saved {
+                Text("Saved to \(name)").font(.headline)
+                if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
+                if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
+                Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
+                if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
+                    JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
+                }
+                DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
+                RecipeBookReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
+                SetupBagReviewButton(scope: scope, page: saved)
+                Button("Review journal page") { editing = saved }
+                Button("Undo page") { forget(saved) }
+            } else if !busy, let data {
+                editor(data)
+            }
+            if busy { ProgressView("Working on this device…") }
+            if let problem = item.problem { Text(problem).foregroundStyle(.red) }
+            if !busy {
+                Button(done, action: advance).disabled(writing)
+            }
+        }
+    }
+
     private var suggestedNote: String? {
         guard let text = item.text else { return nil }
         if text.suggestedSubject == nil && (item.subject == .memory || item.subject == .quest) {
@@ -915,15 +1113,21 @@ private struct ScreenshotCard: View {
     }
 
     @ViewBuilder private func editor(_ data: Data) -> some View {
-        Picker("Keep as", selection: $item.subject) {
+        Picker("Keep as", selection: Binding(get: { item.subject }, set: item.selectSubject)) {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }.pickerStyle(.menu)
-        if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
-        if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
-        if item.subject == .quest { Text("Keep the objective as a clue. Check completion in the game.") }
-        if item.subject == .taskBoard { Text("Save the picture, then review which tasks are still open.") }
-        if item.subject == .cookingBook { Text("Save the picture, then confirm the recipes you’ve learned.") }
-        if item.subject == .tradingRack { Text("Keep the pictured listing for reference. Check the rack for current stock before traveling.") }
+        let guidance: LocalizedStringKey? = switch item.subject {
+        case .setup: "These are required materials. They won’t change what’s in your bag."
+        case .placement: "This shows a possible location. Placement is still unconfirmed."
+        case .quest: "Keep the objective as a clue. Check completion in the game."
+        case .taskBoard: "Save the picture, then review which tasks are still open."
+        case .cookingBook: "Save the picture, then confirm the recipes you’ve learned."
+        case .tradingRack: "Check current stock at the rack before traveling."
+        default: nil
+        }
+        if let guidance {
+            Text(guidance).fixedSize(horizontal: false, vertical: true)
+        }
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
         if !item.hasEventTime, let hint = item.albumHint {
@@ -959,13 +1163,20 @@ private struct ScreenshotCard: View {
                 }.buttonStyle(.bordered)
             }
         }
-        Toggle("Keep just for me", isOn: $item.privatePage)
+        Toggle("Just for you", isOn: $item.privatePage)
         Text(item.privatePage ? "Sprout won’t see this page. Bag counts are separate." :
              "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
             .font(.footnote)
-        Button(item.subject == .memory ? "Save moment" : "Save reference") { save(data) }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("save-screenshot")
+        let saveTitle = item.subject == .memory ? "Save moment" : "Save reference"
+        if inBook {
+            Button { save(data) } label: { OrbitHomeAction(title: saveTitle, prominent: true) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("save-screenshot")
+        } else {
+            Button(saveTitle) { save(data) }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("save-screenshot")
+        }
     }
 
     @ViewBuilder private var inventoryReview: some View {
@@ -991,14 +1202,20 @@ private struct ScreenshotCard: View {
                 }
             }
             if item.reviewed { Text("Counts saved to this planet.") }
-            NavigationLink("Review crop counts") {
-                ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
-                    let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
-                    item.refreshBag(plan)
-                    item.reviewed = true
-                }, original: data, originalTime: bagCountTime.wrappedValue)
+            if inBook {
+                Button("Review crop counts") { reviewingCrops = true }
+            } else {
+                NavigationLink("Review crop counts") { cropReview(data) }
             }
         }
+    }
+
+    private func cropReview(_ data: Data, backInBook: (() -> Void)? = nil) -> ScreenshotReview {
+        ScreenshotReview(sample: false, target: .crops(item.bag, item.shop) { changes, captured in
+            let plan = try await PlayGoalJournal.device.recordCrops(changes, in: scope, screenshotTakenAt: captured)
+            item.refreshBag(plan)
+            item.reviewed = true
+        }, original: data, originalTime: bagCountTime.wrappedValue, backInBook: backInBook)
     }
 
     private var bagCountTime: Binding<Date> {
@@ -1061,6 +1278,46 @@ private struct ScreenshotCard: View {
     }
 }
 
+private struct ScreenshotDetail: View {
+    let image: UIImage
+    let close: () -> Void
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geometry in
+                let viewport = geometry.size
+                let fit = min(viewport.width / image.size.width, viewport.height / image.size.height)
+                let scale = fit * bounded(zoom * pinch)
+                ScrollView([.horizontal, .vertical]) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .frame(width: image.size.width * scale, height: image.size.height * scale)
+                        .accessibilityLabel("Original screenshot")
+                        .frame(minWidth: viewport.width, minHeight: viewport.height)
+                        .simultaneousGesture(MagnificationGesture()
+                            .updating($pinch) { value, state, _ in state = value }
+                            .onEnded { value in zoom = bounded(zoom * value) })
+                }
+                .background(.black)
+            }
+            .navigationTitle("Screenshot")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done", action: close) }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("Fit screenshot") { zoom = 1 }.disabled(zoom == 1)
+                    Spacer()
+                    Button("Zoom in") { zoom = bounded(zoom * 2) }.disabled(zoom >= 6)
+                }
+            }
+        }
+    }
+
+    private func bounded(_ value: CGFloat) -> CGFloat { min(max(value, 1), 6) }
+}
+
 private extension CGImage {
     func bagIcon(_ rect: CGRect) -> CGImage? {
         cropping(to: rect.applying(.init(scaleX: CGFloat(width), y: CGFloat(height))))
@@ -1081,7 +1338,7 @@ struct ScreenshotNoteSuggestion: View {
     }
 }
 
-/// Read a filed setup screenshot and compare its visible requirements with this planet's dated reports.
+/// Review the visible recipe names in a filed cooking book for this planet.
 struct RecipeBookReviewButton: View {
     let scope: PlayGoalScope
     let page: MemoryPage
@@ -1091,7 +1348,7 @@ struct RecipeBookReviewButton: View {
     var body: some View {
         if scope.role != nil, page.allowsRecall, page.title == ScreenshotText.Subject.cookingBook.journalTitle,
            page.pictures.count == 1, let key = page.pictures.first {
-            Button("Review learned recipes") { reviewing = true }
+            Button("Review recipe book") { reviewing = true }
                 .sheet(isPresented: $reviewing) {
                     NavigationStack {
                         RecipeBookReview(scope: scope, page: page, key: key, recognizedLines: recognizedLines)
@@ -1124,7 +1381,10 @@ private struct RecipeBookReview: View {
     @State private var savedCount: Int?
     @State private var saving = false
 
-    private var learned: [DishGuide.Dish] { dishes?.filter { marks[$0.id] == .learned } ?? [] }
+    @State private var confirmConflict = false
+    @State private var suppliedCaptureDate = Date.now
+    @State private var dateConfirmed = false
+    private var reviewed: [DishGuide.Dish] { dishes?.filter { marks[$0.id] == .learned || marks[$0.id] == .locked } ?? [] }
 
     var body: some View {
         List {
@@ -1156,12 +1416,16 @@ private struct RecipeBookReview: View {
                     } header: {
                         Text("Visible recipes")
                     } footer: {
-                        Text("Check the marks in your picture. Sprout can use recipes you confirm as learned. Locked and unclear recipes stay unsaved.")
+                        Text("Check the marks in your picture. Learned and locked marks are saved with the capture date. Unclear cards stay unchanged.")
                     }
                     if let savedCount {
-                        Text(savedCount == 0 ? "These recipes were already in your journal." : "Learned recipes saved to this planet.")
+                        Text(savedCount == 0 ? "Existing observations kept." : "Recipe book observations saved to this planet.")
                     } else {
-                        Button("Save learned recipes") { save() }.disabled(learned.isEmpty || saving)
+                        if page.happenedAt == nil {
+                            DatePicker("When was this book visible?", selection: $suppliedCaptureDate, in: ...Date.now)
+                            Toggle("I confirm this observation date", isOn: $dateConfirmed)
+                        }
+                        Button("Save recipe book marks") { save() }.disabled(reviewed.isEmpty || saving || (page.happenedAt == nil && !dateConfirmed))
                     }
                 }
             } else if problem == nil {
@@ -1174,6 +1438,10 @@ private struct RecipeBookReview: View {
         }
         .task(id: attempt) { await load() }
         .interactiveDismissDisabled(saving)
+        .confirmationDialog("Replace contradictory marks from the same date?", isPresented: $confirmConflict) {
+            Button("Replace marks") { save(confirm: true) }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     private func mark(for dish: DishGuide.Dish) -> Binding<Mark> {
@@ -1204,21 +1472,31 @@ private struct RecipeBookReview: View {
         }
     }
 
-    private func save() {
-        let reviewed = learned
+    private func save(confirm: Bool = false) {
+        guard let role = scope.role, let capturedAt = page.happenedAt ?? (dateConfirmed ? suppliedCaptureDate : nil) else { return }
+        let entries = reviewed.compactMap { dish -> RecipeBookEntry? in
+            guard let name = dish.name, let mark = marks[dish.id] else { return nil }
+            return RecipeBookEntry(uid: role.uid, server: role.server, recipeID: dish.id, name: name,
+                                   mark: mark == .learned ? .learned : .locked, observedAt: PlanetReading.exportTimestamp(capturedAt))
+        }
         saving = true
         problem = nil
         Task {
             defer { saving = false }
             do {
-                savedCount = try await PlayGoalJournal.device.confirmLearnedDishes(reviewed, capturedAt: page.happenedAt, in: scope)
+                savedCount = try await PlayGoalJournal.device.recordRecipeBook(entries, in: scope, confirmConflict: confirm)
+            } catch PlayGoalJournal.InputError.conflictingRecipeBook {
+                confirmConflict = true
+            } catch PlayGoalJournal.InputError.futureRecipeBook {
+                problem = "This capture date is more than two minutes in the future. Check the device clock or correct the date on this journal page. No marks saved."
             } catch {
-                problem = "Couldn’t save the learned recipes. Try again."
+                problem = "Couldn’t save the recipe book marks. Try again."
             }
         }
     }
 }
 
+/// Read a filed setup screenshot and compare its visible requirements with this planet's dated reports.
 struct SetupBagReviewButton: View {
     let scope: PlayGoalScope
     let page: MemoryPage
@@ -1287,7 +1565,7 @@ struct SetupBagReviewButton: View {
                                     Section {
                                         if let targets = gatheringTargets(comparison.requirements) {
                                             NavigationLink("Find stops for selected items") {
-                                                SetupGatheringReport(scope: scope, targets: targets)
+                                                SetupGatheringReport(journal: .device, scope: scope, targets: targets)
                                             }
                                         } else {
                                             Text("Resolve repeated item choices before finding stops.")
@@ -1363,6 +1641,7 @@ struct SetupBagReviewButton: View {
 }
 
 struct SetupGatheringReport: View {
+    let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let targets: [String: Int]
     @State private var guide: String?
@@ -1384,7 +1663,7 @@ struct SetupGatheringReport: View {
         .task(id: attempt) {
             failed = false
             do {
-                let plan = try await PlayGoalJournal.device.read(scope)
+                let plan = try await journal.read(scope)
                 let report = try await RecipeGuide.shared.gathering(targets: targets, in: plan)
                 try Task.checkCancellation()
                 guide = report

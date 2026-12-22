@@ -593,6 +593,19 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(revised.text.contains("Meadow"), revised.text)
         XCTAssertTrue(revised.text.contains("Target 40 Dough · 1 unit"), revised.text)
         XCTAssertTrue(original.text.contains("Target 40 Dough · 2 units"), original.text)
+
+        // A later display with no matching crop board cannot reuse the previous buyer in this chat.
+        _ = try await shop.importReading(packet(boardVisit: "earlier board"))
+        let incomplete = try await tools.recheck(check)
+        XCTAssertTrue(incomplete.text.contains("choose to stay home"), incomplete.text)
+        XCTAssertFalse(incomplete.text.contains("Meadow"), incomplete.text)
+        XCTAssertFalse(incomplete.text.contains("Target 40 Dough"), incomplete.text)
+
+        let homeOnly = try await session.reply("get_home_crop_bids", harvest: harvest, targetDough: 40,
+                                               travel: .init(homeOnly: true))
+        XCTAssertTrue(homeOnly.text.contains("Target 40 Dough · 3 units"), homeOnly.text)
+        XCTAssertFalse(homeOnly.text.contains("Meadow"), homeOnly.text)
+
         let coverage = try await tools.reply("get_reading_coverage", argumentsJSON: "{}")
         XCTAssertTrue(coverage.text.contains("No saved account readings"), coverage.text)
         XCTAssertTrue(coverage.text.contains("Starmigo · No planet ID"), coverage.text)

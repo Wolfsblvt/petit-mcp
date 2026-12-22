@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {join} from "node:path";
 import test from "node:test";
 import {runInNewContext} from "node:vm";
 
 const source = await readFile(new URL("collector.js", import.meta.url), "utf8");
 const marketReader = await readFile(new URL("read-market.js", import.meta.url), "utf8");
+const staged = process.env.PETIT_STAGED_CHROME;
+const stagedReader = staged && await readFile(join(staged, "read-planet-card.js"), "utf8");
+const stagedCollector = staged && await readFile(join(staged, "collector.js"), "utf8");
+const stagedMarket = staged && await readFile(join(staged, "read-market.js"), "utf8");
 const cardPage = "https://act.hoyolab.com/app/hyg-game-record/index.html";
 const role = {uid: "42", server: "fixture"};
 const checkIn = {
@@ -24,7 +29,7 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                         laterCards = [], discardAt = [], restartAt = [], discardOnRestart = false,
                         reloadFails = false, reloadStaysDiscarded = false, adoptBeforeReload = false,
                         adoptAt, retainedStatusAfterFirst, candidateReadyAfter = 0, spendOnRead = 0,
-                        adoptBeforeCycle = false} = {}) {
+                        adoptBeforeCycle = false, actualCard = false, actualStatus = "ok"} = {}) {
     const calls = [];
     const actions = {};
     const tabs = new Map();
@@ -149,6 +154,38 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
                 if (adoptAt === "read") switchAway(tab);
                 if (stallCard) await new Promise(() => {});
                 if (cardDelay) await new Promise(resolve => setTimeout(resolve, cardDelay));
+                if (actualCard) {
+                    const base = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
+                    const displayed = actualStatus === "different_planet" ? "99" : role.uid;
+                    const portrait = "https://example.test/fixture.png";
+                    const resident = {getClientRects: () => [1], querySelector: key =>
+                        key === ".neighbor-name" ? {innerText: "Fixture resident"} : {src: portrait}};
+                    const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed}),
+                        querySelectorAll: () => [resident]};
+                    const result = await runInNewContext("(" + options.func.toString() + ")(...args)", {
+                        args: options.args, URL, URLSearchParams, Date: sandbox.Date, AbortSignal, AbortController, setTimeout, clearTimeout,
+                        location: new URL(openedPage), document: {querySelectorAll: () => [card]},
+                        performance: {getEntriesByType: () => ["role/basicInfo", "index"].map(section => ({
+                            name: base + section + "?uid=" + displayed + "&region=" + role.server
+                        }))},
+                        async fetch(url, settings) {
+                            assert.equal(settings.credentials, "include");
+                            assert.equal(settings.redirect, "error");
+                            if (typeof url === "string") return sandbox.fetch(url, settings);
+                            calls.push(["card_get", tab.id, url.href]);
+                            assert.ok(settings.signal);
+                            if (actualStatus === "sign_in_required") return {ok: false, status: 401};
+                            if (actualStatus === "unavailable") return {ok: true, json: async () => ({retcode: -1})};
+                            const data = url.pathname.endsWith("/index")
+                                ? {codex: {list: [{codex_type: 3, cur: 7, total: 8}]},
+                                    npc_list: [{icon: portrait, favor_level: 4}]}
+                                : {main_land_name: "Fixture garden", galaxy_name: "Fixture galaxy"};
+                            return {ok: true, json: async () => ({retcode: 0, data})};
+                        }
+                    });
+                    calls.push(["actual_card", JSON.parse(JSON.stringify(result))]);
+                    return [{result}];
+                }
                 const result = {status: "ok", reading: {role, facts: {profile: {}, omnidex: {}}}};
                 if (options.args[2]) {
                     const {info, event} = options.args[2];
@@ -247,8 +284,9 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
             }
             // A new worker global shares Chrome tabs and session storage.
             sandbox = {...sandbox};
-            runInNewContext(marketReader, sandbox);
-            runInNewContext(source, sandbox);
+            if (actualCard) runInNewContext(stagedReader, sandbox);
+            runInNewContext(actualCard ? stagedMarket : marketReader, sandbox);
+            runInNewContext(actualCard ? stagedCollector : source, sandbox);
         }
         if (cycle > 0 && closeBetween) tabs.delete(storage.retainedCard);
         if (discardAt.includes(cycle)) {
@@ -275,6 +313,30 @@ async function fixture({allowRole = true, adopt = false, includeCheckIn = false,
     Object.defineProperty(calls, "budgets", {value: budgets});
     return calls;
 }
+
+test("staged Chrome worker injects the actual joined reader into a matching open Card", {skip: !staged}, async () => {
+    const calls = await fixture({actualCard: true, openCards: ["ok"], includeCheckIn: true, requested: ["web_check_in"]});
+    const result = calls.find(([operation]) => operation === "actual_card")[1];
+    assert.equal(result.status, "ok");
+    assert.deepEqual(result.reading.role, role);
+    assert.deepEqual(result.reading.facts.neighbors.entries, [{name: "Fixture resident", favor_level: 4}]);
+    assert.deepEqual(calls.filter(([operation]) => operation === "card_get").map(([, id]) => id), [1, 1]);
+    assert.deepEqual(calls.find(([operation]) => operation === "record_check_in")[1],
+        {status: "ok", checked_in: false, days_claimed: 0});
+    assert.equal(calls.some(([operation]) => operation === "open"), false);
+    for (const status of ["different_planet", "sign_in_required", "unavailable"]) {
+        const denied = await fixture({actualCard: true, actualStatus: status, openCards: ["ok"],
+            includeCheckIn: true, requested: ["web_check_in"]});
+        assert.equal(denied.find(([operation]) => operation === "actual_card")[1].status, status);
+        assert.equal(denied.some(([operation]) => operation === "fetch"), false);
+        assert.deepEqual(denied.find(([operation]) => operation === "record_check_in")[1], {status: "planet_card_unverified"});
+    }
+    const expired = await fixture({actualCard: true, openCards: ["ok"], includeCheckIn: true,
+        requested: ["web_check_in"], spendOnRead: 22000});
+    assert.equal(expired.find(([operation]) => operation === "actual_card")[1].status, "reader_timed_out");
+    assert.equal(expired.some(([operation]) => operation === "card_get" || operation === "fetch"), false);
+    assert.deepEqual(expired.find(([operation]) => operation === "record_check_in")[1], {status: "planet_card_unverified"});
+});
 
 test("the configured Card is read in an inactive tab and sent to the local host", async () => {
     const calls = await fixture();

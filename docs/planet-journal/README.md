@@ -12,9 +12,21 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 - **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
-Planet Journal has its own game sign-ins. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
+On iPhone in the book preview, pull up on the room controls to open **Today**. Tap **Today**, **Journal**, **Market**, or **Almanac** to open that room, or swipe sideways once the book is open. Tap the small planet or pull down on the handle above the book to return to Orbit. Tap **Ask Sprout** or pull down on the large planet to start a conversation.
 
-Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. Each Card section has its own date, so a newer collection reading does not make an older roster current. Follow the links to read those sources again. **Check saved readings** reloads the saved dates locally, including any new reading from another app window.
+In the newer native source preview, Orbit shows a clock on the ring when your saved Starmigo home bids end within three hours. Slide the clock left to see whether the saved period will still be open later. Lift your finger to return to now, or tap the clock to open **Market**.
+
+On iPad in the book preview, the book sits alongside Orbit when the window is wide enough and below it in a narrower window. Switch rooms using the book tabs. With a keyboard, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
+
+Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
+
+Use **Connection → Sprout chat provider** to choose what opens from **Ask Sprout**. It starts **On device** unless you change it. Apple cloud, OpenAI and Claude open their setup screens, where you can choose whether to include the journal before starting a conversation.
+
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. In the newer source preview, tap **Reading status** next to the saved readings in **Today**. On iPad you can also find it under the greeting on Orbit. **Connection → Reading status** and **Your planet** also lead there in the preview. Each Card section has its own date, so a newer collection reading does not make an older roster current. **Check saved readings** reloads the dates already stored on this device. Follow a source’s link to read it again.
+
+In the newer source preview, Reading status shows age alongside the exact timestamp. **Home crop bids** and **Crop buyer board** can expire at different times. Check the home deadline before selling there. Check both readings before traveling to another buyer on the strength of a comparison.
+
+Choose **Refresh market now** to use the existing live-price connection after enabling it in Market. The status screen follows new saved market and Card readings as they arrive. **Reading refresh settings** opens the existing controls for background opportunities.
 
 ## Take a little outing
 
@@ -22,13 +34,13 @@ Open **Take me somewhere**, choose how you feel and how much time you have, then
 
 If a newer photo has no words about the place, an outing can still link back to the page where you wrote about it.
 
-**Try another idea** keeps the mood and time. You can start from the hint alone, keep a memory afterward, or end the outing whenever you like. This works offline, including with an empty journal. Private pages stay out of automatic suggestions.
+**Try another idea** keeps the mood and time. You can start from the hint alone, keep a memory afterward, or end the outing whenever you like. This works offline, including with an empty journal. Private pages stay out of automatic suggestions. If a journal change replaces the outing you started, choose **Start this outing** again to start the new idea.
 
 In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
 
 ## Send an invitation
 
-Open **Traveling invitations** in your journal, or choose **Make a traveling invitation** after revealing an outing. Write a prompt for an outing, decorating idea or scavenger hunt. Review the card, then share it as readable text or a picture, or send an invitation file a friend can open in Planet Journal.
+Open **Traveling invitations** in your journal, or choose **Make a traveling invitation** after revealing an outing. Write a prompt for an outing, decorating idea or scavenger hunt. Review the card, then share it as readable text or a picture, or send an invitation file a friend can open in Dear Little Planet.
 
 Open a received file with **Open an invitation from Files**. Read the prompt and write a reply. Switch **Include the reply** on or off before sharing or saving the version you see. **Keep a private journal copy** lets you reopen that card from its page later.
 
@@ -38,13 +50,20 @@ For a picture exchange, open **Paired postcards** in the journal. You can also s
 
 ## Add a game screenshot
 
-You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. On the home screen, choose the book or planet before picking pictures. If you open **Add screenshots** inside a journal, that journal is already selected. Check the name at the top of the importer before you continue.
+You can bring the pictures you took with friends and screenshots of your backpack, quests or blueprints in one batch. Choose where the batch belongs before picking pictures.
 
-Use **Personal journal** for pictures you want to keep before sign-in. Choose the saved planet for backpack counts. If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
+- **Update a planet’s backpack.** Open **Journal** for your saved planet and use **Add screenshots to this journal**. If you start from Photos or from **Add screenshots** on the opening screen, choose the saved planet when the app asks. Check that the importer names your planet before reviewing counts.
+- **Keep a picture before signing in.** Choose **Personal journal**. That journal can keep memories and references, including backpack pictures. Bag counts belong to a saved planet.
 
-- From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. Earlier builds list it as **Planet Journal**. On the app’s opening screen, find **Shared screenshots** and tap the batch to choose its destination. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
-- In Shortcuts, use **Take Screenshot**, then **Queue Planet Screenshot** with that image as its input. This keeps the original in the same private inbox without opening the app or changing your bag. Open **Shared screenshots** later to choose the journal and review it. Shortcuts itself still needs a physical-device test.
-- In Planet Journal, tap **Add screenshots** from the home screen, Saved data, **Home crop bids**, **What should I do first?**, or an open planet, journal, plan, collection, crop bag, packing list or Planet chat. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
+On iPad in the design preview, the journal’s own import button opens the review inside the book. When the window has room, the screenshot sits beside your notes and the reading controls. A smaller window stacks them. Use **Close** at the top of the book to go back. A review opened from Orbit’s shared inbox returns to the batch list. A review started in the journal returns to that journal, where you can resume an unfinished note.
+
+Tap **View full screenshot** to read small text or inspect a slot in a wide capture. Pinch or use **Zoom in**, then tap **Done** to return to the same picture and continue your review.
+
+If the same planet appears under **Planet Card** and **Files**, open the one you use for your bag and play plans. Those journals have separate counts, and a clear dated count can update the selected bag as soon as the batch finishes reading.
+
+- From Photos or the screenshot preview, choose **Share → Dear Little Planet** on a build signed with the Share extension. In the design preview, Orbit shows how many screenshots are waiting. Tap that button and pick a batch to choose its destination. You can also reach the inbox from **Journal → Review shared screenshots**. In build 70, open **Shared screenshots** from the opening screen. If the inbox can’t open, tap **Try shared screenshots again** or choose the images directly with **Add screenshots**.
+- In Shortcuts, use **Take Screenshot**, then **Queue Planet Screenshot** with that image as its input. This keeps the original in the same private inbox without opening the app or changing your bag. Use the same review route when you return to Dear Planet. Shortcuts itself still needs a physical-device test.
+- In Dear Little Planet, tap **Add screenshots** from the home screen, Saved data, **Market**, **Today**, or an open planet, journal, plan, collection, crop bag, packing list or Ask Sprout. Chat’s import works without a model. Select pictures in order, paste or drop them into the window.
 - In on-device Sprout chat, attach a picture and choose **Review as a game screenshot** to open it in the current journal’s importer. Your chat text and attachment stay in the composer when you return. To ask how a view has changed or why you moved something, send the picture with your question. Sprout can search the current journal and open earlier pictures for comparison.
 - For screenshots copied from a desktop, use **Choose from Files**. You can select a batch from iCloud Drive, local storage or another Files provider.
 
@@ -76,6 +95,8 @@ The journal processes the pictures in order and shows them in one list. You can 
 
 When a batch contains several unsaved moments, tap **Keep selected moments**. Choose the pictures you want or select all the suggested moments. If their filenames contain album dates, check those dates and switch on **Use the shown album dates**. Each selected picture gets its own page, even on devices without scene analysis. Open the resulting pages to add your words or undo a save.
 
+Recognized Settings screens and pictures you label **Settings** start with **Keep just for me** enabled. The picture stays in your journal. You can turn the switch off for a picture you want Sprout to recall.
+
 Automatic count updates wait until the whole batch has been read. When several pictures have the same capture time, a stack seen in more than one of those pictures stays for individual review. The rows name the repeated stacks beside each matching picture. For pictures that need a timestamp, choose **Review capture times**. Supply one time for pictures taken together, or choose **Use individual album dates**, check the suggested dates and select the pictures they match. Filenames suggest dates and only update counts after you confirm them. Open a picture to undo the counts it updated.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. For uncertain counts, use **Time for bag counts** and **Review crop counts**. You can still review the bag after saving the picture as a journal page. The app leaves unseen stacks alone.
@@ -96,7 +117,7 @@ The planet’s play plan and its exports keep a small colour sample with the cou
 
 Start a note under an unsaved screenshot and look for **Draft saved in Unfinished**. The picture, words, date and privacy choice stay on this device in the selected journal. Reopen the same screenshot in the same journal and place to continue the draft, or use **Unfinished**. If several drafts match the same picture, pick one from **Unfinished**. Clear the note in the import screen to remove its draft. Reviewing bag counts alone creates no draft. Closing leaves saved pages and bag changes in place.
 
-Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates.
+Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Just for you**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates.
 
 For a listing you spotted in game, choose **Trading Rack** under **Keep as**. Add the item or price you want to remember and keep the capture date if you know it. You can turn the page into a visit goal. Check the rack again before acting on the picture.
 
@@ -108,7 +129,7 @@ A screenshot without a verified capture time shows when you saved it. A picture 
 
 ### Make a plan from a reference screenshot
 
-After saving a quest, setup, blueprint or placement screenshot, tap **Plan from this page**. You can also start from the page in your journal. Check the suggested title and any details you kept with the screenshot, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer stays in the note as a record of what you saw. Setup checklists describe requirements, and placement previews show an unfinished layout. Mark the goal finished when you complete it in the game.
+After saving a quest, setup, blueprint or placement screenshot, tap **Plan from this page**. You can also start from the page in your journal. If the page has a generated screenshot title, the first line of your note can name the goal. Check the suggested title and details, edit them and tap **Save**. The goal belongs to the same personal or planet plan. A timer stays in the note as a record of what you saw. Setup checklists describe requirements, and placement previews show an unfinished layout. Mark the goal finished when you complete it in the game.
 
 In on-device chat, try “What materials did my garden setup screenshot list? Show me the page.” Keeping the suggested note makes those materials searchable. If you skipped the note, Sprout can read the checklist from a specific picture on a page it can recall. The quantities describe the setup requirements at capture. Ask for a gathering plan to compare them with your planet’s dated bag counts.
 
@@ -118,7 +139,7 @@ Reopen the original page while editing a linked goal. Sprout can read a saved go
 
 Choose **Open my journal** on the home screen. Start in **Personal journal** even before sign-in. If you have saved planets, use the menu to switch to a Planet Card or an imported planet. Those books stay separate even if they show the same planet number.
 
-Tap **Write a page**. Add a sentence, choose pictures or do both. The title is optional. Choose when it happened if you’re writing about an earlier day. Turn on **Keep just for me** to exclude the page from assistant recall. **Save page** opens the saved copy. To keep something from a personal chat, tap **Save to journal** under the message. The editor includes your original attached picture when there is one, and an assistant’s reply keeps its own byline. **Just look this time** leaves the picture out of the journal.
+Tap **Write a page**. Add a sentence, choose pictures or do both. The title is optional. Choose when it happened if you’re writing about an earlier day. Turn on **Just for you** to exclude the page from assistant recall. **Save page** opens the saved copy. To keep something from a personal chat, tap **Save to journal** under the message. The editor includes your original attached picture when there is one, and an assistant’s reply keeps its own byline. **Just look this time** leaves the picture out of the journal.
 
 Use **Add pictures** to keep more originals with the page. Tap **Remove picture** beneath an image to take just that one out of the draft. If a new selection fails to open, tap **Discard new selection** to keep editing with the pictures you already added.
 
@@ -138,7 +159,7 @@ Try “Find the screenshot with Wheat written on it.” Sprout can check visible
 
 To take a picture off one page, tap **Remove picture** beneath it. You can change your mind with **Keep picture** until you tap **Save changes** and confirm. Both voices stay on the page, including any comments about the picture. Other pages and earlier backups keep their copies.
 
-**Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or switch off **Write along** in this journal. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
+**Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or open **Journal settings** in the journal toolbar and switch off **Write along** for that book. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
 
 In personal on-device chat, type your words, choose **Picture** if you want to keep a screenshot and tap **Remember this**. Or start your message with “Remember this. I moved the bench for the sunset.” The send button changes to **Send and save** or **Send and save picture**. This saves directly even with Write along off. “Remember this?” stays a question.
 
@@ -168,7 +189,7 @@ Open a page with a place name and pictures. Under **Pin a view for this place**,
 
 Choose **Overlay pictures** after selecting two views. Move the slider to fade the second picture in over the first. For the clearest comparison, take both pictures from the same camera angle.
 
-From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
+From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Dear Little Planet.
 
 Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Earlier chat messages remain separate.
 
@@ -188,17 +209,17 @@ Open **Make a keepsake** in your journal. Give it a title, choose whose words to
 
 The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 
-Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves one HTML file you can open or print in a browser, even offline. The file carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. Check the selection before sharing the file. To restore editable pages into Planet Journal, use the [JSON journal backup](#take-your-pages-to-another-device).
+Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves one HTML file you can open or print in a browser, even offline. The file carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. Check the selection before sharing the file. To restore editable pages into Dear Little Planet, use the [JSON journal backup](#take-your-pages-to-another-device).
 
 ## Try a first visit offline
 
 <p align="center">
-  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Planet journal screen offers Explore a sample planet beside Sprout."></a>
+  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Your planet screen shows Today, Ask Sprout, Explore a sample planet, and Market."></a>
   <a href="../images/iphone-sample-planet.png"><img src="../images/iphone-sample-planet.png" width="216" alt="The sample planet suggests Dishes and offers Discover a dish beneath its count of seven out of eight."></a>
 </p>
 <p align="center"><em>First launch and a sample planet in the iPhone simulator.</em></p>
 
-1. Tap **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
+1. Tap **Sample planet** on the opening screen or **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
 2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the pear trees**. It appears on both Footprints and Mingle.
 3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
 4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
@@ -229,6 +250,8 @@ Open **Game guides**, choose a suggested question or submit a public gameplay se
 
 For future crop rotations or seasons, open **Seasons and crop calendar** from Game guides or **Upcoming crop rotations** under Crop care. Choose the in-game date. The calendar shows the windows that overlap that day and the following rotations. Times are game-server times. Check the actual Greenmarket bids before selling.
 
+In **Crop care**, choose a crop for its published yield and pest risk thresholds. Enter your Farming Skill to see the goal, rewards, and listed unlocks for the next level. Sprout can use the same guide when you ask about the crop. Check your plot in game for its current conditions. [Miracle Parade farming guide](https://miracleparade.com/data/farming)
+
 Open **Event deadlines** in Game guides or **Check event deadlines** in the play plan to see the published events in order of their closing dates, followed by until-claimed and future events. Timing notes from the event listing appear when available. Sprout can look up the same event calendar. Preserve the offset when the source supplies one, and check the original announcement and in-game eligibility before relying on a deadline.
 
 Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
@@ -237,17 +260,25 @@ Open **Gameplay reference tables** to browse the public tables for detailed prog
 
 On a Vignette entry, tap **Plan this setup** to add its published checklist to the open play plan. You can also ask Sprout to save a named Vignette as a goal in the current journal. Its source and read date stay with the goal. Specific public items keep their catalogue IDs; flexible categories ask you to choose an item that qualifies in game. If a newer screenshot shows different requirements, use the screenshot checklist for your plan.
 
+Ask Sprout what you need for that setup, or tap **Find stops for selected items** while reviewing a setup goal or screenshot. This also works in your personal plan before you connect a planet. The report shows published Giftarium and temporary Glenn’s Goods prices for exact items. Giftarium totals show recorded shortages and the cost if unchecked pieces are missing. Check temporary offers in game before finishing the setup.
+
+When planning a creature outing, choose **Check Vignettes for these creatures** to see published setups that may attract creatures on your wanted list. Open a match for the materials and placement rules, or use **Plan this setup** to keep it. The comparison stays on your device. Check the setup and catch conditions in game.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.
 
-Open **What should I do first?** on the journal home screen for a recommendation that works offline. After you save a Planet Card or import readings for one planet, the shortcut shows its UID, region and source. Tap it to start with that planet’s plan. With just one saved planet, the shortcut still names and opens it after a restart. With several, it starts on the device plan after a restart or a multi-planet import. Reviewing saved data keeps your selection. Deleting a planet removes it from the choices. The **Plan** menu lets you choose any saved planet or your device plan. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
+Open **Today** on the journal home screen for a recommendation that works offline. After you save a Planet Card or import readings for one planet, tap Today to start with that planet’s plan. With just one saved planet, the shortcut still opens it after a restart. With several, it starts on the device plan after a restart or a multi-planet import. Reviewing saved data keeps your selection. Deleting a planet removes it from the choices. The **Plan** menu lets you choose any saved planet or your device plan. In the book preview, the menu shows the saved planet name when available, alongside its UID, region and source. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
 
-In **Shortcuts**, look for **Planet Journal → Plan My First Move**. Try setting **Minutes for this visit** to 15 for a lunch break. Leave it empty to use your usual time. The shortcut opens the same plan on screen and keeps your goals and notes in the app. If you’re in another view, finish what you’re doing and return to the journal home screen. Only the most recent request waits there. Siri discovery and launch still need testing on a physical phone.
+In **Shortcuts**, look for **Dear Planet → Plan My First Move**. Try setting **Minutes for this visit** to 15 for a lunch break. Leave it empty to use your usual time. The shortcut opens the same plan on screen and keeps your goals and notes in the app. If you’re in another view, finish what you’re doing and return to the journal home screen. Only the most recent request waits there. Siri discovery and launch still need testing on a physical phone.
 
-Choose **Add goal** in the First Move toolbar to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
+Choose **Add goal** at the top of **Today** or **First move** to start a plan. In the newer Today preview, the numbered steps show your scheduled goals in order, with time, priority and any saved notes. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
+
+In development builds with **A step of your own** in Today, tap **Add your own** for something like “Rearrange the porch.” Choose a duration or leave it untimed, then choose just today, daily, or weekly. The plan reserves the time for your open steps before fitting suggested goals. Tap a circle to check off that occurrence. Use **Change the plan** to edit or remove your steps.
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
+
+Use **Skip goal for now** to free time in this visit while keeping the goal on your plan. Use **Bring back** beside the goal to reconsider it. In previews with **Bring back what I left out**, you can restore several skipped goals at once. Today recalculates what fits in the same visit budget.
 
 ### Pick up where you left off
 
@@ -259,7 +290,7 @@ For a local legend, open its saved goal and choose **Story so far → Add an att
 
 Choose **Link a journal page** in the same section to keep a later photo or note with the story. Search this journal, choose a page and save the goal. To remove an association, use **Remove page link** and save. This keeps the original page in the journal. If you move to another device, restore the journal pages as well as the play plan to reopen the links.
 
-In **Shortcuts**, choose **Planet Journal → Find Saved Goals**. Leave **Words to find** empty to pick up a recent bookmark, or enter a clue like `Wheat`. You can edit the search when the journal opens. If you’re in the middle of an edit, finish it and return to the journal home screen to see the results. Only the latest shortcut or reminder waits there.
+In **Shortcuts**, choose **Dear Planet → Find Saved Goals**. Leave **Words to find** empty to pick up a recent bookmark, or enter a clue like `Wheat`. You can edit the search when the journal opens. If you’re in the middle of an edit, finish it and return to the journal home screen to see the results. Only the latest shortcut or reminder waits there.
 
 Ready to pick it up? Tap **Try first in a new visit** under an open result. You can also start a visit from the latest bookmark, a single open match in your play plan or a journal answer that links to an open goal. The visit starts from the saved plan. A previous visit’s skips and temporary times stay with that visit.
 
@@ -313,7 +344,7 @@ Use **Note for this goal** to remember where to start or what to bring. For exam
 
 With two or more open goals, tap **Choose a first goal**. Each row previews the swap against the plan on screen, using the same skips and temporary estimates. For example, in a twelve-minute visit, planting for ten minutes instead of picking fruit for four would leave two minutes free instead of eight. Tap a row to change this visit. The offline answer also shows which scheduled goals would make way for a goal you could fit by doing it first. A goal that needs an estimate, takes too long or is skipped stays out of automatic packing. **Use usual goal order** restores the original order. Both **Check original visit** and **Check surplus for this visit** follow your choice. The local tools `plan_play_session` and `plan_bag_sale` accept an open `first_goal_id` from `list_play_goals`.
 
-On **What should I do first?**, choose **Skip goal for now** to free up its time. This also frees its automatic packing unless you’ve set aside supplies for later. On a planet, use **Skip and keep ingredients** or **Skip and keep gift** to protect one craft or gift while you do something else. For example, with ten wheat and a loaf that takes four, skipping and keeping leaves six available to sell.
+From **Today**, choose **Skip goal for now** to free up its time. This also frees its automatic packing unless you’ve set aside supplies for later. On a planet, use **Skip and keep ingredients** or **Skip and keep gift** to protect one craft or gift while you do something else. For example, with ten wheat and a loaf that takes four, skipping and keeping leaves six available to sell.
 
 You can also select goals under **Compare this visit’s surplus → Keep ingredients or gifts for later**. Those choices follow you back to **First move**. **Bring back** schedules a goal again if it fits and counts its supplies once. **Keep only when scheduled** removes the extra reservation. Closing **First move** or switching plans clears these choices. The planet’s local `plan_play_session` and `plan_bag_sale` tools accept open goal IDs in `skip_goal_ids` and recipe or gift IDs in `reserve_goal_ids` together.
 
@@ -332,6 +363,8 @@ Open a saved or sample planet and choose **Ask about this planet**. Choose **Wha
 Use **Find a journal question** to search the available questions by title or topic. Clear the search to see the full list and any shortcuts for your current visit, goal or harvest.
 
 Choose **How fresh are my planet readings?** to see the last source and date for each section. For example, the sample planet’s latest Chronicle has a resident count. Its Neighbor list comes from an earlier Planet Card. Tap the link for that card to open the roster. The answer also shows the saved Starmigo display’s dates and deadlines when available. That display belongs to the device and has no planet ID. A section with no saved data stays unknown. This answer reads the journal without checking your current sign-in or refreshing the game.
+
+If you have opened and saved a connected Planet Card, try “Check my Card again before planning this visit.” Sprout can request a new Card for the selected planet using the existing HoYoLAB session. A successful check updates the dated reading used by later questions in the same conversation. Imports and sample planets do not use this live connection. If the game website asks for sign-in or shows another planet, reopen **Refresh Planet Card** to check it. The last saved reading remains available.
 
 In a new on-device chat, tap **Plan my next move offline** for an immediate recommendation. When you arrive from a visit or harvest, **Check this visit offline** or **Compare this harvest offline** uses the original choices and leaves your draft unsent. Choose **Ask the journal** in the toolbar for the full list of direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. When the offline visit suggests a known Omnidex category, open the matching guide or notes directly below the answer. To compare planet readings, resident lists or shop shelves from a particular visit, turn on **Compare from a date** and select a local time. Each shop shelf uses its own saved comparison date. On the device plan, enter a quantity to price at each recorded home bid.
 
@@ -355,9 +388,9 @@ If you see **Recheck saved prices**, tap it before you travel or sell. The time 
 
 ### Choose Private Cloud Compute
 
-On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in Planet chat to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.
+On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in **Ask Sprout** to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.
 
-The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, registration and login times, past online status, buyer codes, inventory and notes. Return to Planet chat to continue on device. Starting a new cloud conversation lets you make a new choice.
+The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, registration and login times, past online status, buyer codes, inventory and notes. Return to **Ask Sprout** to continue on device. Starting a new cloud conversation lets you make a new choice.
 
 The simulator can exercise the choice and disclosure. A cloud answer needs a compatible device, available quota and an eligible build. Check [Apple’s access requirements](https://developer.apple.com/private-cloud-compute/) before distribution. The project does not configure a signing entitlement or purchase additional quota. A denied or interrupted request stays with the selected provider.
 
@@ -367,7 +400,7 @@ The simulator can exercise the choice and disclosure. A cloud answer needs a com
 
 Open **API chat** and choose a provider. The new conversation starts with public guides. Earlier chats and unsent drafts stay separate. **Include this journal** also lets the model use your saved plan and make changes you request. The provider receives your messages, the conversation history, tool descriptions and results. These can contain private notes, planet IDs, activity times and buyer codes.
 
-For Claude, use a [workspace-scoped key](https://platform.claude.com/docs/en/manage-claude/api-keys). Planet Journal doesn’t send the workspace ID required for an organization-wide key. The API key field is separate from the conversation. Never put a key into a message. **List models** contacts the chosen provider without sharing your journal. **Save in Keychain on this device** is optional. **Forget saved key** removes the local copy. To revoke access at the provider, use your API account settings.
+For Claude, use a [workspace-scoped key](https://platform.claude.com/docs/en/manage-claude/api-keys). Dear Little Planet doesn’t send the workspace ID required for an organization-wide key. The API key field is separate from the conversation. Never put a key into a message. **List models** contacts the chosen provider without sharing your journal. **Save in Keychain on this device** is optional. **Forget saved key** removes the local copy. To revoke access at the provider, use your API account settings.
 
 Choose a model that supports tools. The list can also include models for other tasks. Starting the chat opens the local tools. **Send** starts the provider request. A single answer can make several billable calls. After an interruption, check any journal results before you continue. The app waits for your choice.
 
