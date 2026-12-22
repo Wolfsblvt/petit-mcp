@@ -1160,29 +1160,36 @@ public actor PlayGoalJournal {
     /// Remember a selected public item or a personal label for this icon.
     public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, ingredient: RecipeIngredient? = nil,
                              catalogueItem: CatalogueReader.BackpackItem? = nil, quantity: Int,
-                             replacing old: BagCrop?, in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
-        guard [grade != nil, ingredient != nil, catalogueItem != nil].filter({ $0 }).count <= 1 else { throw InputError.invalidBagCount }
+                             replacing old: BagCrop?, choosingTaught chosen: BagCrop? = nil,
+                             in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
+        guard [grade != nil, ingredient != nil, catalogueItem != nil, chosen != nil].filter({ $0 }).count <= 1,
+              chosen == nil || old == nil else { throw InputError.invalidBagCount }
+        let taught = old ?? chosen
         let marketGrade = grade ?? catalogueItem?.marketGrade
-        let label = (old?.isPersonalItem == false ? old?.label ?? name : marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name)
+        let selectedName = marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name
+        let label = (chosen?.label ?? (old?.isPersonalItem == false ? old?.label ?? name : selectedName))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !label.isEmpty, quantity > 0 else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             let known = plan.cropBag + plan.ingredientBag
             guard slot.match(in: known) == old else { throw InputError.changedPlan }
+            if let chosen, !slot.matchingCandidates(in: known).contains(chosen) { throw InputError.changedPlan }
             if let ingredient, !plan.screenshotIngredients.contains(ingredient) { throw InputError.changedPlan }
-            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
+            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? taught?.itemID ?? ("personal." + UUID().uuidString)
             let personalLabel = old.flatMap { $0.itemID == id ? nil : $0 }
             if let personalLabel {
                 guard personalLabel.isPersonalItem else { throw InputError.changedPlan }
                 guard takenAt >= personalLabel.observedAt else { throw InputError.supersededCount }
             }
-            let isCrop = marketGrade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
+            let isCrop = marketGrade != nil || (taught.map { plan.cropBag.contains($0) } ?? false)
             let other = isCrop ? plan.ingredientBag : plan.cropBag
             guard !other.contains(where: { $0.itemID == id }) else { throw InputError.changedPlan }
             let previous = known.first { $0.itemID == id }
             var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
                                        now: .now, screenshotTakenAt: takenAt)
-            stack.iconSample = slot.sample
+            // A player may resolve this reading even though its icon also resembles another learned item.
+            // Keep the earlier distinguishable sample in that case.
+            stack.iconSample = chosen?.iconSample ?? slot.sample
             if let marketGrade { stack.catalogueItemID = marketGrade.id }
             if let personalLabel {
                 plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != personalLabel.itemID }

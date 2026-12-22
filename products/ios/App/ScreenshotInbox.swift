@@ -1856,6 +1856,7 @@ private struct SlotEditor: View {
     @State private var grade: CropGrade?
     @State private var ingredient: RecipeIngredient?
     @State private var catalogueItem: CatalogueReader.BackpackItem?
+    @State private var chosenTaught: BagCrop?
     @State private var name = ""
     @State private var count = ""
     @State private var problem: String?
@@ -1873,6 +1874,8 @@ private struct SlotEditor: View {
             if let slot {
                 if let previous, !previous.isPersonalItem {
                     Text(previous.label).bold()
+                } else if let chosenTaught {
+                    Button("Change \(chosenTaught.label)") { self.chosenTaught = nil }
                 } else if let grade {
                     Button("Change \(grade.name)") { self.grade = nil }
                 } else if let ingredient {
@@ -1880,6 +1883,16 @@ private struct SlotEditor: View {
                 } else if let catalogueItem {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
+                    if previous == nil {
+                        let alternatives = slot.matchingCandidates(in: known)
+                        if alternatives.count > 1 {
+                            Menu("Choose a remembered item") {
+                                ForEach(alternatives) { row in
+                                    Button("\(row.label) · last count \(row.quantity)") { chosenTaught = row }
+                                }
+                            }
+                        }
+                    }
                     TextField("My name for this item", text: $name)
                         .focused($focusedField, equals: .name)
                         .submitLabel(.done)
@@ -1908,7 +1921,7 @@ private struct SlotEditor: View {
                         Button("Confirm 1 item") { count = "1" }
                     }
                 }
-                if let recorded = previous ?? known.first(where: { row in
+                if let recorded = previous ?? chosenTaught ?? known.first(where: { row in
                     row.itemID == catalogueItem?.id || row.itemID == grade?.itemID || row.itemID == ingredient?.id
                 }) {
                     Text("Last recorded · \(recorded.quantity) · \(recorded.observedAt.formatted())")
@@ -1934,7 +1947,7 @@ private struct SlotEditor: View {
                 Button(linkingPersonalLabel ? "Link item and save count" : "Save count and remember icon") { save(slot) }
                     .buttonStyle(.borderedProminent)
                     .disabled(saving || (!dateKnown && !dateConfirmed) || (Int(count) ?? 0) <= 0 ||
-                              (grade == nil && ingredient == nil && catalogueItem == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                              (grade == nil && ingredient == nil && catalogueItem == nil && chosenTaught == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             } else if problem == nil { ProgressView() }
             if let problem { Text(problem).foregroundStyle(.red) }
         }
@@ -1969,7 +1982,8 @@ private struct SlotEditor: View {
             do {
                 try await retainOriginal()
                 let plan = try await PlayGoalJournal.device.identifySlot(slot, name: name, grade: grade, ingredient: ingredient,
-                    catalogueItem: catalogueItem, quantity: Int(count) ?? 0, replacing: previous, in: scope, takenAt: time)
+                    catalogueItem: catalogueItem, quantity: Int(count) ?? 0, replacing: previous, choosingTaught: chosenTaught,
+                    in: scope, takenAt: time)
                 changed(plan)
             } catch { problem = "Check the date and count. The bag may already have a newer reading." }
         }

@@ -346,6 +346,31 @@ final class CropBagTests: XCTestCase {
         XCTAssertEqual(current.namedStacks, earlier.namedStacks)
     }
 
+    func testPlayerCanChooseBetweenCloseTaughtIconsWithoutDuplicatingItem() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal()
+        let time = Date(timeIntervalSince1970: 3600)
+        func icon(_ color: UInt8) -> BackpackSlot {
+            BackpackSlot(sample: Data(repeating: color, count: 240), quantity: 6, confident: true)
+        }
+        _ = try await journal.identifySlot(icon(100), name: "Fixture blue", grade: nil, quantity: 2,
+                                           replacing: nil, in: scope, takenAt: time)
+        let before = try await journal.identifySlot(icon(104), name: "Fixture green", grade: nil, quantity: 3,
+                                                    replacing: nil, in: scope, takenAt: time)
+        let unclear = icon(102)
+        XCTAssertNil(unclear.match(in: before.namedStacks))
+        XCTAssertEqual(unclear.matchingCandidates(in: before.namedStacks).count, 2)
+        let chosen = try XCTUnwrap(before.namedStacks.first { $0.label == "Fixture green" })
+        let date = time.addingTimeInterval(60)
+        let automatic = try await journal.applySlots([unclear], takenAt: date, in: scope)
+        XCTAssertNil(automatic)
+        let after = try await journal.identifySlot(unclear, name: "", grade: nil, quantity: 6,
+                                                   replacing: nil, choosingTaught: chosen, in: scope, takenAt: date)
+        XCTAssertEqual(after.namedStacks.count, 2)
+        XCTAssertEqual(after.namedStacks.first { $0.itemID == chosen.itemID }?.quantity, 6)
+        XCTAssertEqual(after.namedStacks.first { $0.label == "Fixture blue" }?.quantity, 2)
+    }
+
     func testInventoryImportKeepsPrivateOriginalOncePerBook() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
