@@ -748,7 +748,14 @@ final class JournalNavigationTests: XCTestCase {
             if !wide { XCTAssertTrue(app.staticTexts["today-room-heading"].isHittable, app.debugDescription) }
             XCTAssertFalse(app.navigationBars["My journal"].exists, app.debugDescription)
             XCTAssertFalse(app.searchFields["Search page words and places"].firstMatch.isHittable)
-            XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.isHittable)
+            let ask = app.buttons["Ask Sprout"].firstMatch
+            XCTAssertTrue(ask.isHittable)
+            if wide {
+                let cue = app.buttons["See this step"].firstMatch
+                XCTAssertTrue(cue.waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(cue.isHittable, app.debugDescription)
+                XCTAssertLessThanOrEqual(cue.frame.maxY, ask.frame.minY, app.debugDescription)
+            }
         }
         func checkEditor(wide: Bool, expectedStepTime: Int, towardStart: Bool = false) {
             reveal(editor, towardStart: towardStart)

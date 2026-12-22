@@ -490,8 +490,11 @@ struct PlanetJournalView: View {
         let wide = wideBookWindow ?? Self.prefersWideBook(size)
         let stackHeight = size.height * 0.44
         let portraitCover = !wide && cardInBook
-        // Give the greeting and actions the extra space in a tall window instead of enlarging the globe.
-        let artworkHeight = wide ? max(180, min(size.width * 0.37, size.height * 0.48, 440))
+        // The unfolded Duo has a wide but short book. Leave room below the globe
+        // for its current visit action and the persistent Ask control.
+        let wideArtworkHeight = min(size.width * 0.37, size.height * 0.48, 440)
+        let todayArtworkHeight = max(120, min(wideArtworkHeight, size.height - 410))
+        let artworkHeight = wide ? (bookRoom == .today ? todayArtworkHeight : max(180, wideArtworkHeight))
             : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return layout {
