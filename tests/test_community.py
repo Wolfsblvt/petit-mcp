@@ -20,6 +20,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application
+from petit_mcp.owner_journal import OwnerOAuth
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -53,6 +54,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
 
+    def enable_owner_recovery(self):
+        self.settings = replace(self.settings, private_journal_client_id="owner-client",
+            owner_oauth=OwnerOAuth("https://id.example.test/authorize", "https://id.example.test/token",
+                                   "https://id.example.test/introspect", "fixture-secret"))
+        # These tests exercise JWT authorization and PostgreSQL. The browser journey exercises live introspection.
+        active = patch("petit_mcp.owner_journal.OwnerJournal.active", return_value=True)
+        active.start()
+        self.addCleanup(active.stop)
+
     @asynccontextmanager
     async def running(self):
         async with self.app.router.lifespan_context(self.app), httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),
@@ -78,7 +88,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         from petit_mcp import community_pages
         from test_journal_pages import PNG
 
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         journal = CommunityJournal(self.settings)
@@ -232,7 +242,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     async def test_private_page_recovery_requires_distinct_owner_grant(self):
         from test_journal_pages import PNG
 
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         await CommunityJournal(self.settings).prepare()
@@ -310,7 +320,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     async def test_owner_discovery_pages_across_scopes_without_exposing_other_players(self):
         from test_journal_pages import PNG
 
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         journal = CommunityJournal(self.settings)
@@ -857,6 +867,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_page_id_and_planet_are_independent_for_two_players(self):
+        # A registered-client ID alone cannot make newly withheld pages recoverable in the browser.
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
         await CommunityJournal(self.settings).prepare()
         alice, bob = str(uuid4()), str(uuid4())
         writer = self.token(alice, f"{READ} {WRITE}")
@@ -875,6 +889,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return data
 
         async with self.running():
+            self.assertEqual((await self.http.get("/")).status_code, 200)
+            self.assertEqual((await self.http.get("/journal")).status_code, 503)
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
             self.assertEqual(saved["storage"], "hosted_workspace")
