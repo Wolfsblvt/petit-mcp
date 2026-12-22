@@ -28,7 +28,15 @@ async def connect(directory, *options):
 async def connect_gift_fixture(directory):
     """Use the normal persistent stdio server with a deterministic public catalogue substitute."""
     script = '''
+import runpy
+import sys
 from unittest.mock import patch
+
+entry = sys.argv[1] if len(sys.argv) > 1 else None
+launcher = runpy.run_path(entry) if entry else None
+if launcher:
+    launcher["load_packages"]()
+
 from petit_mcp import sample, stdio
 
 async def fetch(path, **params):
@@ -45,9 +53,15 @@ async def describe(refs, language, **kwargs):
 
 with patch("petit_mcp.catalogue.fetch", fetch), patch("petit_mcp.catalogue.detail", detail), \\
         patch("petit_mcp.catalogue.describe_items", describe):
-    stdio.main([])
+    if launcher:
+        sys.argv = [entry, "serve"]
+        launcher["main"]()
+    else:
+        stdio.main([])
 '''
-    params = StdioServerParameters(command=sys.executable, args=["-c", script],
+    entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+    args = ["-c", script, entry] if entry else ["-c", script]
+    params = StdioServerParameters(command=sys.executable, args=args,
                                    env={"PETIT_STATE_DIR": directory, "PETIT_HOYOLAB_SESSION": ""})
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         yield client, await client.initialize()
