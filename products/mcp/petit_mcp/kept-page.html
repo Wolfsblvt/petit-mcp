@@ -15,6 +15,15 @@
         clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
       }
       .kept-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .kept-body { display: grid; grid-template-columns: minmax(0, 9.25rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+      .kept-body:has(#kept-picture[hidden]) { display: block; }
+      #kept-picture { margin: 0; min-width: 0; }
+      #kept-picture img { width: 100%; height: auto; max-height: 15rem; object-fit: contain; display: block; border-radius: .6rem; }
+      #kept-picture-note { margin: .35rem 0; overflow-wrap: anywhere; }
+      @media (max-width: 420px) {
+        .kept-body { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+        #kept-picture img { max-height: 9.375rem; }
+      }
       .kept-sprout { color: light-dark(#855000, #ffd36b); font-style: italic; }
       .kept-receipt { border-top: 1px solid var(--page-rule); margin-top: 1rem; padding-top: .65rem; }
       .kept-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
@@ -30,11 +39,19 @@
           <h1 id="kept-title"></h1>
           <p id="kept-date" class="source"></p>
         </header>
-        <div id="kept-voices"></div>
+        <div class="kept-body">
+          <figure id="kept-picture" hidden>
+            <img id="kept-original" alt="Original picture from your saved journal page" hidden>
+            <figcaption class="source" id="kept-picture-note" role="status"></figcaption>
+          </figure>
+          <div id="kept-voices"></div>
+        </div>
         <footer class="kept-receipt">
           <p id="kept-message" role="status"></p>
+          <p id="kept-privacy-note" class="source" hidden>Keep the page in this journal, and stop future assistant recall. Earlier chat copies may remain.</p>
           <div class="kept-actions">
             <button type="button" class="goal-choice" id="kept-open" hidden>Open saved page</button>
+            <button type="button" class="goal-choice" id="kept-private" aria-describedby="kept-privacy-note" hidden>Keep just for me</button>
             <button type="button" class="goal-choice" id="kept-undo" hidden>Undo save</button>
             <button type="button" class="goal-choice" id="kept-again" hidden>Keep it after all</button>
           </div>
@@ -64,6 +81,45 @@
       }
     }
 
+    function clearKeptPicture() {
+      const image = byId("kept-original");
+      image.onload = image.onerror = null;
+      image.hidden = true;
+      image.removeAttribute("src");
+      byId("kept-picture").hidden = true;
+      byId("kept-picture-note").textContent = "";
+    }
+
+    function showPrivate(receipt, alreadyDisplayed = false) {
+      if (!alreadyDisplayed) {
+        clearKeptPicture();
+        showKeptVoices({});
+        byId("kept-title").textContent = "Kept just for you";
+        byId("kept-date").textContent = "";
+      }
+      byId("kept-page").classList.remove("taken-back");
+      byId("kept-privacy-note").hidden = true;
+      for (const id of ["kept-open", "kept-private", "kept-undo", "kept-again"]) {
+        byId(id).hidden = true;
+        byId(id).onclick = null;
+      }
+      toolArguments = null;
+      const recovery = receipt.storage === "hosted_workspace"
+        ? "The page stays on your workspace server. Recover it through the separate owner journal access, if enabled."
+        : "Read the page or copy its original from the local journal on the connected companion.";
+      byId("kept-message").textContent = "Future assistant recall is off. " + recovery
+        + (alreadyDisplayed ? " This card shows the copy already received by this chat." : "")
+        + " Earlier chat messages and pictures already shared here may remain. Page ID: " + receipt.entry_id;
+      const selected = byId("kept-private");
+      selected.textContent = "Just for me: on";
+      selected.setAttribute("aria-pressed", "true");
+      selected.disabled = true;
+      selected.hidden = false;
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+      byId("kept-page").hidden = false;
+    }
+
     function showTakenBack({entry_id, scope, storage}, imageSaved) {
       const article = byId("kept-page");
       const feedback = byId("kept-message");
@@ -74,11 +130,15 @@
       byId("kept-title").textContent = "Save taken back.";
       byId("kept-date").textContent = "";
       showKeptVoices({});
+      clearKeptPicture();
       feedback.textContent = "This page was removed from your journal. Your conversation stays here."
         + (imageSaved ? " To keep the picture again, use the original from the chat or attach it again." : "");
       toolArguments = null;
       open.hidden = undo.hidden = true;
       open.onclick = undo.onclick = null;
+      byId("kept-private").hidden = true;
+      byId("kept-private").onclick = null;
+      byId("kept-privacy-note").hidden = true;
       again.hidden = !hostCapabilities.message?.text;
       again.onclick = () => {
         const id = nextId++;
@@ -101,6 +161,21 @@
 
     function render(result) {
       const receipt = result?.structuredContent;
+      const privateChoice = byId("kept-private");
+      privateChoice.hidden = true;
+      privateChoice.onclick = null;
+      byId("kept-privacy-note").hidden = true;
+      privateChoice.disabled = false;
+      privateChoice.textContent = "Keep just for me";
+      privateChoice.setAttribute("aria-pressed", "false");
+      clearKeptPicture();
+      if (!result?.isError && receipt?.status === "private" && receipt.recall === false
+          && typeof receipt.scope === "string" && typeof receipt.entry_id === "string") {
+        byId("kept-book").textContent = (receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope)
+          + " · " + (receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion");
+        showPrivate(receipt);
+        return;
+      }
       if (!result?.isError && receipt?.status === "taken_back" && typeof receipt.scope === "string"
           && typeof receipt.entry_id === "string") {
         const place = receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope;
@@ -130,25 +205,76 @@
       byId("kept-title").textContent = receipt.title?.trim() || "A page for your journal";
       byId("kept-date").textContent = (receipt.happened_at ? "Event " + seenAt(receipt.happened_at) + " · " : "")
         + "Saved " + seenAt(receipt.recorded_at);
-      showKeptVoices(receipt);
-      feedback.textContent = saved + (receipt.image_saved ? " Original picture saved with the page." : " Text only.");
+      showKeptVoices({});
+      feedback.textContent = saved + " This is the original save receipt.";
       open.hidden = !hostCapabilities.serverTools || !args;
-      undo.hidden = open.hidden || receipt.status !== "saved" || typeof receipt.undo_id !== "string";
+      undo.hidden = true;
       byId("status").hidden = true;
       byId("card").hidden = false;
       article.hidden = false;
 
+      if (open.hidden) {
+        showKeptVoices(receipt);
+        feedback.textContent += " This client cannot check the current page or retrieve its original.";
+        return;
+      }
+
+      function readOriginal(page) {
+        if (!page.image_format) return;
+        const figure = byId("kept-picture");
+        const note = byId("kept-picture-note");
+        const image = byId("kept-original");
+        figure.hidden = false;
+        note.textContent = "Loading the saved original…";
+        callCardTool("open_journal_picture", {...args, expected_saved_at: receipt.recorded_at}, (_data, envelope) => {
+          const pictures = envelope?.content?.filter(block => block.type === "image") ?? [];
+          const original = pictures.length === 1 ? pictures[0] : null;
+          const expected = page.image_format === "png" ? "image/png" : "image/jpeg";
+          if (!original || original.mimeType !== expected || typeof original.data !== "string"
+              || !/^[A-Za-z0-9+/]+={0,2}$/.test(original.data)) {
+            note.textContent = "The original picture could not be opened. Try opening the page again.";
+            return;
+          }
+          image.onload = () => { image.hidden = false; note.textContent = "Original picture · saved with this page"; };
+          image.onerror = () => { image.hidden = true; note.textContent = "This client could not display the original. Try opening the page again."; };
+          image.src = "data:" + expected + ";base64," + original.data;
+        });
+      }
+
       open.onclick = () => {
+        clearKeptPicture();
+        showKeptVoices({});
+        privateChoice.hidden = undo.hidden = true;
+        byId("kept-privacy-note").hidden = true;
         feedback.textContent = "Opening your saved page…";
         callCardTool("search_journal_pages", {...args, limit: 1}, data => {
           const page = data?.scope === receipt.scope && data.pages?.find(row => row.entry_id === receipt.entry_id);
-          if (!page || page.recorded_at !== receipt.recorded_at) {
-            feedback.textContent = "This save could not be opened. Check your journal for the current page.";
+          if (!page || page.recorded_at !== receipt.recorded_at || page.recall !== true) {
+            feedback.textContent = "This earlier save could not be opened. It may be private, removed or unavailable. Check your journal.";
             return;
           }
           showKeptVoices(page);
-          if (page.corrected_at) undo.hidden = true;
-          feedback.textContent = page.image_format ? "Saved page opened. Ask in chat to see its original picture." : "Saved page opened.";
+          undo.hidden = !!page.corrected_at || receipt.status !== "saved" || typeof receipt.undo_id !== "string";
+          privateChoice.hidden = !["single_player_journal", "hosted_workspace"].includes(receipt.storage);
+          byId("kept-privacy-note").hidden = privateChoice.hidden;
+          feedback.textContent = saved + (page.image_format ? " With your original picture." : " Text only.");
+          readOriginal(page);
+        });
+      };
+      privateChoice.onclick = () => {
+        feedback.textContent = "Keeping this page out of future assistant recall…";
+        callCardTool("keep_journal_page_private", {...args, expected_saved_at: receipt.recorded_at,
+          expected_storage: receipt.storage}, data => {
+          if (data?.status === "owner_recovery_unavailable") {
+            feedback.textContent = "The workspace has not enabled separate owner recovery. Nothing changed. Keep personal-only pages on your device for now.";
+            return;
+          }
+          if (data?.status !== "private" || data.recall !== false || data.entry_id !== receipt.entry_id
+              || data.scope !== receipt.scope || data.storage !== receipt.storage) {
+            feedback.textContent = "Couldn’t confirm the private choice. Try again or check your journal. Earlier chat content may remain.";
+            return;
+          }
+          showPrivate(receipt, true);
         });
       };
       undo.onclick = () => {
@@ -166,5 +292,6 @@
           showTakenBack(receipt, receipt.image_saved);
         });
       };
+      open.onclick();
     }
     </script>

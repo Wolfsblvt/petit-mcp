@@ -9,6 +9,7 @@ import json
 import os
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import jwt
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -28,7 +29,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import community_pages, museum, recipe_book
+from . import community_pages, museum, pages, recipe_book
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -51,6 +52,7 @@ from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT
 
 READ = "planet.read"
 WRITE = "planet.write"
+PRIVATE_JOURNAL = "planet.journal.private"
 WatchCrop = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 BoardKind = Literal["crop", "seed"]
 BOARD_TABLES = {"crop": "petit_crop_boards", "seed": "petit_seed_boards"}
@@ -63,6 +65,7 @@ class CommunitySettings:
     resource: str
     database: str
     offline_access: bool = False
+    private_journal_client_id: str | None = None
 
     def __post_init__(self):
         for value in (self.issuer, self.jwks_url, self.resource):
@@ -190,6 +193,7 @@ class CommunityJournal:
             await conn.execute(community_pages.CREATE_PAGES)
             await conn.execute(community_pages.CREATE_TAKEN_BACK)
             await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS undo_id text")
+            await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS recall boolean NOT NULL DEFAULT true")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (
                 issuer text NOT NULL, player text NOT NULL, name text NOT NULL, value jsonb NOT NULL,
                 PRIMARY KEY (issuer,player,name))""")
@@ -1017,6 +1021,8 @@ class CommunityJournal:
         """Export or clear one consistent view of the authenticated player's journal."""
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
+            if clear_revision is not None:
+                await community_pages.lock_journal(conn, owner, for_clear=True)
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
@@ -1054,6 +1060,8 @@ class CommunityJournal:
             memories = await community_pages.records(conn, owner)
             if memories:
                 data["journal_pages"] = memories
+            withheld = await (await conn.execute("""SELECT scope,entry_id,recorded_at FROM petit_journal_pages
+                WHERE issuer=%s AND player=%s AND NOT recall ORDER BY scope,entry_id""", owner)).fetchall()
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"], data["neighbor_rosters"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
@@ -1061,8 +1069,12 @@ class CommunityJournal:
                         row["first_received_at"] = row["first_received_at"].astimezone(UTC).isoformat()
             workspace = workspace_id(*owner)
             content = {"format": "petit-workspace-v1", "workspace_id": workspace, "records": data}
-            revision = sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            revision_input = {**content, "withheld": [{**row, "recorded_at": row["recorded_at"].isoformat()}
+                                                        for row in withheld]} if withheld else content
+            revision = sha256(json.dumps(revision_input, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             sizes = {name: len(rows) for name, rows in data.items()}
+            if withheld:
+                sizes["private_journal_pages"] = len(withheld)
             review = {"workspace_id": workspace, "revision": revision, "counts": sizes}
             if clear_revision is None:
                 return {**review, **content} if include_records else review
@@ -1075,6 +1087,10 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_museum_donations WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
+            # Clearing the reviewed workspace must not revive a withheld page on a delayed save.
+            await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
+                SELECT issuer,player,scope,entry_id FROM petit_journal_pages
+                WHERE issuer=%s AND player=%s AND NOT recall ON CONFLICT DO NOTHING""", owner)
             await conn.execute("DELETE FROM petit_journal_pages WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
@@ -1596,13 +1612,15 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def export_workspace_data() -> dict:
-        """Export workspace records, including journal text, picture references, notes and visit codes.
-        For original picture bytes use open_journal_picture before clearing the workspace."""
+        """Export workspace records, including recallable journal text, picture references, notes and visit codes.
+        Withheld pages have only a count in the reviewed workspace. Recover them through owner journal access.
+        For recallable original picture bytes use open_journal_picture before clearing the workspace."""
         return await journal.workspace_data(player_subject(), include_records=True)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def clear_workspace_data(expected_workspace: str, reviewed_revision: str) -> dict:
-        """Permanently remove reviewed hosted data. Show get_workspace(include_data_summary=true) and obtain the player's explicit confirmation first."""
+        """Permanently remove reviewed hosted data, including withheld pages.
+        Show get_workspace(include_data_summary=true), including the private page count, and obtain the player's explicit confirmation first."""
         player = player_subject(write=True)
         if expected_workspace != workspace_id(settings.issuer, player):
             raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
@@ -2303,6 +2321,35 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
                                 status_code=422, headers=private)
         return JSONResponse({"preferences": await journal.update_preferences(player, preferences)}, headers=private)
 
+    async def recover_private_pages(request):
+        # This is deliberately outside MCP and requires an independently granted owner scope.
+        player = player_subject()
+        token = get_access_token()
+        if not settings.private_journal_client_id or token.client_id != settings.private_journal_client_id:
+            return JSONResponse({"error": "owner_journal_access_required"}, 403, headers=private)
+        try:
+            query = request.query_params
+            uid, server = query.get("uid"), query.get("server")
+            selected_scope = query.get("scope")
+            if selected_scope is not None:
+                if uid is not None or server is not None:
+                    raise ValueError("Give scope or planet fields, not both.")
+                if selected_scope != "personal":
+                    server, uid = selected_scope.split("/", 1)
+            if (uid is None) != (server is None):
+                raise ValueError("Give both planet fields or neither.")
+            planet = PlanetRole(uid=uid, server=server) if uid is not None else None
+            entry_id = UUID(query["entry_id"]) if "entry_id" in query else None
+            offset = int(query.get("offset", "0"))
+            if offset < 0 or (entry_id and offset):
+                raise ValueError("Invalid page offset.")
+        except ValueError:
+            return JSONResponse({"error": "invalid_journal_selection"}, 422, headers=private)
+        scope = pages.scope(planet) if planet or entry_id or selected_scope == "personal" else None
+        async with journal.connect() as conn:
+            result = await community_pages.private_records(conn, (settings.issuer, player), scope, entry_id, offset)
+        return JSONResponse(result, status_code=404 if entry_id and not result["pages"] else 200, headers=private)
+
     async def session_plan(request):
         try:
             options = await request.json()
@@ -2366,6 +2413,8 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
         Route("/mcp/v1/shops/{label}", shop_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/preferences", change_preferences, methods=["PATCH"],
               middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ, WRITE], resource_metadata_url=metadata_url)]),
+        Route("/mcp/v1/private-journal-pages", recover_private_pages, methods=["GET"],
+              middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ, PRIVATE_JOURNAL], resource_metadata_url=metadata_url)]),
     ])
     instructions = setup_page(settings.resource, os.environ.get("PETIT_WINDOWS_DOWNLOAD_URL"))
     async def connect_page(request):
@@ -2387,7 +2436,8 @@ def main():
     try:
         settings = CommunitySettings(*(os.environ[k] for k in (
             "PETIT_OAUTH_ISSUER", "PETIT_OAUTH_JWKS", "PETIT_PUBLIC_URL", "PETIT_DATABASE_URL")),
-            offline_access=os.environ.get("PETIT_OIDC_OFFLINE_ACCESS") == "1")
+            offline_access=os.environ.get("PETIT_OIDC_OFFLINE_ACCESS") == "1",
+            private_journal_client_id=os.environ.get("PETIT_PRIVATE_JOURNAL_CLIENT_ID"))
         asyncio.run(CommunityJournal(settings).prepare())
     except (KeyError, ValueError, ImportError):
         raise SystemExit("Install the community extra and configure the OAuth issuer, JWKS, resource and PostgreSQL.") from None

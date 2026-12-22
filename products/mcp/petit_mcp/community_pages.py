@@ -1,10 +1,11 @@
 """Player-scoped, explicitly shared journal pages in the community workspace."""
 
 import asyncio
+import base64
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP, Image
@@ -20,6 +21,7 @@ CREATE_PAGES = """CREATE TABLE IF NOT EXISTS petit_journal_pages (
     request_hash text NOT NULL, recorded_at timestamptz NOT NULL, happened_at timestamptz,
     title text NOT NULL, player_text text NOT NULL, agent_note text NOT NULL,
     image bytea, image_format text, image_sha256 text, correction text, corrected_at timestamptz, undo_id text,
+    recall boolean NOT NULL DEFAULT true,
     PRIMARY KEY (issuer,player,scope,entry_id))"""
 
 CREATE_TAKEN_BACK = """CREATE TABLE IF NOT EXISTS petit_journal_taken_back (
@@ -27,10 +29,16 @@ CREATE_TAKEN_BACK = """CREATE TABLE IF NOT EXISTS petit_journal_taken_back (
     PRIMARY KEY (issuer,player,scope,entry_id))"""
 
 
-async def lock_save(conn, key):
-    """Serialize saves and Undo for the same workspace page even when its row is absent."""
-    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-                       (json.dumps(["journal_page", *key]),))
+async def lock_journal(conn, owner: tuple[str, str], *, for_clear: bool = False):
+    """Serialize journal writes with workspace clear, including absent page identities."""
+    key = json.dumps(["journal_workspace", *owner])
+    if for_clear:
+        # Clear needs its repeatable-read snapshot after waiting for any writer.
+        # Its dedicated connection holds the session lock until it closes, even on failure.
+        await conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (key,))
+        await conn.commit()
+    else:
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
 
 
 async def is_taken_back(conn, key) -> bool:
@@ -39,12 +47,12 @@ async def is_taken_back(conn, key) -> bool:
     return bool(await result.fetchone())
 
 COLUMNS = """scope,entry_id,recorded_at,happened_at,title,player_text,agent_note,
-             image_format,image_sha256,correction,corrected_at"""
+             image_format,image_sha256,correction,corrected_at,recall"""
 
 
 async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_id: UUID | None = None) -> list[dict]:
     """The workspace export contains stable references. Only an explicit picture open reads bytes."""
-    query = f"SELECT {COLUMNS} FROM petit_journal_pages WHERE issuer=%s AND player=%s"
+    query = f"SELECT {COLUMNS} FROM petit_journal_pages WHERE issuer=%s AND player=%s AND recall"
     params = list(owner)
     if scope is not None:
         query += " AND scope=%s"
@@ -58,8 +66,47 @@ async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_
         for field in ("recorded_at", "happened_at", "corrected_at"):
             if row[field]:
                 row[field] = row[field].astimezone(UTC).isoformat()
-        row["recall"] = True
     return rows
+
+
+PRIVATE_PAGE_LIMIT = 20
+
+
+async def private_records(conn, owner: tuple[str, str], scope: str | None, entry_id: UUID | None,
+                          offset: int) -> dict:
+    """Owner recovery only. Discover withheld pages or retrieve one scoped original."""
+    if entry_id is not None and scope is None:
+        raise ValueError("An original requires its exact journal scope.")
+    columns = COLUMNS + (",image" if entry_id else "")
+    query = f"SELECT {columns} FROM petit_journal_pages WHERE issuer=%s AND player=%s AND NOT recall"
+    params = list(owner)
+    if scope is not None:
+        query += " AND scope=%s"
+        params.append(scope)
+    if entry_id is not None:
+        query += " AND entry_id=%s"
+        params.append(str(entry_id))
+    query += " ORDER BY recorded_at DESC,scope,entry_id LIMIT %s OFFSET %s"
+    result = await conn.execute(query, (*params, PRIVATE_PAGE_LIMIT + 1, offset))
+    rows = await result.fetchall()
+    next_offset = offset + PRIVATE_PAGE_LIMIT if len(rows) > PRIVATE_PAGE_LIMIT else None
+    rows = rows[:PRIVATE_PAGE_LIMIT]
+    for row in rows:
+        for field in ("recorded_at", "happened_at", "corrected_at"):
+            if row[field]:
+                row[field] = row[field].astimezone(UTC).isoformat()
+        if entry_id:
+            image = row.pop("image")
+            if image and sha256(image).hexdigest() != row["image_sha256"]:
+                raise ValueError("A saved original failed its integrity check.")
+            row["image_base64"] = base64.b64encode(image).decode("ascii") if image else None
+    return {"scope": scope, "pages": rows, "next_offset": next_offset}
+
+
+async def is_private(conn, key) -> bool:
+    result = await conn.execute("""SELECT 1 FROM petit_journal_pages
+        WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND NOT recall""", key)
+    return bool(await result.fetchone())
 
 
 def register(app: FastMCP, journal, player_subject) -> None:
@@ -81,9 +128,11 @@ def register(app: FastMCP, journal, player_subject) -> None:
         key = (*player, pages.scope(planet), str(entry_id))
         undo_id = str(uuid4())
         async with journal.connect() as conn:
-            await lock_save(conn, key)
+            await lock_journal(conn, player)
             if await is_taken_back(conn, key):
                 return pages.taken_back_receipt(key[2], key[3], "hosted_workspace")
+            if await is_private(conn, key):
+                return pages.private_receipt(key[2], key[3], "hosted_workspace")
             created = await conn.execute("""INSERT INTO petit_journal_pages
                 (issuer,player,scope,entry_id,request_hash,recorded_at,happened_at,title,player_text,
                  agent_note,image,image_format,image_sha256,undo_id)
@@ -111,7 +160,8 @@ def register(app: FastMCP, journal, player_subject) -> None:
         """Only on request, save this to the hosted workspace, visible to its authorized readers.
         Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
-        A taken_back result honors Undo; use a fresh UUID only on a new explicit keep request.
+        A taken_back result honors Undo. A private result honors withdrawn recall; never bypass it by resaving.
+        Use a fresh UUID only on a new explicit keep request.
         Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file."""
         return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet)
 
@@ -123,13 +173,17 @@ def register(app: FastMCP, journal, player_subject) -> None:
                                           planet: PlanetRole | None = None) -> dict[str, Any]:
         """When asked to save an attached picture to this hosted workspace, keep the original and both voices.
         Tell the player that the picture was saved on the workspace server.
-        Authorized workspace readers can open it. Reuse the page UUID on retry. A taken_back result honors Undo.
+        Authorized workspace readers can open recallable pages. Reuse the page UUID on retry.
+        A taken_back result honors Undo; a private result honors withdrawn recall.
         Use a fresh UUID only on a new explicit keep request. Never substitute a caption."""
         player = owner(write=True)
         key = (*player, pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
+            await lock_journal(conn, player)
             if await is_taken_back(conn, key):
                 return pages.taken_back_receipt(key[2], key[3], "hosted_workspace")
+            if await is_private(conn, key):
+                return pages.private_receipt(key[2], key[3], "hosted_workspace")
         encoded = await asyncio.to_thread(read_attachment, picture)
         return await save(player, entry_id, title, player_text, agent_note, happened_at, encoded, planet)
 
@@ -150,16 +204,37 @@ def register(app: FastMCP, journal, player_subject) -> None:
                                     since=since, before=before, pictures_only=pictures_only)
 
     @app.tool(annotations=read, structured_output=False)
-    async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None) -> Image:
+    async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
+                                   expected_saved_at: AwareDatetime | None = None) -> Image:
         """Open an original picture for a visual question. Use the same planet as the page."""
         key = (*owner(), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
             result = await conn.execute("""SELECT image,image_format,image_sha256 FROM petit_journal_pages
-                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall
+                AND (%s::timestamptz IS NULL OR recorded_at=%s)""", (*key, expected_saved_at, expected_saved_at))
             row = await result.fetchone()
         if not row or not row["image"] or sha256(row["image"]).hexdigest() != row["image_sha256"]:
             raise ValueError("No verified picture is available for that page in this journal.")
         return Image(data=row["image"], format=row["image_format"])
+
+    @app.tool(meta=pages.APP_ACTION_META,
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
+                                        expected_storage: Literal["hosted_workspace"],
+                                        planet: PlanetRole | None = None) -> dict[str, Any]:
+        """On explicit request, withdraw a saved page from assistant recall. The hosted copy remains.
+        This does not erase previously disclosed conversations or copies."""
+        key = (*owner(write=True), pages.scope(planet), str(entry_id))
+        if not journal.settings.private_journal_client_id:
+            return {"status": "owner_recovery_unavailable", "scope": key[2], "entry_id": key[3]}
+        async with journal.connect() as conn:
+            await lock_journal(conn, key[:2])
+            result = await conn.execute("""UPDATE petit_journal_pages SET recall=false,undo_id=NULL
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recorded_at=%s""",
+                (*key, expected_saved_at))
+        if result.rowcount:
+            return pages.private_receipt(key[2], key[3], "hosted_workspace")
+        return {"status": "not_current", "scope": key[2], "entry_id": key[3]}
 
     @app.tool(annotations=edit)
     async def correct_journal_page(entry_id: UUID, player_correction: str,
@@ -169,8 +244,9 @@ def register(app: FastMCP, journal, player_subject) -> None:
         if not player_correction.strip():
             raise ValueError("Supply the player's correction.")
         async with journal.connect() as conn:
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""UPDATE petit_journal_pages SET correction=%s, corrected_at=now()
-                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s RETURNING corrected_at""",
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall RETURNING corrected_at""",
                 (player_correction, *key))
             row = await result.fetchone()
             if not row:
@@ -183,8 +259,9 @@ def register(app: FastMCP, journal, player_subject) -> None:
         """On explicit request remove one page and picture from this workspace. Other copies remain separate."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""DELETE FROM petit_journal_pages
-                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)
         return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
 
     @app.tool(annotations=edit)
@@ -194,10 +271,10 @@ def register(app: FastMCP, journal, player_subject) -> None:
         Never substitute forget_journal_page if this refuses an old, changed or copied page."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
-            await lock_save(conn, key)
+            await lock_journal(conn, key[:2])
             result = await conn.execute("""DELETE FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s
-                  AND undo_id=%s AND recorded_at=%s AND corrected_at IS NULL""",
+                  AND recall AND undo_id=%s AND recorded_at=%s AND corrected_at IS NULL""",
                 (*key, str(undo_id), expected_saved_at))
             if result.rowcount:
                 await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
