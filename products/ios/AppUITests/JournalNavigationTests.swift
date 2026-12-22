@@ -6004,6 +6004,15 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         app.buttons["Omni-Gallery donations"].tap()
         XCTAssertTrue(status.waitForExistence(timeout: 10))
+        let catchTrip = app.buttons["Plan a catch trip"]
+        XCTAssertTrue(catchTrip.waitForExistence(timeout: 5))
+        catchTrip.tap()
+        XCTAssertTrue(app.navigationBars["Catch trip"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Blue fin"].waitForExistence(timeout: 5))
+        let route = XCTAttachment(screenshot: app.screenshot())
+        route.name = "Omni-Gallery catch trip"
+        route.lifetime = .keepAlways
+        add(route)
     }
 
     func testPlanASampleCreatureOutingFromAName() {

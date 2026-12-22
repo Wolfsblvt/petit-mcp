@@ -15,11 +15,11 @@ struct MuseumGuideView: View {
     @State private var observed = Date.now
     @State private var notice: String?
     @State private var attempt = 0
-    @State private var conditions = CreatureGuide.Conditions()
     @State private var visible = 30
 
     var body: some View {
         List {
+            if sample { Text("Sample planet · practice reports").font(.footnote).foregroundStyle(.secondary) }
             if let plan {
                 Section("My donation reports") {
                     Text("\(plan.museumDonations.filter { $0.mark == .donated }.count) marked donated · \(plan.museumDonations.filter { $0.mark == .notDonated }.count) marked not donated")
@@ -27,7 +27,11 @@ struct MuseumGuideView: View {
                     ForEach(plan.museumDonations.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { entry in
                         VStack(alignment: .leading) {
                             Text(entry.name).font(.headline)
-                            Text(entry.report).font(.caption)
+                            Text(entry.mark == .donated ? "Donated" : "Not donated").font(.subheadline)
+                            Text(entry.source == .screenshot ? "Reviewed screenshot" : "Player report").font(.caption)
+                            if let date = entry.instant {
+                                Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                            }
                             Button("Forget mark", role: .destructive) {
                                 Task { await forget(entry) }
                             }
@@ -37,6 +41,9 @@ struct MuseumGuideView: View {
             }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if let guide, let plan {
+                NavigationLink("Plan a catch trip") {
+                    MuseumCatchTripView(guide: guide, plan: plan)
+                }
                 Section("Find a creature to mark") {
                     let matches = guide.creatures.filter { query.isEmpty || $0.title.localizedStandardContains(query) || $0.id == query }
                     if matches.isEmpty { Text("No matching public creatures.") }
@@ -52,44 +59,9 @@ struct MuseumGuideView: View {
                                 Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? "Unknown")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                        }.disabled(scope.role == nil)
+                        }.buttonStyle(.plain).disabled(scope.role == nil)
                     }
                     if matches.count > visible { Button("Show more creatures") { visible += 30 } }
-                }
-                Section("Catch trip · marked not donated") {
-                    Picker("Location", selection: $conditions.biome) {
-                        Text("All locations").tag(nil as CreatureGuide.Biome?)
-                        ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-                    }
-                    Picker("Season", selection: $conditions.season) {
-                        Text("Unknown").tag(nil as CreatureGuide.Season?)
-                        ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
-                    }
-                    Picker("Weather", selection: $conditions.weather) {
-                        Text("Unknown").tag(nil as CreatureGuide.Weather?)
-                        ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
-                    }
-                    Picker("Hour in game", selection: $conditions.hour) {
-                        Text("Unknown").tag(nil as Int?)
-                        ForEach(0..<24, id: \.self) { Text("\($0):00").tag(Optional($0)) }
-                    }
-                    let outing = guide.outing(for: plan.museumOutingNotes(in: guide.directory), conditions: conditions)
-                    if outing.targets.isEmpty { Text("No confirmed undonated targets matched the directory.") }
-                    ForEach(outing.targets) { creature in
-                        Text(creature.title).font(.headline)
-                        Text(creature.clues).font(.footnote)
-                        if let count = plan.recordedIngredients.first(where: { $0.itemID == creature.id }), !plan.needsRecount(count, ingredientID: creature.id) {
-                            Text("\(count.quantity) counted · \(count.observedAt.formatted()) · \(count.sourceLabel)").font(.caption)
-                        } else { Text("Bag count unknown").font(.caption) }
-                    }
-                    ForEach(outing.stops) { stop in
-                        Text(stop.title).font(.headline)
-                        Text(stop.summary(for: conditions)).font(.footnote)
-                    }
-                    if let later = outing.later { Text(later.suggestion) }
-                    if let offline = guide.directory.offlineNotice { Text(offline).font(.footnote) }
-                    if let offline = guide.isletNotice { Text(offline).font(.footnote) }
-                    Text("Check current bag, access and catch conditions in game. Donation requires a separate confirmation.").font(.footnote)
                 }
             } else if notice == nil { ProgressView("Opening creature directory…") }
             else { Button("Try again") { attempt += 1 } }
@@ -144,5 +116,60 @@ struct MuseumGuideView: View {
             plan = try await journal.read(scope)
             notice = "Donation status is now unknown."
         } catch { notice = "Couldn’t forget this mark. Reload the current observation." }
+    }
+}
+
+private struct MuseumCatchTripView: View {
+    let guide: CreatureGuide
+    let plan: PlayGoals
+    @State private var conditions = CreatureGuide.Conditions()
+
+    var body: some View {
+        let outing = guide.outing(for: plan.museumOutingNotes(in: guide.directory), conditions: conditions)
+        List {
+            Section("Game conditions") {
+                Picker("Location", selection: $conditions.biome) {
+                    Text("All locations").tag(nil as CreatureGuide.Biome?)
+                    ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                }
+                Picker("Season", selection: $conditions.season) {
+                    Text("Unknown").tag(nil as CreatureGuide.Season?)
+                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                }
+                Picker("Weather", selection: $conditions.weather) {
+                    Text("Unknown").tag(nil as CreatureGuide.Weather?)
+                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                }
+                Picker("Hour in game", selection: $conditions.hour) {
+                    Text("Unknown").tag(nil as Int?)
+                    ForEach(0..<24, id: \.self) { Text("\($0):00").tag(Optional($0)) }
+                }
+            }
+            Section("Confirmed not donated") {
+                if outing.targets.isEmpty { Text("No confirmed undonated targets matched the directory.") }
+                ForEach(outing.targets) { creature in
+                    VStack(alignment: .leading) {
+                        Text(creature.title).font(.headline)
+                        Text(creature.clues).font(.footnote)
+                        if let count = plan.recordedIngredients.first(where: { $0.itemID == creature.id }), !plan.needsRecount(count, ingredientID: creature.id) {
+                            Text("\(count.quantity) counted · \(count.observedAt.formatted()) · \(count.sourceLabel)").font(.caption)
+                        } else { Text("Bag count unknown").font(.caption) }
+                    }
+                }
+            }
+            Section("Possible stops") {
+                ForEach(outing.stops) { stop in
+                    VStack(alignment: .leading) {
+                        Text(stop.title).font(.headline)
+                        Text(stop.summary(for: conditions)).font(.footnote)
+                        if let unlock = stop.unlock { Text(unlock).font(.caption) }
+                    }
+                }
+                if let later = outing.later { Text(later.suggestion) }
+                if let offline = guide.directory.offlineNotice { Text(offline).font(.footnote) }
+                if let offline = guide.isletNotice { Text(offline).font(.footnote) }
+                Text("Check current bag, access and catch conditions in game. Donation requires a separate confirmation.").font(.footnote)
+            }
+        }.navigationTitle("Catch trip")
     }
 }
