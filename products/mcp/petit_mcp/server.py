@@ -827,7 +827,8 @@ def record_cooking_report(report: cooking_progress.CookingReport, correct: bool 
     """Only on request save a dated cooking-screen transcription or typed report. Use confirmed canonical recipe IDs
     from compare_recipe_book. Leave unreadable values omitted. Save learned/locked marks separately using record_recipe_book.
     Give a new report_id for a new observation, reuse the existing ID with correct=true only for a confirmed correction.
-    Identify game_day when reporting daily use, cap or remaining cooks; do not infer reset time."""
+    Identify game_day when known for daily use, cap or remaining cooks. An undetermined game day preserves the dated
+    observation as historical evidence; do not infer reset time."""
     return journal().record_cooking_report(report, correct)
 
 

@@ -50,6 +50,14 @@ async def public_fixture(path, **params):
 
 
 class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
+    def test_unknown_game_day_retains_dated_cap_without_applying_it(self):
+        report = cooking_progress.CookingReport.model_validate({**REPORT, "game_day": None})
+        view = cooking_progress.report_view([json.loads(report.model_dump_json(exclude_none=True))], "day-two")
+        historical = view["last_daily_observations"]["recipe.1"]["daily_cap_reached"]
+        self.assertTrue(historical["value"])
+        self.assertIsNone(historical["game_day"])
+        self.assertNotIn("daily_cap_reached", view["dishes"]["recipe.1"])
+
     async def test_report_and_shared_rotation_across_mcp_restarts(self):
         with TemporaryDirectory() as state:
             params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve())],

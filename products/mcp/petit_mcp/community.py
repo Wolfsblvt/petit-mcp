@@ -1290,7 +1290,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_cooking_report(report: cooking_progress.CookingReport, correct: bool = False) -> dict[str, Any]:
-        """On request save verified dated cooking progress. Use canonical recipe IDs and game_day for daily caps.
+        """On request save verified dated cooking progress. Use canonical recipe IDs and game_day when known for daily caps.
         Save learned marks separately. Reuse an ID with correct=true only for a confirmed correction."""
         return await journal.record_cooking_report(player_subject(write=True), report, correct)
 

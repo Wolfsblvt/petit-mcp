@@ -56,12 +56,8 @@ class CookingReport(PlanetRole):
     dishes: dict[recipe_book.RecipeId, DishProgress] = Field(default_factory=dict, max_length=200)
 
     @model_validator(mode="after")
-    def daily_context(self):
+    def valid_observation_time(self):
         check_observation_time(self.observed_at)
-        if not self.game_day and (self.repeat_xp_cap_reached is not None or any(
-                d.cooked_today is not None or d.daily_cap_reached is not None
-                or d.remaining_today is not None for d in self.dishes.values())):
-            raise ValueError("Identify the game day for daily cooking observations.")
         return self
 
     def values(self) -> tuple:
@@ -70,7 +66,7 @@ class CookingReport(PlanetRole):
 
 def report_view(reports: list[dict], game_day: str | None) -> dict:
     """Retain the latest observation of each independent fact across partial screenshots."""
-    facts, dishes = {}, {}
+    facts, dishes, last_daily = {}, {}, {}
     daily_fields = {"cooked_today", "daily_cap_reached", "remaining_today"}
     for report in sorted(reports, key=lambda row: datetime.fromisoformat(row["observed_at"])):
         stamp = {"observed_at": report["observed_at"], "report_id": report["report_id"], "source": report["source"]}
@@ -78,14 +74,21 @@ def report_view(reports: list[dict], game_day: str | None) -> dict:
                       "cookware", "locked_cookware", "milestone_notes"):
             if field in report:
                 _observe(facts, field, report[field], stamp)
-        if game_day and report.get("game_day") == game_day and "repeat_xp_cap_reached" in report:
-            _observe(facts, "repeat_xp_cap_reached", report["repeat_xp_cap_reached"], stamp)
+        daily_stamp = {**stamp, "game_day": report.get("game_day")}
+        if "repeat_xp_cap_reached" in report:
+            _observe(last_daily.setdefault("chef", {}), "repeat_xp_cap_reached", report["repeat_xp_cap_reached"], daily_stamp)
+            if game_day and report.get("game_day") == game_day:
+                _observe(facts, "repeat_xp_cap_reached", report["repeat_xp_cap_reached"], daily_stamp)
         for recipe_id, entry in report.get("dishes", {}).items():
             dish = dishes.setdefault(recipe_id, {})
             for field, value in entry.items():
+                if field in daily_fields:
+                    _observe(last_daily.setdefault(recipe_id, {}), field, value, daily_stamp)
                 if field not in daily_fields or (game_day and report.get("game_day") == game_day):
                     _observe(dish, field, value, stamp)
-    return {"facts": facts, "dishes": dishes, "game_day": game_day}
+    return {"facts": facts, "dishes": dishes, "game_day": game_day,
+            "last_daily_observations": last_daily,
+            "daily_coverage": "Only reports tied to the selected, confirmed game day affect today's rotation. Other timed cap readings remain historical."}
 
 
 def _observe(facts: dict, field: str, reading, stamp: dict) -> None:
