@@ -138,9 +138,141 @@ def pipe_journey(state):
     print("Packaged Windows pipe: fixed sources forwarded, EOF released listener, disconnected request reported unavailable")
 
 
+def client_impersonation_specimen(state):
+    """An alternate server at the known pipe name can read only an identification token."""
+    import pywintypes
+    import win32api
+    import win32con
+    import win32file
+    import win32pipe
+    import win32security
+    import winerror
+
+    result = Queue()
+    with windows_chrome.managed_handle(win32pipe.CreateNamedPipe(
+        windows_chrome.pipe_name(state), win32pipe.PIPE_ACCESS_INBOUND | windows_chrome.FILE_FLAG_FIRST_PIPE_INSTANCE,
+        win32pipe.PIPE_TYPE_MESSAGE | win32pipe.PIPE_READMODE_MESSAGE, 1, 0, 32, 0, None
+    )) as pipe:
+        def receive():
+            try:
+                try:
+                    win32pipe.ConnectNamedPipe(pipe, None)
+                except pywintypes.error as exc:
+                    if exc.winerror != winerror.ERROR_PIPE_CONNECTED:
+                        raise
+                _, message = win32file.ReadFile(pipe, 32)
+                win32security.ImpersonateNamedPipeClient(pipe)
+                try:
+                    with windows_chrome.managed_handle(win32security.OpenThreadToken(
+                        win32api.GetCurrentThread(), win32con.TOKEN_QUERY, True
+                    )) as token:
+                        level = win32security.GetTokenInformation(token, win32security.TokenImpersonationLevel)
+                finally:
+                    win32security.RevertToSelf()
+                result.put((bytes(message), level))
+            except Exception as exc:
+                result.put(exc)
+
+        worker = Thread(target=receive, daemon=True)
+        worker.start()
+        windows_chrome.send_refresh(state, b"market\n")
+        observed = result.get(timeout=15)
+        if isinstance(observed, Exception):
+            raise observed
+        assert observed == (b"market\n", win32security.SecurityIdentification), observed
+        worker.join(timeout=5)
+        assert not worker.is_alive()
+    print("Alternate pipe server received the refresh message with SecurityIdentification only")
+
+
 def run_entry(state, *args, check=True):
     return subprocess.run([sys.executable, str(ENTRY), *args], env={**os.environ, "PETIT_STATE_DIR": str(state)},
                           check=check, capture_output=True, text=True, creationflags=CREATE_QUIET, timeout=30)
+
+
+@contextmanager
+def synthetic_alerts():
+    messages = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            messages.append(message)
+            receipt = json.dumps({**message, "event": "message", "id": "fixture"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(receipt)))
+            self.end_headers()
+            self.wfile.write(receipt)
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield {"PETIT_NTFY_SERVER": f"http://127.0.0.1:{server.server_port}",
+                   "PETIT_NTFY_TOPIC": "fixture", "PETIT_NTFY_TOKEN": "", "NO_PROXY": "127.0.0.1"}, messages
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def alert_command(state, destination, *, network=None, repeat=True):
+    args = ["collector", "--notify-watches", "--refresh"]
+    if repeat:
+        args += ["--interval-minutes", "30"]
+    command = [sys.executable, str(ENTRY), *args]
+    env = {**os.environ, **destination, "PETIT_STATE_DIR": str(state)}
+    if network is not None:
+        # Only the test browser's network settings are supplied by the specimen.
+        # The retained dedicated collector, package CLI and notification code run unchanged.
+        script = """
+import json, runpy, sys
+from unittest.mock import patch
+entry, network, *args = sys.argv[1:]
+launcher = runpy.run_path(entry)
+launcher['load_packages']()
+from playwright.async_api import BrowserType
+launch = BrowserType.launch_persistent_context
+async def isolated(self, *args, **kwargs):
+    kwargs['args'] = [*kwargs.get('args', []), *json.loads(network)]
+    return await launch(self, *args, **kwargs)
+with patch.object(BrowserType, 'launch_persistent_context', isolated), patch.object(sys, 'argv', [entry, *args]):
+    launcher['main']()
+"""
+        command = [sys.executable, "-c", script, str(ENTRY), json.dumps(network), *args]
+    if not repeat:
+        return subprocess.run(command, env=env, capture_output=True, text=True, creationflags=CREATE_QUIET, timeout=150)
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          creationflags=CREATE_QUIET) as process:
+        lines = Queue()
+
+        def read():
+            for line in process.stdout:
+                lines.put(line)
+            lines.put(None)
+
+        Thread(target=read, daemon=True).start()
+        observed = []
+        try:
+            while True:
+                line = lines.get(timeout=150)
+                assert line is not None, f"Collector exited before dispatch: {observed}"
+                try:
+                    result = json.loads(line)
+                except ValueError:
+                    continue
+                observed.append(result)
+                if "watches_checked" in result:
+                    assert any(row.get("source") == "market" and row.get("status") == "refreshed" for row in observed)
+                    assert result["attempts"] == [{"crop": "Wheat", "status": "accepted"}], result
+                    return
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=10)
 
 
 def run_shortcut(state, shortcut, replies):
@@ -192,6 +324,8 @@ async def browser_journey(state, profile, chrome):
     market_reads = 0
     requested_paths = {}
     hold_market = False
+    dedicated = False
+    deadline = int(datetime.now(UTC).timestamp()) + 3600
     market_opened = asyncio.Event()
     resume_market = Event()
     loop = asyncio.get_running_loop()
@@ -214,6 +348,12 @@ async def browser_journey(state, profile, chrome):
             if hold_market:
                 loop.call_soon_threadsafe(market_opened.set)
                 resume_market.wait(15)
+            if dedicated:
+                api = "https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market"
+                page = (f"<button onclick=\"fetch('{api}/market/list?type=crop&filter_item_id=0');"
+                        f"fetch('{api}/market/list?type=seed&filter_item_id=0')\">Greenmarket Board</button>"
+                        f"<script>fetch('{api}/shop/home')</script>")
+                return 200, {"Content-Type": "text/html"}, page.encode()
             return 200, {"Content-Type": "text/html"}, b"<h1>Synthetic shop</h1>"
         if url.path.endswith("/role/basicInfo"):
             data = {"main_land_name": "Fixture garden", "level": level}
@@ -223,9 +363,10 @@ async def browser_journey(state, profile, chrome):
             data = {"is_sign": False, "total_sign_day": 0}
         elif url.path.endswith("/shop/home"):
             market_reads += 1
-            data = {"crops": [{"item_id": 1, "name": "Wheat", "price": 10}]}
+            data = {"crops": [{"item_id": 1, "name": "Wheat", "price": 10}],
+                    "crop_countdown": {"refresh_end_time": deadline}}
         elif url.path.endswith("/market/list"):
-            data = {"entries": []}
+            data = {"entries": [], "cur_refresh_end_time": deadline}
         else:
             return 404, {}, b""
         return 200, {**headers, "Content-Type": "application/json"}, json.dumps({"retcode": -100 if signed_out else 0, "data": data}).encode("utf-8")
@@ -292,6 +433,20 @@ async def browser_journey(state, profile, chrome):
             cards = [page for page in context.pages if page.url == card_page]
             assert len(cards) == 1 and not any(page.url == MARKET_PAGE for page in context.pages)
 
+            # The documented repeating command must request a new regular-Chrome
+            # market reading before sending the synthetic watch notification.
+            Journal(state / "companion.sqlite3").watch_crop("Wheat", 7)
+            prior = connection_status(state)["market_views"]["shop"]["observed_at"]
+            with synthetic_alerts() as (destination, messages):
+                await asyncio.to_thread(alert_command, state, destination)
+                assert len(messages) == 1 and "Wheat reached 10" in messages[0]["message"]
+            assert connection_status(state)["market_views"]["shop"]["observed_at"] != prior
+            assert not (state / "browser").exists(), "Regular Chrome alert journey created a dedicated profile"
+            print("Packaged regular-Chrome repeating refresh and crop watch delivered to loopback")
+            manual = await asyncio.to_thread(run_entry, state, "refresh")
+            assert {row["source"] for row in map(json.loads, manual.stdout.splitlines()) if row["status"] == "refreshed"} == {
+                "market", "planet_card", "web_check_in"}
+
             params = StdioServerParameters(command=sys.executable, args=[str(ENTRY), "serve"],
                                            env={"PETIT_STATE_DIR": str(state)})
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
@@ -327,10 +482,32 @@ async def browser_journey(state, profile, chrome):
                 assert (await worker.evaluate("id => chrome.tabs.get(id)", adopted))["active"]
             print("Registered Chrome: alarm, three MCP refreshes, one retained Card, market tab closure and takeover, sign-in failure preserves readings")
             quiet_host_specimen()
+            await context.close()
+            # With a selected connection and a dormant alternate profile,
+            # browser shutdown must leave previous data and alerts alone.
+            (state / "browser").mkdir(exist_ok=True)
+            previous = connection_status(state)["local_refresh"]
+            with synthetic_alerts() as (destination, messages):
+                result = await asyncio.to_thread(alert_command, state, destination, network=network, repeat=False)
+                assert result.returncode != 0 and '"status": "collector_unavailable"' in result.stdout, result.stdout
+                assert not messages and connection_status(state)["local_refresh"] == previous
+                assert not any((state / "browser").iterdir())
+            print("Closed regular collector reported unavailable without falling back or sending an alert")
         finally:
             await context.close()
             if (ROOT / windows_chrome.SETTINGS).is_file():
                 run_shortcut(state, "Disconnect regular Chrome.cmd", "\n\n")
+        dedicated_state = profile.parent / "dedicated journal"
+        (dedicated_state / "browser").mkdir(parents=True)
+        dedicated = True
+        hold_market = False
+        signed_out = False
+        Journal(dedicated_state / "companion.sqlite3").watch_crop("Wheat", 7)
+        with synthetic_alerts() as (destination, messages):
+            await asyncio.to_thread(alert_command, dedicated_state, destination, network=network)
+            assert len(messages) == 1 and "Wheat reached 10" in messages[0]["message"]
+        assert connection_status(dedicated_state)["market_views"]["shop"].get("observed_at")
+        print("Packaged dedicated Edge repeating refresh and crop watch delivered to loopback")
     assert all(windows_chrome.registered_path(view) is None for view in windows_chrome.VIEWS)
     assert not (state / windows_chrome.MANIFEST).exists() and not (ROOT / windows_chrome.SETTINGS).exists()
     assert (state / "companion.sqlite3").is_file()
@@ -345,5 +522,6 @@ if __name__ == "__main__":
         state = Path(temp) / "fixture journal"
         state.mkdir()
         pipe_journey(state)
+        client_impersonation_specimen(state)
         if args.isolated_chrome:
             asyncio.run(browser_journey(state, Path(temp) / "fixture profile", args.isolated_chrome.resolve()))

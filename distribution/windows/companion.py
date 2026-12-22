@@ -130,12 +130,12 @@ def main():
         serve(sys.argv[2:])
         return
     if operation == "refresh":
-        from petit_mcp.connection_status import regular_collector_configured, request_collection
+        from petit_mcp.connection_status import regular_collector_configured
         if regular_collector_configured(directory):
             import asyncio
-            for source in ("market", "planet_card", "web_check_in"):
-                result = asyncio.run(request_collection(directory, source))
-                print(json.dumps(result), flush=True)
+            from petit_mcp.connect import refresh_sources
+            if not asyncio.run(refresh_sources(directory, "msedge", ["market", "planet_card", "web_check_in"], None)):
+                raise SystemExit("Check the collector result above. Saved readings remain available.")
             return
     from petit_mcp.connect import main as collect
     print(f"Your private player folder: {directory}", flush=True)

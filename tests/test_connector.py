@@ -653,6 +653,23 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             visit.assert_not_awaited()
             self.assertEqual([call.args for call in notify.call_args_list], [(Path("fixture"), destination)] * 2)
 
+    async def test_windows_regular_alert_loop_does_not_fall_back_after_unavailable_pass(self):
+        destination = object()
+        with patch("petit_mcp.connect.sys.platform", "win32"), \
+                patch("petit_mcp.connection_status.regular_collector_configured", return_value=True) as selected, \
+                patch("petit_mcp.connection_status.request_collection", new_callable=AsyncMock) as request, \
+                patch("petit_mcp.connect.refresh_once", new_callable=AsyncMock) as dedicated, \
+                patch("petit_mcp.alerts.dispatch", return_value={"attempts": []}) as notify, \
+                patch("petit_mcp.connect.asyncio.sleep", new_callable=AsyncMock) as delay, patch("builtins.print"):
+            request.side_effect = [{"status": "collector_unavailable"}, {"status": "partial"}]
+            delay.side_effect = [None, asyncio.CancelledError]
+            with self.assertRaises(asyncio.CancelledError):
+                await refresh_sources(Path("fixture"), "msedge", ["market"], 30, destination)
+            selected.assert_called_once_with(Path("fixture"))
+            dedicated.assert_not_awaited()
+            self.assertEqual([call.args for call in request.await_args_list], [(Path("fixture"), "market")] * 2)
+            notify.assert_called_once_with(Path("fixture"), destination)
+
 
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""

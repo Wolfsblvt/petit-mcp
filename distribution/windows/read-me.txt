@@ -304,7 +304,10 @@ are fictional. Practice edits disappear when the server stops. Remove
 "--sample" and restart to use your own Player folder.
 
 Ask "What should I do first on my planet?" To update the readings, ask the
-assistant to refresh your player data or open Connect Petit Planet again.
+assistant to refresh your player data, click the Dear Little Planet Collector
+extension icon in regular Chrome, or run Runtime\python.exe companion.py refresh
+from this folder. If you use the dedicated Edge route, the command refreshes
+that profile; reconnect with "Connect dedicated Edge.cmd" when sign-in expires.
 A ChatGPT web or mobile connection requires an authenticated remote service.
 
 If your assistant displays interactive cards, ask "What changed since I
@@ -319,7 +322,11 @@ PETIT_NTFY_TOKEN if the service requires one. From the extracted folder:
   Runtime\python.exe companion.py collector --notify-watches
 
 This checks your saved bids once. To refresh and check while you play, add
---refresh --interval-minutes 30. Press Ctrl+C to stop the collector.
+--refresh --interval-minutes 30. With a regular Chrome connection, keep Chrome
+open with the extension enabled. The collector requests a fresh market visit
+through that connection before checking watches. After disconnecting regular
+Chrome, restart the command to use the dedicated Edge profile if you connected it.
+Press Ctrl+C to stop the collector.
 
 If you have a hosted workspace, open "Share with workspace.cmd". Choose a
 saved Planet Card profile and Omnidex, Neighbor names, home shop, crop board

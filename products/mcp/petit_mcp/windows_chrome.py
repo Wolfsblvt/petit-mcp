@@ -28,6 +28,7 @@ KEY = r"Software\Google\Chrome\NativeMessagingHosts" + "\\" + chrome_collector.H
 VIEWS = (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY)
 FILE_FLAG_FIRST_PIPE_INSTANCE = 0x80000
 PIPE_REJECT_REMOTE_CLIENTS = 0x8
+SECURITY_IDENTIFICATION = 0x10000  # Win32 SECURITY_IMPERSONATION_LEVEL shifted into CreateFile flags.
 
 
 @contextmanager
@@ -139,7 +140,10 @@ def send_refresh(directory: Path, message: bytes) -> None:
     name = pipe_name(directory)
 
     def connect():
-        return win32file.CreateFile(name, win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING, 0, None)
+        # A predictable pipe name may belong to a different server. This
+        # message-only client grants identification but no ability to act as us.
+        return win32file.CreateFile(name, win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING,
+                                    win32con.SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, None)
 
     try:
         try:
