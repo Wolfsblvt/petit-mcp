@@ -119,7 +119,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_CARD_SESSION"] = "1"
         app.launch()
         let result = "Card session reused for due, explicit and check-in reads; wrong account refused; failed document reacquired; clear retired it; reviewed reconnect reused."
-        XCTAssertTrue(app.alerts.staticTexts[result].waitForExistence(timeout: 90), app.debugDescription)
+        let alert = app.alerts["Planet journal"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 90), app.debugDescription)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label == %@", result)).firstMatch.exists, app.debugDescription)
     }
 
     func testConnectedCardRetiresBeforeSecondAuthenticatedRequest() throws {
