@@ -225,7 +225,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
         """On explicit request, withdraw a saved page from assistant recall. The hosted copy remains.
         This does not erase previously disclosed conversations or copies."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
-        if not journal.settings.private_journal_client_id:
+        if not journal.settings.private_journal_client_id or not journal.settings.owner_oauth:
             return {"status": "owner_recovery_unavailable", "scope": key[2], "entry_id": key[3]}
         async with journal.connect() as conn:
             await lock_journal(conn, key[:2])

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Private journal · Dear Little Planet</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #23332d; background: #f7f6ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header, main, footer { max-width: 46rem; margin: auto; padding: 1.4rem clamp(1.2rem, 5vw, 3rem); }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .75rem; border-bottom: 1px solid #bec7ba; }
+    header strong { font-family: Georgia, serif; font-size: 1.4rem; }
+    h1, h2 { font-family: Georgia, serif; font-weight: normal; }
+    h1 { font-size: clamp(2.4rem, 6vw, 3.8rem); line-height: 1.1; margin: 1rem 0; }
+    h2 { font-size: 1.65rem; margin: 0 0 .4rem; }
+    article h2 { font-size: 1.35rem; margin: 1.6rem 0 .4rem; }
+    p { line-height: 1.65; overflow-wrap: anywhere; }
+    a { color: #225942; text-underline-offset: .18em; }
+    button, .save { display: inline-block; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid #294d3f; padding: .8rem 1rem; border-radius: .4rem; background: #294d3f; color: white; text-decoration: none; }
+    .secondary { color: #225942; background: transparent; }
+    :focus-visible { outline: 3px solid #af4a17; outline-offset: 3px; }
+    article { border-top: 1px solid #bec7ba; padding: 1.5rem 0; }
+    .stamp, .workspace { color: #4a574d; font-size: .9rem; margin: .25rem 0 1rem; }
+    .words { white-space: pre-wrap; }
+    .empty { background: #e4ecdf; border-radius: .6rem; padding: 1.5rem; }
+    figure { margin: 1.5rem 0 0; }
+    img { display: block; max-width: 100%; max-height: 75vh; object-fit: contain; margin-bottom: 1rem; }
+    footer { border-top: 1px solid #bec7ba; color: #4a574d; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header><strong>Dear Little Planet</strong><a href="/">Companion home</a>$sign_out</header>
+  <main>
+    <h1>$heading</h1>
+    <p id="progress" role="status" hidden>Opening your journal…</p>
+    $body
+  </main>
+  <footer>Independent companion for Petit Planet.</footer>
+  <script nonce="$nonce">
+    const progress = document.getElementById('progress');
+    document.addEventListener('submit', () => { progress.hidden = false; });
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (link && !link.hasAttribute('download')) progress.hidden = false;
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) window.location.reload();
+      progress.hidden = true;
+    });
+  </script>
+</body>
+</html>
