@@ -317,7 +317,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(minutes.waitForExistence(timeout: 10), app.debugDescription)
         let rail = app.collectionViews["today-evidence-rail"]
         XCTAssertTrue(rail.waitForExistence(timeout: 10), app.debugDescription)
-        let sparse = XCTAttachment(screenshot: app.screenshot())
+        // The application capture can crop a landscape iPad after rotation.
+        // Capture the simulator screen to retain both sides of the spread.
+        let sparse = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         sparse.name = "iPad · sparse Today opening"
         sparse.lifetime = .keepAlways
         add(sparse)
@@ -339,7 +341,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(backpack.isHittable, app.debugDescription)
         XCTAssertLessThan(minutes.frame.midX, backpack.frame.midX)
         XCTAssertEqual(app.buttons.matching(identifier: "Add screenshots").count, 1)
-        let opening = XCTAttachment(screenshot: app.screenshot())
+        let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opening.name = "Today opening and readings on iPad"
         opening.lifetime = .keepAlways
         add(opening)
@@ -348,7 +350,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(collection.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.staticTexts["today-collection-count"].label, "1 of 8 discoveries")
         XCTAssertTrue(app.staticTexts["today-collection-source"].label.contains("HoYoLAB Planet Card"))
-        let spread = XCTAttachment(screenshot: app.screenshot())
+        let spread = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         spread.name = "Today visit and reading on iPad"
         spread.lifetime = .keepAlways
         add(spread)
@@ -413,7 +415,7 @@ final class JournalNavigationTests: XCTestCase {
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.buttons["See this step"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
-        let firstFrame = XCTAttachment(screenshot: app.screenshot())
+        let firstFrame = XCTAttachment(screenshot: isPad ? XCUIScreen.main.screenshot() : app.screenshot())
         firstFrame.name = isPad ? "iPad · rich Today opening" : "Phone · rich Today opening"
         firstFrame.lifetime = .keepAlways
         add(firstFrame)
@@ -424,11 +426,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(sources.label.contains("player count"), sources.label)
         if isPad {
             XCTAssertTrue(app.descendants(matching: .any)["orbit-market-deadline"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertTrue(app.collectionViews["today-evidence-rail"].exists, app.debugDescription)
+            let rail = app.collectionViews["today-evidence-rail"]
+            XCTAssertTrue(rail.exists, app.debugDescription)
+            XCTAssertTrue(rail.staticTexts["Home bids refresh"].exists, app.debugDescription)
+            XCTAssertTrue(rail.staticTexts["Still open today"].exists, app.debugDescription)
         } else {
             XCTAssertTrue(app.staticTexts["today-room-heading"].isHittable, app.debugDescription)
         }
-        let opening = XCTAttachment(screenshot: app.screenshot())
+        let opening = XCTAttachment(screenshot: isPad ? XCUIScreen.main.screenshot() : app.screenshot())
         opening.name = isPad ? "iPad · rich Today" : "Phone · rich Today"
         opening.lifetime = .keepAlways
         add(opening)
@@ -438,7 +443,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(finish.label, "Finish and plan for 12 min", app.debugDescription)
         XCTAssertFalse(app.buttons["Skip goal for now"].firstMatch.isHittable)
         XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.isHittable)
-        let route = XCTAttachment(screenshot: app.screenshot())
+        let route = XCTAttachment(screenshot: isPad ? XCUIScreen.main.screenshot() : app.screenshot())
         route.name = isPad ? "iPad · rich route" : "Phone · rich route"
         route.lifetime = .keepAlways
         add(route)
