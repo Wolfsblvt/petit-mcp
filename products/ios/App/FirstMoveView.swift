@@ -55,6 +55,18 @@ struct VisitQuestion {
     }
 }
 
+/// Keep the same editor value alive while SwiftUI removes or recreates its presentation.
+/// Clearing an edit must not invalidate bindings still held by the outgoing editor.
+final class PersonalStepDraft: ObservableObject, Identifiable {
+    let id: UUID
+    @Published var step: PersonalVisitStep
+
+    init(_ step: PersonalVisitStep) {
+        id = step.id
+        self.step = step
+    }
+}
+
 /// A visit's temporary choices follow Today between the compact dock and the wide book.
 /// Saved goals and readings still belong to their existing journals.
 final class TodayVisitDraft: ObservableObject {
@@ -69,7 +81,7 @@ final class TodayVisitDraft: ObservableObject {
     @Published var outingMood: JournalOuting.Mood?
     @Published var notFarming = false
     @Published var farmingSkipped: Set<UUID> = []
-    @Published var inlineStep: PersonalVisitStep?
+    @Published var inlineStep: PersonalStepDraft?
     @Published var changingSteps = false
     var allSkipped: Set<UUID> { skipped.union(farmingSkipped) }
     var scope: PlayGoalScope?
@@ -349,7 +361,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var checkingCard = false
     @State private var cardCheckMessage: String?
-    @State private var sheetStep: PersonalVisitStep?
+    @State private var sheetStep: PersonalStepDraft?
     @State private var revealedStepID: UUID?
     @State private var stepFailed = false
     @State private var visitClock = Date.now
@@ -1150,12 +1162,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                })
             }
         }
-        .sheet(item: $sheetStep) { _ in
+        .sheet(item: $sheetStep) { step in
             NavigationStack {
                 Form {
-                    if let binding = Binding($sheetStep) {
-                        personalEditor(binding) { sheetStep = nil }
-                    }
+                    personalEditor(step) { sheetStep = nil }
                 }
                 .navigationTitle("A step of your own")
                 .navigationBarTitleDisplayMode(.inline)
@@ -1417,9 +1427,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("\(agenda.personalMinutes) min set aside for your own steps.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if inline, let binding = Binding($draft.inlineStep) {
-                    personalEditor(binding) { draft.inlineStep = nil }
-                        .id(binding.wrappedValue.id)
+                if inline, let step = draft.inlineStep {
+                    personalEditor(step) { draft.inlineStep = nil }
+                        .id(step.id)
                 } else {
                     Button("Add your own") { openPersonalEditor(PersonalVisitStep(), inline: inline) }
                         .buttonStyle(VisitOutlineButtonStyle())
@@ -1436,16 +1446,16 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     private func openPersonalEditor(_ step: PersonalVisitStep, inline: Bool) {
         if inline {
-            draft.inlineStep = step
+            draft.inlineStep = PersonalStepDraft(step)
             revealedStepID = step.id
         } else {
-            sheetStep = step
+            sheetStep = PersonalStepDraft(step)
         }
     }
 
-    private func personalEditor(_ step: Binding<PersonalVisitStep>, close: @escaping () -> Void) -> some View {
-        let existing = saved?.plan.personalSteps.contains { $0.id == step.wrappedValue.id } == true
-        return PersonalStepEditor(step: step, existing: existing, cancel: close) { edited in
+    private func personalEditor(_ step: PersonalStepDraft, close: @escaping () -> Void) -> some View {
+        let existing = saved?.plan.personalSteps.contains { $0.id == step.id } == true
+        return PersonalStepEditor(draft: step, existing: existing, cancel: close) { edited in
             // A draft left open overnight still means the day the player presses Add.
             let entry = existing ? edited : PersonalVisitStep(title: edited.title, minutes: edited.minutes,
                                                               repeats: edited.repeats)
@@ -1657,33 +1667,33 @@ private struct VisitTextButtonStyle: ButtonStyle {
 }
 
 private struct PersonalStepEditor: View {
-    @Binding var step: PersonalVisitStep
+    @ObservedObject var draft: PersonalStepDraft
     @FocusState private var editingTitle: Bool
     let existing: Bool
     let cancel: () -> Void
     let save: (PersonalVisitStep) -> Void
 
     private var timeChoices: [Int] {
-        Set([0, 3, 5, 10, step.minutes]).sorted()
+        Set([0, 3, 5, 10, draft.step.minutes]).sorted()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(existing ? "Change your step" : "Something of your own")
                 .font(.headline)
-            TextField("What", text: $step.title, prompt: Text("Rearrange the porch"))
+            TextField("What", text: $draft.step.title, prompt: Text("Rearrange the porch"))
                 .textFieldStyle(.roundedBorder)
                 .focused($editingTitle)
                 .submitLabel(.done)
                 .onSubmit { editingTitle = false }
                 .accessibilityIdentifier("personal-step-title")
-            Picker("How long", selection: $step.minutes) {
+            Picker("How long", selection: $draft.step.minutes) {
                 ForEach(timeChoices, id: \.self) { time in
                     Text(time == 0 ? "No time" : "\(time) min").tag(time)
                 }
             }
             .accessibilityIdentifier("personal-step-time")
-            Picker("How often", selection: $step.repeats) {
+            Picker("How often", selection: $draft.step.repeats) {
                 ForEach(PersonalVisitStep.Repeat.allCases) { choice in
                     Text(choice.label).tag(choice)
                 }
@@ -1694,11 +1704,11 @@ private struct PersonalStepEditor: View {
                     .buttonStyle(.borderless)
                 Spacer()
                 let label = existing ? "Save" : "Add to today"
-                Button(label) { save(step) }
+                Button(label) { save(draft.step) }
                     .buttonStyle(.borderedProminent)
                     .tint(OrbitPalette.honey)
                     .foregroundStyle(OrbitPalette.honeyInk)
-                    .disabled(step.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(draft.step.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }
