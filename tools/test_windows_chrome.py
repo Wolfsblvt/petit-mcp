@@ -7,16 +7,20 @@ The pipe-only journey does not touch the registry or launch a browser.
 
 import argparse
 import asyncio
+from contextlib import AsyncExitStack, contextmanager
+from datetime import datetime, timedelta, UTC
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 from queue import Queue
 import runpy
+import ssl
 import subprocess
 import sys
 import tempfile
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import urlsplit
 
 
@@ -29,6 +33,63 @@ from petit_mcp import chrome_collector, checkin, windows_chrome
 from petit_mcp.connection_status import connection_status, request_collection
 from petit_mcp.journal import Journal
 from petit_mcp.market import MARKET_PAGE
+
+PROVIDER_HOSTS = ("act.hoyolab.com", "act.hoyoverse.com", "sg-act-public-api.hoyolab.com", "sg-act-public-api.hoyoverse.com")
+
+
+@contextmanager
+def synthetic_https(directory, respond):
+    """Serve fixture bytes from loopback even before a new tab's CDP route attaches."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Isolated collector fixture")])
+    now = datetime.now(UTC)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=1))
+            .not_valid_after(now + timedelta(hours=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(host) for host in PROVIDER_HOSTS]), False)
+            .sign(key, hashes.SHA256()))
+    cert_path, key_path = directory / "fixture-cert.pem", directory / "fixture-key.pem"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption()))
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.reply()
+
+        def do_OPTIONS(self):
+            self.reply()
+
+        def reply(self):
+            status, headers, body = respond(self.command, self.headers, self.path)
+            self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(cert_path, key_path)
+        server.socket = tls.wrap_socket(server.socket, server_side=True)
+        port = server.server_address[1]
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            mapping = ",".join(f"MAP {host} 127.0.0.1:{port}" for host in PROVIDER_HOSTS)
+            yield [f"--host-resolver-rules={mapping},MAP * ~NOTFOUND", "--no-proxy-server", "--ignore-certificate-errors"]
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def read_with_deadline(stream):
@@ -88,48 +149,40 @@ def run_shortcut(state, shortcut, replies):
                           check=True, capture_output=True, text=True, creationflags=CREATE_QUIET, timeout=30)
 
 
-def quiet_host_specimen(origin):
-    """The launcher and its waiting embedded Python child must have no console."""
+def quiet_host_specimen():
+    """The actual Chrome-launched listener and its embedded child must have no console."""
     import time
-    import win32gui
     from win32com.client import GetObject
 
-    foreground = win32gui.GetForegroundWindow()
     wmi = GetObject("winmgmts:")
-    command = [str(ROOT / "ChromeHost.exe"), origin]
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
-        try:
-            for _ in range(50):
-                children = list(wmi.ExecQuery(f"SELECT ProcessId, Name FROM Win32_Process WHERE ParentProcessId={host.pid}"))
-                if children:
-                    break
-                time.sleep(.1)
-            assert len(children) == 1 and children[0].Name.lower() == "python.exe", "Expected one Python child"
-            # A separate no-console probe avoids changing the test runner's console attachment.
-            probe = ("import ctypes,sys; k=ctypes.WinDLL('kernel32',use_last_error=True); "
-                     "k.FreeConsole(); ctypes.set_last_error(0); "
-                     "attached=k.AttachConsole(int(sys.argv[1])); error=ctypes.get_last_error(); "
-                     "print(f'attach={attached}, error={error}',flush=True); "
-                     "sys.exit(1 if attached or error != 6 else 0)")
-            for name, pid in (("GUI launcher", host.pid), ("Python child", children[0].ProcessId)):
-                result = subprocess.run([sys.executable, "-c", probe, str(pid)], capture_output=True, text=True,
-                                        creationflags=CREATE_QUIET)
-                assert result.returncode == 0, f"{name} console probe: {result.stdout} {result.stderr}"
-            assert win32gui.GetForegroundWindow() == foreground, "Native host launch changed foreground window"
-            chrome_collector.write_message(host.stdin, {"operation": "role"})
-            assert read_with_deadline(host.stdout)["status"] == "ready"
-            assert host.wait(timeout=10) == 0
-        finally:
-            if host.poll() is None:
-                host.kill()
-                host.wait()
-    print("GUI host and embedded Python child have no console; foreground window unchanged during the direct launch")
+    for _ in range(50):
+        launchers = [row for row in wmi.ExecQuery("SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name='ChromeHost.exe'")
+                     if row.ExecutablePath and Path(row.ExecutablePath) == ROOT / "ChromeHost.exe"]
+        if len(launchers) == 1:
+            break
+        time.sleep(.1)
+    assert len(launchers) == 1, "Expected one Chrome refresh listener"
+    host_pid = launchers[0].ProcessId
+    children = list(wmi.ExecQuery(f"SELECT ProcessId, Name FROM Win32_Process WHERE ParentProcessId={host_pid}"))
+    assert len(children) == 1 and children[0].Name.lower() == "python.exe", "Expected one Python child"
+    # A separate no-console probe avoids changing the test runner's console attachment.
+    probe = ("import ctypes,sys; k=ctypes.WinDLL('kernel32',use_last_error=True); "
+             "k.FreeConsole(); ctypes.set_last_error(0); "
+             "attached=k.AttachConsole(int(sys.argv[1])); error=ctypes.get_last_error(); "
+             "print(f'attach={attached}, error={error}',flush=True); "
+             "sys.exit(1 if attached or error != 6 else 0)")
+    for name, pid in (("GUI launcher", host_pid), ("Python child", children[0].ProcessId)):
+        result = subprocess.run([sys.executable, "-c", probe, str(pid)], capture_output=True, text=True,
+                                creationflags=CREATE_QUIET)
+        assert result.returncode == 0, f"{name} console probe: {result.stdout} {result.stderr}"
+    print("Chrome-launched GUI host and embedded Python child have no console")
 
 
 async def browser_journey(state, profile, chrome):
     from playwright.async_api import async_playwright
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+    import win32gui
 
     card_page = "https://act.hoyolab.com/app/hyg-game-record/index.html"
     base = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"
@@ -140,34 +193,28 @@ async def browser_journey(state, profile, chrome):
     requested_paths = {}
     hold_market = False
     market_opened = asyncio.Event()
-    resume_market = asyncio.Event()
+    resume_market = Event()
+    loop = asyncio.get_running_loop()
     extension = ROOT / "Chrome Extension"
     html = ("<div class='record-page'><span class='uid-value'>UID: 42</span></div>"
             "<script>Promise.all(" + json.dumps(urls) + ".map(url => fetch(url)))</script>")
 
-    async def route_request(route):
+    def fixture_response(method, request_headers, path):
         nonlocal market_reads
-        url = urlsplit(route.request.url)
+        url = urlsplit(f"https://{request_headers['Host']}{path}")
         requested_paths[url.path] = requested_paths.get(url.path, 0) + 1
         default_origin = "https://act.hoyolab.com" if (url.hostname or "").endswith("hoyolab.com") else "https://act.hoyoverse.com"
-        headers = {"access-control-allow-origin": route.request.headers.get("origin", default_origin),
+        headers = {"access-control-allow-origin": request_headers.get("Origin", default_origin),
                    "access-control-allow-credentials": "true"}
-        if route.request.method == "OPTIONS":
-            await route.fulfill(status=204, headers={**headers, "access-control-allow-methods": "GET",
-                                                     "access-control-allow-headers": "x-rpc-signgame"})
-            return
-        if route.request.method != "GET":
-            await route.abort()
-            return
-        if route.request.url == card_page:
-            await route.fulfill(body=html, content_type="text/html")
-            return
-        if route.request.url == MARKET_PAGE:
+        if method == "OPTIONS":
+            return 204, {**headers, "access-control-allow-methods": "GET", "access-control-allow-headers": "x-rpc-signgame"}, b""
+        if url.geturl() == card_page:
+            return 200, {"Content-Type": "text/html"}, html.encode("utf-8")
+        if url.geturl() == MARKET_PAGE:
             if hold_market:
-                market_opened.set()
-                await resume_market.wait()
-            await route.fulfill(body="<h1>Synthetic shop</h1>", content_type="text/html")
-            return
+                loop.call_soon_threadsafe(market_opened.set)
+                resume_market.wait(15)
+            return 200, {"Content-Type": "text/html"}, b"<h1>Synthetic shop</h1>"
         if url.path.endswith("/role/basicInfo"):
             data = {"main_land_name": "Fixture garden", "level": level}
         elif url.path.endswith("/api/hyg/index"):
@@ -180,9 +227,8 @@ async def browser_journey(state, profile, chrome):
         elif url.path.endswith("/market/list"):
             data = {"entries": []}
         else:
-            await route.abort()
-            return
-        await route.fulfill(json={"retcode": -100 if signed_out else 0, "data": data}, headers=headers)
+            return 404, {}, b""
+        return 200, {**headers, "Content-Type": "application/json"}, json.dumps({"retcode": -100 if signed_out else 0, "data": data}).encode("utf-8")
 
     async def wait_for(predicate, description):
         for _ in range(120):
@@ -192,12 +238,13 @@ async def browser_journey(state, profile, chrome):
         raise AssertionError(description)
 
     assert all(windows_chrome.registered_path(view) is None for view in windows_chrome.VIEWS)
-    async with async_playwright() as playwright:
+    async with AsyncExitStack() as stack:
+        network = stack.enter_context(synthetic_https(profile.parent, fixture_response))
+        playwright = await stack.enter_async_context(async_playwright())
         context = await playwright.chromium.launch_persistent_context(
             str(profile), executable_path=str(chrome), headless=True,
-            args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}", "--disable-background-networking"])
+            args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}", "--disable-background-networking", *network])
         try:
-            await context.route("**/*", route_request)
             worker = context.service_workers[0] if context.service_workers else await context.wait_for_event("serviceworker")
             worker.on("console", lambda message: print(f"Collector extension: {message.text}", flush=True))
             extension_id = urlsplit(worker.url).hostname
@@ -218,11 +265,14 @@ async def browser_journey(state, profile, chrome):
             assert chrome_collector.read_message(BytesIO(rejected.stdout)) == {"status": "browser_unavailable"}
             assert await worker.evaluate("chrome.alarms.get('read-planet-card')")
             print("Registered origin accepted by Chrome; other origin rejected by native launcher", flush=True)
+            foreground = win32gui.GetForegroundWindow()
             # The first explicit read uses the same worker functions as clicking the extension icon.
             await asyncio.wait_for(worker.evaluate("() => { connectRefresh(); return refresh(); }"), 180)
             first = connection_status(state)
             print(f"First explicit read outcomes: {first['local_refresh']}; fixture paths: {requested_paths}", flush=True)
             assert first["planet_cards"] and first["market_views"]["shop"].get("observed_at") and first["web_check_in_observed_at"]
+            assert requested_paths.get(urlsplit(card_page).path) and requested_paths.get(urlsplit(MARKET_PAGE).path)
+            assert win32gui.GetForegroundWindow() == foreground, "Native collector changed the foreground window"
             # Bring forward the actual alarm in this disposable profile rather than wait 15 minutes.
             await worker.evaluate("chrome.alarms.create('read-planet-card', {when: Date.now()+1000, periodInMinutes: 15})")
 
@@ -261,21 +311,22 @@ async def browser_journey(state, profile, chrome):
                 assert Journal(state / "companion.sqlite3").latest("42", "fixture")["facts"]["profile"]["level"] == 8
                 signed_out = False
                 hold_market = True
+                before_tabs = await worker.evaluate("chrome.tabs.query({}).then(tabs=>tabs.map(tab=>tab.id))")
                 request = asyncio.create_task(client.call_tool("refresh_player_data", {"source": "market"}))
                 try:
                     await asyncio.wait_for(market_opened.wait(), 10)
-                    adopted = await worker.evaluate("""async page => {
-                        const tab = (await chrome.tabs.query({})).find(t => t.url === page || t.pendingUrl === page);
+                    adopted = await worker.evaluate("""async before => {
+                        const tab = (await chrome.tabs.query({})).find(t => !before.includes(t.id));
                         await chrome.tabs.update(tab.id, {active: true});
                         return tab.id;
-                    }""", MARKET_PAGE)
+                    }""", before_tabs)
                 finally:
                     resume_market.set()
                 response = await request
                 assert json.loads(response.content[0].text)["status"] == "browser_in_use"
                 assert (await worker.evaluate("id => chrome.tabs.get(id)", adopted))["active"]
             print("Registered Chrome: alarm, three MCP refreshes, one retained Card, market tab closure and takeover, sign-in failure preserves readings")
-            quiet_host_specimen(f"chrome-extension://{extension_id}/")
+            quiet_host_specimen()
         finally:
             await context.close()
             if (ROOT / windows_chrome.SETTINGS).is_file():
