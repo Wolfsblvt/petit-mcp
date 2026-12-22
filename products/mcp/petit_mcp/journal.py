@@ -573,6 +573,15 @@ class Journal:
                 SELECT *,ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY visited_at DESC) AS position
                 FROM neighbor_visits WHERE uid=? AND server=?) WHERE position=1""", (uid, server))]
 
+    def latest_neighbor_gifts(self, uid, server):
+        """Return the last actual gift per Neighbor, even after a later giftless visit."""
+        with self.open() as db:
+            return {row["name_key"]: {"name": row["name"], "gift": row["gift"], "visited_at": row["visited_at"]}
+                    for row in db.execute("""SELECT name_key,name,gift,visited_at FROM (
+                    SELECT *, ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY utc_instant(visited_at) DESC) AS position
+                    FROM neighbor_visits WHERE uid=? AND server=? AND TRIM(gift)<>'') WHERE position=1""",
+                                          (uid, server))}
+
     def gifted_neighbors_since(self, uid, server, since: datetime) -> dict[str, str]:
         """Keep a reported gift even when a later visit was just a chat."""
         cutoff = utc_instant(since.isoformat())
