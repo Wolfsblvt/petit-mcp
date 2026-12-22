@@ -2,6 +2,7 @@ import Combine
 import PlanetCore
 import PlanetTools
 import SwiftUI
+import UIKit
 
 /// Freeze the visit the player opened, excluding estimates for goals already finished or removed.
 struct VisitQuestion {
@@ -245,18 +246,32 @@ struct FirstMoveView: View {
                          exitSample: exitSample, showVisitLead: adjacentOrbitPlanet == nil,
                          showRoomChrome: showRoomChrome, draft: visitDraft, planControl: {
                 if !planets.isEmpty {
-                    Picker("Plan", selection: Binding(get: { planet }, set: { choice in
-                        visitDraft.selectionPlanets = planets
-                        visitDraft.selectedPlanet = choice
-                        planet = choice
-                    })) {
-                        Text("My device plan").tag(nil as Planet?)
-                        ForEach(planets, id: \.self) { choice in
-                            Text(choice.displayTitle(named: planetNames[choice])).tag(Optional(choice))
+                    Menu {
+                        Button { selectPlan(nil) } label: {
+                            if planet == nil { Label("My device plan", systemImage: "checkmark") }
+                            else { Text("My device plan") }
                         }
+                        ForEach(planets, id: \.self) { choice in
+                            Button { selectPlan(choice) } label: {
+                                let title = choice.displayTitle(named: planetNames[choice])
+                                if planet == choice { Label(title, systemImage: "checkmark") }
+                                else { Text(title) }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text("Plan").foregroundStyle(.secondary)
+                            Text(planet.map { planetNames[$0] ?? "Planet \($0.role.uid)" } ?? "My device plan")
+                                .fontWeight(.semibold)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                        }
+                        .font(.caption)
+                        .frame(minHeight: 44)
                     }
+                    .accessibilityLabel("Plan")
+                    .accessibilityValue(planet.map { $0.displayTitle(named: planetNames[$0]) } ?? "My device plan")
                     .accessibilityIdentifier("first-move-plan-picker")
-                    .pickerStyle(.menu)
                 }
             }, timeControl: { savedMinutes in
                 bookTime(savedMinutes: savedMinutes)
@@ -282,6 +297,12 @@ struct FirstMoveView: View {
                 }
             }
         }
+    }
+
+    private func selectPlan(_ choice: Planet?) {
+        visitDraft.selectionPlanets = planets
+        visitDraft.selectedPlanet = choice
+        planet = choice
     }
 
     private func bookTime(savedMinutes: Int?) -> some View {
@@ -386,6 +407,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         reduceTransparency ? OrbitPalette.night : .white.opacity(0.10)
     }
 
+    private var compactVisit: Bool { inBook || sample }
+
     private func glassPanel<Content: View>(framed: Bool = true, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
             .padding(framed ? 12 : 4)
@@ -399,7 +422,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     /// Use the same agenda as the route below; the lead never promises a different plan.
     @ViewBuilder private func visitLead(at now: Date, agenda: PlayAgenda?, route: @escaping () -> Void) -> some View {
         if let saved {
-            glassPanel(framed: !inBook) {
+            glassPanel(framed: !compactVisit) {
                 if sample {
                     Text("Sample planet · changes discarded on leaving")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -449,7 +472,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         } else {
-            glassPanel(framed: !inBook) {
+            glassPanel(framed: !compactVisit) {
                 if failed {
                     Text("Couldn’t open this plan").font(.headline)
                     Button("Try again") { attempt += 1 }
@@ -585,8 +608,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 NavigationLink { askVisit(saved) } label: {
                     HStack(spacing: 5) {
-                        Image("on-dark-2048x1581").resizable().scaledToFit().frame(width: 26, height: 26)
-                            .accessibilityHidden(true)
+                        if let mark = UIImage(named: "on-dark-2048x1581") {
+                            Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
+                                .frame(width: 26, height: 26).accessibilityHidden(true)
+                        }
                         Text("Ask").font(.caption.weight(.semibold))
                     }
                     .padding(.horizontal, 12)
@@ -601,6 +626,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             .buttonStyle(.borderless)
             .foregroundStyle(.white)
             .padding(.horizontal, 8)
+            .background(OrbitPalette.dayHorizon.ignoresSafeArea(edges: .bottom))
         }
     }
 
@@ -628,7 +654,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     @ViewBuilder private func marketReading(at now: Date) -> some View {
         if let saved, showsMarket(for: saved) {
-            Section("Market for this visit") {
+            Section(shop == nil ? "Not known yet · Market" : "Market for this visit") {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
                     Text(shop.period(at: now)).font(.footnote).foregroundStyle(.secondary)
@@ -710,7 +736,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         Button {
             duration = ""
             estimating = (goal, false)
-            if inBook { draft.showRouteChoices = true }
+            if compactVisit { draft.showRouteChoices = true }
         } label: {
             if let minutes = draft.estimates[goal.id] {
                 Text("This visit only · \(minutes) min")
@@ -844,7 +870,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private func suggestions(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?, wide: Bool) -> some View {
-        Section {
+        Group {
             if let saved {
                 if let finished = draft.finished, saved.plan.goals.contains(where: { $0.id == finished.goal.id && $0.completed }) {
                     Button("Undo finish · \(finished.goal.title)") {
@@ -884,14 +910,22 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             }
                             if index == 0 {
                                 let remaining = (Int(draft.minutes) ?? saved.plan.minutes).map { $0 - (goal.minutes ?? 0) }
-                                Button(finishLabel(remaining)) {
+                                Button {
                                     change(goal, completed: true, minutes: remaining.map(String.init) ?? draft.minutes)
+                                } label: {
+                                    Text(compactVisit && remaining.map({ $0 > 0 }) == true
+                                         ? "Finish · \(remaining ?? 0) min left" : finishLabel(remaining))
+                                        .font(compactVisit ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                                 }
+                                .accessibilityLabel(finishLabel(remaining))
                                 .accessibilityIdentifier("finish-first-goal")
                                 .buttonStyle(VisitOutlineButtonStyle())
                                 .disabled(updating)
+                                if !compactVisit || draft.showRouteChoices || draft.firstGoalID != nil {
+                                    firstChoice(in: visit, agenda: agenda, scope: saved.scope)
+                                }
                             }
-                            if !inBook || draft.showRouteChoices {
+                            if !compactVisit || draft.showRouteChoices {
                                 savedClue(for: goal, scope: saved.scope)
                                 if goal.setup != nil {
                                     Button("Check setup and backpack") {
@@ -900,7 +934,6 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     .disabled(updating)
                                 }
                                 if index == 0 {
-                                    firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                                     Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
                                         editing = saved.plan.goals.first { $0.id == goal.id }
                                     }
@@ -1072,6 +1105,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
     }
 
     private func scheduledGoal<Actions: View>(_ step: LocalPlanetSession.ScheduledVisitMove, position: Int,
@@ -1358,21 +1392,27 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 moodDetails.listRowBackground(Color.clear).listRowSeparator(.hidden)
                 compactVisitSources(at: now)
                 HStack(spacing: 8) {
-                    Text("This visit").font(.system(.headline, design: .rounded, weight: .bold))
+                    Text("This visit").font(.system(.subheadline, design: .rounded, weight: .bold))
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 4)
-                    if inBook, saved?.plan.goals.contains(where: \.isOpen) == true {
-                        Button(draft.showRouteChoices ? "Done changing" : "Change the plan") {
+                    if compactVisit, saved?.plan.goals.contains(where: \.isOpen) == true {
+                        Button {
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                                 draft.showRouteChoices.toggle()
                             }
+                        } label: {
+                            Text(draft.showRouteChoices ? "Done changing" : "Change the plan")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 44)
+                                .overlay { Capsule().strokeBorder(.white.opacity(0.55)).allowsHitTesting(false) }
                         }
-                        .font(.caption.weight(.semibold))
-                        .buttonStyle(VisitOutlineButtonStyle())
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("today-change-route")
                     }
                 }
                     .id("today-route")
+                .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 suggestions(at: now, visit: visit, agenda: agenda, wide: wide)
                 if !wide, let saved {
@@ -1386,9 +1426,15 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             }
             .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, inBook ? 30 : 44)
-            .listRowSpacing(inBook ? 0 : 4)
+            .environment(\.defaultMinListRowHeight, compactVisit ? 30 : 44)
+            .listRowSpacing(compactVisit ? 0 : 4)
             .scrollContentBackground(.hidden)
+            .background {
+                if sample {
+                    RoundedRectangle(cornerRadius: 28).fill(glassFill)
+                        .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.25)) }
+                }
+            }
             .accessibilityIdentifier("visit-plan")
             .task(id: saved?.scope) {
                 // A new compact or wide list has its own scroll position. Bring the
@@ -1439,11 +1485,18 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("compact-visit-sources")
-                if showsMarket(for: saved), let shop {
-                    Text(shop.period(at: now)).font(.caption)
-                }
-                if let openReadingStatus {
-                    readingStatusButton(openReadingStatus)
+                if showsMarket(for: saved) && shop != nil || openReadingStatus != nil {
+                    let layout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+                    layout {
+                        if showsMarket(for: saved), let shop {
+                            Text(shop.period(at: now)).font(.caption)
+                        }
+                        if let openReadingStatus {
+                            Spacer(minLength: 0)
+                            readingStatusButton(openReadingStatus)
+                        }
+                    }
                 }
                 if checkingCard { Text("Asking the game…").font(.footnote) }
                 if let cardCheckMessage { Text(cardCheckMessage).font(.footnote) }
@@ -1464,7 +1517,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     private func readingStatusButton(_ open: @escaping () -> Void) -> some View {
         Button(action: open) {
             Text("Reading status")
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .underline()
                 .foregroundStyle(.white)
                 .frame(minHeight: 44)
@@ -1531,7 +1584,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Button("Add your own") { openPersonalEditor(PersonalVisitStep(), inline: inline) }
                         .buttonStyle(VisitOutlineButtonStyle())
                     if !saved.plan.personalSteps.isEmpty {
-                        Button(draft.changingSteps ? "Done changing own steps" : (inBook ? "Change your own steps" : "Change the plan")) {
+                        Button(draft.changingSteps ? "Done changing own steps" : (compactVisit ? "Change your own steps" : "Change the plan")) {
                             draft.changingSteps.toggle()
                         }
                     }
@@ -1618,9 +1671,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     @ViewBuilder private func bookReadings(at now: Date) -> some View {
         if let saved {
-            if showsMarket(for: saved) {
+            let hasBagCounts = !saved.plan.cropBag.isEmpty || saved.plan.ingredientBag.contains { $0.itemID != saved.plan.dough?.itemID }
+            if showsMarket(for: saved), let shop {
                 Section {
-                    if let shop, shop.observedAt <= now {
+                    if shop.observedAt <= now {
                         if let end = shop.comparisonEnd, end > now {
                             deadlineRow("Buyer board closes", end: end, detail: "From the saved Starmigo comparison.")
                         }
@@ -1637,7 +1691,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("On the ring").font(.headline).foregroundStyle(.white)
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            } else if showsMarket(for: saved) {
+                marketReading(at: now)
             }
+            if saved.scope.role != nil, !hasBagCounts { bagGap(for: saved) }
             if let checklist = saved.plan.checklist {
                 taskReadings(checklist, at: now)
             } else {
@@ -1663,8 +1720,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             } else {
                 planetReading
             }
-            marketReading(at: now)
-            bagGap(for: saved)
+            if shop != nil { marketReading(at: now) }
+            if hasBagCounts { bagGap(for: saved) }
         }
     }
 
@@ -1685,7 +1742,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         let doughID = visit.plan.dough?.itemID
         if visit.scope.role != nil {
             let counts = visit.plan.cropBag + visit.plan.ingredientBag.filter { $0.itemID != doughID }
-            Section("Backpack") {
+            Section(counts.isEmpty ? "Not known yet · Backpack" : "Backpack") {
                 if counts.isEmpty {
                     Text("No backpack counts saved for this planet.")
                     Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")

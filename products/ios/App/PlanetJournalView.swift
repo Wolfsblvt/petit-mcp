@@ -192,6 +192,7 @@ struct PlanetJournalView: View {
                             .environment(\.colorScheme, .dark)
                     }
                 }
+                .background { if todayRoot { OrbitPalette.sky.ignoresSafeArea() } }
                 .toolbar(bookScreenshotReview != nil || todayRoot ? .hidden : .automatic, for: .navigationBar)
                 .coordinateSpace(name: journalWindowSpace)
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {

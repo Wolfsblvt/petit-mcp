@@ -221,14 +221,15 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
                 let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
                     : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
-                Group {
-                    if integratedSky { Color.clear }
-                    else { late ? OrbitPalette.lateSky : OrbitPalette.sky }
+                if integratedSky {
+                    Color.clear
+                } else {
+                    (late ? OrbitPalette.lateSky : OrbitPalette.sky)
+                        .overlay {
+                            RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
+                                           startRadius: 0, endRadius: 240)
+                        }
                 }
-                    .overlay {
-                        RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
-                                       startRadius: 0, endRadius: 240)
-                    }
             }
             .overlay {
                 Canvas { context, size in
