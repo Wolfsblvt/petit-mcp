@@ -1275,13 +1275,22 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Export listed player records", in: app)
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-        let exportPicker = app.debugDescription
+        // Files may start at On My iPhone rather than the journal folder. Choose
+        // the journal folder explicitly so the exported file can be reopened there.
+        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
+        if !currentFolder.exists {
+            let folder = journalFilesFolder(in: app)
+            XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
+            folder.tap()
+        }
+        XCTAssertTrue(currentFolder.waitForExistence(timeout: 10), app.debugDescription)
         save.tap()
         let exported = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Exported Petit Planet player records ")).firstMatch
         XCTAssertTrue(exported.waitForExistence(timeout: 20), app.debugDescription)
         let filename = String(exported.label.dropFirst("Exported ".count))
         openJournalRow("Import player records from Files", in: app)
-        openExportedCard(filename, in: app, exportPicker: exportPicker)
+        openJournalSheetRow(filename, in: app)
         XCTAssertTrue(app.staticTexts["No new supported records to import."].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertFalse(app.buttons["Import listed records"].isEnabled, app.debugDescription)
         openJournalRow("Cancel import", in: app)
