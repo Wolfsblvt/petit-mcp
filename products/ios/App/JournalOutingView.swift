@@ -6,6 +6,10 @@ struct JournalOutingView: View {
     let files: DeviceJournal
     let cards: DeviceJournal
     let planets: [FirstMoveView.Planet]
+    private let fixedScope: PlayGoalScope?
+    private let goals: PlayGoalJournal
+    private let sample: Bool
+    private let fixedName: String?
     @State private var planet: FirstMoveView.Planet?
     @State private var mood: JournalOuting.Mood = .unwind
     @State private var minutes = 15
@@ -42,13 +46,31 @@ struct JournalOutingView: View {
         case hint, reveal, reroll, start, keep
     }
 
-    private var name: String { planet?.title ?? "My journal" }
+    private var name: String { fixedName ?? planet?.title ?? "My journal" }
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [FirstMoveView.Planet], planet: FirstMoveView.Planet?) {
         self.files = files
         self.cards = cards
         self.planets = planets
+        fixedScope = nil
+        goals = .device
+        sample = false
+        fixedName = nil
         _planet = State(initialValue: planet)
+    }
+
+    /// An outing opened inside Today keeps the visit's exact journal and current time.
+    init(scope: PlayGoalScope, goals: PlayGoalJournal, sample: Bool, name: String,
+         mood: JournalOuting.Mood, minutes: Int) {
+        files = DeviceJournal(.files)
+        cards = DeviceJournal.connectedCards
+        planets = []
+        fixedScope = scope
+        self.goals = goals
+        self.sample = sample
+        fixedName = name
+        _mood = State(initialValue: mood)
+        _minutes = State(initialValue: minutes)
     }
 
     var body: some View {
@@ -113,6 +135,8 @@ struct JournalOutingView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Take me somewhere")
+        .background { if fixedScope != nil { OrbitPalette.sky.ignoresSafeArea() } }
+        .tint(fixedScope == nil ? nil : OrbitPalette.paper)
         .alert("Minutes for this outing", isPresented: $editingMinutes) {
             TextField("Minutes", text: $customMinutes).keyboardType(.numberPad)
             Button("Cancel", role: .cancel) {}
@@ -169,24 +193,28 @@ struct JournalOutingView: View {
                 if let step = outing.optionalStep { Text(step) }
                 if let reason = outing.reason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
                 if let sighting = outing.sighting {
-                    SavedSightingLink(sighting: sighting, scope: context.scope, sample: false)
+                    SavedSightingLink(sighting: sighting, scope: context.scope, sample: sample)
                 }
                 if let page = context.pages.first(where: { $0.id == outing.pageID }) {
                     NavigationLink("Open the journal page") {
                         ReviewMemoryPage(scope: context.scope, page: page)
                     }
                 }
-                NavigationLink("Make a traveling invitation") {
-                    let general = outing.pageID == nil && outing.sighting == nil
-                    TravelingInvitationView(scope: context.scope, seedTitle: "\(mood.title) · \(minutes) min",
-                                             seedPrompt: general ? [outing.opening, outing.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
+                if !sample {
+                    NavigationLink("Make a traveling invitation") {
+                        let general = outing.pageID == nil && outing.sighting == nil
+                        TravelingInvitationView(scope: context.scope, seedTitle: "\(mood.title) · \(minutes) min",
+                                                 seedPrompt: general ? [outing.opening, outing.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
+                    }
                 }
             } else {
                 Button("Show the outing") { reload(for: .reveal) }
             }
             Button("Try another idea") { reload(for: .reroll) }
             if started {
-                Button(saved ? "Keep another memory" : "Keep a memory") { reload(for: .keep) }
+                if !sample {
+                    Button(saved ? "Keep another memory" : "Keep a memory") { reload(for: .keep) }
+                }
                 Button("End the outing") {
                     reset()
                 }
@@ -243,7 +271,9 @@ struct JournalOutingView: View {
         failed = false
         do {
             let scope: PlayGoalScope
-            if let planet {
+            if let fixedScope {
+                scope = fixedScope
+            } else if let planet {
                 let source = planet.origin == .planetCard ? cards : files
                 scope = PlayGoalScope(journalID: try await source.journalID(), role: planet.role)
             } else {
@@ -251,8 +281,10 @@ struct JournalOutingView: View {
             }
             try Task.checkCancellation()
             loadingScope = scope
-            let plan = try? await PlayGoalJournal.device.read(scope)
-            let pages = try? await MemoryBook.device.recall("", in: scope)
+            let plan = try? await goals.read(scope)
+            let pages: [MemoryPage]?
+            if sample { pages = [] }
+            else { pages = try? await MemoryBook.device.recall("", in: scope) }
             guard !Task.isCancelled else { return }
             let loaded = Context(scope: scope, pages: pages ?? [], plan: plan, incomplete: pages == nil || plan == nil)
             if let startedOuting, startedOuting != suggestion(loaded) {
