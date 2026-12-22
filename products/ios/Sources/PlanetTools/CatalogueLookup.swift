@@ -86,6 +86,29 @@ enum CatalogueLookup {
                       "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 160]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    static let vignetteCandidates = Tool(name: "discover_vignettes", title: "Find Vignettes close to my counted bag",
+        description: "Rank published Vignettes independently using this journal’s dated counts; unknown and flexible requirements remain unchecked. Filter by public name, attraction or reward text. No items reserved or completion inferred.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "query": ["type": "string"], "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func rankedVignettes(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals) async throws -> String {
+        guard arguments.keys.allSatisfy(["query", "offset"].contains),
+              case .string(let query) = arguments["query"] ?? .string(""),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Give an optional public reference query and nonnegative offset.")
+        }
+        let table = try await reader.referenceTable("vignettes")
+        let candidates = table.vignetteCandidates(in: plan, query: query)
+        var lines = ["\(candidates.count) matching published checklists · " + ReferenceTable.source("vignettes").absoluteString]
+        for candidate in candidates.dropFirst(offset).prefix(5) {
+            lines += [candidate.match.report, candidate.summary] + candidate.evidence
+        }
+        if offset < candidates.count && candidates.count - offset > 5 { lines.append("More matches: offset \(offset + 5)") }
+        lines.append("Each candidate uses the same dated bag independently. Confirm flexible items, current setup and placement in game. Use plan_vignette for acquisition clues.")
+        return lines.joined(separator: "\n")
+    }
+
     static let saveVignette = Tool(name: "save_vignette_goal", title: "Save a published Vignette to my play plan",
         description: "Only when the player asks to save a named published Vignette, keep its checklist and source in this plan. Use the exact Vignette name from plan_vignette, or look it up by name. Choose a distinct title for another copy. Existing saved choices and notes stay intact on retry. Flexible categories remain unconfirmed. Use the screenshot's visible requirements instead when available.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["name"],

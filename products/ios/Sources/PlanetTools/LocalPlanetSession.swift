@@ -617,6 +617,7 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
             CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CreatureOutingTool.tool,
+            MuseumLookup.list, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check saved gifts against one bag and see dated community gift clues for unplanned stops. Today follows the device calendar. Visit marks do not confirm gifts.",
@@ -674,7 +675,7 @@ public struct LocalPlanetSession: Sendable {
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
         let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
-                                   CatalogueLookup.vignette, CatalogueLookup.saveVignette]
+                                   CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates]
         let canReadShop = homeShop != nil || shopJournal != nil
         let watchTools = scope == .personal ? [
             Tool(name: "get_reading_coverage", title: "How fresh are my personal readings?",
@@ -969,6 +970,15 @@ public struct LocalPlanetSession: Sendable {
             if request.name == RecipeLookup.gathering.name {
                 let report = try await RecipeLookup.gatheringReport(request.arguments ?? [:], guide: recipes,
                     goals: goals, scope: scope, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.vignetteCandidates.name {
+                let report = try await CatalogueLookup.rankedVignettes(request.arguments ?? [:], reader: gradeReader, plan: goals.read(scope))
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if [MuseumLookup.list.name, MuseumLookup.record.name, MuseumLookup.forget.name, MuseumLookup.plan.name].contains(request.name) {
+                let report = try await MuseumLookup.run(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope,
+                                                        reader: gradeReader, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.vignette.name {

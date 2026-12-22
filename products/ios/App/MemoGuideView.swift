@@ -443,6 +443,11 @@ struct ReferenceTablesView: View {
 
     var body: some View {
         List {
+            if scope.role != nil {
+                NavigationLink("Omni-Gallery donation progress") {
+                    MuseumGuideView(journal: journal, scope: scope, sample: sample)
+                }
+            }
             if let listings {
                 let results = ReferenceTable.filter(listings, query: query)
                 if results.isEmpty { Text("No matching reference tables.").foregroundStyle(.secondary) }
@@ -491,6 +496,8 @@ private struct ReferenceRowsView: View {
     @State private var readAt: Date?
     @State private var draft: SetupDraft?
     @State private var saved: Set<String> = []
+    @State private var playerPlan: PlayGoals?
+    @State private var compareBag = true
 
     var body: some View {
         ScrollView {
@@ -503,11 +510,22 @@ private struct ReferenceRowsView: View {
                             ForEach(table.sectionIDs, id: \.self) { id in Text(id.replacingOccurrences(of: "-", with: " ").capitalized).tag(Optional(id)) }
                         }
                     }
-                    let matches = table.matches(query: query, section: section)
+                    if listing.key == "vignettes" {
+                        Toggle("Rank by my saved bag", isOn: $compareBag)
+                        if playerPlan == nil { Text("Saved bag unavailable. Showing the public reference.").foregroundStyle(.secondary) }
+                        else { Text("Counts are dated. Check flexible categories, placement and progress in game.").font(.footnote) }
+                    }
+                    let ranked = listing.key == "vignettes" && compareBag ? playerPlan.map { table.vignetteCandidates(in: $0, query: query) } : nil
+                    let candidates = ranked?.filter { section == nil || $0.match.section == section }
+                    let matches = candidates?.map(\.match) ?? table.matches(query: query, section: section)
                     Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
                     ForEach(matches.prefix(visible)) { match in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
+                            if let candidate = candidates?.first(where: { $0.id == match.id }) {
+                                Text(candidate.summary).font(.headline)
+                                ForEach(candidate.evidence, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                            }
                             ForEach(match.fields) { field in
                                 if field.id == match.fields.first?.id {
                                     Text(field.value).font(.headline)
@@ -547,6 +565,7 @@ private struct ReferenceRowsView: View {
         .onChange(of: section) { _ in visible = 12 }
         .task(id: attempt) {
             failure = nil
+            if listing.key == "vignettes" { playerPlan = try? await journal.read(scope) }
             do {
                 let result = try await CatalogueReader.shared.referenceTable(listing.key)
                 try Task.checkCancellation()

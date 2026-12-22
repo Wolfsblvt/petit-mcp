@@ -19,6 +19,9 @@ struct CollectionVisitLink: View {
                 NavigationLink("Plan a creature outing") {
                     CreatureOutingView(journal: journal, scope: scope, sample: sample)
                 }
+                NavigationLink("Omni-Gallery donations") {
+                    MuseumGuideView(journal: journal, scope: scope, sample: sample)
+                }
             default:
                 NavigationLink("My notes · " + category.rawValue.capitalized) {
                     CollectionNotesView(journal: journal, scope: scope, sample: sample, category: category)

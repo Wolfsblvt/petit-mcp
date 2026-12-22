@@ -39,8 +39,17 @@ public struct ReferenceTable: Decodable, Sendable {
             guard let name = fields.first(where: { $0.id == "name" })?.value else { return nil }
             let published = fields.first(where: { $0.id == "items" })?.items ?? []
             var items: [SavedSetup.Item] = []
+            var quantities: [String: Int] = [:]
             for reference in published {
-                guard let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { return nil }
+                guard let id = reference.ref, RecipeGuide.isGatheringItemID(id),
+                      let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { return nil }
+                let sum = quantities[id, default: 0].addingReportingOverflow(quantity)
+                guard !sum.overflow else { return nil }
+                quantities[id] = sum.partialValue
+            }
+            var seen = Set<String>()
+            for reference in published {
+                guard let id = reference.ref, seen.insert(id).inserted, let quantity = quantities[id] else { continue }
                 items.append(.init(reference: reference, quantity: quantity))
             }
             if let flexible = fields.first(where: { $0.id == "other" })?.value {
@@ -68,6 +77,81 @@ public struct ReferenceTable: Decodable, Sendable {
         public let name: String
         public let creatures: [CreatureGuide.Creature]
         public var id: String { match.id }
+    }
+
+    /// Compare each checklist independently. An unchecked stack contributes no available units.
+    public struct VignetteCandidate: Identifiable, Sendable {
+        public let match: Match
+        public let available, missing, unknown, required: Int
+        public let unresolved: Int
+        public let flexible: Bool
+        public let evidence: [String]
+        public var id: String { match.id }
+        public var summary: String {
+            "\(available) of \(required) exact units counted · \(missing) known short · \(unknown) unchecked" +
+                (flexible ? " · Flexible items to confirm" : "") +
+                (unresolved > 0 ? " · Requirements unclear" : "")
+        }
+        fileprivate var hasCounts: Bool { required > unknown }
+        fileprivate var share: Double { Double(available) / Double(max(1, required)) }
+    }
+
+    public func vignetteCandidates(in plan: PlayGoals, query: String = "") -> [VignetteCandidate] {
+        matches(query: query).compactMap { match -> VignetteCandidate? in
+            guard match.section != "decorating-skill", match.fields.contains(where: { $0.id == "name" }) else { return nil }
+            let field = match.fields.first { $0.id == "items" }
+            let flexible = match.fields.contains { $0.id == "other" }
+            guard field != nil || flexible else { return nil }
+            var targets: [String: (name: String, quantity: Int)] = [:]
+            var unresolved = field.map { $0.items.isEmpty ? 1 : 0 } ?? 0
+            for item in field?.items ?? [] {
+                guard let id = item.ref, RecipeGuide.isGatheringItemID(id),
+                      let quantity = item.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else {
+                    unresolved += 1
+                    continue
+                }
+                let sum = (targets[id]?.quantity ?? 0).addingReportingOverflow(quantity)
+                guard !sum.overflow else { return nil }
+                targets[id] = (item.title, sum.partialValue)
+            }
+            var available = 0, missing = 0, unknown = 0, required = 0
+            var evidence: [String] = []
+            for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
+                let total = required.addingReportingOverflow(target.quantity)
+                guard !total.overflow else { return nil }
+                required = total.partialValue
+                let markets = plan.cropBag.filter { $0.catalogueItemID == id }
+                let market = markets.count == 1 ? markets.first?.itemID : nil
+                let count = plan.count(for: RecipeIngredient(id: id, name: target.name), marketID: market)
+                let label = "\(target.name) [\(id)] · \(target.quantity) required"
+                guard let count else {
+                    unknown += target.quantity
+                    evidence.append(label + " · No exact count saved")
+                    continue
+                }
+                let dated = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
+                if plan.needsRecount(count, ingredientID: id) {
+                    unknown += target.quantity
+                    evidence.append(label + " · " + dated + " · Recount")
+                } else {
+                    let covered = min(target.quantity, max(0, count.quantity))
+                    available += covered
+                    missing += target.quantity - covered
+                    evidence.append(label + " · " + dated)
+                }
+            }
+            return VignetteCandidate(match: match, available: available, missing: missing, unknown: unknown,
+                                     required: required, unresolved: unresolved, flexible: flexible, evidence: evidence)
+        }.sorted { a, b in
+            if a.hasCounts != b.hasCounts { return a.hasCounts }
+            if (a.unresolved == 0) != (b.unresolved == 0) { return a.unresolved == 0 }
+            if a.share != b.share { return a.share > b.share }
+            if a.unresolved != b.unresolved { return a.unresolved < b.unresolved }
+            if a.unknown != b.unknown { return a.unknown < b.unknown }
+            if a.missing != b.missing { return a.missing < b.missing }
+            if a.flexible != b.flexible { return !a.flexible }
+            return a.match.report.localizedStandardCompare(b.match.report) == .orderedAscending
+        }
     }
 
     private struct Section: Decodable, Sendable {

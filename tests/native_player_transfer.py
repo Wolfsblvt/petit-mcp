@@ -69,7 +69,7 @@ def verify(directory: Path) -> None:
     restored = json.loads((directory / "roundtrip.json").read_text(encoding="utf-8"))
     source = json.loads((directory / "python.json").read_text(encoding="utf-8"))
     prior = json.loads((directory / "prior.json").read_text(encoding="utf-8"))
-    assert json.loads((directory / "native.json").read_text(encoding="utf-8"))["format"] == "petit-player-v20"
+    assert json.loads((directory / "native.json").read_text(encoding="utf-8"))["format"] == "petit-player-v21"
     assert restored["format"] == "petit-player-v21" and source["format"] == "petit-player-v22"
     assert source["journal_taken_back"] == [{"scope": scope, "id": str(SHARED_ID)}
         for scope in ("fixture/123", "fixture/124", "personal")]
@@ -82,7 +82,7 @@ def verify(directory: Path) -> None:
         replay = pages.save(preserved, planet, SHARED_ID, "Taken back", "Removed synthetic words", "", None, PNG)
         assert replay["status"] == "taken_back"
     assert pages.open_picture(preserved, PlanetRole(**ROLE), KEPT_ID).to_image_content().data == PNG
-    assert source["museum_donations"] and not restored["museum_donations"]
+    assert source["museum_donations"] and source["museum_donations"] == restored["museum_donations"]
     for field in ("recipe_book_entries", "collection_entries", "neighbor_visits"):
         expected = [row for row in source[field] if row["uid"] == ROLE["uid"] and not row.get("gift")]
         actual = restored[field]
