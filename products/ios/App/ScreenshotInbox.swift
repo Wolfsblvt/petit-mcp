@@ -268,6 +268,8 @@ struct ScreenshotInbox: View {
                             Button("Use sample cooking book") {
                                 let content = VStack(alignment: .leading, spacing: 28) {
                                     Text("Cooking book").font(.system(size: 44, weight: .bold))
+                                    Text("Chef Level 3")
+                                    Text("Chef XP 40 / 100")
                                     Text("Sample Garden Loaf")
                                     Text("Sample Wheat Crackers")
                                 }
@@ -1177,7 +1179,7 @@ private struct ScreenshotCard: View {
         case .placement: "This shows a possible location. Placement is still unconfirmed."
         case .quest: "Keep the objective as a clue. Check completion in the game."
         case .taskBoard: "Save the picture, then review which tasks are still open."
-        case .cookingBook: "Save the picture, then confirm the recipes you’ve learned."
+        case .cookingBook: "Save the picture, then review learned recipes and cooking progress."
         case .tradingRack: "Check current stock at the rack before traveling."
         default: nil
         }
@@ -1408,7 +1410,7 @@ struct RecipeBookReviewButton: View {
                 .sheet(isPresented: $reviewing) {
                     NavigationStack {
                         RecipeBookReview(scope: scope, page: page, key: key, recognizedLines: recognizedLines)
-                            .navigationTitle("Review recipes")
+                            .navigationTitle("Review recipe book")
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = false } }
                             }
@@ -1430,6 +1432,7 @@ private struct RecipeBookReview: View {
     let key: String
     let recognizedLines: [String]?
     @State private var preview: CGImage?
+    @State private var screenshotLines: [String] = []
     @State private var dishes: [DishGuide.Dish]?
     @State private var marks: [String: Mark] = [:]
     @State private var problem: String?
@@ -1441,6 +1444,7 @@ private struct RecipeBookReview: View {
     @State private var suppliedCaptureDate = Date.now
     @State private var dateConfirmed = false
     private var reviewed: [DishGuide.Dish] { dishes?.filter { marks[$0.id] == .learned || marks[$0.id] == .locked } ?? [] }
+    private var capture: Date? { page.happenedAt ?? (dateConfirmed ? suppliedCaptureDate : nil) }
 
     var body: some View {
         List {
@@ -1449,6 +1453,10 @@ private struct RecipeBookReview: View {
                     .accessibilityLabel("Your cooking book screenshot")
                 Text(page.happenedAt.map { "Captured " + $0.formatted() } ?? "Capture time unknown")
                     .font(.footnote).foregroundStyle(.secondary)
+                if page.happenedAt == nil {
+                    DatePicker("When was this book visible?", selection: $suppliedCaptureDate, in: ...Date.now)
+                    Toggle("I confirm this observation date", isOn: $dateConfirmed)
+                }
             }
             if let dishes {
                 if dishes.isEmpty {
@@ -1477,11 +1485,7 @@ private struct RecipeBookReview: View {
                     if let savedCount {
                         Text(savedCount == 0 ? "Existing observations kept." : "Recipe book observations saved to this planet.")
                     } else {
-                        if page.happenedAt == nil {
-                            DatePicker("When was this book visible?", selection: $suppliedCaptureDate, in: ...Date.now)
-                            Toggle("I confirm this observation date", isOn: $dateConfirmed)
-                        }
-                        Button("Save recipe book marks") { save() }.disabled(reviewed.isEmpty || saving || (page.happenedAt == nil && !dateConfirmed))
+                        Button("Save recipe book marks") { save() }.disabled(reviewed.isEmpty || saving || capture == nil)
                     }
                 }
             } else if problem == nil {
@@ -1490,6 +1494,10 @@ private struct RecipeBookReview: View {
             if let problem {
                 Text(problem).foregroundStyle(.secondary)
                 if dishes == nil { Button("Try again") { attempt += 1 } }
+            }
+            if preview != nil {
+                CookingBookProgressReview(scope: scope, pageID: page.id, capture: capture,
+                                          lines: screenshotLines, dishes: dishes ?? [])
             }
         }
         .task(id: attempt) { await load() }
@@ -1512,6 +1520,8 @@ private struct RecipeBookReview: View {
             let lines: [String]
             if let recognizedLines { lines = recognizedLines }
             else { lines = try await ScreenshotText.read(original).snippets }
+            try Task.checkCancellation()
+            screenshotLines = lines
             let guide: DishGuide
             #if targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-ImportRecipeBook") { guide = .sample }
@@ -1529,7 +1539,7 @@ private struct RecipeBookReview: View {
     }
 
     private func save(confirm: Bool = false) {
-        guard let role = scope.role, let capturedAt = page.happenedAt ?? (dateConfirmed ? suppliedCaptureDate : nil) else { return }
+        guard let role = scope.role, let capturedAt = capture else { return }
         let entries = reviewed.compactMap { dish -> RecipeBookEntry? in
             guard let name = dish.name, let mark = marks[dish.id] else { return nil }
             return RecipeBookEntry(uid: role.uid, server: role.server, recipeID: dish.id, name: name,
@@ -1547,6 +1557,225 @@ private struct RecipeBookReview: View {
                 problem = "This capture date is more than two minutes in the future. Check the device clock or correct the date on this journal page. No marks saved."
             } catch {
                 problem = "Couldn’t save the recipe book marks. Try again."
+            }
+        }
+    }
+}
+
+/// Confirm the dated figures separately from the learned recipe marks on the same screenshot.
+private struct CookingBookProgressReview: View {
+    private enum Counter: String, CaseIterable {
+        case level = "Chef level", xp = "Chef XP", xpTarget = "XP target"
+        case learned = "Recipes learned", cooked = "Recipes cooked", proficient = "Proficient recipes"
+
+        var key: String {
+            switch self {
+            case .level: "chef_level"
+            case .xp: "chef_xp"
+            case .xpTarget: "chef_xp_target"
+            case .learned: "learned_total"
+            case .cooked: "cooked_total"
+            case .proficient: "proficient_total"
+            }
+        }
+    }
+
+    private enum DishCounter: String, CaseIterable {
+        case percent = "Proficiency (%)", tier = "Proficiency tier", cooked = "Cooked today", remaining = "Remaining today"
+
+        var key: String {
+            switch self {
+            case .percent: "proficiency_percent"
+            case .tier: "proficiency_tier"
+            case .cooked: "cooked_today"
+            case .remaining: "remaining_today"
+            }
+        }
+    }
+
+    let scope: PlayGoalScope
+    let pageID: UUID
+    let capture: Date?
+    let lines: [String]
+    let dishes: [DishGuide.Dish]
+    @State private var counters: [Counter: String] = [:]
+    @State private var dishCounters: [String: [DishCounter: String]] = [:]
+    @State private var cappedDishes: [String: Bool] = [:]
+    @State private var basis: CookingReport.XPBasis = .displayedUnknown
+    @State private var day = ""
+    @State private var repeatCap: Bool?
+    @State private var loaded = false
+    @State private var retry = 0
+    @State private var saving = false
+    @State private var saved = false
+    @State private var confirmingCorrection = false
+    @State private var problem: String?
+    @State private var pendingCorrection: CookingReport?
+    @State private var existingReport: CookingReport?
+
+    private var id: String { "cookbook-" + pageID.uuidString.lowercased() }
+
+    var body: some View {
+        DisclosureGroup("Cooking progress") {
+            if loaded {
+                Text("Check the screenshot and fill in the figures you can read. Leave the other fields blank.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                ForEach(Counter.allCases, id: \.self) { counter in
+                    TextField(counter.rawValue, text: Binding(get: { counters[counter, default: ""] }, set: { counters[counter] = $0 }))
+                        .keyboardType(.numberPad)
+                }
+                if counters[.xp]?.isEmpty == false {
+                    Picker("XP shown", selection: $basis) {
+                        Text("Unclear").tag(CookingReport.XPBasis.displayedUnknown)
+                        Text("Earned in this level").tag(CookingReport.XPBasis.intoLevel)
+                        Text("Total XP").tag(CookingReport.XPBasis.cumulative)
+                    }
+                }
+                TextField("Game day for daily limits (optional)", text: $day)
+                    .textInputAutocapitalization(.never)
+                capPicker("Repeat XP cap", selection: $repeatCap)
+                ForEach(dishes) { dish in
+                    DisclosureGroup(dish.name ?? dish.id) {
+                        ForEach(DishCounter.allCases, id: \.self) { counter in
+                            TextField(counter.rawValue, text: Binding(
+                                get: { dishCounters[dish.id]?[counter] ?? "" },
+                                set: { dishCounters[dish.id, default: [:]][counter] = $0 }))
+                                .keyboardType(.numberPad)
+                        }
+                        capPicker("Dish limit", selection: Binding(get: { cappedDishes[dish.id] }, set: { cappedDishes[dish.id] = $0 }))
+                    }
+                }
+                if capture == nil {
+                    Text("Confirm the screenshot’s capture time above before saving.").font(.footnote)
+                }
+                Button("Save cooking progress") { save() }.disabled(capture == nil || saving)
+                if saving { ProgressView("Saving cooking progress…") }
+                if saved { Text("Cooking progress saved to this planet.") }
+            } else if problem == nil {
+                ProgressView("Reading cooking progress…")
+            } else {
+                Button("Try reading cooking progress again") { retry += 1 }
+            }
+            if let problem { Text(problem).foregroundStyle(.secondary) }
+        }
+        .task(id: retry) { await load() }
+        .onChange(of: lines) { _ in suggest() }
+        .confirmationDialog("Replace cooking progress from this screenshot?", isPresented: $confirmingCorrection) {
+            Button("Replace cooking progress") {
+                if let pendingCorrection { store(pendingCorrection, correct: true) }
+            }
+            Button("Cancel", role: .cancel) { pendingCorrection = nil }
+        }
+    }
+
+    private func capPicker(_ title: String, selection: Binding<Bool?>) -> some View {
+        Picker(title, selection: selection) {
+            Text("Unclear").tag(nil as Bool?)
+            Text("Reached").tag(true as Bool?)
+            Text("Available").tag(false as Bool?)
+        }
+    }
+
+    private func load() async {
+        do {
+            problem = nil
+            let report = try await PlayGoalJournal.device.read(scope).cookingReports.first { $0.reportID == id }
+            guard !Task.isCancelled else { return }
+            existingReport = report
+            if let report {
+                fill(report)
+            } else {
+                suggest()
+            }
+            loaded = true
+        } catch { problem = "Couldn’t read the saved progress. Try again." }
+    }
+
+    private func fill(_ report: CookingReport) {
+        let values: [Counter: Int?] = [.level: report.chefLevel, .xp: report.chefXP, .xpTarget: report.chefXPTarget,
+                                        .learned: report.learnedTotal, .cooked: report.cookedTotal, .proficient: report.proficientTotal]
+        counters = values.compactMapValues { $0.map(String.init) }
+        for (recipe, dish) in report.dishes ?? [:] {
+            let values: [DishCounter: Int?] = [.percent: dish.proficiencyPercent, .tier: dish.proficiencyTier,
+                                              .cooked: dish.cookedToday, .remaining: dish.remainingToday]
+            dishCounters[recipe] = values.compactMapValues { $0.map(String.init) }
+            cappedDishes[recipe] = dish.dailyCapReached
+        }
+        basis = report.chefXPBasis ?? .displayedUnknown
+        day = report.gameDay ?? ""
+        repeatCap = report.repeatXPCapReached
+    }
+
+    private func suggest() {
+        guard existingReport == nil, counters.isEmpty else { return }
+        let suggestions = CookingReport.screenshotSuggestions(lines)
+        counters[.level] = suggestions.level.map(String.init)
+        counters[.xp] = suggestions.xp.map(String.init)
+        counters[.xpTarget] = suggestions.target.map(String.init)
+    }
+
+    private func save() {
+        guard let capture else { return }
+        do {
+            var input: [String: Any] = try numbers(counters, key: \.key)
+            var details: [String: [String: Any]] = [:]
+            for recipe in Set(dishCounters.keys).union(cappedDishes.keys) {
+                var row: [String: Any] = try numbers(dishCounters[recipe] ?? [:], key: \.key)
+                row["daily_cap_reached"] = cappedDishes[recipe]
+                if !row.isEmpty { details[recipe] = row }
+            }
+            input["repeat_xp_cap_reached"] = repeatCap
+            guard !input.isEmpty || !details.isEmpty else {
+                saved = false
+                problem = "Enter a figure or a limit you can confirm in the screenshot."
+                return
+            }
+            if !details.isEmpty { input["dishes"] = details }
+            if input["chef_xp"] != nil { input["chef_xp_basis"] = basis.rawValue }
+            let gameDay = day.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !gameDay.isEmpty { input["game_day"] = gameDay }
+            input["cookware"] = existingReport?.cookware
+            input["locked_cookware"] = existingReport?.lockedCookware
+            input["milestone_notes"] = existingReport?.milestoneNotes
+            input["report_id"] = id
+            input["observed_at"] = PlanetReading.exportTimestamp(capture)
+            input["source"] = CookingReport.Source.screenshot.rawValue
+            store(try CookingReport.decodeReport(input))
+        } catch {
+            saved = false
+            problem = "Check that each figure is a whole number or leave it blank."
+        }
+    }
+
+    private func numbers<Key>(_ draft: [Key: String], key: KeyPath<Key, String>) throws -> [String: Int] {
+        var values: [String: Int] = [:]
+        for (field, text) in draft {
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { continue }
+            guard let count = Int(value), count >= 0 else { throw CookingReportError.invalidReport }
+            values[field[keyPath: key]] = count
+        }
+        return values
+    }
+
+    private func store(_ report: CookingReport, correct: Bool = false) {
+        saved = false
+        problem = nil
+        pendingCorrection = nil
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                saved = try await PlayGoalJournal.device.recordCooking(report, correct: correct, in: scope)
+                if saved { existingReport = report }
+                else {
+                    pendingCorrection = report
+                    confirmingCorrection = true
+                }
+            } catch let error as CookingReportError {
+                problem = error.localizedDescription
+            } catch {
+                problem = "Couldn’t save cooking progress. Your edits are still here."
             }
         }
     }

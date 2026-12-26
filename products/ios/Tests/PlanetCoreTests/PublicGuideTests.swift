@@ -41,6 +41,23 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
 }
 
 final class PublicGuideTests: XCTestCase {
+    func testCookingScreenshotSuggestionsRequireAnExplicitLabelAndAgreeingReadings() {
+        let clear = CookingReport.screenshotSuggestions(["Cooking book", "Chef Level 3", "CHEF XP: 40 / 100", "75 / 80"])
+        XCTAssertEqual(clear.level, 3)
+        XCTAssertEqual(clear.xp, 40)
+        XCTAssertEqual(clear.target, 100)
+
+        let conflicting = CookingReport.screenshotSuggestions(["Chef level 3", "Chef level 4", "Chef XP 40 / 100", "Chef XP 90 / 100"])
+        XCTAssertNil(conflicting.level)
+        XCTAssertNil(conflicting.xp)
+        XCTAssertNil(conflicting.target)
+
+        let unlabeled = CookingReport.screenshotSuggestions(["Level 3", "40 / 100"])
+        XCTAssertNil(unlabeled.level)
+        XCTAssertNil(unlabeled.xp)
+        XCTAssertNil(unlabeled.target)
+    }
+
     private func fixtureReader() -> CatalogueReader {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]

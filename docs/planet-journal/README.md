@@ -85,11 +85,13 @@ For a saved **Setup checklist** screenshot in a planet journal, tap **Compare wi
 
 ### Keep track of learned recipes
 
-Capture a Cooking Book page with the recipe names visible. Open the saved planet you cook on, add the screenshot, choose **Cooking book** under **Keep as**, and tap **Save reference**. On the saved page, tap **Review learned recipes**. If the names are too small to match, try a closer capture.
+Capture a Cooking Book page with the recipe names visible. Open the saved planet you cook on, add the screenshot, choose **Cooking book** under **Keep as**, and tap **Save reference**. On the saved page, tap **Review recipe book**. If the names are too small to match, try a closer capture.
 
-Mark the cards you can read as **Learned** or **Locked**. Leave the others **Unclear**. Tap **Save learned recipes** to record the learned cards for that planet so Sprout can use them in cooking and gift suggestions. Locked cards can show the published cookware or Chef Level needed. If you keep the page to yourself, it stays out of Sprout’s recipe list.
+Mark the cards you can read as **Learned** or **Locked**. Leave the others **Unclear**. Tap **Save recipe book marks** to record your choices for that planet. Locked cards can show the published cookware or Chef Level needed. If you keep the page to yourself, it stays out of Sprout’s recipe list.
 
-In that planet’s Sprout chat, ask it to remember your confirmed Chef Level, displayed XP and any dish counters you can read. Include when you took the screenshot and the game day if you know it. You can ask Sprout to show, correct or forget a saved report. Try asking “What should I cook to reach Banquets? Keep two oats for my order.” Sprout can also compare a dish you half remember with the recipe card and the Memo title. Verify the ingredients, grades and current cap in game before cooking.
+Open **Cooking progress** in the same review to check suggested Chef Level and XP figures or enter them yourself. Expand a matched recipe to record its proficiency or daily limit. Leave unreadable figures blank and confirm the capture time if the screenshot lacks one. Enter the game day only when you can identify it. Tap **Save cooking progress** to use those readings in this planet’s cooking plan.
+
+You can also give Sprout a typed cooking report or ask it to show, correct or forget a saved report. Try “What should I cook to reach Banquets? Keep two oats for my order.” Include the current game day to use daily limits recorded for that day. Sprout can also compare a dish you half remember with the recipe card and the Memo title. Verify the ingredients, grades and current cap in game before cooking.
 
 ### Review a batch
 

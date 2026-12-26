@@ -61,6 +61,25 @@ public struct CookingReport: Codable, Equatable, Sendable {
 
     public static func validLabel(_ value: String) -> Bool { validText(value, limit: 300) }
 
+    /// Suggest only explicitly labelled cookbook values. The review still asks the player to check them.
+    public static func screenshotSuggestions(_ lines: [String]) -> (level: Int?, xp: Int?, target: Int?) {
+        let levels = Set(lines.compactMap { line in
+            line.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased().wholeMatch(of: #/chef level\s*:?\s*([0-9]+)/#)
+                .flatMap { Int($0.1) }.flatMap { $0 > 0 ? $0 : nil }
+        })
+        let xpRows = lines.compactMap { line -> (amount: Int, target: Int?)? in
+            guard let match = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased().wholeMatch(of: #/chef xp\s*:?\s*([0-9]+)(?:\s*\/\s*([0-9]+))?/#),
+                  let amount = Int(match.1) else { return nil }
+            return (amount, match.2.flatMap { Int($0) })
+        }
+        let amounts = Set(xpRows.map(\.amount))
+        let targets = Set(xpRows.compactMap(\.target))
+        return (levels.count == 1 ? levels.first : nil, amounts.count == 1 ? amounts.first : nil,
+                amounts.count == 1 && targets.count == 1 ? targets.first : nil)
+    }
+
     private static func validText(_ value: String, limit: Int) -> Bool {
         !value.isEmpty && value.count <= limit && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
     }

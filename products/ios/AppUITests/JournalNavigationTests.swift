@@ -1653,6 +1653,17 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(save.isEnabled, app.debugDescription)
         openJournalSheetRow("Save recipe book marks", in: app)
         XCTAssertTrue(app.staticTexts["Recipe book observations saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
+
+        openJournalSheetRow("Cooking progress", in: app)
+        let level = app.textFields["Chef level"].firstMatch
+        let xp = app.textFields["Chef XP"].firstMatch
+        let target = app.textFields["XP target"].firstMatch
+        XCTAssertTrue(level.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(level.value as? String, "3")
+        XCTAssertEqual(xp.value as? String, "40")
+        XCTAssertEqual(target.value as? String, "100")
+        openJournalSheetRow("Save cooking progress", in: app)
+        XCTAssertTrue(app.staticTexts["Cooking progress saved to this planet."].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testPreviewPartialPlayerExportFromPlanetPlan() {
