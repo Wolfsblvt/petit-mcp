@@ -22,10 +22,10 @@ from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
 from .planning import PlayPreferences
 from .recipes import CraftingList
-from .visits import Visit
+from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 24))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 25))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -54,6 +54,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     cooking_reports = []
     donations = []
     visits = []
+    gift_days = []
     memories = []
     taken_back = []
     task_boards = []
@@ -84,6 +85,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 collection = [dict(row) for row in db.execute("SELECT * FROM collection_entries ORDER BY uid,server,entry_id")]
                 visits = [dict(row) for row in db.execute("""SELECT uid,server,name,visited_at,gift,note FROM neighbor_visits
                     ORDER BY uid,server,name_key,visited_at""")]
+                gift_days = [dict(row) for row in db.execute("""SELECT uid,server,name,gifted_on,time_zone,gift,source,note
+                    FROM neighbor_gift_days ORDER BY uid,server,name_key,gifted_on,time_zone""")]
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
             imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
             history = price_history.saved(db)
@@ -109,6 +112,9 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v22", journal_taken_back=taken_back)
         if cooking_reports:
             backup.update(format="petit-player-v23", journal_taken_back=taken_back, cooking_reports=cooking_reports)
+        if gift_days:
+            backup.update(format="petit-player-v24", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+                          neighbor_gift_days=gift_days)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
             backup.update(format="petit-readings-v2", home_price_history=history)
@@ -133,6 +139,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["home_stock_readings"] = len(stock)
     if visits:
         result["neighbor_visits"] = len(visits)
+    if gift_days:
+        result["neighbor_gift_days"] = len(gift_days)
     if memories:
         result["journal_pages"] = len(memories)
     if task_boards:
@@ -278,6 +286,9 @@ def restore_player(source: Path, directory: Path) -> dict:
     ingredients = backup["ingredient_counts"] if version >= 3 else []
     collection = backup["collection_entries"] if version >= 5 else []
     visits = backup["neighbor_visits"] if version >= 9 else []
+    gift_days = backup["neighbor_gift_days"] if version >= 24 else []
+    if not isinstance(gift_days, list):
+        raise ValueError("Invalid date-only gift reports.")
     memories = backup["journal_pages"] if version >= 16 else []
     taken_back = backup["journal_taken_back"] if version >= 22 else []
     task_boards = backup["saved_task_boards"] if version >= 18 else []
@@ -314,6 +325,8 @@ def restore_player(source: Path, directory: Path) -> dict:
             history_count = restore_price_history(db, backup)
             stock_count = restore_stock_history(db, backup)
             db.executemany("INSERT INTO neighbor_visits VALUES (?,?,?,?,?,?,?)", [Visit.model_validate(v).values() for v in visits])
+            db.executemany("INSERT INTO neighbor_gift_days VALUES (?,?,?,?,?,?,?,?,?)",
+                           [DayGift.model_validate(report).values() for report in gift_days])
             if version == 7 or (version >= 8 and "web_check_in" in backup):
                 checkin.remember(db, backup["web_check_in"])
             db.executemany("INSERT INTO play_preferences VALUES (?,?)",
@@ -394,6 +407,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["home_stock_readings"] = stock_count
     if visits:
         result["neighbor_visits"] = len(visits)
+    if gift_days:
+        result["neighbor_gift_days"] = len(gift_days)
     if memories:
         result["journal_pages"] = len(memories)
     if task_boards:

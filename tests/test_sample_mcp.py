@@ -11,7 +11,9 @@ import unittest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from petit_mcp.cooking_progress import CookingReport
 from petit_mcp.journal import Journal
+from petit_mcp.transfer import export_player, restore_player
 
 
 @asynccontextmanager
@@ -108,7 +110,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
             async with connect_gift_fixture(state) as (client, hello):
                 self.assertIn("record_neighbor_visit", hello.instructions)
                 result = await client.call_tool("record_neighbor_visit", {**role, "name": "Cove", "gift": "Wheat",
-                                                "visited_at": "2026-03-01T10:00:00Z"})
+                                                "gifted_on": "2026-03-01", "time_zone": "America/New_York"})
                 self.assertFalse(result.isError, result.content)
                 for which, item, amount in ((role, "crop.1", 12), (role, "crop.2", 4),
                                            ({"uid": "43", "server": "two"}, "crop.2", 1)):
@@ -122,6 +124,8 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result.isError, result.content)
                 stops = {stop["name"]: stop for stop in result.structuredContent["suggestions"]}
                 self.assertEqual(stops["Cove"]["last_reported_gift"]["gift"], "Wheat")
+                self.assertEqual(stops["Cove"]["last_reported_gift"]["gifted_on"], "2026-03-01")
+                self.assertNotIn("visited_at", stops["Cove"]["last_reported_gift"])
                 self.assertEqual(stops["Cove"]["gift"]["id"], "crop.1")
                 self.assertEqual(stops["Dawn"]["gift"]["id"], "crop.1")
                 self.assertEqual(stops["Vale"]["gift"]["id"], "crop.1")
@@ -150,6 +154,74 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(other.isError, other.content)
                 self.assertIsNone(other.structuredContent["suggestions"][0]["last_reported_gift"])
                 self.assertEqual(other.structuredContent["remaining_counts"]["crop.2"]["quantity"], 0)
+
+    async def test_gift_day_preserves_cutoff_order_and_backup(self):
+        role = {"uid": "42", "server": "one"}
+        day = {**role, "name": "Cove", "gifted_on": "2026-03-08", "time_zone": "America/New_York"}
+        exact_at = "2026-03-08T18:00:00Z"
+        with TemporaryDirectory() as root:
+            state = Path(root) / "player"
+            book = Journal(state / "companion.sqlite3")
+            book.record_cooking_report(CookingReport(**role, report_id="cooking", observed_at=exact_at, chef_level=6))
+
+            async def tool(client, name, args):
+                result = await client.call_tool(name, args)
+                self.assertFalse(result.isError, result.content)
+                return result.structuredContent or json.loads(result.content[0].text)
+
+            async with connect_gift_fixture(str(state)) as (client, _):
+                self.assertEqual((await tool(client, "record_neighbor_visit", {**day, "gift": "Wheat",
+                    "gift_source": "screenshot"}))["precision"], "day")
+                await tool(client, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 3,
+                                                               "observed_at": "2026-03-08T16:00:00Z"})
+                await tool(client, "record_neighbor_visit", {**role, "name": "Cove", "visited_at": exact_at})
+
+                route = {**role, "candidates": ["Cove"]}
+                # This local day includes the spring-forward transition and lasts 23 hours.
+                before = await tool(client, "plan_neighbor_gift_round", {**route, "gifted_since": "2026-03-08T05:00:00Z"})
+                reported, = before["already_gifted_since"]
+                self.assertEqual(reported["gifted_on"], day["gifted_on"])
+                self.assertNotIn("last_reported_gift_at", reported)
+                during = await tool(client, "plan_neighbor_gift_round", {**route, "gifted_since": exact_at})
+                self.assertEqual(during["already_gifted_count"], 0)
+                self.assertTrue(during["suggestions"][0]["gift_timing_uncertain"]["cutoff_uncertain"])
+                after = await tool(client, "plan_neighbor_gift_round", {**route, "gifted_since": "2026-03-09T04:00:00Z"})
+                self.assertNotIn("gift_timing_uncertain", after["suggestions"][0])
+                self.assertTrue(after["suggestions"][0]["gift"]["order_uncertain"])
+                self.assertNotIn("gifted_at", after["suggestions"][0]["gift"])
+
+                visits = await tool(client, "list_neighbor_visits", role)
+                self.assertEqual(len(visits["visits"]), 1)
+                self.assertIsNone(visits["visits"][0]["gift"])
+                self.assertEqual(visits["gift_days"][0]["source"], "screenshot")
+                await tool(client, "record_neighbor_visit", {**role, "name": "Cove", "visited_at": exact_at,
+                                                              "gift": "Sample beans"})
+
+            packet = Path(root) / "backup.json"
+            export_player(state, packet)
+            exported = json.loads(packet.read_text(encoding="utf-8"))
+            self.assertEqual(exported["format"], "petit-player-v24")
+            self.assertEqual(exported["cooking_reports"][0]["report_id"], "cooking")
+            self.assertNotIn("visited_at", exported["neighbor_gift_days"][0])
+            readings = Path(root) / "readings.json"
+            export_player(state, readings, readings_only=True)
+            self.assertNotIn("neighbor_gift_days", json.loads(readings.read_text(encoding="utf-8")))
+            restored = Path(root) / "restored"
+            restore_player(packet, restored)
+
+            async with connect_gift_fixture(str(restored)) as (client, _):
+                plan = await tool(client, "plan_neighbor_gift_from_journal", {**role, "slug": "sample-cove"})
+                last = plan["last_reported_gift"]
+                self.assertTrue(last["order_uncertain"])
+                self.assertEqual({row["gift"] for row in last["possible_gifts"]}, {"Wheat", "Sample beans"})
+                self.assertTrue(plan["suggestion"]["may_repeat_last_reported_gift"])
+                await tool(client, "record_neighbor_visit", {**day, "gift": "Sample beans"})
+                log = await tool(client, "list_neighbor_visits", role)
+                self.assertEqual([row["gift"] for row in log["gift_days"]], ["Sample beans"])
+                self.assertTrue((await tool(client, "forget_neighbor_visit", day))["removed"])
+                corrected = await tool(client, "plan_neighbor_gift_from_journal", {**role, "slug": "sample-cove"})
+                self.assertEqual(corrected["last_reported_gift"]["visited_at"], "2026-03-08T18:00:00.000000+00:00")
+                self.assertEqual((await tool(client, "list_cooking_reports", role))["reports"][0]["report_id"], "cooking")
 
     async def test_practice_restarts_and_keeps_the_players_journal_separate(self):
         with TemporaryDirectory() as state:

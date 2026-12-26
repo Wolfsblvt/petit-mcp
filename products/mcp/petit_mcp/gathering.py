@@ -140,7 +140,7 @@ def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports:
         items[key] = {"item_id": key, "target": target, "recorded": count["quantity"] if count else None,
                       "observed_at": count["observed_at"] if count else None, "needed": missing}
         if gifted:
-            items[key]["recount"] = {"gifted_at": gifted, "action": "A reported gift after this count may have used this item. Check what is left."}
+            items[key]["recount"] = {**gifted, "action": "A reported gift may have used this counted item. Check what is left."}
         if count and count.get("source") == "screenshot":
             items[key]["count_source"] = count["source"]
     return items

@@ -46,11 +46,12 @@ instructions = (
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
     "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
-    "For gifts the player explicitly reports having given, use record_neighbor_visit with the actual planet, Neighbor, gift and dated time, including earlier days. "
-    "Clarify uncertain dates or planet, never save a proposed gift as given, and use list_neighbor_visits to recall or correct prior reports. "
+    "For gifts the player reports having given, use record_neighbor_visit with the actual planet, Neighbor and gift. "
+    "If they give only a day such as yesterday, resolve the local date and time zone and use gifted_on with time_zone. "
+    "Clarify an unknown date, time zone or planet. Record only gifts the player says they gave. Use list_neighbor_visits to recall prior reports. "
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
-    "When gift_options lists a variety-first choice and a surplus-first repeat, offer both. Explain the repeat using the recorded surplus and treat the varied choice as a swap for that stop. "
+    "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
     "Use plan_gathering_trip for replenishment routes. For clothing gifts and outfit suggestions, the Dec 18 Neighbor Wardrobe guide "
     "(https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide) describes giving wearable clothes from the gift interaction and suggesting outfits at Bond 5. "
     "For dyeing, the community appearance guide (https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/) reports dyeing furniture and hair, with clothes acquired in their existing colors. "
@@ -654,25 +655,42 @@ def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime,
-                          gift: Name | None = None, note: Note = "") -> dict:
+def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime | None = None,
+                          gift: Name | None = None, note: Note = "", *, gifted_on: date | None = None,
+                          time_zone: Name | None = None, gift_source: BagSource = "player_report") -> dict:
     """Record a visit or actual gift explicitly reported by the player, including a dated earlier gift from their in-game history.
-    Use the actual planet and time with timezone; clarify an unknown date. Never record a suggestion, intention or inference as given.
-    Reuse the name and timestamp to correct the gift and note, or forget_neighbor_visit to remove the report."""
-    return journal().record_visit(visits.Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note))
+    Use visited_at for an exact time with offset. For a gift known only by local date, give gifted_on and an IANA time_zone
+    with the actual gift name or item ID. Set gift_source to screenshot when transcribing a confirmed gift-history entry.
+    Reuse the exact timestamp or the same date and time zone to correct a report. Use forget_neighbor_visit to remove it."""
+    book = journal()
+    if gifted_on is not None:
+        if visited_at is not None or time_zone is None or gift is None:
+            raise ValueError("Give the actual gift, its local date and time zone for a day-only report.")
+        return book.record_day_gift(visits.DayGift(uid=uid, server=server, name=name, gift=gift, gifted_on=gifted_on,
+                                                  time_zone=time_zone, source=gift_source, note=note))
+    if visited_at is None or time_zone is not None:
+        raise ValueError("Give visited_at with a timezone offset, or use gifted_on and time_zone for a date-only gift.")
+    return book.record_visit(visits.Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note))
 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
                          limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Read the player's dated visit notes, newest first. Optionally select a Neighbor by name."""
+    """Read visit notes and date-only gift reports for this planet, optionally for one Neighbor.
+    Follow next_offset for visits or next_gift_day_offset for gift days using the offset argument."""
     return journal().visits(uid, server, name, limit, offset)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime) -> dict:
-    """Remove one visit report by its Neighbor name and exact timestamp."""
-    return journal().forget_visit(uid, server, name, visited_at)
+def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime | None = None, *,
+                          gifted_on: date | None = None, time_zone: Name | None = None) -> dict:
+    """Remove one report by its Neighbor name and exact timestamp, or its reported gift date and time zone."""
+    book = journal()
+    if gifted_on is not None and time_zone is not None and visited_at is None:
+        return book.forget_day_gift(uid, server, name, gifted_on, time_zone)
+    if visited_at is not None and gifted_on is None and time_zone is None:
+        return book.forget_visit(uid, server, name, visited_at)
+    raise ValueError("Identify the report by its exact timestamp, or by its gift date and time zone.")
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -713,7 +731,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     itinerary["unnamed_roster_rows"] = visits.roster_names(roster)[1] if roster.get("status") == "observed" else None
     if candidates is None and (roster.get("status") != "observed" or itinerary["unnamed_roster_rows"]):
         itinerary["roster_action"] = "Check or report the current resident names before treating this as the whole roster."
-    records, times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
+    records, times = book.ingredient_counts(uid, server), book.gift_reports(uid, server)
     budget = await _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids)
     itinerary.update(budget)
     itinerary["role"] = {"uid": uid, "server": server}
@@ -741,7 +759,7 @@ async def _gift_budget(book, uid, server, language, records, times, keep_in_bag,
     if goal_ids:
         saved = recipes.saved_batches(goals, goal_ids)
         goal_plan = await recipes.plan_session(None, language, uid, server, records, set_aside=reserves,
-                                               reports=visits.GiftReports(times), saved=saved)
+                                               reports=times, saved=saved)
         budget["competing_goal_plan"] = goal_plan
         if goal_plan["status"] == "ok":
             for item, amount in goal_plan["stock_comparison"]["allocated_counts"].items():
@@ -757,7 +775,7 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     book = journal()
     roster = get_observed_neighbors(uid, server)
     result = await neighbors.birthdays(roster, book.ingredient_counts(uid, server),
-                                       starting, days, language, book.gift_times(uid, server), history=book.latest_neighbor_gifts(uid, server))
+                                       starting, days, language, book.gift_reports(uid, server), history=book.latest_neighbor_gifts(uid, server))
     return {**result, **_card_warnings(roster)}
 
 
@@ -786,7 +804,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
     They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
     book = journal()
-    records, gift_times = book.ingredient_counts(uid, server), book.gift_times(uid, server)
+    records, gift_times = book.ingredient_counts(uid, server), book.gift_reports(uid, server)
     budget = await _gift_budget(book, uid, server, language, records, gift_times, keep_in_bag, goal_ids)
     reserves = budget["reserved_counts"]
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
@@ -922,7 +940,7 @@ async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name |
     book = journal()
     return await cooking_progress.progression(uid, server, book.cooking_reports(uid, server),
         book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server), language, game_day,
-        target_level, set_aside, visits.GiftReports(book.gift_times(uid, server)), offset)
+        target_level, set_aside, book.gift_reports(uid, server), offset)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -933,7 +951,7 @@ async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, me
     A near match remains a candidate; check in-game objective and card. This lookup never records a learned recipe."""
     book = journal()
     return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server, book.recipe_planning_evidence(uid, server),
-        book.ingredient_counts(uid, server), language, set_aside, visits.GiftReports(book.gift_times(uid, server)), ingredient_clue, order_reward_dough)
+        book.ingredient_counts(uid, server), language, set_aside, book.gift_reports(uid, server), ingredient_clue, order_reward_dough)
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -968,7 +986,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
     book = journal()
     return await recipes.dish_page(book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, reports=visits.GiftReports(book.gift_times(uid, server)),
+                                   category=category, reports=book.gift_reports(uid, server),
                                    learned_only=learned_only, meal_effect=meal_effect)
 
 
@@ -1007,7 +1025,7 @@ async def _museum_plan(reports: list[hunting.MuseumReport], language: Language,
     plan = await hunting.museum_donations(reports, language, saved=saved)
     if planet is not None:
         plan["bag"] = hunting.museum_bag(plan, planet, book.ingredient_counts(planet.uid, planet.server),
-                                         visits.GiftReports(book.gift_times(planet.uid, planet.server)))
+                                         book.gift_reports(planet.uid, planet.server))
         if not use_saved:
             plan["museum_donations"] = hunting.museum_saveable(plan, planet)
     if islet_outing is not None:
@@ -1078,7 +1096,7 @@ def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs 
     """Read dated bag counts for one planet. For an exact recipe or gift, pass its catalogue item IDs to check missing counts."""
     book = journal()
     return bag_observation(uid, server, book.ingredient_counts(uid, server), item_ids,
-                           reports=visits.GiftReports(book.gift_times(uid, server)))
+                           reports=book.gift_reports(uid, server))
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1105,7 +1123,7 @@ async def discover_vignettes(uid: PlanetUid, server: Region, language: Language 
     candidate's plan_arguments with plan_vignette (include_crafting=true for materials and acquisition)."""
     book = journal()
     return await vignettes.candidates(book.ingredient_counts(uid, server), language,
-                                     visits.GiftReports(book.gift_times(uid, server)), planet={"uid": uid, "server": server},
+                                     book.gift_reports(uid, server), planet={"uid": uid, "server": server},
                                      creature=creature, reward=reward, observed_setups=observed_setups, offset=offset, limit=limit)
 
 
@@ -1121,7 +1139,7 @@ async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: La
     need in-game confirmation. On request, pass the returned setup_draft to save_goal.
     For a screenshot checklist use plan_setup_requirements instead."""
     book = journal()
-    result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, visits.GiftReports(book.gift_times(uid, server)),
+    result = await vignettes.plan(name, book.ingredient_counts(uid, server), language, book.gift_reports(uid, server),
                                   planet={"uid": uid, "server": server}, include_crafting=include_crafting, section=section)
     return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
@@ -1137,7 +1155,7 @@ async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: 
     Unmatched, repeated and ambiguous requirements need checking in game. For a published Vignette use reference_read_at from plan_vignette. Read-only."""
     book = journal()
     result = await gathering.plan_setup(requirements, book.ingredient_counts(uid, server), language, captured_at, setup_name=setup_name,
-                                        reference_read_at=reference_read_at, reports=visits.GiftReports(book.gift_times(uid, server)))
+                                        reference_read_at=reference_read_at, reports=book.gift_reports(uid, server))
     return {**result, "role": {"uid": uid, "server": server}}
 
 
@@ -1180,7 +1198,7 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
         return recipe
     book = journal()
     plan = plan_from_records(recipe, uid, server, book.ingredient_counts(uid, server), batch_size=crafts,
-                             reports=visits.GiftReports(book.gift_times(uid, server)), counts_for_this_check=counts_for_this_check)
+                             reports=book.gift_reports(uid, server), counts_for_this_check=counts_for_this_check)
     if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
         page = book.collection_entries(uid, server, None, None, 1, 0, entry_id=recipe_id)
         plan["recipe_journal"] = recipes.journal_evidence(page)
@@ -1204,7 +1222,7 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
     book = journal()
     saved = recipes.saved_batches(book.list_goals(), goal_ids) if goal_ids is not None else None
     plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, book.ingredient_counts(uid, server),
-                                      reports=visits.GiftReports(book.gift_times(uid, server)), saved=saved)
+                                      reports=book.gift_reports(uid, server), saved=saved)
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
@@ -1235,7 +1253,7 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
     setup = gathering.SavedSetup.model_validate(goal["setup"])
     role = setup.planet.model_dump()
     return await gathering.compare_saved_setup(goal_id, setup, book.ingredient_counts(**role), language,
-                                               visits.GiftReports(book.gift_times(**role)))
+                                               book.gift_reports(**role))
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -1605,7 +1623,7 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
     result = await planet_bag_sale(book.ingredient_counts(**role), role, shop, board, keep, crafts_by_recipe,
-                                   language, limit, gift_times=book.gift_times(**role), target_dough=target_dough,
+                                   language, limit, gift_times=book.gift_reports(**role), target_dough=target_dough,
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     return with_market_warning(result, shop, board)
 
@@ -1780,7 +1798,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet) else []
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
-    gift_times = book.gift_times(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
+    gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
     gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
@@ -1912,7 +1930,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             states = book.recipe_planning_evidence(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
             dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"],
-                                             reports=visits.GiftReports(book.gift_times(role["uid"], role["server"])))
+                                             reports=book.gift_reports(role["uid"], role["server"]))
         reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
     plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None

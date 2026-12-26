@@ -302,16 +302,22 @@
           const returnedNames = new Set(returned.map(row => row?.name));
           if (Date.parse(data?.gifted_since) !== cutoff || !Array.isArray(waiting) || !Array.isArray(given) ||
               returned.length !== names.length || names.some(name => !returnedNames.has(name)) ||
-              given.some(row => !(Date.parse(row.last_reported_gift_at) >= cutoff))) {
+              given.some(row => !(Date.parse(row.last_reported_gift_at ?? row.gift_day_start) >= cutoff))) {
             feedback.textContent = "Couldn’t confirm the gifts for this round. Try again.";
             return;
           }
-          result.replaceChildren(element("h3", waiting.length ? `${waiting.length} still without a gift report`
+          const uncertain = waiting.some(stop => stop.gift_timing_uncertain);
+          result.replaceChildren(element("h3", waiting.length ? (uncertain ? `${waiting.length} to check or visit`
+            : `${waiting.length} still without a gift report`)
             : "A gift is recorded for every named stop."));
           if (waiting.length) {
             const list = element("ul", "");
             for (const stop of waiting) {
               const row = element("li", stop.name);
+              if (stop.gift_timing_uncertain) {
+                const {gifted_on, time_zone} = stop.gift_timing_uncertain;
+                row.append(element("p", `Gift reported on ${gifted_on} (${time_zone}). Check whether it counts for this round.`, "source"));
+              }
               const hint = data.gift_status === "planned" ? giftHint(stop) : categoryClues(stop.category_hints);
               if (hint) row.append(element("p", hint, "source"));
               list.append(row);
@@ -2168,8 +2174,9 @@
         for (const match of row.gift_matches) {
           const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
           const item = element("li", label);
+          const gifted = match.gifted_on ? `on ${match.gifted_on} (${match.time_zone})` : local(match.gifted_at);
           item.append(element("div", "Counted " + local(match.counted_at), "source"),
-            element("div", "Gift reported " + local(match.gifted_at), "source"));
+            element("div", "Gift reported " + gifted, "source"));
           checks.append(item);
         }
         block.append(checks);

@@ -1419,10 +1419,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **planets[0], "gifted_since": since, "candidates": ["Vale", "Rue", "June"],
                         "limit": 3, "keep_order": True, "language": "eng"}}
                     day = {"gift_status": "planned", "gifted_since": "2026-03-01T08:00:41Z",
-                           "suggestions": [{"name": "Rue"}, {"name": "June", "gift": wheat}],
-                           "already_gifted_since": [{"name": "Vale", "last_reported_gift_at": "2026-03-01T09:00:00Z"}]}
+                           "suggestions": [{"name": "Rue", "gift_timing_uncertain": {"gifted_on": "2026-03-01",
+                                            "time_zone": "UTC", "cutoff_uncertain": True}}, {"name": "June", "gift": wheat}],
+                           "already_gifted_since": [{"name": "Vale", "gifted_on": "2026-03-01", "time_zone": "America/Anchorage",
+                                                     "gift_day_start": "2026-03-01T09:00:00Z", "cutoff_uncertain": False}]}
                     await deliver(id=daily_request["id"], result={"structuredContent": day})
-                    await panel.get_by_role("heading", name="2 still without a gift report").wait_for()
+                    await panel.get_by_role("heading", name="2 to check or visit").wait_for()
+                    await panel.get_by_text("Gift reported on 2026-03-01 (UTC). Check whether it counts for this round.").wait_for()
                     await panel.get_by_text("Gifts recorded · Vale", exact=True).wait_for()
                     assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
                     await gift_check.click()

@@ -381,9 +381,9 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
                         "A partial trip leaves crops unpriced. Confirm the visit code and bids before selling."}
 
 
-def gift_recount(stacks: list[dict], gift_times: dict[str, datetime]) -> dict | None:
+def gift_recount(stacks: list[dict], gift_times: visits.GiftTimes) -> dict | None:
     """A gift label can match several grades. Ask for a recount without guessing which was given."""
-    reports = visits.GiftReports(gift_times)
+    reports = visits.GiftReports.for_times(gift_times)
     checks = []
     for stack in stacks:
         if stack["status"] != "priced":
@@ -391,14 +391,14 @@ def gift_recount(stacks: list[dict], gift_times: dict[str, datetime]) -> dict | 
         item = stack["item_id"]
         if gifted := reports.after_count(item, stack.get("name"), stack["observed_at"]):
             checks.append({"item_id": item, "name": stack.get("name"), "grade": stack.get("grade"),
-                           "counted_at": stack["observed_at"], "gifted_at": gifted})
+                           "counted_at": stack["observed_at"], **gifted})
     if not checks:
         return None
     first = checks[0]
     label = " ".join(filter(None, [first["grade"], first["name"] or first["item_id"]]))
     action = f"Recount {label} before selling." if len(checks) == 1 else f"Recount {len(checks)} stacks before selling."
     return {"action": action,
-            "reason": "A later gift report matches the item name or ID. The estimate still uses the earlier bag count.",
+            "reason": "A reported gift may have used a counted item. The estimate uses the recorded bag count.",
             "source": "player bag and visit journals", "gift_matches": checks}
 
 
@@ -459,7 +459,7 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
-                          gift_times: dict[str, datetime], gift_plan: dict | None = None, target_dough: int | None = None,
+                          gift_times: visits.GiftTimes, gift_plan: dict | None = None, target_dough: int | None = None,
                           travel: SaleTravel = SaleTravel()) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
@@ -473,7 +473,7 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
             reserves[item] = max(reserves.get(item, 0), amount)
     if crafts_by_recipe:
         crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,
-                                               set_aside=gifts, reports=visits.GiftReports(gift_times))
+                                               set_aside=gifts, reports=visits.GiftReports.for_times(gift_times))
         stock = crafting.get("stock_comparison", {})
         if stock.get("status") != "covered_by_recorded_counts":
             return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,

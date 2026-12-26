@@ -420,7 +420,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         for stack in rec.get("gift_matches", []):
             label = " · ".join(plain(value) for value in (stack["grade"], stack["name"], stack["item_id"]) if value)
             counted = observation_time(stack["counted_at"], seconds=True)
-            gifted = observation_time(stack["gifted_at"], seconds=True)
+            gifted = (f"on {stack['gifted_on']} ({stack['time_zone']})" if "gifted_on" in stack
+                      else observation_time(stack["gifted_at"], seconds=True))
             lines.append(f"   {label} | counted {counted} | gift reported {gifted}")
         if rec.get("visit_code"):
             lines.append("   Visit code: " + plain(rec["visit_code"]))
@@ -2441,7 +2442,7 @@ def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
     """Pack exactly the displayed stops in birthday order, without sending their names to the catalogue."""
     book = journal()
     itinerary = {"suggestions": [{"name": name} for name in names]}
-    plan = asyncio.run(neighbors.pack_round(itinerary, book.ingredient_counts(**role), "eng", book.gift_times(**role)))
+    plan = asyncio.run(neighbors.pack_round(itinerary, book.ingredient_counts(**role), "eng", book.gift_reports(**role)))
     if plan["gift_status"] != "planned":
         print("Couldn’t load the gift guide. You can still record visits.")
         return {}
