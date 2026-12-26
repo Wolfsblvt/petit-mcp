@@ -619,10 +619,12 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CreatureOutingTool.tool,
             MuseumLookup.list, MuseumLookup.preview, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
+            NeighborGiftHistory.record, NeighborGiftHistory.list, NeighborGiftHistory.forget,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
-                 description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check saved gifts against one bag and see dated community gift clues for unplanned stops. Today follows the device calendar. Visit marks do not confirm gifts.",
+                 description: "Order listed Neighbors by recorded visits, or set lowest_favor_first for low Card levels first. For a gift task, give gifted_since with an offset to check actual gift reports since the round started. Visit marks do not confirm gifts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
-                               "properties": ["lowest_favor_first": ["type": "boolean"]]],
+                               "properties": ["lowest_favor_first": ["type": "boolean"],
+                                              "gifted_since": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "set_neighbor_visited", title: "Record or undo today's Neighbor visit",
                  description: "Set a listed Neighbor's visit for today on this planet when the player reports or corrects it. This records neither a gift nor an in-game action.",
@@ -910,6 +912,18 @@ public struct LocalPlanetSession: Sendable {
             if request.name == NeighborLookup.tool.name {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborGiftHistory.record.name {
+                let report = try await NeighborGiftHistory.save(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborGiftHistory.list.name {
+                let report = try await NeighborGiftHistory.history(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborGiftHistory.forget.name {
+                let report = try await NeighborGiftHistory.remove(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             // Read a single display for the whole answer, including its validity and next boundary.
             let marketContext = scope.role != nil && !samplePrices ? "Saved Starmigo display on this device. The display has no planet ID.\n" : ""
@@ -1316,13 +1330,24 @@ public struct LocalPlanetSession: Sendable {
                 answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report for \(name)."
             case "plan_neighbor_round":
                 let args = request.arguments ?? [:]
-                guard args.keys.allSatisfy({ $0 == "lowest_favor_first" }) else {
-                    throw MCPError.invalidParams("Use only lowest_favor_first.")
+                guard args.keys.allSatisfy(["lowest_favor_first", "gifted_since"].contains) else {
+                    throw MCPError.invalidParams("Use lowest_favor_first or an offset-bearing gifted_since timestamp.")
                 }
                 let lowestFirst = try Self.lowestFavor(args["lowest_favor_first"])
+                let giftCutoff: Date?
+                if let value = args["gifted_since"] {
+                    guard case .string(let stamp) = value, let instant = PlanetReading.instant(stamp) else {
+                        throw MCPError.invalidParams("Give the gift round start with a time zone offset.")
+                    }
+                    giftCutoff = instant
+                } else { giftCutoff = nil }
                 let plan = try await goals.read(scope)
                 if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
                                              lowestFavorFirst: lowestFirst) {
+                    if let giftCutoff {
+                        answer = NeighborGiftHistory.roundReport(round, plan: plan, since: giftCutoff)
+                        break
+                    }
                     var lines = [round.advice]
                     if lowestFirst { lines.append("Lowest recorded favor first. Unknown levels last. Ties follow visit history.") }
                     if round.next == nil { lines.append("\(round.card.source) · \(round.card.observedAt.ISO8601Format())") }

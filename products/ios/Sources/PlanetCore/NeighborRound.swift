@@ -42,6 +42,11 @@ public struct NeighborRound: Sendable {
         stops.compactMap { $0.visitedToday ? nil : $0.giftGoal?.id }
     }
 
+    /// A gift round uses actual gifts. The ordinary visit round still uses visit marks.
+    public func remainingGiftIDs(in plan: PlayGoals, since cutoff: Date) -> [UUID] {
+        stops.compactMap { plan.giftTiming(for: $0.name, since: cutoff) == .recorded ? nil : $0.giftGoal?.id }
+    }
+
     public var advice: String {
         guard let next else {
             return stops.isEmpty ? "This roster had no displayed Neighbor names." :

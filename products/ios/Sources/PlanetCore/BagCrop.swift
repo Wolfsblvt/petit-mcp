@@ -48,6 +48,7 @@ extension PlayGoals {
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
     public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil) -> Bool {
         guard stack.quantity > 0 else { return false }
+        if possibleGiftUse(of: stack, ingredientID: ingredientID) != nil { return true }
         return goals.contains { goal in
             guard goal.completed, let finished = goal.packingFinishedAt, finished > stack.observedAt else { return false }
             return goal.packingItems.contains { item in
@@ -55,6 +56,12 @@ extension PlayGoals {
                 return stack.itemID != ingredientID && goal.marketIDs?[item.id] == stack.itemID
             }
         }
+    }
+
+    private func possibleGiftUse(of stack: BagCrop, ingredientID: String?) -> ReportedGift? {
+        guard stack.quantity > 0 else { return nil }
+        let labels = [stack.itemID, stack.label] + [ingredientID, stack.catalogueItemID].compactMap { $0 }
+        return giftReports.first { $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
     }
 
     public var bagReport: String {
@@ -69,8 +76,14 @@ extension PlayGoals {
 
     private func stackReport(_ stack: BagCrop, ingredientID: String? = nil) -> String {
         let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
-        let check = needsRecount(stack, ingredientID: ingredientID ?? stack.catalogueItemID)
-            ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
+        let item = ingredientID ?? stack.catalogueItemID
+        let check: String
+        if let gift = possibleGiftUse(of: stack, ingredientID: item) {
+            check = " · Recount after the reported gift for \(gift.timing.description). The remaining quantity is unknown."
+        } else {
+            check = needsRecount(stack, ingredientID: item)
+                ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
+        }
         return "\(stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(reference)\(check)"
     }
 

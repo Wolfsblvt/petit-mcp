@@ -61,7 +61,15 @@ enum NeighborLookup {
         let playerPlan = try await journal.read(scope)
         let favorites = visit.favorites(in: playerPlan)
         var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
-        if let match = favorites.first(where: \.canSuggest) {
+        let history = playerPlan.possibleLastGifts(for: visit.neighbor.title)
+        if !history.isEmpty {
+            lines.append(history.count == 1 ? "Last reported gift" : "Possible last gifts · order uncertain")
+            lines += history.map(\.report)
+        }
+        if let options = visit.giftOptions(in: playerPlan, favorites: favorites) {
+            lines.append("Variety-first · \(options.variety.gift.title) · \(options.variety.usableSurplus) spare. \(options.variety.detail())")
+            lines.append("Surplus-first · \(options.surplus.gift.title) · \(options.surplus.usableSurplus) spare, possible repeat. \(options.surplus.detail())")
+        } else if let match = favorites.first(where: \.canSuggest) {
             lines.append("Check \(match.gift.title) first. Confirm your bag and today’s gift eligibility in game.")
         } else {
             lines.append(favorites.isEmpty ? "No unambiguous loved or liked gifts listed."

@@ -54,7 +54,10 @@ extension PlayGoalJournal {
     }
 
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
-        let file = PlayPlanFile(format: "petit-play-plan-v1", exportedAt: date, role: scope.role, plan: try read(scope))
+        let plan = try read(scope)
+        // Older receivers must reject a backup that would otherwise drop its gift reports.
+        let format = plan.giftReports.isEmpty ? "petit-play-plan-v1" : "petit-play-plan-v2"
+        let file = PlayPlanFile(format: format, exportedAt: date, role: scope.role, plan: plan)
         return try JSONEncoder().encode(file)
     }
 
@@ -66,7 +69,8 @@ extension PlayGoalJournal {
 
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
-              file.format == "petit-play-plan-v1", file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
+              ["petit-play-plan-v1", "petit-play-plan-v2"].contains(file.format),
+              file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
         guard file.role == scope.role else { throw PlayPlanFileError.wrongPlan(file.role) }
         guard Set(file.plan.recipeBookEntries.map(\.recipeID)).count == file.plan.recipeBookEntries.count,
               file.plan.recipeBookEntries.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
@@ -78,7 +82,7 @@ extension PlayGoalJournal {
         }
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
-            !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty {
+            !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.giftReports.isEmpty {
             throw PlayPlanFileError.unreadable
         }
         return try PlayPlanRestore(scope: scope, current: read(scope), incoming: file.plan, exportedAt: file.exportedAt)
@@ -91,6 +95,8 @@ private extension PlayGoals {
               Set(goals.map(\.id)).count == goals.count else { return false }
         guard Set(personalSteps.map(\.id)).count == personalSteps.count,
               personalSteps.allSatisfy(\.valid) else { return false }
+        guard Set(giftReports.map(\.key)).count == giftReports.count,
+              giftReports.allSatisfy(\.valid) else { return false }
         guard Set(collectionNotes.map(\.id)).count == collectionNotes.count,
               collectionNotes.allSatisfy({ !$0.name.isEmpty && $0.name == $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return false

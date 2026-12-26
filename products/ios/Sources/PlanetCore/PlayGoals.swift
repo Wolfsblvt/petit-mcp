@@ -422,6 +422,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
+    fileprivate var reportedGifts: [ReportedGift]?
+    public var giftReports: [ReportedGift] { reportedGifts ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
@@ -443,11 +445,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
-                                     ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation]) {
+                                     ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
+                                     gifts: [ReportedGift]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
         reportedVisits = visits
+        reportedGifts = gifts.isEmpty ? nil : gifts
         museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
     }
 
@@ -935,6 +939,30 @@ public actor PlayGoalJournal {
             else { reports.removeAll(where: matchesToday) }
             plan.reportedVisits = reports
         }
+    }
+
+    /// Saving the same Neighbor and precision-specific time corrects the actual gift report.
+    public func recordGift(_ report: ReportedGift, in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, report.valid,
+              let earliest = report.timing.earliest, earliest <= now else { throw InputError.invalidVisit }
+        let current = try read(scope)
+        if current.giftReports.contains(report) { return }
+        _ = try update(scope) { plan in
+            var gifts = plan.giftReports
+            if let index = gifts.firstIndex(where: { $0.key == report.key }) { gifts[index] = report }
+            else { gifts.append(report) }
+            plan.reportedGifts = gifts
+        }
+    }
+
+    public func forgetGift(name: String, timing: ReportedGift.Timing, in scope: PlayGoalScope) throws -> Bool {
+        let key = ReportedGift.Key(name: ReportedVisit.nameKey(name.trimmingCharacters(in: .whitespacesAndNewlines)), timing: timing)
+        guard scope.role != nil, !key.name.isEmpty, timing.earliest != nil else { throw InputError.invalidVisit }
+        let current = try read(scope)
+        let remaining = current.giftReports.filter { $0.key != key }
+        guard remaining.count != current.giftReports.count else { return false }
+        _ = try update(scope) { $0.reportedGifts = remaining.isEmpty ? nil : remaining }
+        return true
     }
 
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.

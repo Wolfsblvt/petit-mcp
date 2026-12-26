@@ -1140,11 +1140,15 @@ private struct ApplePlanetChat: View {
         let outings = catalogue.contains("suggest_journal_outing")
             ? "For a mood-led outing, use suggest_journal_outing. Preserve hints until the player asks for the outing. Keep their mood and time if they ask for another idea. Leave market and task recommendations out of outings unless requested."
             : ""
+        let gifts = catalogue.contains("record_neighbor_gift")
+            ? "When the player asks you to remember an actual gift, use record_neighbor_gift. If they give only a day, clarify the local date and time zone as needed. Recall gifts with list_neighbor_gifts. For a gift round use plan_neighbor_round with gifted_since."
+            : ""
         let instructions = """
             \(SproutVoice.conversation)
 
             \(purpose)
             \(outings)
+            \(gifts)
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.

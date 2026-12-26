@@ -52,6 +52,7 @@ public struct NeighborGuide: Sendable {
         public var canSuggest: Bool {
             (count?.quantity ?? 0) > otherVisits.count && !needsRecount && neededForRecipe == nil
         }
+        public var usableSurplus: Int { canSuggest ? (count?.quantity ?? 0) - otherVisits.count : 0 }
         public func detail(localTime: Bool = false) -> String {
             let plans = otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", "))."
             if !canCount { return "Couldn’t match the market grade. Check in game." + plans }
@@ -178,6 +179,19 @@ public struct NeighborGuide: Sendable {
                                 otherVisits: planned.map(\.neighborName), neededForRecipe: holds[gift.id],
                                 canCount: !missingGrade, marketID: market)
             }
+        }
+
+        /// Both choices use the same bag and leave the other planned stops and recipe holds in place.
+        public func giftOptions(in plan: PlayGoals, favorites: [Favorite]) -> (variety: Favorite, surplus: Favorite)? {
+            let history = plan.possibleLastGifts(for: neighbor.title)
+            guard !history.isEmpty else { return nil }
+            let usable = favorites.filter(\.canSuggest).sorted { $0.usableSurplus > $1.usableSurplus }
+            func couldRepeat(_ favorite: Favorite) -> Bool {
+                history.contains { $0.matches(items: [favorite.id, favorite.gift.title]) }
+            }
+            guard let surplus = usable.first, couldRepeat(surplus),
+                  let variety = usable.first(where: { !couldRepeat($0) }) else { return nil }
+            return (variety, surplus)
         }
 
         public var report: String {

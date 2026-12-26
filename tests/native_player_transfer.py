@@ -84,7 +84,7 @@ def verify(directory: Path) -> None:
     assert pages.open_picture(preserved, PlanetRole(**ROLE), KEPT_ID).to_image_content().data == PNG
     assert source["museum_donations"] and source["museum_donations"] == restored["museum_donations"]
     for field in ("recipe_book_entries", "collection_entries", "neighbor_visits"):
-        expected = [row for row in source[field] if row["uid"] == ROLE["uid"] and not row.get("gift")]
+        expected = [row for row in source[field] if row["uid"] == ROLE["uid"]]
         actual = restored[field]
         if field in ("recipe_book_entries", "collection_entries"):
             actual = [row for row in actual if row["name"] not in ("Sample Garden Loaf", "Sample Wheat Crackers", "Unknown Native Dish")]

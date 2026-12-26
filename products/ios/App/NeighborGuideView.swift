@@ -224,11 +224,16 @@ struct NeighborGiftView: View {
     @State private var saving = false
     @State private var saveNotice: String?
     @State private var visit: NeighborGuide.Visit?
-    @State private var favorites: [NeighborGuide.Favorite] = []
+    @State private var bagPlan: PlayGoals?
     @State private var counting: NeighborGuide.Favorite?
     @State private var bagUnavailable = false
     @State private var failure: String?
     @State private var attempt = 0
+
+    private var favorites: [NeighborGuide.Favorite] {
+        guard let visit, let bagPlan else { return [] }
+        return visit.favorites(in: bagPlan)
+    }
 
     var body: some View {
         List {
@@ -236,7 +241,12 @@ struct NeighborGiftView: View {
                 if let birthday = visit.birthday { LabeledContent("Birthday (month-day)", value: birthday) }
                 if !visit.gifts.isEmpty {
                     Section {
-                        if let choice = favorites.first(where: \.canSuggest) {
+                        if let bagPlan, let choices = visit.giftOptions(in: bagPlan, favorites: favorites) {
+                            Button("Variety-first · \(choices.variety.gift.title)") { selectedGift = choices.variety.id }
+                            Text(choices.variety.detail(localTime: true)).font(.footnote)
+                            Button("Surplus-first · \(choices.surplus.gift.title)") { selectedGift = choices.surplus.id }
+                            Text("Possible repeat · \(choices.surplus.detail(localTime: true))").font(.footnote)
+                        } else if let choice = favorites.first(where: \.canSuggest) {
                             Button("Choose \(choice.gift.title) · \(choice.gift.reaction.rawValue)") {
                                 selectedGift = choice.id
                             }
@@ -277,6 +287,11 @@ struct NeighborGiftView: View {
                         }
                         Text(sample ? "The sample keeps visits while this planet is open." :
                              "Saving another gift changes what you’ll bring on the open visit.")
+                    }
+                }
+                if let recent = bagPlan?.possibleLastGifts(for: neighbor.title), !recent.isEmpty {
+                    Section(recent.count == 1 ? "Last reported gift" : "Possible last gifts") {
+                        ForEach(Array(recent.enumerated()), id: \.offset) { row in Text(row.element.report) }
                     }
                 }
                 if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
@@ -332,7 +347,7 @@ struct NeighborGiftView: View {
         .sheet(item: $counting, onDismiss: { attempt += 1 }) { choice in
             IngredientCountSheet(name: choice.gift.title, record: choice.count, sample: sample) { quantity, takenAt in
                 let updated = try await journal.countFavorite(choice, quantity: quantity, in: scope, screenshotTakenAt: takenAt)
-                if let visit { favorites = visit.favorites(in: updated) }
+                bagPlan = updated
             }
         }
         .task(id: attempt) {
@@ -340,12 +355,12 @@ struct NeighborGiftView: View {
             do {
                 if let initialVisit { visit = initialVisit }
                 else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
-                if let visit, scope.role != nil {
+                if visit != nil, scope.role != nil {
                     do {
-                        favorites = visit.favorites(in: try await journal.read(scope))
+                        bagPlan = try await journal.read(scope)
                         bagUnavailable = false
                     } catch {
-                        favorites = []
+                        bagPlan = nil
                         bagUnavailable = true
                     }
                 }

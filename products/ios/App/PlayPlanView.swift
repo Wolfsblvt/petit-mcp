@@ -342,6 +342,15 @@ struct PlayPlanFiles: View {
                         Text("Restoring replaces this planet’s \(preview.current.museumDonations.count) saved donation marks.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    if !preview.incoming.giftReports.isEmpty || !preview.current.giftReports.isEmpty {
+                        DisclosureGroup("Gift reports in file (\(preview.incoming.giftReports.count))") {
+                            ForEach(Array(preview.incoming.giftReports.enumerated()), id: \.offset) { row in
+                                Text(row.element.report).font(.footnote)
+                            }
+                        }
+                        Text("Restoring replaces this planet’s \(preview.current.giftReports.count) saved gift reports.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     if !preview.incoming.recipeBookEntries.isEmpty || !preview.current.recipeBookEntries.isEmpty {
                         DisclosureGroup("Recipe book marks in file (\(preview.incoming.recipeBookEntries.count))") {
                             ForEach(preview.incoming.recipeBookEntries, id: \.recipeID) { entry in

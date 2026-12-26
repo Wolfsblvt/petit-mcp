@@ -15,18 +15,18 @@ final class PortablePlayerTests: XCTestCase {
         _ = try await journal.change(.save, title: "Native-only goal", in: scope)
         let initial = try await journal.read(scope)
         let version20 = try await journal.previewPortablePlayer(from: directory.appendingPathComponent("seed.json"), in: scope)
-        XCTAssertEqual(version20.added.count, 5)
+        XCTAssertEqual(version20.added.count, 7)
         let version21 = try await journal.previewPortablePlayer(from: directory.appendingPathComponent("python-v21.json"), in: scope)
-        XCTAssertEqual(version21.added.count, 6)
+        XCTAssertEqual(version21.added.count, 8)
         let pythonURL = directory.appendingPathComponent("python.json")
         let pythonData = try Data(contentsOf: pythonURL)
         let header = try XCTUnwrap(JSONSerialization.jsonObject(with: pythonData) as? [String: Any])
         print("Synthetic Python header: format=\(header["format"] ?? "absent"), exported_at=\(header["exported_at"] ?? "absent")")
         let preview = try await journal.previewPortablePlayer(from: pythonURL, in: scope)
-        XCTAssertEqual(preview.added.count, 6)
+        XCTAssertEqual(preview.added.count, 8)
         XCTAssertTrue(preview.skipped.contains { $0.contains("goals") })
         XCTAssertTrue(preview.skipped.contains { $0.contains("another planet") })
-        XCTAssertTrue(preview.skipped.contains { $0.contains("gift/note") })
+        XCTAssertEqual(Set(preview.plan.incoming.giftReports.map(\.gift)), ["Pear", "material.99"])
         XCTAssertEqual(preview.plan.incoming.museumDonations.first?.id, "critter.1")
         for scopeName in ["fixture/123", "fixture/124", "personal"] {
             XCTAssertTrue(preview.skipped.contains {
@@ -59,6 +59,7 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertEqual(saved.collectionNotes.first?.portableEntryID, "recipe.20")
         XCTAssertEqual(saved.ingredientBag.count, 2)
         XCTAssertEqual(saved.visits.count, 1)
+        XCTAssertEqual(saved.giftReports.count, 2)
         let foreign = try await reopened.read(other)
         XCTAssertTrue(foreign.recipeBookEntries.isEmpty)
         XCTAssertTrue(foreign.museumDonations.isEmpty)
@@ -85,6 +86,42 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertTrue(exported.omitted.contains { $0.contains("Unknown Native Dish") && $0.contains("planning association") })
         try exported.data.write(to: directory.appendingPathComponent("native.json"), options: .withoutOverwriting)
         XCTAssertEqual(try Data(contentsOf: pythonURL), pythonData, "Partial import/export must preserve the original archive.")
+    }
+
+    func testDateOnlyGiftSurvivesPortablePreviewAndRestore() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let timing = ReportedGift.Timing.day(date: "2026-03-08", timeZone: "America/New_York")
+        let gift = ReportedGift(name: "Cove", gift: "forage.10", timing: timing, source: .screenshot, note: "Gift history")
+        try await journal.recordGift(gift, in: scope, now: try XCTUnwrap(PlanetReading.instant("2026-03-09T12:00:00Z")))
+        let exported = try await journal.exportPortablePlayer(in: scope)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: exported.data) as? [String: Any])
+        XCTAssertEqual(object["format"] as? String, "petit-player-v24")
+        XCTAssertEqual(object["cooking_reports"] as? [String], [])
+        let rows = try XCTUnwrap(object["neighbor_gift_days"] as? [[String: String]])
+        XCTAssertEqual(rows, [["uid": "123", "server": "fixture", "name": "Cove", "gift": "forage.10",
+                               "gifted_on": "2026-03-08", "time_zone": "America/New_York",
+                               "source": "screenshot", "note": "Gift history"]])
+
+        let receiver = PlayGoalJournal()
+        var fixture = object
+        fixture["ingredient_counts"] = [["uid": "123", "server": "fixture", "item_id": "forage.10",
+                                          "quantity": 3, "observed_at": "2026-03-08T06:00:00Z"]]
+        let preview = try await receiver.previewPortablePlayer(JSONSerialization.data(withJSONObject: fixture), in: scope)
+        XCTAssertEqual(preview.plan.incoming.giftReports, [gift])
+        XCTAssertTrue(preview.plan.incoming.visits.isEmpty)
+        XCTAssertTrue(preview.plan.incoming.ingredientBag.isEmpty)
+        XCTAssertTrue(preview.skipped.contains { $0.contains("recount") && $0.contains("2026-03-08") })
+        let stored = try await receiver.restore(preview.plan)
+        XCTAssertEqual(stored.giftReports, [gift])
+        let backup = try await receiver.exportPlan(in: scope)
+        let backupObject = try XCTUnwrap(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        XCTAssertEqual(backupObject["format"] as? String, "petit-play-plan-v2")
+        let restoredPlan = try await PlayGoalJournal().previewPlan(backup, in: scope)
+        XCTAssertEqual(restoredPlan.incoming.giftReports, [gift])
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "124", server: "fixture"))
+        let unmatched = try await receiver.previewPortablePlayer(exported.data, in: other)
+        XCTAssertTrue(unmatched.plan.incoming.giftReports.isEmpty)
     }
 
     func testPortableHeaderAcceptsPythonOffsetAndFractionalSeconds() async throws {

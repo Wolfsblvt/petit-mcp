@@ -66,6 +66,8 @@ When two dated cards for that planet include rosters, the roster also shows newl
 
 On your planet or in **What should I do first?**, tap **Mark visited today** beside a suggested Neighbor. You can undo that visit right there, even after the last stop. To correct another visit, open **Plan Neighbor visits** from the roster or the first-move screen. The round suggests a listed Neighbor with no recorded visit first, then the least recently visited. A Neighbor you mark today leaves today’s suggestions. Undoing that mark restores any earlier visit history. Today follows the device calendar. Visit marks stay on this planet in this journal. On-device chat can read the round and record or correct a visit when you ask.
 
+In **Ask about this planet**, try “Remember that I gave Cove a cherry yesterday.” Confirm the local date and time zone if needed. You can ask what you gave in a later chat, correct the gift, or ask Sprout to forget it. For **Gifts for Neighbors**, tell Sprout when the round started. If the date of a gift overlaps that start, check the gift in game before packing. A matching gift report can also prompt a bag recount.
+
 Open **Resident birthdays** from **First move** or **Resident roster** and choose the in-game date. A birthday on that date offers a visit stop. Marking or undoing it updates the same device-day report as **Plan Neighbor visits**. A visit leaves any gift goal open until you finish it. The next seven days include that date. The phone matches the dated names locally against the English Miracle Parade calendar. Missing birthdays and uncertain names appear separately. The local assistant can use **plan_resident_birthdays** with the same starting date.
 
 Tap a birthday to choose a gift, then return to **Resident birthdays → Check birthday gifts in my bag**. The week counts one item for each open birthday gift, earliest birthday first. If two friends want Wheat and you have one, the later gift needs another. Marking a visit keeps the gift in this check until you finish the goal. The check leaves counts unchanged. Other recipes and gifts are separate unless you add them in the bag view.
@@ -81,6 +83,8 @@ The round matches a displayed name to one open gift goal, ignoring letter case. 
 ### Choose a gift
 
 Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
+
+Choose **Variety-first** for a stocked favorite that differs from your last gift, or **Surplus-first** when you’d prefer to use the bigger stack. Both choices appear when the saved counts and gift history support them. The guide keeps the supplies already needed by other open gift visits and known recipes in the comparison.
 
 **Explore cooking alternatives** compares published dish types and required ingredient labels with Neighbor category clues. Filter to learned recipes if you want to use your dated recipe book evidence. Category matches keep the individual reaction unknown, and any matching avoidance clues remain visible. Open a dish for its recipe and packing plan.
 

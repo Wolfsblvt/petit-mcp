@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–22)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–24)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -47,13 +47,59 @@ extension PlayGoalJournal {
         var ingredients = current.ingredientBag
         var notes = current.collectionNotes
         var visits = current.visits
+        var gifts = current.giftReports
         var added: [String] = []
         var skipped = packet.unmapped
         let selectedCounts = packet.rows("ingredient_counts").compactMap { try? PortablePlayerPacket.decode(PortableIngredient.self, $0) }
             .filter { $0.uid == role.uid && $0.server == role.server }
         let countIDs = Set(selectedCounts.map { PortablePlayerPacket.nameKey($0.itemID) })
-        let giftReports = packet.rows("neighbor_visits").compactMap { try? PortablePlayerPacket.decode(PortableVisit.self, $0) }
-            .filter { $0.uid == role.uid && $0.server == role.server && $0.gift.map(PortablePlayerPacket.name) == true }
+        func addGift(_ gift: ReportedGift) {
+            if let prior = gifts.first(where: { $0.key == gift.key }) {
+                if prior != gift { skipped.append("Gift · \(gift.name) · \(gift.timing.description): a different report is already saved.") }
+            } else {
+                gifts.append(gift)
+                added.append("Gift · " + gift.report)
+            }
+        }
+        for (index, row) in packet.rows("neighbor_visits").enumerated() {
+            guard let entry = try? PortablePlayerPacket.decode(PortableVisit.self, row),
+                  PortablePlayerPacket.keys(row, required: ["uid", "server", "name", "visited_at"], optional: ["gift", "note"]),
+                  entry.uid == role.uid, entry.server == role.server, PortablePlayerPacket.name(entry.name),
+                  let date = PlanetReading.instant(entry.visitedAt) else {
+                skipped.append("Visit row \(index + 1): invalid data or another planet.")
+                continue
+            }
+            if let label = entry.gift {
+                let report = ReportedGift(name: entry.name, gift: label, timing: .instant(date), note: entry.note ?? "")
+                if report.valid { addGift(report) }
+                else { skipped.append("Visit row \(index + 1): invalid gift or note.") }
+                continue
+            }
+            guard (entry.note ?? "").isEmpty else {
+                skipped.append("Visit row \(index + 1): the visit note stays in the source file.")
+                continue
+            }
+            let visit = ReportedVisit(name: entry.name, reportedAt: date)
+            if visits.contains(visit) { continue }
+            if visits.contains(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
+                skipped.append("Visit · \(entry.name): a different name is saved for that instant.")
+                continue
+            }
+            visits.append(visit)
+            added.append("Visit · \(entry.name) · \(date.formatted())")
+        }
+        for (index, row) in packet.rows("neighbor_gift_days").enumerated() {
+            guard let entry = try? PortablePlayerPacket.decode(PortableDayGift.self, row),
+                  PortablePlayerPacket.keys(row, required: ["uid", "server", "name", "gifted_on", "time_zone", "gift", "source", "note"]),
+                  entry.uid == role.uid, entry.server == role.server else {
+                skipped.append("Gift day row \(index + 1): invalid data or another planet.")
+                continue
+            }
+            let report = ReportedGift(name: entry.name, gift: entry.gift, timing: .day(date: entry.day, timeZone: entry.timeZone),
+                                      source: entry.source, note: entry.note)
+            if report.valid { addGift(report) }
+            else { skipped.append("Gift day row \(index + 1): invalid gift, date, time zone or note.") }
+        }
         // Local catalogue-backed packing names can distinguish a named gift without sending the player's bag to a provider.
         var knownNames: [String: Set<String>] = [:]
         var catalogueResolvedIDs = Set<String>()
@@ -63,13 +109,12 @@ extension PlayGoalJournal {
         for item in current.goals.flatMap(\.packingItems) where !item.name.isEmpty && item.name != item.id {
             knownNames[item.id, default: []].insert(PortablePlayerPacket.nameKey(item.name))
         }
-        let unresolvedLaterGift = giftReports.contains { report in
-            guard let label = report.gift.map(PortablePlayerPacket.nameKey), !countIDs.contains(label),
-                  !RecipeGuide.isGatheringItemID(label),
-                  let at = PlanetReading.instant(report.visitedAt) else { return false }
+        let unresolvedLaterGift = gifts.contains { report in
+            let label = PortablePlayerPacket.nameKey(report.gift)
+            guard !countIDs.contains(label), !RecipeGuide.isGatheringItemID(label) else { return false }
             return selectedCounts.contains { count in
                 count.quantity > 0 &&
-                PlanetReading.instant(count.observedAt).map { $0 < at } == true
+                PlanetReading.instant(count.observedAt).map { report.timing.mayFollow($0) } == true
             }
         }
         if unresolvedLaterGift, let catalogue {
@@ -129,17 +174,16 @@ extension PlayGoalJournal {
             if entry.quantity > 0 {
                 let id = PortablePlayerPacket.nameKey(entry.itemID)
                 let names = knownNames[entry.itemID] ?? []
-                if let gift = giftReports.first(where: { report in
-                    guard let label = report.gift.map(PortablePlayerPacket.nameKey),
-                          let giftedAt = PlanetReading.instant(report.visitedAt), giftedAt > date else { return false }
+                if let gift = gifts.first(where: { report in
+                    guard report.timing.mayFollow(date) else { return false }
+                    let label = PortablePlayerPacket.nameKey(report.gift)
                     return label == id || names.contains(label) ||
                         (!catalogueResolvedIDs.contains(entry.itemID) && !countIDs.contains(label) && !RecipeGuide.isGatheringItemID(label))
                 }) {
-                    let label = gift.gift ?? ""
                     let local = ingredients.contains { stack in
-                        stack.itemID == entry.itemID && PlanetReading.instant(gift.visitedAt).map { $0 > stack.observedAt } == true
-                    } ? " Recount the existing count on this device too; it stays unchanged." : ""
-                    skipped.append("Bag · \(entry.itemID): recount before using the count from \(entry.observedAt). A later gift of \(label) at \(gift.visitedAt) may have used this stack; its qualification stays in the source file." + local)
+                        stack.itemID == entry.itemID && gift.timing.mayFollow(stack.observedAt)
+                    } ? " Recount the existing count on this device too. It stays as recorded." : ""
+                    skipped.append("Bag · \(entry.itemID): recount before using the count from \(entry.observedAt). A gift of \(gift.gift) reported for \(gift.timing.description) may have used this stack." + local)
                     continue
                 }
             }
@@ -175,29 +219,13 @@ extension PlayGoalJournal {
                 skipped.append("Collection · \(entry.name): the note is included, but exact recipe planning needs a unique catalogue match.")
             }
         }
-        for (index, row) in packet.rows("neighbor_visits").enumerated() {
-            guard let entry = try? PortablePlayerPacket.decode(PortableVisit.self, row),
-                  PortablePlayerPacket.keys(row, required: ["uid", "server", "name", "visited_at"], optional: ["gift", "note"]),
-                  entry.uid == role.uid, entry.server == role.server, PortablePlayerPacket.name(entry.name),
-                  let date = PlanetReading.instant(entry.visitedAt), entry.gift == nil, (entry.note ?? "").isEmpty else {
-                skipped.append("Visit row \(index + 1): gift/note details, invalid data or another planet.")
-                continue
-            }
-            let visit = ReportedVisit(name: entry.name, reportedAt: date)
-            if visits.contains(visit) { continue }
-            if visits.contains(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
-                skipped.append("Visit · \(entry.name): a different name is saved for that instant.")
-                continue
-            }
-            visits.append(visit)
-            added.append("Visit · \(entry.name) · \(date.formatted())")
-        }
-        merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits, donations: donations)
+        merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits,
+                                  donations: donations, gifts: gifts)
         let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt)
         return PortablePlayerPreview(plan: plan, added: added, skipped: skipped)
     }
 
-    /// The v21 shape is accepted by the Python restore command. This explicit partial export
+    /// The v21 and v24 shapes are accepted by the Python restore command. This partial export
     /// leaves the original native plan, pictures and readings in their existing stores.
     public func exportPortablePlayer(in scope: PlayGoalScope, at date: Date = .now,
                                     dishGuide: DishGuide? = nil) throws -> PortablePlayerExport {
@@ -205,7 +233,7 @@ extension PlayGoalJournal {
         let plan = try read(scope)
         var included: [String] = []
         var omitted = ["Goals, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
-                       "Rich visit details and journal take-back decisions are outside this partial export. Keep the original desktop backup for those records.",
+                       "Journal take-back decisions and cooking reports stay in their original backups.",
                        "The desktop companion stores observation times to microsecond precision."]
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
@@ -224,7 +252,7 @@ extension PlayGoalJournal {
                 continue
             }
             if plan.needsRecount(stack, ingredientID: stack.itemID) {
-                omitted.append("Bag · \(stack.label) [\(stack.itemID)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A later completed recipe or gift may have used this stack; both the count and its evidence stay in the native plan.")
+                omitted.append("Bag · \(stack.label) [\(stack.itemID)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A recipe or gift may have used this stack. The original count stays in the native plan.")
                 continue
             }
             if stack.name != nil || stack.iconSample != nil || stack.origin == .automaticScreenshot {
@@ -263,13 +291,32 @@ extension PlayGoalJournal {
                                "note": note.note, "observed_at": PlanetReading.exportTimestamp(note.screenshotCapturedAt ?? note.reportedAt)])
         }
         var visits: [[String: Any]] = []
+        var giftDays: [[String: Any]] = []
+        let timedGifts = Set(plan.giftReports.map(\.key))
         for visit in plan.visits {
             guard PortablePlayerPacket.name(visit.name) else {
                 omitted.append("Visit · \(visit.name): invalid portable name.")
                 continue
             }
+            let key = ReportedGift.Key(name: ReportedVisit.nameKey(visit.name), timing: .instant(visit.reportedAt))
+            if timedGifts.contains(key) { continue }
             visits.append(["uid": role.uid, "server": role.server, "name": visit.name,
                            "visited_at": PlanetReading.exportTimestamp(visit.reportedAt), "gift": NSNull(), "note": ""])
+        }
+        for gift in plan.giftReports {
+            var row: [String: Any] = ["uid": role.uid, "server": role.server, "name": gift.name,
+                                     "gift": gift.gift, "note": gift.note]
+            switch gift.timing {
+            case .instant(let date):
+                row["visited_at"] = PlanetReading.exportTimestamp(date)
+                visits.append(row)
+                if gift.source == .screenshot { omitted.append("Gift · \(gift.name): exact-time screenshot provenance stays in the native plan.") }
+            case .day(let day, let timeZone):
+                row["gifted_on"] = day
+                row["time_zone"] = timeZone
+                row["source"] = gift.source.rawValue
+                giftDays.append(row)
+            }
         }
         var donations: [[String: Any]] = []
         for entry in plan.museumDonations {
@@ -282,10 +329,17 @@ extension PlayGoalJournal {
             }
             donations.append(row)
         }
-        let packet: [String: Any] = ["format": "petit-player-v21", "exported_at": PlanetReading.exportTimestamp(date),
+        var packet: [String: Any] = ["format": "petit-player-v21", "exported_at": PlanetReading.exportTimestamp(date),
             "observations": [], "markets": [:], "goals": [], "crop_watches": [], "ingredient_counts": ingredients,
             "collection_entries": collection, "play_preferences": [:], "home_price_history": [], "home_stock_history": [],
             "neighbor_visits": visits, "journal_pages": [], "saved_task_boards": [], "recipe_book_entries": book, "museum_donations": donations]
+        if !giftDays.isEmpty {
+            packet["format"] = "petit-player-v24"
+            packet["journal_taken_back"] = [Any]()
+            packet["cooking_reports"] = [Any]()
+            packet["neighbor_gift_days"] = giftDays
+            included.append("\(giftDays.count) date-only gift reports")
+        }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
                      "\(collection.count) collection note\(collection.count == 1 ? "" : "s")",
@@ -325,6 +379,15 @@ private struct PortableVisit: Decodable {
     }
 }
 
+private struct PortableDayGift: Decodable {
+    let uid, server, name, day, timeZone, gift, note: String
+    let source: ReportedGift.Source
+    enum CodingKeys: String, CodingKey {
+        case uid, server, name, gift, note, source
+        case day = "gifted_on", timeZone = "time_zone"
+    }
+}
+
 private struct PortablePlayerPacket {
     let object: [String: Any]
     let exportedAt: Date
@@ -333,7 +396,7 @@ private struct PortablePlayerPacket {
     init(_ data: Data) throws {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...22).first(where: { format == "petit-player-v\($0)" }) else {
+              let version = (1...24).first(where: { format == "petit-player-v\($0)" }) else {
             throw PortablePlayerError.invalidFile
         }
         guard let timestamp = object["exported_at"] as? String,
@@ -343,11 +406,11 @@ private struct PortablePlayerPacket {
         let arrays = [(1, "goals"), (1, "observations"), (2, "crop_watches"), (3, "ingredient_counts"),
                       (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
-                      (21, "museum_donations"), (22, "journal_taken_back")]
+                      (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"), (24, "neighbor_gift_days")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
-        let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits", "museum_donations"]
+        let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits", "museum_donations", "neighbor_gift_days"]
         var unmapped: [String] = []
         for (key, value) in object.sorted(by: { $0.key < $1.key }) where key != "format" && key != "exported_at" {
             if mapped.contains(key), arrays.contains(where: { $0.1 == key && $0.0 <= version }) {
