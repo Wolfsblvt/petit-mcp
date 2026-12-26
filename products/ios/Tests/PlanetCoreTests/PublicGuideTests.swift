@@ -15,6 +15,7 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
                         SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
@@ -192,6 +193,56 @@ final class PublicGuideTests: XCTestCase {
             """)
         XCTAssertTrue(sparse.candidates.isEmpty)
         XCTAssertTrue(sparse.checkTiles.contains { $0.row == 1 && $0.column == 1 })
+    }
+
+    func testNativeBeforeResetRanksTheSavedBidBeforeTheSeparateGameDeadline() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        var board = CropBoard(observedAt: now, rowsSeen: 1,
+                              offers: [.init(itemID: "8", code: "SampleBuyer", unitPrice: 9, name: "Sunbean")])
+        board.endsAt = now.addingTimeInterval(300)
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
+                                   bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 5)], board: board)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        homeShop: shop, gradeReader: fixtureReader(), samplePrices: true)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("plan_before_reset"))
+        let answer = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},"minutes":12,
+         "snow":{"snow_on_ground":true,"built_this_game_day":1,"snowmen_placed":7},
+         "checklist":{"source":"screenshot","observed_at":"2026-12-26T20:00:00Z","tasks":[
+           {"board":"footprints","title":"Garden day","set":1,"done":false},
+           {"board":"footprints","title":"Garden day","set":2,"done":false,"confirmed_at":"2026-12-26T04:55:00Z"}]},
+         "harvest":[{"crop":"8","quantity":3}]}
+        """#)
+        let sale = try XCTUnwrap(answer.range(of: "Recheck the displayed bid. Check buyer SampleBuyer"))
+        let snow = try XCTUnwrap(answer.range(of: "Try building up to 1 small snowman"))
+        XCTAssertLessThan(sale.lowerBound, snow.lowerBound)
+        XCTAssertTrue(answer.contains("Before 2026-12-26 23:55:00 -05:00"), answer)
+        XCTAssertTrue(answer.contains("Next game reset · 2026-12-27 00:00:00 -05:00"), answer)
+        XCTAssertTrue(answer.contains("Open Footprints list 2 Archiboos."), answer)
+        XCTAssertTrue(answer.contains("Recheck older or unclear Footprints"), answer)
+        XCTAssertTrue(answer.contains("Total: 27 Dough"), answer)
+        XCTAssertTrue(answer.contains("Current rotation · Sunbean"), answer)
+        XCTAssertTrue(answer.contains("Next rotation · Moonbean"), answer)
+        await session.close()
+    }
+
+    func testNativeResetUsesTheFixedRegionClockAndKeepsThePlacementLimitSeparate() throws {
+        let summer = try XCTUnwrap(PlanetReading.instant("2026-07-01T10:58:00Z"))
+        let local = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let guide = BeforeResetGuide(now: summer, server: .america, localZone: local, reportedReset: nil)
+        let reset = try XCTUnwrap(guide.reset)
+        XCTAssertEqual(guide.local(reset), "2026-07-01 04:00:00 -07:00")
+        let later = summer.addingTimeInterval(1400)
+        let reported = BeforeResetGuide(now: summer, server: .america, localZone: local, reportedReset: later)
+        XCTAssertEqual(reported.reset, later)
+        XCTAssertTrue(reported.usedReportedReset)
+        let spent = try JSONDecoder().decode(BeforeResetGuide.SnowReport.self, from: Data(
+            #"{"snow_on_ground":true,"built_this_game_day":3,"snowmen_placed":2}"#.utf8))
+        let reward = guide.snow(spent, observedAt: nil)
+        XCTAssertNil(reward.action)
+        XCTAssertTrue(reward.detail.contains("Free placement space · 6"))
+        XCTAssertTrue(reward.detail.contains("does not restore a used build"))
     }
 
     func testConfirmedScreenshotDoughRetainsCaptureTimeAndNewerCount() async throws {

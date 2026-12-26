@@ -19,6 +19,26 @@ enum CropBagTools {
     static let homeOnly: Value = ["type": "boolean", "description": "Use only home bids for this sale, without visiting buyers."]
     static let skipBuyers: Value = ["type": "array", "items": ["type": "string", "minLength": 1],
                                     "description": "Exact buyer Star Codes to ignore for this sale only."]
+    static let harvestSchema: Value = [
+        "type": "array", "minItems": 1, "maxItems": 100, "items": [
+            "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
+            "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]],
+        ],
+    ]
+
+    static func harvestStacks(_ value: Value) throws -> [HarvestStack] {
+        guard case .array(let rows) = value, (1...100).contains(rows.count) else {
+            throw MCPError.invalidParams("Supply 1 to 100 harvest stacks.")
+        }
+        return try rows.map { row in
+            guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
+                  !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  case .int(let quantity) = fields["quantity"], quantity > 0 else {
+                throw MCPError.invalidParams("Each stack needs a crop and a positive whole quantity.")
+            }
+            return HarvestStack(crop: crop, quantity: quantity)
+        }
+    }
 
     static func travel(_ arguments: [String: Value]) throws -> SaleTravel {
         guard case .bool(let home) = arguments["home_only"] ?? .bool(false),

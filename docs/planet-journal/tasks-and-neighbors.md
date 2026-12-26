@@ -104,6 +104,10 @@ Open **Memos and unlocks** to browse feature requirements or search by title, Ne
 
 To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
 
+## Before the daily reset
+
+Ask Sprout what to do before reset, and give the game server or the time shown in your game. It uses this device’s local time unless you ask for another time zone. Share the open Footprints you can verify, today’s snowman builds and placement space, and the crop quantities you intend to sell. The local tool `plan_before_reset` orders the actions by their deadlines. The saved Starmigo bid, featured-crop rotation and daily reset each have their own clock. Snowman space is separate from today’s used builds. The answer keeps possible Pure Snowflakes separate from Footprints’ Archiboos. [Game clock and market schedules](https://miracleparade.com/guides/daily-reset-time) · [Snowman limits](https://tooltip.gg/petit-planet/guides/snowman/)
+
 ## Web check-in rewards
 
 For your account, open **Web check-in rewards → Check my HoYoLAB status**. Use the Planet Card page to sign in, then tap **Review check-in**. Check the time, status and number of rewards claimed. **Save and check next reward** replaces the previous reading on this device and loads the public sequence. The estimate uses the saved count only when the month matches. Around a month boundary, check the event directly. The journal never claims rewards.

@@ -665,7 +665,8 @@ public struct LocalPlanetSession: Sendable {
                 "reward": ["type": "string", "minLength": 1],
                 "days_claimed": ["type": "integer", "minimum": 0]]],
             annotations: .init(readOnlyHint: true, openWorldHint: true))
-        let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
+        let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
+                      SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.reference, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
@@ -729,9 +730,7 @@ public struct LocalPlanetSession: Sendable {
                     "crop_units": ["type": "integer", "minimum": 1],
                     "target_dough": ["type": "integer", "minimum": 1],
                     "home_only": CropBagTools.homeOnly, "skip_buyer_codes": CropBagTools.skipBuyers,
-                    "harvest": ["type": "array", "minItems": 1, "maxItems": 100, "items": [
-                        "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
-                        "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
+                    "harvest": CropBagTools.harvestSchema
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
@@ -936,13 +935,14 @@ public struct LocalPlanetSession: Sendable {
             if let shopJournal {
                 let needsShop = shopTools.contains { $0.name == request.name }
                     || request.name == ReadingReport.returning.name
+                    || (request.name == BeforeResetLookup.tool.name && request.arguments?["harvest"] != nil)
                     || ["check_price_watches", "change_price_watch", CropBagTools.sale.name].contains(request.name)
                     || request.name == "get_reading_coverage"
                     || (scope == .personal && request.name == planTool.name)
                     || (request.name == RecipeLookup.tool.name && request.arguments?["price_surplus"] == .bool(true))
                 do {
                     currentShop = needsShop ? try await shopJournal.read() : nil
-                } catch where [planTool.name, ReadingReport.returning.name, "get_reading_coverage"].contains(request.name) {
+                } catch where [planTool.name, ReadingReport.returning.name, BeforeResetLookup.tool.name, "get_reading_coverage"].contains(request.name) {
                     currentShop = nil
                     shopUnavailable = true
                 }
@@ -952,6 +952,12 @@ public struct LocalPlanetSession: Sendable {
             let homeShop = currentShop
             // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
             let priceTime = sampleDate ?? Date.now
+            if request.name == BeforeResetLookup.tool.name {
+                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, shop: homeShop, at: priceTime)
+                let prefix = samplePrices ? "Sample visit at the time of its saved display.\n" : ""
+                let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : report.quoteEnd)
+                return .init(content: [.text(text: prefix + report.text, annotations: nil, _meta: metadata)])
+            }
             func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
                 guard sampleDate == nil else { return nil }
                 return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
@@ -1222,20 +1228,12 @@ public struct LocalPlanetSession: Sendable {
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
                 priceChange = nextChange()
                 if arguments.isEmpty { answer = prefix + homeShop.report(at: priceTime) }
-                else if case .array(let rows) = arguments["harvest"] {
-                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough", "home_only", "skip_buyer_codes"]),
-                          (1...100).contains(rows.count) else {
+                else if let harvest = arguments["harvest"] {
+                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough", "home_only", "skip_buyer_codes"]) else {
                         throw MCPError.invalidParams("Supply 1 to 100 harvest stacks and an optional Dough target.")
                     }
                     let target = try Self.doughTarget(arguments["target_dough"])
-                    let stacks = try rows.map { row -> HarvestStack in
-                        guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
-                              !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                              case .int(let quantity) = fields["quantity"], quantity > 0 else {
-                            throw MCPError.invalidParams("Each stack needs a crop and a positive whole quantity.")
-                        }
-                        return HarvestStack(crop: crop, quantity: quantity)
-                    }
+                    let stacks = try CropBagTools.harvestStacks(harvest)
                     answer = prefix + homeShop.harvestReport(stacks, at: priceTime, targetDough: target,
                                                             travel: try CropBagTools.travel(arguments))
                 }
