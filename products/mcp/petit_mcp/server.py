@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
+from . import arbor, bag_names, before_reset, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -49,6 +49,8 @@ instructions = (
     "Journaled gifts can guide the next stop. The game shows the task counter. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
+    "For what to do before reset, use plan_before_reset. Confirm the game server and local time zone, or pass the reported reset time. "
+    "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
@@ -1467,6 +1469,23 @@ def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)
     result = harvest_sale(shop, board, harvest, limit, target_dough=target_dough,
                           travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     return with_market_warning(result, shop, board)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_before_reset(clock: before_reset.ClockReport, minutes: Minutes | None = None,
+                            snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
+                            harvest: Harvest | None = None, home_only: bool = False,
+                            language: Language = "eng") -> dict[str, Any]:
+    """Choose what to do before the next game-day reset. Give the game server or a reported reset time with offset.
+    Use an IANA local time zone for deadlines (default UTC). Supply only known snowman counts, checked Footprints
+    and quantities actually available to sell. Prices come from the saved Starmigo display when a harvest is supplied."""
+    comparison = None
+    if harvest is not None:
+        shop = get_market_observation("shop")
+        board = {} if home_only else get_market_observation("crop_list")
+        comparison = with_market_warning(before_reset.market_comparison(harvest, shop, board, home_only=home_only),
+                                         shop, board)
+    return await before_reset.plan(clock, minutes, snow, checklist, comparison, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)

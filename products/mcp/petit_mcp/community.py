@@ -29,7 +29,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import community_pages, museum, pages, recipe_book
+from . import before_reset, community_pages, museum, pages, recipe_book
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -1110,6 +1110,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Resolve the shared planet with list_planets and the dated roster with list_shared_neighbor_rosters. "
                       "For personal gifts use plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking. "
                       "For cooking use find_dishes_from_my_bag, plan_dish_discoveries or plan_recipe_from_journal. Mention missing or stale player evidence. "
+                      "For what to do before reset, use plan_before_reset with the selected game server and local time zone or the reported reset. "
                       "For codes and voyage choices use lookup_game_reference with redeem-codes or islets; use directly relevant guide passages for mechanics. "
                       "Use discover_vignettes for choosing a published setup from this planet's dated bag or a desired creature or reward. "
                       "Read petit://guide for help with shared planets, market labels and dated observations. "
@@ -1171,6 +1172,7 @@ def application(settings: CommunitySettings, keys=None):
             "Pass the chosen plan_arguments to plan_vignette for acquisition and crafting; use plan_setup_requirements for a screenshot checklist. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
+            "Use plan_before_reset to rank current Footprints, snowman builds and a sale from a player-selected shared shop. "
             "Use get_event_calendar with the player's game date for published reward and event deadlines. "
             "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
@@ -1805,6 +1807,25 @@ def application(settings: CommunitySettings, keys=None):
             shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
                                                       if r.get("id") is not None and (home_only or str(r["id"]) in paired_ids))]
         return shop, board, None
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_before_reset(clock: before_reset.ClockReport, minutes: Minutes | None = None,
+                                snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
+                                harvest: Harvest | None = None, label: ShopLabel | None = None,
+                                home_only: bool = False, language: Language = "eng") -> dict[str, Any]:
+        """Rank the next reset's actions from player reports and a selected shared market.
+        Set the game server or observed next reset, and give the IANA time zone for displaying local deadlines.
+        A harvest quote requires the player's shop label. Check current prices before trading."""
+        comparison = None
+        if harvest is not None:
+            player = player_subject()
+            if label is None:
+                comparison = {"status": "choose_shop", "action": "Choose the shared shop to use for these crops."}
+            else:
+                shop, board, issue = await sale_readings(player, label, home_only)
+                comparison = issue or before_reset.market_comparison(harvest, shop, board, home_only=home_only)
+                comparison = {**comparison, "label": label, "source": "player-shared Starmigo Greenmarket"}
+        return await before_reset.plan(clock, minutes, snow, checklist, comparison, language)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
