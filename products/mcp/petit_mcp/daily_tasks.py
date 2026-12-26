@@ -71,13 +71,15 @@ class Checklist(BaseModel):
             return " Screenshot date unknown. Check the current counters in game."
         return ""
 
-    def needs_current_board(self, task: VisibleTask, now: datetime) -> bool:
-        """Use the counter's evidence date as a prompt to check, without assuming a game reset time."""
+    def needs_current_board(self, task: VisibleTask, now: datetime, game_day_start: datetime | None = None) -> bool:
+        """Use the game-day boundary when known, or use the evidence date as a prompt to check."""
         if self.source != "screenshot" and self.observed_at is None and task.confirmed_at is None:
             return False
         seen = task.confirmed_at or self.observed_at
         if seen is None:
             return True
+        if game_day_start is not None:
+            return seen > now or seen < game_day_start
         return seen > now or seen.date() != now.astimezone(seen.tzinfo).date()
 
 
@@ -195,11 +197,11 @@ async def search(query: str | None, language: str, board: Board | None = None, *
                         "Check seasonal rewards in game."}
 
 
-async def plan(report: Checklist, language, *, now: datetime | None = None):
+async def plan(report: Checklist, language, *, now: datetime | None = None, game_day_start: datetime | None = None):
     """Resolve the reported board entries and group open tasks by their underlying activity."""
     observation = report.observation()
     at = now if now is not None else datetime.now(UTC)
-    recheck = {i for i, task in enumerate(report.tasks) if report.needs_current_board(task, at)}
+    recheck = {i for i, task in enumerate(report.tasks) if report.needs_current_board(task, at, game_day_start)}
     evidence = {"checklist_observation": observation, **({"recheck_indices": sorted(recheck)} if recheck else {})}
     if report.skip_guide:
         return {"status": "guide_skipped", "player_report": report.player_report(),
