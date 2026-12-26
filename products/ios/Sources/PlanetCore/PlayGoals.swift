@@ -417,6 +417,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
     fileprivate var recipe_book_entries: [RecipeBookEntry]?
     public var recipeBookEntries: [RecipeBookEntry] { recipe_book_entries ?? [] }
+    fileprivate var museum_donations: [MuseumDonation]?
+    public var museumDonations: [MuseumDonation] { museum_donations ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
@@ -441,11 +443,12 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
-                                     ingredients: [BagCrop], visits: [ReportedVisit]) {
+                                     ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
         reportedVisits = visits
+        museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
     }
 
     /// Find a thought or a listed ingredient without reordering the visit.
@@ -690,6 +693,40 @@ public actor PlayGoalJournal {
         _ = try update(scope) { plan in
             guard plan.recipeBookEntries.contains(entry) else { throw InputError.changedPlan }
             plan.recipe_book_entries = plan.recipeBookEntries.filter { $0 != entry }
+        }
+    }
+
+    /// Keep a newer mark and refuse simultaneous contradictory evidence until explicitly resolved.
+    @discardableResult
+    public func recordMuseumDonations(_ entries: [MuseumDonation], in scope: PlayGoalScope,
+                                      confirmConflict: Bool = false) throws -> Int {
+        guard let role = scope.role, !entries.isEmpty,
+              Set(entries.map(\.id)).count == entries.count,
+              entries.allSatisfy({ $0.valid(for: role) && ($0.instant ?? .distantFuture) <= Date.now.addingTimeInterval(120) }) else {
+            throw InputError.invalidCollectionNote
+        }
+        var saved = 0
+        _ = try update(scope) { plan in
+            var marks = plan.museumDonations
+            for entry in entries {
+                if let index = marks.firstIndex(where: { $0.id == entry.id }) {
+                    let old = marks[index]
+                    guard let observed = entry.instant, let previous = old.instant else { throw InputError.invalidCollectionNote }
+                    if observed < previous || (observed == previous && entry.mark == old.mark) { continue }
+                    if observed == previous && !confirmConflict { throw InputError.changedPlan }
+                    marks[index] = entry
+                } else { marks.append(entry) }
+                saved += 1
+            }
+            plan.museum_donations = marks.sorted { $0.id < $1.id }
+        }
+        return saved
+    }
+
+    public func forgetMuseumDonation(_ entry: MuseumDonation, in scope: PlayGoalScope) throws {
+        _ = try update(scope) { plan in
+            guard plan.museumDonations.contains(entry) else { throw InputError.changedPlan }
+            plan.museum_donations = plan.museumDonations.filter { $0 != entry }
         }
     }
 
@@ -1160,29 +1197,36 @@ public actor PlayGoalJournal {
     /// Remember a selected public item or a personal label for this icon.
     public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, ingredient: RecipeIngredient? = nil,
                              catalogueItem: CatalogueReader.BackpackItem? = nil, quantity: Int,
-                             replacing old: BagCrop?, in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
-        guard [grade != nil, ingredient != nil, catalogueItem != nil].filter({ $0 }).count <= 1 else { throw InputError.invalidBagCount }
+                             replacing old: BagCrop?, choosingTaught chosen: BagCrop? = nil,
+                             in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
+        guard [grade != nil, ingredient != nil, catalogueItem != nil, chosen != nil].filter({ $0 }).count <= 1,
+              chosen == nil || old == nil else { throw InputError.invalidBagCount }
+        let taught = old ?? chosen
         let marketGrade = grade ?? catalogueItem?.marketGrade
-        let label = (old?.isPersonalItem == false ? old?.label ?? name : marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name)
+        let selectedName = marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name
+        let label = (chosen?.label ?? (old?.isPersonalItem == false ? old?.label ?? name : selectedName))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !label.isEmpty, quantity > 0 else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             let known = plan.cropBag + plan.ingredientBag
             guard slot.match(in: known) == old else { throw InputError.changedPlan }
+            if let chosen, !slot.matchingCandidates(in: known).contains(chosen) { throw InputError.changedPlan }
             if let ingredient, !plan.screenshotIngredients.contains(ingredient) { throw InputError.changedPlan }
-            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
+            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? taught?.itemID ?? ("personal." + UUID().uuidString)
             let personalLabel = old.flatMap { $0.itemID == id ? nil : $0 }
             if let personalLabel {
                 guard personalLabel.isPersonalItem else { throw InputError.changedPlan }
                 guard takenAt >= personalLabel.observedAt else { throw InputError.supersededCount }
             }
-            let isCrop = marketGrade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
+            let isCrop = marketGrade != nil || (taught.map { plan.cropBag.contains($0) } ?? false)
             let other = isCrop ? plan.ingredientBag : plan.cropBag
             guard !other.contains(where: { $0.itemID == id }) else { throw InputError.changedPlan }
             let previous = known.first { $0.itemID == id }
             var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
                                        now: .now, screenshotTakenAt: takenAt)
-            stack.iconSample = slot.sample
+            // A player may resolve this reading even though its icon also resembles another learned item.
+            // Keep the earlier distinguishable sample in that case.
+            stack.iconSample = chosen?.iconSample ?? slot.sample
             if let marketGrade { stack.catalogueItemID = marketGrade.id }
             if let personalLabel {
                 plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != personalLabel.itemID }
@@ -1251,15 +1295,23 @@ public actor PlayGoalJournal {
             case .slots(let slots): return slotUpdate(slots, takenAt: takenAt, in: scope, plan: plan)
             }
         }
+        let known = plan.cropBag + plan.ingredientBag
+        // An unreadable or ambiguous occurrence still conflicts with a clear occurrence of the same item.
+        let occurrences = zip(pictures, proposals).map { picture, proposal -> [String: String] in
+            var labels: [String: String] = [:]
+            for row in proposal?.applied ?? [] { labels[row.itemID] = row.label }
+            if case .slots(let slots) = picture {
+                for row in slots.flatMap({ $0.matchingCandidates(in: known) }) { labels[row.itemID] = row.label }
+            }
+            return labels
+        }
         var seen = Set<String>()
         var repeated = Set<String>()
-        for row in proposals.compactMap({ $0 }).flatMap(\.applied) where !seen.insert(row.itemID).inserted {
-            repeated.insert(row.itemID)
-        }
-        let results = proposals.map { proposal -> ScreenshotBatchPicture in
-            guard let proposal else { return .init(update: nil, repeatedStacks: []) }
+        for id in occurrences.flatMap({ $0.keys }) where !seen.insert(id).inserted { repeated.insert(id) }
+        let results = zip(proposals, occurrences).map { proposal, occurrence -> ScreenshotBatchPicture in
+            let labels = repeated.compactMap { occurrence[$0] }.sorted()
+            guard let proposal else { return .init(update: nil, repeatedStacks: labels) }
             let rows = proposal.applied.filter { !repeated.contains($0.itemID) }
-            let labels = proposal.applied.filter { repeated.contains($0.itemID) }.map(\.label).sorted()
             let before = proposal.before.filter { !repeated.contains($0.itemID) }
             let update = rows.isEmpty ? nil : ScreenshotUpdate(scope: scope, before: before,
                                                                ingredients: proposal.ingredients, applied: rows)
@@ -1341,14 +1393,17 @@ public actor PlayGoalJournal {
         let ambiguousIDs = ingredients.intersection(plan.cropBag.map(\.itemID))
         var matches: [String: [BackpackSlot]] = [:]
         for slot in slots {
-            if let row = slot.match(in: known) { matches[row.itemID, default: []].append(slot) }
+            for candidate in slot.matchingCandidates(in: known) {
+                matches[candidate.itemID, default: []].append(slot)
+            }
         }
         var before: [BagCrop] = []
         var applied: [BagCrop] = []
         for row in known {
             guard !ambiguousIDs.contains(row.itemID) else { continue }
             guard row.observedAt < takenAt, let found = matches[row.itemID], found.count == 1,
-                  let slot = found.first, let units = slot.automaticQuantity else { continue }
+                  let slot = found.first, slot.match(in: known) == row,
+                  let units = slot.automaticQuantity else { continue }
             before.append(row)
             applied.append(BagCrop(itemID: row.itemID, name: row.name, quantity: units, observedAt: takenAt,
                                    origin: .automaticScreenshot, iconSample: row.iconSample,

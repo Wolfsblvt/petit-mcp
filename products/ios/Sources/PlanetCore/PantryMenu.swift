@@ -140,6 +140,7 @@ public struct DishGuide: Sendable {
         public let level: Int?
         public let cookware: String?
         var ingredients: Set<String> = []
+        var dishType: String? = nil
         public internal(set) var mealEffects: [MealEffect] = []
 
         public var conditions: String {
@@ -309,6 +310,7 @@ extension RecipeGuide {
                 let text = extra?.first { $0.label?.eng == "Ingredients" }?.value?.eng ?? ""
                 return Set(text.split(separator: "+").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
             }
+            var dishType: String? { extra?.first { $0.label?.eng == "Dish type" }?.value?.eng }
         }
         let index = try await reader.read([Listing].self, path: "recipe", route: "recipe-list", params: [])
         let listings = Dictionary(grouping: index, by: \.id)
@@ -322,7 +324,7 @@ extension RecipeGuide {
                 let station = row.cookware?.eng?.trimmingCharacters(in: .whitespacesAndNewlines)
                 dishes.append(.init(id: id, name: name, slug: link?.slug,
                                     level: row.chef.flatMap { $0 > 0 ? $0 : nil },
-                                    cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [],
+                                    cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [], dishType: link?.dishType,
                                     mealEffects: effects[id] ?? []))
             }
         }

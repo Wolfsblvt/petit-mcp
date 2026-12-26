@@ -334,7 +334,10 @@ public struct CreatureGuide: Decodable, Sendable {
         var matched: [Creature] = []
         var unmatched: [String] = []
         for note in notes where note.category == .creatures && note.state == .wanted {
-            if let found = index[note.name.lowercased()], found.count == 1 { matched.append(found[0]) }
+            if let id = note.portableEntryID, id.hasPrefix("critter.") {
+                let found = creatures.filter { $0.id == id }
+                if found.count == 1 { matched.append(found[0]) } else { unmatched.append(note.name) }
+            } else if let found = index[note.name.lowercased()], found.count == 1 { matched.append(found[0]) }
             else { unmatched.append(note.name) }
         }
         // With no location selected, the route still ranks islets. Each target's own clues cover all locations.

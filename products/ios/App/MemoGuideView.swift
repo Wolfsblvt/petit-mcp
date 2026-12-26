@@ -443,6 +443,11 @@ struct ReferenceTablesView: View {
 
     var body: some View {
         List {
+            if scope.role != nil {
+                NavigationLink("Omni-Gallery donation progress") {
+                    MuseumGuideView(journal: journal, scope: scope, sample: sample)
+                }
+            }
             if let listings {
                 let results = ReferenceTable.filter(listings, query: query)
                 if results.isEmpty { Text("No matching reference tables.").foregroundStyle(.secondary) }
@@ -491,6 +496,8 @@ private struct ReferenceRowsView: View {
     @State private var readAt: Date?
     @State private var draft: SetupDraft?
     @State private var saved: Set<String> = []
+    @State private var playerPlan: PlayGoals?
+    @State private var compareBag = true
 
     var body: some View {
         ScrollView {
@@ -503,11 +510,22 @@ private struct ReferenceRowsView: View {
                             ForEach(table.sectionIDs, id: \.self) { id in Text(id.replacingOccurrences(of: "-", with: " ").capitalized).tag(Optional(id)) }
                         }
                     }
-                    let matches = table.matches(query: query, section: section)
+                    if listing.key == "vignettes" {
+                        Toggle("Rank by my saved bag", isOn: $compareBag)
+                        if playerPlan == nil { Text("Saved bag unavailable. Showing the public reference.").foregroundStyle(.secondary) }
+                        else { Text("Counts are dated. Check flexible categories, placement and progress in game.").font(.footnote) }
+                    }
+                    let ranked = listing.key == "vignettes" && compareBag ? playerPlan.map { table.vignetteCandidates(in: $0, query: query) } : nil
+                    let candidates = ranked?.filter { section == nil || $0.match.section == section }
+                    let matches = candidates?.map(\.match) ?? table.matches(query: query, section: section)
                     Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
                     ForEach(matches.prefix(visible)) { match in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
+                            if let candidate = candidates?.first(where: { $0.id == match.id }) {
+                                Text(candidate.summary).font(.headline)
+                                ForEach(candidate.evidence, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                            }
                             ForEach(match.fields) { field in
                                 if field.id == match.fields.first?.id {
                                     Text(field.value).font(.headline)
@@ -517,6 +535,11 @@ private struct ReferenceRowsView: View {
                             }
                             if listing.key == "vignettes", !sample, let readAt,
                                let goal = match.vignetteGoal(readAt: readAt) {
+                                if let setup = goal.setup, !setup.gatheringTargets.isEmpty {
+                                    NavigationLink("Acquisition and crafting") {
+                                        VignetteAcquisitionView(setup: setup, journal: journal, scope: scope)
+                                    }
+                                }
                                 if saved.contains(match.id) {
                                     Text("Added to your play plan").font(.footnote).foregroundStyle(.secondary)
                                 } else {
@@ -547,6 +570,7 @@ private struct ReferenceRowsView: View {
         .onChange(of: section) { _ in visible = 12 }
         .task(id: attempt) {
             failure = nil
+            if listing.key == "vignettes" { playerPlan = try? await journal.read(scope) }
             do {
                 let result = try await CatalogueReader.shared.referenceTable(listing.key)
                 try Task.checkCancellation()
@@ -561,6 +585,53 @@ private struct ReferenceRowsView: View {
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(entry.matchID)
                            }, delete: {})
+        }
+    }
+}
+
+private struct VignetteAcquisitionView: View {
+    let setup: SavedSetup
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var comparison: String?
+    @State private var crafts: [RecipeGuide.CraftLead]?
+    @State private var comparisonError: String?
+    @State private var craftError: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Section("Gather or buy") {
+                if let comparison { Text(comparison).textSelection(.enabled) }
+                else if let comparisonError { Text(comparisonError) }
+                else { ProgressView("Checking the recorded bag…") }
+            }
+            Section("Published crafting recipes") {
+                if let crafts {
+                    if crafts.isEmpty { Text("No matching recipe outputs listed.") }
+                    ForEach(crafts) { recipe in
+                        NavigationLink(recipe.title) {
+                            CatalogueRecipeView(recipeID: recipe.id, slug: recipe.slug, journal: journal, scope: scope)
+                        }
+                    }
+                    Text("Open a recipe to compare its materials. Check unlocks and current bag before crafting.").font(.footnote)
+                } else if let craftError { Text(craftError) }
+                else { ProgressView("Finding public recipe outputs…") }
+            }
+            if comparisonError != nil || craftError != nil { Button("Try again") { attempt += 1 } }
+            Text("Flexible categories need a player-confirmed choice. No counts or progress changed.").font(.footnote)
+        }
+        .navigationTitle(setup.referenceName ?? "Acquisition")
+        .task(id: attempt) {
+            comparisonError = nil
+            craftError = nil
+            do {
+                let plan = try await journal.read(scope)
+                comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan)
+            } catch { if !Task.isCancelled { comparisonError = error.localizedDescription } }
+            do {
+                crafts = try await RecipeGuide.shared.craftingRecipes(for: Set(setup.gatheringTargets.keys))
+            } catch { if !Task.isCancelled { craftError = error.localizedDescription } }
         }
     }
 }

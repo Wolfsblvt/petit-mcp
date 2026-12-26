@@ -955,7 +955,8 @@
         }
         const data = message.result?.structuredContent;
         if (onResult) {
-          onResult(message.error || message.result?.isError ? null : data);
+          onResult(message.error || message.result?.isError ? null : data,
+                   message.error || message.result?.isError ? null : message.result);
           return;
         }
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;

@@ -146,3 +146,4 @@ if __name__ == "__main__":
     asyncio.run(cards["browser_specimen"]())
     asyncio.run(cards["gift_browser_specimen"]())
     asyncio.run(cards["calendar_browser_specimen"]())
+    asyncio.run(cards["kept_page_browser_specimen"]())

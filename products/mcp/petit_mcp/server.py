@@ -53,9 +53,14 @@ instructions = (
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
+    "For redeem codes, read the redeem-codes table and report listed status, check date and expiry. For voyage choices, read the islets table for the player's galaxy, access, specialties and tier chances. "
+    "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
     "Use discover_vignettes when the player wants to choose a published setup based on their dated bag, desired reward or creature. "
     "Use plan_vignette for a selected setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
-    "Use show_neighbor_gift_comparison for an interactive comparison of public gift candidates when the player wants to choose a gift. "
+    "For personal gift or cooking advice, resolve the saved planet with get_saved_planet. For Neighbor advice, read the dated roster with get_observed_neighbors. "
+    "Use plan_neighbor_gift_round for residents, or plan_neighbor_gift_from_journal with include_cooking for a particular Neighbor. Report any stale or missing roster, bag or learned-recipe information before recommending. "
+    "Use show_neighbor_gift_comparison for an interactive comparison of particular public gift candidates. "
+    "Use find_dishes_from_my_bag for affordable dishes from recorded stock, plan_dish_discoveries for unlocking dishes, and plan_recipe_from_journal for the exact recipe and ingredients. "
     "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
     "Use list_recipe_book for remembered marks and keep collection goals independent. "
@@ -143,7 +148,8 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
     Omit planet for the personal book. For a requested picture supply actual base64 PNG or JPEG bytes.
     If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes.
-    A taken_back result honors Undo; use a fresh UUID only on a new explicit keep request."""
+    A taken_back result honors Undo. A private result honors the player's withdrawn recall choice;
+    do not create a replacement to bypass it. Use a fresh UUID only on a new explicit keep request."""
     return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64)
 
 
@@ -162,10 +168,22 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
 
 
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)
-def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None) -> Image:
+def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
+                         expected_saved_at: AwareDatetime | None = None) -> Image:
     """Return one original journal image to the client for a visual question. Use the same planet as the page.
     The picture may show private details. Never infer its contents from the title or caption alone."""
-    return pages.open_picture(journal(), planet, entry_id)
+    return pages.open_picture(journal(), planet, entry_id, expected_saved_at=expected_saved_at)
+
+
+@mcp.tool(meta=pages.APP_ACTION_META,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
+                              expected_storage: Literal["single_player_journal"],
+                              planet: PlanetRole | None = None) -> dict[str, Any]:
+    """Only on explicit player request, withdraw a saved page from future assistant recall.
+    The page remains in the private journal. Previous conversations and copies are separate.
+    Only the local player's journal controls can enable recall again."""
+    return pages.withdraw_recall(journal(), planet, entry_id, expected_saved_at)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))

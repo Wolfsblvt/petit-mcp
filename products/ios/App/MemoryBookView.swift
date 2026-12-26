@@ -22,12 +22,28 @@ struct PageMoveDestination: Identifiable {
     let resolveScope: () async throws -> PlayGoalScope
 }
 
+/// A paged phone book can keep its neighbors mounted. Only the selected room contributes search chrome.
+private struct JournalRoomSearch: ViewModifier {
+    let active: Bool
+    @Binding var query: String
+    let placement: SearchFieldPlacement
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if active {
+            content.searchable(text: $query, placement: placement, prompt: "Search page words and places")
+        } else {
+            content
+        }
+    }
+}
+
 /// A personal book works before sign-in. Imports and viewed Planet Cards retain separate books.
 struct MemoryBookView: View {
     let files: DeviceJournal
     let cards: DeviceJournal
     let planets: [FirstMoveView.Planet]
     var openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil
+    var showRoomChrome = true
     @State private var selected: FirstMoveView.Planet?
     @State private var loaded: FirstMoveView.Planet?
     @State private var scope: PlayGoalScope?
@@ -50,7 +66,8 @@ struct MemoryBookView: View {
                 Button("Try again") { Task { await load() } }
             } else if let scope, loaded == selected {
                 DatedPages(scope: scope, name: selected.map(journalTitle) ?? "Personal journal",
-                           moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview) { selected = $0.id }
+                           moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
+                           showRoomChrome: showRoomChrome) { selected = $0.id }
                     .id(scope)
             } else { ProgressView() }
         }
@@ -122,6 +139,7 @@ struct DatedPages: View {
     private let moveDestinations: [PageMoveDestination]
     private let didMove: ((PageMoveDestination) -> Void)?
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
+    private let showRoomChrome: Bool
     @Environment(\.horizontalSizeClass) private var journalWidth
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
@@ -145,12 +163,14 @@ struct DatedPages: View {
     init(scope: PlayGoalScope, name: String, startingAt place: String? = nil,
          moveDestinations: [PageMoveDestination] = [],
          openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil,
+         showRoomChrome: Bool = true,
          didMove: ((PageMoveDestination) -> Void)? = nil) {
         self.scope = scope
         self.name = name
         self.moveDestinations = moveDestinations
         self.didMove = didMove
         self.openScreenshotReview = openScreenshotReview
+        self.showRoomChrome = showRoomChrome
         allowsPlaceRename = place == nil
         _place = State(initialValue: place)
     }
@@ -272,25 +292,26 @@ struct DatedPages: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .searchable(text: $query,
-                    placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
-                    prompt: "Search page words and places")
+        .modifier(JournalRoomSearch(active: showRoomChrome, query: $query,
+                                    placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic))
         .toolbar {
-            #if canImport(FoundationModels) && compiler(>=6.4)
-            if #available(iOS 27, *) {
-                Button { showingSettings = true } label: {
-                    Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
+            if showRoomChrome {
+                #if canImport(FoundationModels) && compiler(>=6.4)
+                if #available(iOS 27, *) {
+                    Button { showingSettings = true } label: {
+                        Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                    }
                 }
-            }
-            #endif
-            if let openScreenshotReview {
-                Button { openScreenshotReview(scope, name, place) } label: {
-                    Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
-                        .labelStyle(.iconOnly)
+                #endif
+                if let openScreenshotReview {
+                    Button { openScreenshotReview(scope, name, place) } label: {
+                        Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
+                            .labelStyle(.iconOnly)
+                    }
+                } else {
+                    ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
+                        .accessibilityLabel("Add screenshots to this journal")
                 }
-            } else {
-                ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
-                    .accessibilityLabel("Add screenshots to this journal")
             }
         }
         #if canImport(FoundationModels) && compiler(>=6.4)

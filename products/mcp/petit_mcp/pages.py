@@ -20,6 +20,7 @@ from .private_files import write_private
 Voice = Literal["all", "player", "agent"]
 KEPT_PAGE_VIEW = "ui://petit-planet/kept-page-v1.html"
 KEPT_PAGE_META = {"ui": {"resourceUri": KEPT_PAGE_VIEW}}
+APP_ACTION_META = {"ui": {"visibility": ["app"]}}
 
 
 def scope(planet: PlanetRole | None) -> str:
@@ -34,6 +35,12 @@ def taken_back_receipt(scope: str, entry_id: str, storage: str) -> dict:
     """Return the durable decision without replaying or disclosing the deleted content."""
     return {"status": "taken_back", "scope": scope, "entry_id": entry_id,
             "storage": storage, "undo_id": None}
+
+
+def private_receipt(scope: str, entry_id: str, storage: str) -> dict:
+    """A save replay must never disclose a page withheld from recall."""
+    return {"status": "private", "scope": scope, "entry_id": entry_id,
+            "storage": storage, "recall": False, "undo_id": None}
 
 
 def is_taken_back(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
@@ -80,6 +87,8 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
               image, kind, digest, recall, undo_id)).rowcount
         row = db.execute("""SELECT request_hash,recorded_at,recall,player_text,agent_note,correction
             FROM journal_pages WHERE scope=? AND id=?""", key).fetchone()
+        if not row["recall"] and recall:
+            return private_receipt(*key, "single_player_journal")
         if row["request_hash"] != request_hash or bool(row["recall"]) != recall:
             raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
     return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
@@ -98,6 +107,19 @@ def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled
         if not changed:
             raise ValueError("No such page in this journal.")
     return {"entry_id": str(entry_id), "scope": scope(planet), "recall": enabled}
+
+
+def withdraw_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID,
+                    expected_saved_at: datetime) -> dict:
+    """Withdraw only the matching saved page. An assistant cannot turn recall back on."""
+    key = scope(planet), str(entry_id)
+    with book.open() as db:
+        changed = db.execute("""UPDATE journal_pages SET recall=0,undo_id=NULL
+            WHERE scope=? AND id=? AND utc_instant(recorded_at)=utc_instant(?)""",
+                             (*key, expected_saved_at.isoformat())).rowcount
+    if changed:
+        return private_receipt(*key, "single_player_journal")
+    return {"status": "not_current", "scope": key[0], "entry_id": key[1]}
 
 
 def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
@@ -157,10 +179,14 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
                         "A player correction supersedes the earlier account. Memories do not verify game state."}
 
 
-def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False) -> Image:
+def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,
+                 expected_saved_at: datetime | None = None) -> Image:
     with book.open() as db:
-        row = db.execute("SELECT image,image_format,image_sha256 FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
-                         (scope(planet), str(entry_id), local_player)).fetchone()
+        stamp = expected_saved_at.isoformat() if expected_saved_at else None
+        row = db.execute("""SELECT image,image_format,image_sha256 FROM journal_pages
+            WHERE scope=? AND id=? AND (recall=1 OR ?)
+            AND (? IS NULL OR utc_instant(recorded_at)=utc_instant(?))""",
+                         (scope(planet), str(entry_id), local_player, stamp, stamp)).fetchone()
     if not row or not row["image"]:
         raise ValueError("No picture is available for that page in this journal.")
     if sha256(row["image"]).hexdigest() != row["image_sha256"]:
@@ -182,10 +208,14 @@ def correct(book: Journal, planet: PlanetRole | None, entry_id: UUID, words: str
 
 
 def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False) -> dict:
+    key = scope(planet), str(entry_id)
     with book.open() as db:
-        changed = db.execute("DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
-                             (scope(planet), str(entry_id), local_player)).rowcount
-    return {"status": "removed" if changed else "not_found", "entry_id": str(entry_id), "scope": scope(planet)}
+        db.execute("BEGIN IMMEDIATE")
+        changed = db.execute("DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?) RETURNING recall",
+                             (*key, local_player)).fetchone()
+        if changed and not changed["recall"]:
+            db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
+    return {"status": "removed" if changed else "not_found", "entry_id": key[1], "scope": key[0]}
 
 
 def undo_save(book: Journal, planet: PlanetRole | None, entry_id: UUID, undo_id: UUID,

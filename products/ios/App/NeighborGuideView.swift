@@ -283,6 +283,11 @@ struct NeighborGiftView: View {
                 NavigationLink("Compare possible gifts") {
                     NeighborGiftComparisonView(visit: visit, sample: sample)
                 }
+                if !sample {
+                    NavigationLink("Explore cooking alternatives") {
+                        NeighborCookingView(visit: visit, journal: journal, scope: scope)
+                    }
+                }
                 if let hints = visit.hints { GiftClues(hints: hints) }
                 if !visit.profileFacts.isEmpty {
                     Section("Neighbor profile · Miracle Parade") {
@@ -344,6 +349,50 @@ struct NeighborGiftView: View {
                         bagUnavailable = true
                     }
                 }
+            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+}
+
+private struct NeighborCookingView: View {
+    let visit: NeighborGuide.Visit
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var choices: [NeighborGuide.CookingAlternative]?
+    @State private var learnedOnly = false
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Text("These are category clues from public guides. The individual gift reaction remains unknown.").font(.footnote)
+            Toggle("Learned recipes only", isOn: $learnedOnly)
+            if let choices {
+                let filtered = choices.filter { !learnedOnly || $0.knowledge == .learned }
+                if filtered.isEmpty { Text("No matching alternatives with this recipe evidence.") }
+                ForEach(filtered) { choice in
+                    NavigationLink {
+                        CatalogueRecipeView(recipeID: choice.id, slug: choice.slug, journal: journal, scope: scope, requiresDish: true)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(choice.title).font(.headline)
+                            Text(choice.report).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Comparing dishes…") }
+            if let hints = visit.hints { GiftClues(hints: hints) }
+        }
+        .navigationTitle("Cooking for \(visit.neighbor.title)")
+        .task(id: attempt) {
+            failure = nil
+            do {
+                let plan = try await journal.read(scope)
+                let book = try await RecipeGuide.shared.dishGuide()
+                choices = visit.cookingAlternatives(in: book, plan: plan)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }

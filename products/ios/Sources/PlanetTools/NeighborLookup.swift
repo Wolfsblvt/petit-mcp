@@ -92,6 +92,21 @@ enum NeighborLookup {
             }
             lines.append(cooking.isEmpty ? "No matching cooking suggestions from the listed favorites and selected evidence." : "Cooking options (name matches to listed favorites):")
             lines += cooking
+            let alternatives = visit.cookingAlternatives(in: book, plan: playerPlan, learnedOnly: learnedOnly)
+            if !alternatives.isEmpty {
+                lines.append("Category-based alternatives · individual reactions unknown. Check the gift in game.")
+                for entry in alternatives.prefix(5) {
+                    lines.append(entry.report)
+                    do {
+                        let detail = try await recipes.recipe(entry.slug)
+                        if detail.id == entry.id { lines.append(SavedRecipe(detail).packing(in: playerPlan).nextAction) }
+                    } catch {
+                        try Task.checkCancellation()
+                        lines.append("Ingredient details unavailable; check the recipe in game.")
+                    }
+                }
+                if alternatives.count > 5 { lines.append("\(alternatives.count) category alternatives found. Browse the Neighbor guide for more.") }
+            }
         }
         if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
         lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")

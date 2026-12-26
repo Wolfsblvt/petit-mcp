@@ -72,6 +72,10 @@ extension PlayGoalJournal {
               file.plan.recipeBookEntries.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
             throw PlayPlanFileError.unreadable
         }
+        guard Set(file.plan.museumDonations.map(\.id)).count == file.plan.museumDonations.count,
+              file.plan.museumDonations.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
+            throw PlayPlanFileError.unreadable
+        }
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
             !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty {
