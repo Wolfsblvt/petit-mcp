@@ -169,13 +169,13 @@ def _rotation(candidates: list[dict], counts: dict[str, int]) -> dict:
     used = {}
     allocations = iter(allocation["slots"])
     actions = []
-    for row, amount in chosen:
+    for row, crafts in chosen:
         assigned = [next(allocations) for _ in row["requirements"]]
         for slot in assigned:
-            for item, amount in slot["use"].items():
-                used[item] = used.get(item, 0) + amount
+            for item, quantity in slot["use"].items():
+                used[item] = used.get(item, 0) + quantity
         actions.append({"recipe_id": row["recipe_id"], "name": row["name"], "slug": row["slug"],
-                        "action": row["action"], "crafts": amount, "slots": assigned})
+                        "action": row["action"], "crafts": crafts, "slots": assigned})
     return {"actions": actions, "allocated_counts": used,
             "coverage": "One trial per dish before additional cooks with explicitly reported remaining daily capacity. Check the game after each cook; stop at the cap or target. Alternative rotations use the same starting stock independently."}
 

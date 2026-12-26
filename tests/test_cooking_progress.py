@@ -37,8 +37,9 @@ async def public_fixture(path, **params):
         data = ENTRIES
     elif path.startswith("/recipe/"):
         item = next(row for row in ENTRIES if row["slug"] == path.split("/")[-1])
+        grain_per_dish = 2 if item["id"] == "recipe.2" else 1
         data = {**item, "dish": {"cookware": "Cooking Pot", "source": {"type": "chef", "chefLevel": 1}, "slots": [
-            {"label": "Grain", "grade": "Normal", "qty": 1, "options": [{"fits": [
+            {"label": "Grain", "grade": "Normal", "qty": grain_per_dish, "options": [{"fits": [
                 {"id": "forage.1", "name": "Sample Grain", "sellPrice": 12}]}]}]}}
     elif path == "/datasets/quests":
         data = {"sections": [{"id": "neighbor-memos", "rows": [{"memo": "A Bowl of Congee", "description": "Prepare Sample Congee."}]}]}
@@ -76,7 +77,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                         marks = await call("compare_recipe_book", {**ROLE, "observed_at": STAMP,
                             "marks": {"Sample Soup": "learned", "Sample Tea": "learned", "Sample Congee": "unknown"}})
                         await call("record_recipe_book", {"entries": marks["recipe_book_entries"]})
-                        await call("record_bag_counts", {**ROLE, "counts": {"forage.1": 6}, "observed_at": STAMP})
+                        await call("record_bag_counts", {**ROLE, "counts": {"forage.1": 7}, "observed_at": STAMP})
                         self.assertEqual((await call("record_cooking_report", {"report": REPORT}))["status"], "recorded")
                     else:
                         plan = await call("plan_cooking_progress", {**ROLE, "game_day": "day-one", "set_aside": {"forage.1": 2}})
@@ -84,8 +85,9 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(plan["gate_progress"]["level_8"]["remaining_from_report"], 7)
                         self.assertEqual([row["recipe_id"] for row in plan["later_reset"]], ["recipe.1"])
                         for rotation in plan["rotations"].values():
-                            self.assertLessEqual(rotation["allocated_counts"]["forage.1"], 4)
-                            self.assertEqual({row["recipe_id"] for row in rotation["actions"]}, {"recipe.2", "recipe.3"})
+                            self.assertEqual(rotation["allocated_counts"], {"forage.1": 5})
+                            self.assertEqual({row["recipe_id"]: row["crafts"] for row in rotation["actions"]},
+                                             {"recipe.2": 2, "recipe.3": 1})
                         self.assertEqual(plan["future_discoveries"]["dishes"][0]["recipe_id"], "recipe.4")
                         later = await call("plan_cooking_progress", {**ROLE, "game_day": "day-two"})
                         self.assertEqual(later["later_reset"], [])
