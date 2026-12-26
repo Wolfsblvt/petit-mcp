@@ -117,8 +117,8 @@ async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bo
                         "A locked mark does not make the dish a wanted entry. This comparison saves nothing."}
 
 
-async def chef_progress(level: int, language: str) -> dict:
-    """Return the published milestones immediately around the player's reported level."""
+async def chef_progress(level: int | None, language: str) -> dict:
+    """Return published milestones around and beyond the player's reported level."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
         return result
@@ -126,11 +126,11 @@ async def chef_progress(level: int, language: str) -> dict:
     sections = data.get("sections") if isinstance(data, dict) else None
     table = next((section for section in sections if isinstance(section, dict)
                   and section.get("id") == "chef-levels"), None) if isinstance(sections, list) else None
-    rows = table.get("rows") if table else None
-    if not isinstance(rows, list) or not rows:
+    level_rows = table.get("rows") if table else None
+    if not isinstance(level_rows, list) or not level_rows:
         return {**result, "status": "source_schema_changed"}
     milestones = {}
-    for row in rows:
+    for row in level_rows:
         if not isinstance(row, dict) or type(row.get("level")) is not int or row["level"] < 1:
             continue
         rank = row["level"]
@@ -139,8 +139,13 @@ async def chef_progress(level: int, language: str) -> dict:
                             "unlocks": localized(row.get("unlocks"), language)}
     if not milestones:
         return {**result, "status": "source_schema_changed"}
+    proficiency = [{"level": row.get("level"), "name": localized(row.get("name"), language),
+                    "from_percent": row.get("from"), "batch": localized(row.get("batch"), language)}
+                   for row in rows(data, "proficiency")]
     return {**result, "reported_level": level, "current": milestones.get(level),
-            "next": milestones.get(level + 1), "highest_listed_level": max(milestones),
+            "next": milestones.get(level + 1) if level is not None else None, "highest_listed_level": max(milestones),
+            "milestones": [milestones[key] for key in sorted(milestones) if level is None or key > level],
+            "proficiency": proficiency,
             "coverage": "The level is player-reported. Requirements describe reaching the listed level. "
                         "A missing row or requirement is unknown. Check your actual progress in game."}
 
@@ -188,7 +193,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
                       recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None,
                       meal_effect: Name | None = None, gifted_effects_only: bool = False,
-                      recipe_priority: dict[str, int] | None = None) -> dict:
+                      recipe_priority: dict[str, int] | None = None, minimum_chef_level: int | None = None,
+                      prefer_low_cost: bool = False) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
@@ -234,6 +240,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
         level = level if type(level) is int and level > 0 else None
         if chef_level is not None and level is not None and chef_level < level:
             continue
+        if minimum_chef_level is not None and (level is None or level < minimum_chef_level):
+            continue
         dish_category = localized(row.get("category"), language)
         dish_type = localized(row.get("type"), language)
         strength = row.get("strength")
@@ -243,6 +251,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
             unknown.append("chef_level")
         if cookware and not known_stations:
             unknown.append("cookware")
+        price = row.get("priceLow")
         for ref in row["dish"]:
             key = ref.get("ref") if isinstance(ref, dict) else None
             if not isinstance(key, str) or not re.fullmatch(r"recipe\.[0-9]+", key):
@@ -260,6 +269,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
                             "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
+                            **({"listed_min_sell_price": price} if type(price) in (int, float) and price >= 0 else {}),
                             "journal_state": state, "unconfirmed_conditions": unknown,
                             **({"recipe_evidence": evidence} if isinstance(evidence, dict) and "recipe_book" in evidence else {}),
                             **({"meal_effects": effects[key]} if key in effects else {}),
@@ -267,6 +277,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
     choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0),
                                 bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and
                                 c.get("recipe_evidence", {}).get("collection", {}).get("state") != "wanted",
+                                c.get("listed_min_sell_price", float("inf")) if prefer_low_cost else 0,
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
     for choice in page:
@@ -411,7 +422,8 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
     dish = recipe.get("dish") or {}
     for slot in dish.get("slots") or []:
         options = slot.get("options") or []
-        choices = {item["id"]: catalogue.item_summary(item, language) for option in options
+        choices = {item["id"]: {**catalogue.item_summary(item, language),
+                               **({"sell_price": item["sellPrice"]} if type(item.get("sellPrice")) in (int, float) else {})} for option in options
                    for item in option.get("fits") or [] if item.get("id")}
         requirements.append({"label": localized(slot.get("label"), language),
                              "quantity": quantity(slot.get("qty"), crafts), "grade": slot.get("grade"),

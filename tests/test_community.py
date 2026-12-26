@@ -596,6 +596,42 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(token, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_cooking_report_player_scope_and_reviewed_clear(self):
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        subject, other = str(uuid4()), str(uuid4())
+        writer = self.token(subject, f"{READ} {WRITE}")
+        reader = self.token(subject, READ)
+        bob = self.token(other, f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        report = {**role, "report_id": "first", "chef_level": 6, "observed_at": "2026-03-02T10:00:00Z"}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return result["structuredContent"]
+
+        async with self.running():
+            try:
+                self.assertTrue((await self.call(reader, "record_cooking_report", {"report": report}))["isError"])
+                await answer(writer, "record_cooking_report", {"report": report})
+                await answer(bob, "record_cooking_report", {"report": {**report, "chef_level": 5}})
+                self.assertEqual((await answer(reader, "list_cooking_reports", role))["reports"][0]["chef_level"], 6)
+                self.assertEqual((await answer(bob, "list_cooking_reports", role))["reports"][0]["chef_level"], 5)
+                self.assertEqual((await answer(reader, "list_cooking_reports", {**role, "server": "other"}))["reports"], [])
+                self.assertTrue((await self.call(reader, "forget_cooking_report", {**role, "report_id": "first"}))["isError"])
+                export = json.loads((await self.call(reader, "export_workspace_data"))["content"][0]["text"])
+                self.assertEqual(export["counts"]["cooking_reports"], 1)
+                cleared = json.loads((await self.call(writer, "clear_workspace_data", {"expected_workspace": export["workspace_id"],
+                    "reviewed_revision": export["revision"]}))["content"][0]["text"])
+                self.assertEqual(cleared["removed"]["cooking_reports"], 1)
+                self.assertEqual((await answer(reader, "list_cooking_reports", role))["reports"], [])
+                self.assertEqual(len((await answer(bob, "list_cooking_reports", role))["reports"]), 1)
+            finally:
+                for token in (writer, bob):
+                    await answer(token, "forget_cooking_report", {**role, "report_id": "first"})
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_museum_donation_write_consent_isolation_and_reviewed_erase(self):
         journal = CommunityJournal(self.settings)
         await journal.prepare()
@@ -722,6 +758,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(tools[name]["_meta"]["ui"]["resourceUri"], "ui://petit-planet/kept-page-v1.html")
                     self.assertEqual(tools["remember_journal_attachment"]["_meta"]["openai/fileParams"], ["picture"])
                 self.assertEqual("record_recipe_book" in tools, writable)
+                self.assertEqual("record_cooking_report" in tools, writable)
+                self.assertEqual("forget_cooking_report" in tools, writable)
+                self.assertIn("list_cooking_reports", tools)
+                self.assertIn("plan_cooking_progress", tools)
                 self.assertEqual("record_museum_donations" in tools, writable)
                 self.assertEqual("forget_museum_donation" in tools, writable)
                 self.assertIn("list_museum_donations", tools)
@@ -1501,7 +1541,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
-                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1, "recipe_book_entries": 0, "museum_donations": 0,
+                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1, "recipe_book_entries": 0, "museum_donations": 0, "cooking_reports": 0,
                                                     "play_preferences": 2, "crop_boards": 0, "seed_boards": 1,
                                                     "neighbor_visits": 1, "crop_watches": 0, "neighbor_rosters": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
