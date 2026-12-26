@@ -124,6 +124,32 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertTrue(unmatched.plan.incoming.giftReports.isEmpty)
     }
 
+    func testPythonNativeDateOnlyGiftRoundTrip() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
+            throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let source = directory.appendingPathComponent("python-v24.json")
+        let file = directory.appendingPathComponent("native-plan-v24.json")
+        let before = try Data(contentsOf: source)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal(file: file)
+        let preview = try await journal.previewPortablePlayer(from: source, in: scope)
+        let dayRows = preview.plan.incoming.giftReports.filter { if case .day = $0.timing { true } else { false } }
+        let gift = ReportedGift(name: "Cove", gift: "forage.77",
+                                timing: .day(date: "2026-03-08", timeZone: "America/New_York"),
+                                source: .screenshot, note: "From gift history")
+        XCTAssertEqual(dayRows, [gift])
+        XCTAssertTrue(preview.skipped.contains { $0.contains("forage.77") && $0.contains("recount") })
+        XCTAssertTrue(preview.skipped.contains { $0.contains("cooking_reports") })
+        XCTAssertEqual(preview.plan.incoming.visits.map(\.name), ["Sample Friend"])
+        _ = try await journal.restore(preview.plan)
+        let reopened = PlayGoalJournal(file: file)
+        let exported = try await reopened.exportPortablePlayer(in: scope)
+        try exported.data.write(to: directory.appendingPathComponent("native-v24.json"), options: .withoutOverwriting)
+        XCTAssertEqual(try Data(contentsOf: source), before)
+    }
+
     func testPortableHeaderAcceptsPythonOffsetAndFractionalSeconds() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
         let journal = PlayGoalJournal()

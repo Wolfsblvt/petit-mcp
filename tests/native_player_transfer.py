@@ -1,20 +1,24 @@
 """Synthetic Python/Swift portable-player round trip used by native qualification."""
 
 import argparse
-from datetime import datetime
+from datetime import date, datetime
 import json
 from pathlib import Path
 from uuid import UUID
 
 from petit_mcp import pages
+from petit_mcp.cooking_progress import CookingReport
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
 from petit_mcp.journal import Journal
-from petit_mcp.visits import GiftReports
+from petit_mcp.visits import DayGift, GiftReports
 
 
 ROLE = {"uid": "123", "server": "fixture"}
 STAMP = "2026-01-02T03:04:05.123456+00:00"
+GIFT_DAY = "2026-03-08"
+GIFT_COUNT = "2026-03-08T06:00:00+00:00"
+GIFT_ITEM = "forage.77"
 SHARED_ID = UUID("00000000-0000-4000-8000-000000000022")
 KEPT_ID = UUID("00000000-0000-4000-8000-000000000023")
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -61,6 +65,14 @@ def prepare(directory: Path) -> None:
                                datetime.fromisoformat(saved["recorded_at"]))["status"] == "removed"
     pages.save(source_book, PlanetRole(**ROLE), KEPT_ID, "Kept garden", "Archive only", "", None, PNG)
     export_player(directory / "python-state", directory / "python.json")
+    source_book.record_day_gift(DayGift(**ROLE, name="Cove", gift=GIFT_ITEM, gifted_on=date.fromisoformat(GIFT_DAY),
+                                        time_zone="America/New_York", source="screenshot", note="From gift history"))
+    source_book.record_day_gift(DayGift(**{**ROLE, "uid": "124"}, name="Other Cove", gift=GIFT_ITEM,
+                                        gifted_on=date.fromisoformat(GIFT_DAY), time_zone="America/New_York"))
+    source_book.record_ingredient(**ROLE, item_id=GIFT_ITEM, quantity=3, observed_at=datetime.fromisoformat(GIFT_COUNT))
+    source_book.record_cooking_report(CookingReport(**ROLE, report_id="portable-cooking-fixture",
+                                                     chef_level=6, observed_at=datetime.fromisoformat(GIFT_COUNT)))
+    export_player(directory / "python-state", directory / "python-v24.json")
 
 
 def verify(directory: Path) -> None:
@@ -102,6 +114,29 @@ def verify(directory: Path) -> None:
     assert unresolved["entry_id"].startswith("local.native.") and unresolved["entry_id"] not in evidence
     assert not restored["goals"]
     print("Python restored and re-exported the native selected-planet records without changing their shared fields.")
+
+    verify_gift_days(directory)
+
+
+def verify_gift_days(directory: Path) -> None:
+    """Restore the native date-only export through the same command path as an ordinary player."""
+    source = json.loads((directory / "python-v24.json").read_text(encoding="utf-8"))
+    native = json.loads((directory / "native-v24.json").read_text(encoding="utf-8"))
+    assert source["format"] == native["format"] == "petit-player-v24"
+    assert [row["report_id"] for row in source["cooking_reports"]] == ["portable-cooking-fixture"]
+    assert native["cooking_reports"] == native["journal_taken_back"] == native["journal_pages"] == []
+    restore_player(directory / "native-v24.json", directory / "native-v24-restored")
+    export_player(directory / "native-v24-restored", directory / "roundtrip-v24.json")
+    restored = json.loads((directory / "roundtrip-v24.json").read_text(encoding="utf-8"))
+    assert restored["format"] == "petit-player-v24"
+    for field in ("neighbor_gift_days", "neighbor_visits"):
+        expected = [row for row in source[field] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
+        assert restored[field] == expected, (field, restored[field], expected)
+    assert all(row["item_id"] != GIFT_ITEM for row in restored["ingredient_counts"])
+    journal = Journal(directory / "native-v24-restored" / "companion.sqlite3")
+    report = journal.gift_reports(**ROLE).after_count(GIFT_ITEM, None, GIFT_COUNT)
+    assert report == {"gifted_on": GIFT_DAY, "time_zone": "America/New_York", "precision": "day", "order_uncertain": True}
+    print("Python restored the native date-only gift with the original date, timezone and provenance.")
 
 
 if __name__ == "__main__":
