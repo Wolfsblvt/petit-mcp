@@ -144,6 +144,7 @@ public struct DishGuide: Sendable {
         public let cookware: String?
         var ingredients: Set<String> = []
         var dishType: String? = nil
+        var cookingCategory: String? = nil
         var listedMinSellPrice: Double? = nil
         public internal(set) var mealEffects: [MealEffect] = []
 
@@ -331,7 +332,7 @@ extension RecipeGuide {
                 dishes.append(.init(id: id, name: name, slug: link?.slug,
                                     level: row.chef.flatMap { $0 > 0 ? $0 : nil },
                                     cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [],
-                                    dishType: row.category?.eng ?? link?.dishType, listedMinSellPrice: row.priceLow,
+                                    dishType: link?.dishType, cookingCategory: row.category?.eng, listedMinSellPrice: row.priceLow,
                                     mealEffects: effects[id] ?? []))
             }
         }

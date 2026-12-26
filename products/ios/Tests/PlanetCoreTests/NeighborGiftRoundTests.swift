@@ -1,0 +1,221 @@
+import Foundation
+@testable import PlanetCore
+import PlanetTools
+import XCTest
+
+private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let body: String
+        guard let url = request.url, !request.httpShouldHandleCookies, request.httpBody == nil,
+              url.host == "api.miracleparade.com" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let keys = Set(query.map(\.name))
+        let moreDishes = (20...24).map { ("recipe.\($0)", "garden-broth-\($0)", "Garden Broth \($0)") }
+        switch url.path {
+        case "/v1/neighbor" where keys == ["langs"]:
+            body = #"""
+            [
+              {"id":"neighbor.apiary","kind":"neighbor","slug":"apiary","name":{"eng":"Apiary"},
+               "lovedGifts":[{"id":"material.1"},{"id":"material.9"}],"likedGifts":[{"id":"material.2"}]},
+              {"id":"neighbor.brook","kind":"neighbor","slug":"brook","name":{"eng":"Brook"},"lovedGifts":[{"id":"material.1"}]},
+              {"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]},
+              {"id":"neighbor.early","kind":"neighbor","slug":"early","name":{"eng":"Early"},
+               "extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Stews"}}]},
+              {"id":"neighbor.late","kind":"neighbor","slug":"late","name":{"eng":"Late"},"lovedGifts":[{"id":"recipe.19"}]}
+            ]
+            """#
+        case "/v1/neighbor/early" where keys == ["langs"]:
+            body = #"{"id":"neighbor.early","kind":"neighbor","slug":"early","name":{"eng":"Early"},"extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Stews"}}]}"#
+        case "/v1/entities" where keys == ["ids", "langs"]:
+            body = #"""
+            [{"id":"material.1","name":{"eng":"Shared Button"}},{"id":"material.2","name":{"eng":"Pocket Bell"}},
+             {"id":"material.9","name":{"eng":"Dried Pear"}},{"id":"recipe.19","name":{"eng":"Oat Broth"}}]
+            """#
+        case "/v1/datasets/bond-levels" where keys == ["langs"]:
+            body = #"""
+            {"sections":[{"id":"bond-memos","columns":[],"rows":[
+              {"memo":{"eng":"Ring the garden bell"},"level":3,"neighbor":[{"ref":"neighbor.brook","name":{"eng":"Brook"}}]},
+              {"memo":{"eng":"Not Brook's Memo"},"level":3,"neighbor":[{"ref":"neighbor.cook","name":{"eng":"Cook"}}]}
+            ]}]}
+            """#
+        case "/v1/datasets/cooking" where keys == ["langs"]:
+            let extraRows = moreDishes.map { id, _, name in
+                #"{"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"\#(id)","name":{"eng":"\#(name)"}}]}"#
+            }.joined(separator: ",")
+            body = #"""
+            {"sections":[{"id":"dishes","rows":[
+              {"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.19","name":{"eng":"Oat Broth"}}],"cookware":{"eng":"Cooking Pot"}},
+              \#(extraRows)
+            ]},{"id":"dish-effects","rows":[
+              {"dish":[{"ref":"recipe.19"}],"gift":{"eng":"Joyful Steam"},"gift_chance":25},
+              {"dish":[{"ref":"recipe.20"}],"effect":{"eng":"Joyful Steam"},"chance":25}
+            ]}]}
+            """#
+        case "/v1/recipe" where keys == ["langs"]:
+            let rows = ([("recipe.19", "oat-broth", "Oat Broth")] + moreDishes).map { id, slug, name in
+                #"{"id":"\#(id)","slug":"\#(slug)","name":{"eng":"\#(name)"},"extra":[{"label":{"eng":"Dish type"},"value":{"eng":"Stew"}}]}"#
+            }
+            body = "[" + rows.joined(separator: ",") + "]"
+        case "/v1/recipe/oat-broth" where keys == ["langs"]:
+            body = #"""
+            {"id":"recipe.19","slug":"oat-broth","name":{"eng":"Oat Broth"},"dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},
+              "slots":[{"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"material.3","name":{"eng":"Oats"}}]}]}]}}
+            """#
+        default:
+            guard keys == ["langs"], url.path.hasPrefix("/v1/recipe/"),
+                  let (id, slug, name) = moreDishes.first(where: { $0.1 == url.lastPathComponent }) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+                return
+            }
+            body = #"{"id":"\#(id)","slug":"\#(slug)","name":{"eng":"\#(name)"},"dish":{"slots":[]}}"#
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class NeighborGiftRoundTests: XCTestCase {
+    func testNativeGiftRoundSharesStockAcrossStopsAndKeepsGiftTimingSeparate() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let counted = "2026-03-07T08:00:00Z"
+        let card = PlanetReading(role: role, source: "Fixture Planet Card", observedAt: try XCTUnwrap(PlanetReading.instant(counted)),
+                                 counters: [:], roster: .init(names: ["Apiary", "Brook", "Cook", "Early", "Late", "Done", "Overlap"],
+                                                            unnamedCount: 1, favorLevels: ["brook": 2]))
+        let journal = PlayGoalJournal()
+        let bag = #"""
+        {"format":"petit-player-v3","exported_at":"\#(counted)","goals":[],"observations":[],"markets":{},"crop_watches":[],
+          "ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"material.1","quantity":2,"observed_at":"\#(counted)"},
+            {"uid":"7","server":"fixture","item_id":"material.2","quantity":1,"observed_at":"\#(counted)"},
+            {"uid":"7","server":"fixture","item_id":"material.3","quantity":3,"observed_at":"\#(counted)"},
+            {"uid":"7","server":"fixture","item_id":"material.9","quantity":4,"observed_at":"\#(counted)"}
+          ]}
+        """#
+        let preview = try await journal.previewPortablePlayer(Data(bag.utf8), in: scope)
+        _ = try await journal.restore(preview.plan)
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.19",
+                                                     name: "Oat Broth", mark: .learned, observedAt: counted)], in: scope)
+        try await journal.recordGift(.init(name: "Apiary", gift: "Dried Pear", timing: .instant(
+            try XCTUnwrap(PlanetReading.instant("2026-03-07T09:00:00Z")))), in: scope)
+        try await journal.recordGift(.init(name: "Done", gift: "Something else", timing: .instant(
+            try XCTUnwrap(PlanetReading.instant("2026-03-08T09:00:00Z")))), in: scope)
+        try await journal.recordGift(.init(name: "Overlap", gift: "Other dish",
+                                          timing: .day(date: "2026-03-08", timeZone: "UTC")), in: scope)
+        _ = try await journal.setVisited(true, name: "Brook", in: scope)
+        let recipes = RecipeGuide(session: transport)
+        let opened = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal,
+                                                       recipes: recipes, neighbors: NeighborGuide(session: transport))
+        let tools = try await opened.catalogue()
+        let report = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","keep_in_bag":{"material.1":1,"material.3":1},"lowest_favor_first":true}"#)
+        XCTAssertTrue(report.contains("Saved roster · Fixture Planet Card"), report)
+        XCTAssertTrue(report.contains("The roster predates this gift round"), report)
+        XCTAssertTrue(report.contains("1 entry had no name"), report)
+        XCTAssertTrue(report.contains("Done · Gift already reported"), report)
+        XCTAssertTrue(report.contains("Overlap · A date-only report overlaps"), report)
+        XCTAssertTrue(report.contains("Recount before using: Dried Pear"), report)
+        XCTAssertTrue(report.contains("Brook · Card favor 2\nBring Shared Button"), report)
+        XCTAssertTrue(report.contains("Next listed Bond Memo: Ring the garden bell"), report)
+        XCTAssertFalse(report.contains("Not Brook's Memo"), report)
+        XCTAssertTrue(report.contains("Bring Pocket Bell"), report)
+        XCTAssertTrue(report.contains("Cook\nCook 1 × Oat Broth"), report)
+        XCTAssertTrue(report.contains("Late\nNo gift confirmed"), report)
+        XCTAssertFalse(report.contains("2 × Shared Button"), report)
+        let explicit = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early","Cook"]}"#)
+        XCTAssertTrue(explicit.contains("Early\nNo individual favorites listed"), explicit)
+        XCTAssertTrue(explicit.contains("Cook\nCook 1 × Oat Broth"), explicit)
+        let category = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early"]}"#)
+        XCTAssertTrue(category.contains("Possible cook after confirming the gift: 1 × Oat Broth"), category)
+        XCTAssertTrue(category.contains("Category clue (stews) · individual reaction unknown"), category)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.ingredientBag.map(\.quantity).sorted(), [1, 2, 3, 4])
+        XCTAssertEqual(after.giftReports.count, 3)
+        XCTAssertEqual(after.visits.map(\.name), ["Brook"])
+        var goal = PlayGoal(title: "Save a bowl for the order")
+        goal.recipe = SavedRecipe(try await recipes.recipe("oat-broth"))
+        _ = try await journal.save(goal, in: scope)
+        let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Cook"]}"#)
+        XCTAssertTrue(held.contains("Held outside this round: 2 × material.3"), held)
+        XCTAssertTrue(held.contains("Cook\nNo gift confirmed"), held)
+        await opened.close()
+    }
+
+    func testNativeGiftRoundOffersAVariedChoiceAndASurplusSwap() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let packet = #"""
+        {"format":"petit-player-v3","exported_at":"2026-03-08T10:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],
+          "ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"material.2","quantity":1,"observed_at":"2026-03-08T10:00:00Z"},
+            {"uid":"7","server":"fixture","item_id":"material.9","quantity":4,"observed_at":"2026-03-08T10:00:00Z"}
+          ]}
+        """#
+        let preview = try await journal.previewPortablePlayer(Data(packet.utf8), in: scope)
+        _ = try await journal.restore(preview.plan)
+        try await journal.recordGift(.init(name: "Apiary", gift: "Dried Pear", timing: .instant(
+            try XCTUnwrap(PlanetReading.instant("2026-03-07T09:00:00Z")))), in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                      recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+        let tools = try await local.catalogue()
+        let answer = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"candidates":["Apiary"],"gifted_since":"2026-03-08T00:00:00Z"}"#)
+        XCTAssertTrue(answer.contains("Bring Pocket Bell"), answer)
+        XCTAssertTrue(answer.contains("Surplus-first swap: Dried Pear · 4 usable here · possible repeat"), answer)
+        XCTAssertFalse(answer.contains("Recount before using"), answer)
+        await local.close()
+    }
+
+    func testPublicWardrobeGuideDistinguishesARealGiftFromChangingAppearance() async throws {
+        let guides = try await LocalPlanetSession.openGuides()
+        let tools = try await guides.catalogue()
+        let clothing = try await tools.perform("get_neighbor_wardrobe_guide", argumentsJSON: #"{"topic":"clothing_gifts"}"#)
+        let outfit = try await tools.perform("get_neighbor_wardrobe_guide", argumentsJSON: #"{"topic":"outfit_suggestions"}"#)
+        let dye = try await tools.perform("get_neighbor_wardrobe_guide", argumentsJSON: #"{"topic":"dye"}"#)
+        XCTAssertTrue(clothing.contains("clothing tab in the daily gift interaction"), clothing)
+        XCTAssertTrue(outfit.contains("Bond 5"), outfit)
+        XCTAssertTrue(dye.contains("fixed color variants"), dye)
+        XCTAssertFalse(tools.contains("plan_neighbor_gift_round"))
+        await guides.close()
+    }
+
+    func testNativeGiftCookingPagesKeepGiftedEffectsSeparateFromEating() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(),
+                                                      recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+        let tools = try await local.catalogue()
+        let first = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"early","include_cooking":true}"#)
+        XCTAssertTrue(first.contains("Category-based alternatives · 6 matches"), first)
+        XCTAssertTrue(first.contains("category_cooking_offset=5"), first)
+        XCTAssertFalse(first.contains("Oat Broth"), first)
+        let second = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON:
+            #"{"slug":"early","include_cooking":true,"category_cooking_offset":5}"#)
+        XCTAssertTrue(second.contains("Oat Broth"), second)
+        XCTAssertFalse(second.contains("Next category alternatives"), second)
+        let effect = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"early","gift_effect":"Joyful Steam"}"#)
+        XCTAssertTrue(effect.contains("Category-based alternatives · 1 matches"), effect)
+        XCTAssertTrue(effect.contains("Joyful Steam · When gifted"), effect)
+        XCTAssertFalse(effect.contains("Garden Broth 20"), effect)
+        await local.close()
+    }
+}

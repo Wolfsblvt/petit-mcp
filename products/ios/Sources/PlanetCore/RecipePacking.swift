@@ -262,9 +262,16 @@ extension PlayGoals {
 
 extension RecipePacking {
     /// Preview several unsaved dishes against one bag, protecting explicitly reserved stacks.
-    static func cooking(_ recipes: [(recipe: SavedRecipe, crafts: Int)], in plan: PlayGoals,
+    static func cooking(_ recipes: [(recipe: SavedRecipe, crafts: Int)], holding gifts: [SavedGiftVisit] = [], in plan: PlayGoals,
                         reserving: [String: Int]) -> Self {
-        pack(recipes.map { (nil, $0.recipe, $0.crafts) }, in: plan, cookingReserves: reserving)
+        pack(recipes.map { (nil, $0.recipe, $0.crafts) }, gifts: gifts, in: plan, cookingReserves: reserving)
+    }
+
+    /// Allocate up to one known gift per stop, allowing another stack to free a shared favorite.
+    static func giftAssignments(_ choices: [[RecipeIngredient]], counts: [String: Int]) -> [String?] {
+        let slots = choices.map { RecipeRequirement(label: "Gift", quantity: 1, choices: $0, partial: false) }
+        return allocate(slots, needed: slots.map(\.quantity), counts: counts, preferAbundant: true)
+            .used.map { $0.keys.first }
     }
 
     fileprivate static func unavailable(_ message: String) -> Self {
@@ -318,7 +325,11 @@ extension RecipePacking {
         }
         let available: [String: Int]
         if let reserves = cookingReserves {
-            available = counts.filter { !plan.needsRecount($0.value, ingredientID: $0.key) }.mapValues(\.quantity)
+            let labels = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
+            available = counts.filter { id, row in
+                let name = labels[id]?.first { $0.name != id }?.name
+                return !plan.needsRecount(row, ingredientID: id, ingredientName: name)
+            }.mapValues(\.quantity)
                 .reduce(into: [:]) { $0[$1.key] = max(0, $1.value - (reserves[$1.key] ?? 0)) }
         } else {
             available = counts.mapValues(\.quantity)

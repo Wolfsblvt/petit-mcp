@@ -267,6 +267,18 @@ public struct ReferenceTable: Decodable, Sendable {
         key.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil
     }
 
+    /// Requirements for the next listed Bond step, joined by exact public Neighbor ID.
+    func nextBondMemos(neighborID: String, after level: Int) -> [String] {
+        guard level < Int.max else { return [] }
+        var seen = Set<String>()
+        return sections.filter { $0.id == "bond-memos" }.flatMap(\.rows).compactMap { row in
+            guard row["level"]?.integer == level + 1,
+                  row["neighbor"]?.itemReferences.contains(where: { $0.ref == neighborID }) == true,
+                  let memo = row["memo"]?.report, !memo.isEmpty, seen.insert(memo).inserted else { return nil }
+            return memo
+        }
+    }
+
     /// An exact public shop offer. Availability on a particular planet remains unknown.
     enum FurnitureShop: Equatable, Sendable {
         case giftarium, glenn

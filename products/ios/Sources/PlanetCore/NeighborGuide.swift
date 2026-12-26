@@ -164,10 +164,13 @@ public struct NeighborGuide: Sendable {
 
         /// Preserve catalogue order within each reaction. Conflicting and disliked gifts stay in the guide only.
         public func favorites(in plan: PlayGoals) -> [Favorite] {
-            let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
             // Saving a choice replaces this same visit. Only other open visits need another unit.
             let others = plan.openPackingGoals.compactMap(\.giftVisit).filter { !$0.isFor(self) }
-            let holds = plan.recipeHolds(after: others)
+            return favorites(in: plan, allocating: others, recipeHolds: plan.recipeHolds(after: others))
+        }
+
+        func favorites(in plan: PlayGoals, allocating others: [SavedGiftVisit], recipeHolds: [String: String]) -> [Favorite] {
+            let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
             return favorites.map { gift in
                 let missingGrade = marketIDs == nil && (gift.id.hasPrefix("forage.") || gift.id.hasPrefix("crop."))
                 let item = RecipeIngredient(id: gift.id, name: gift.title)
@@ -175,8 +178,8 @@ public struct NeighborGuide: Sendable {
                 let count = missingGrade ? nil : plan.count(for: item, marketID: market)
                 let planned = others.filter { $0.uses(gift.id, marketID: market) }
                 return Favorite(gift: gift, count: count,
-                                needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id) } ?? false,
-                                otherVisits: planned.map(\.neighborName), neededForRecipe: holds[gift.id],
+                                needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id, ingredientName: gift.title) } ?? false,
+                                otherVisits: planned.map(\.neighborName), neededForRecipe: recipeHolds[gift.id],
                                 canCount: !missingGrade, marketID: market)
             }
         }
@@ -252,6 +255,33 @@ public struct NeighborGuide: Sendable {
         private struct Galaxy: Decodable { let value: String? }
         private struct Unlock: Decodable { let value: [String: String]? }
         let profileFacts: [String]
+
+        var preferences: (ids: [String], reactions: [String: Reaction]) {
+            var reactions: [String: Reaction] = [:]
+            var ids: [String] = []
+            let groups: [(Reaction, [Reference]?)] = [(.loved, lovedGifts), (.liked, likedGifts), (.disliked, dislikedGifts)]
+            for (reaction, refs) in groups {
+                for ref in refs ?? [] {
+                    if let previous = reactions[ref.id] {
+                        if previous != reaction { reactions[ref.id] = .conflicting }
+                    } else {
+                        reactions[ref.id] = reaction
+                        ids.append(ref.id)
+                    }
+                }
+            }
+            return (ids, reactions)
+        }
+
+        func visit(names: [String: String], marketIDs: [String: String]?, candidates: [Candidate] = []) -> Visit {
+            let (ids, reactions) = preferences
+            let gifts = ids.compactMap { id in reactions[id].map { Gift(id: id, title: names[id] ?? id, reaction: $0) } }
+            let date = birthday?.value
+            return Visit(neighbor: Neighbor(id: id, slug: slug, name: name),
+                         birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) }, gifts: gifts,
+                         namesUnavailable: ids.contains { names[$0] == nil }, marketIDs: marketIDs,
+                         candidates: candidates, profileFacts: profileFacts)
+        }
 
         private enum CodingKeys: String, CodingKey {
             case id, kind, slug, name, lovedGifts, likedGifts, dislikedGifts, birthday, galaxy, unlock, extra
@@ -333,6 +363,35 @@ public struct NeighborGuide: Sendable {
         try await reader.read(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list", params: [])
     }
 
+    func bondGuide() async throws -> ReferenceTable { try await reader.referenceTable("bond-levels") }
+
+    /// Fetch one public profile index for the round and resolve only the public item IDs needed by the matched profiles.
+    func rosterVisits(for names: [String]) async throws -> [String: Visit] {
+        let allProfiles = try await reader.read([Detail].self, path: "neighbor", route: "neighbor-list", params: [])
+        let publicNames = Dictionary(grouping: allProfiles.filter { $0.kind == "neighbor" }, by: {
+            ReportedVisit.nameKey($0.name?["eng"] ?? $0.slug)
+        })
+        let matches = names.compactMap { name -> (String, Detail)? in
+            let key = ReportedVisit.nameKey(name)
+            guard let entries = publicNames[key], entries.count == 1, let detail = entries.first else { return nil }
+            return (key, detail)
+        }
+        let ids = Set(matches.flatMap { $0.1.preferences.ids }).sorted()
+        var titles: [String: String] = [:]
+        for start in stride(from: 0, to: ids.count, by: 50) {
+            let page = ids.dropFirst(start).prefix(50)
+            let params = [URLQueryItem(name: "ids", value: page.joined(separator: ","))]
+            if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params) {
+                for item in items where page.contains(item.id) { titles[item.id] = item.name?["eng"] }
+            }
+            try Task.checkCancellation()
+        }
+        let grades = try await reader.marketIDs(for: Set(ids))
+        return Dictionary(uniqueKeysWithValues: matches.map { key, detail in
+            (key, detail.visit(names: titles, marketIDs: grades))
+        })
+    }
+
     public struct BirthdayCalendar: Decodable, Sendable {
         private struct Entry: Decodable, Sendable {
             let id, slug, kind: String
@@ -340,6 +399,7 @@ public struct NeighborGuide: Sendable {
             let birthday: Detail.Birthday?
         }
         private let entries: [Entry]
+
 
         public init(from decoder: Decoder) throws {
             entries = try [Entry](from: decoder)
@@ -437,20 +497,7 @@ public struct NeighborGuide: Sendable {
         guard candidateIDs.allSatisfy(RecipeGuide.isGatheringItemID) else { throw CatalogueReader.Failure.invalidQuery }
         let entry = try await reader.read(Detail.self, path: "neighbor/" + slug, route: "neighbor-detail", params: [])
         guard entry.kind == "neighbor", entry.slug == slug else { throw CatalogueReader.Failure.unavailable }
-        let neighbor = Neighbor(id: entry.id, slug: entry.slug, name: entry.name)
-        var reactions: [String: Reaction] = [:]
-        var ids: [String] = []
-        let groups: [(Reaction, [Detail.Reference]?)] = [(.loved, entry.lovedGifts), (.liked, entry.likedGifts), (.disliked, entry.dislikedGifts)]
-        for (reaction, refs) in groups {
-            for ref in refs ?? [] {
-                if let previous = reactions[ref.id] {
-                    if previous != reaction { reactions[ref.id] = .conflicting }
-                } else {
-                    reactions[ref.id] = reaction
-                    ids.append(ref.id)
-                }
-            }
-        }
+        let (ids, reactions) = entry.preferences
         var seen = Set<String>()
         let candidates = candidateIDs.filter { seen.insert($0).inserted }
         let lookupIDs = ids + candidates.filter { reactions[$0] == nil }
@@ -467,13 +514,8 @@ public struct NeighborGuide: Sendable {
             }
             try Task.checkCancellation()
         }
-        let gifts = ids.compactMap { id in reactions[id].map { Gift(id: id, title: names[id] ?? id, reaction: $0) } }
-        let date = entry.birthday?.value
-        return Visit(neighbor: neighbor, birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) },
-                     gifts: gifts, namesUnavailable: ids.contains { names[$0] == nil },
-                     marketIDs: try await reader.marketIDs(for: Set(ids)),
-                     candidates: candidates.map { id in
-                         Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
-                     }, profileFacts: entry.profileFacts)
+        return entry.visit(names: names, marketIDs: try await reader.marketIDs(for: Set(ids)), candidates: candidates.map { id in
+            Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
+        })
     }
 }

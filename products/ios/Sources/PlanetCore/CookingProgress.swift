@@ -170,7 +170,7 @@ extension RecipeGuide {
                     let percent = readings.fact { $0.dishes?[dish.id]?.proficiencyPercent }?.value ?? 0
                     let later = stationLocked(dish) || readings.dailyCapacity(dish.id).capped ||
                         (proficiency && qualifying.contains(dish.id))
-                    return (later ? 1 : 0, dish.dishType == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
+                    return (later ? 1 : 0, dish.cookingCategory == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
                             dish.listedMinSellPrice ?? .infinity, dish.id)
                 }
                 return rank(a) < rank(b)

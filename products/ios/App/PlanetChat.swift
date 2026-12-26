@@ -1141,7 +1141,7 @@ private struct ApplePlanetChat: View {
             ? "For a mood-led outing, use suggest_journal_outing. Preserve hints until the player asks for the outing. Keep their mood and time if they ask for another idea. Leave market and task recommendations out of outings unless requested."
             : ""
         let gifts = catalogue.contains("record_neighbor_gift")
-            ? "When the player asks you to remember an actual gift, use record_neighbor_gift. If they give only a day, clarify the local date and time zone as needed. Recall gifts with list_neighbor_gifts. For a gift round use plan_neighbor_round with gifted_since."
+            ? "When the player asks you to remember an actual gift, use record_neighbor_gift. If they give only a day, clarify the local date and time zone as needed. Recall gifts with list_neighbor_gifts. For today's gifts across the roster or a Gifts for Neighbors task use plan_neighbor_gift_round with the confirmed gifted_since. For just one Neighbor use plan_neighbor_gift_from_journal. Mention stale or missing counts and any failed Card refresh before recommending an allocation. Report substitutions as swaps for a single visit."
             : ""
         let instructions = """
             \(SproutVoice.conversation)
@@ -1223,6 +1223,7 @@ private struct ApplePlanetChat: View {
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.
                     For a saved recipe find its goal ID first. Only select a player-record change when the player asks to make it.
+                    For gifts across the current roster or a Gifts for Neighbors task, select plan_neighbor_gift_round when listed. For clothing gifts, outfit suggestions or dyeing select get_neighbor_wardrobe_guide.
                     For a time-sensitive market or planet progress question, select refresh_market or refresh_planet_card when available so the answer can use a newly checked display.
                     \(catalogue.index)
                     """)

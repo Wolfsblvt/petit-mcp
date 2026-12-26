@@ -619,7 +619,7 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CreatureOutingTool.tool,
             MuseumLookup.list, MuseumLookup.preview, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
-            NeighborGiftHistory.record, NeighborGiftHistory.list, NeighborGiftHistory.forget,
+            NeighborGiftHistory.record, NeighborGiftHistory.list, NeighborGiftHistory.forget, NeighborGiftRoundLookup.tool,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by recorded visits, or set lowest_favor_first for low Card levels first. For a gift task, give gifted_since with an offset to check actual gift reports since the round started. Visit marks do not confirm gifts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
@@ -666,7 +666,7 @@ public struct LocalPlanetSession: Sendable {
                 "days_claimed": ["type": "integer", "minimum": 0]]],
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
-                      SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
+                      SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.reference, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
@@ -926,6 +926,15 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == NeighborGiftHistory.forget.name {
                 let report = try await NeighborGiftHistory.remove(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborGiftRoundLookup.tool.name {
+                let report = try await NeighborGiftRoundLookup.report(request.arguments ?? [:], guide: neighbors, card: rosterCard,
+                                                                      plan: goals.read(scope), recipes: recipes)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborGiftRoundLookup.wardrobe.name {
+                let report = try NeighborGiftRoundLookup.wardrobeReport(request.arguments ?? [:])
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if CookingLookup.tools.contains(where: { $0.name == request.name }) {

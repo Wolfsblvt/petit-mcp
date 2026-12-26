@@ -46,9 +46,9 @@ extension PlayGoals {
     }
 
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
-    public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil) -> Bool {
+    public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil, ingredientName: String? = nil) -> Bool {
         guard stack.quantity > 0 else { return false }
-        if possibleGiftUse(of: stack, ingredientID: ingredientID) != nil { return true }
+        if possibleGiftUse(of: stack, ingredientID: ingredientID, ingredientName: ingredientName) != nil { return true }
         return goals.contains { goal in
             guard goal.completed, let finished = goal.packingFinishedAt, finished > stack.observedAt else { return false }
             return goal.packingItems.contains { item in
@@ -58,9 +58,9 @@ extension PlayGoals {
         }
     }
 
-    private func possibleGiftUse(of stack: BagCrop, ingredientID: String?) -> ReportedGift? {
+    private func possibleGiftUse(of stack: BagCrop, ingredientID: String?, ingredientName: String? = nil) -> ReportedGift? {
         guard stack.quantity > 0 else { return nil }
-        let labels = [stack.itemID, stack.label] + [ingredientID, stack.catalogueItemID].compactMap { $0 }
+        let labels = [stack.itemID, stack.label] + [ingredientID, ingredientName, stack.catalogueItemID].compactMap { $0 }
         return giftReports.first { $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
     }
 
