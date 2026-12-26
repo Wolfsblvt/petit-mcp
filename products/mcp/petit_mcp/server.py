@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field, StrictBool
 
-from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
+from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -55,6 +55,8 @@ instructions = (
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
     "For redeem codes, read the redeem-codes table and report listed status, check date and expiry. For voyage choices, read the islets table for the player's galaxy, access, specialties and tier chances. "
     "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
+    "For crop mutations and what to harvest, use plan_crop_breeding with the visible field layout or a typed report. "
+    "Keep unclear tiles unknown. Ask whether a crop is a standing plant, a dug-up whole plant, or harvested produce. "
     "Use discover_vignettes when the player wants to choose a published setup based on their dated bag, desired reward or creature. "
     "Use plan_vignette for a selected setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
     "For personal gift or cooking advice, resolve the saved planet with get_saved_planet. For Neighbor advice, read the dated roster with get_observed_neighbors. "
@@ -1372,6 +1374,17 @@ async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100
     target_grade radiant_crown. Harvest values and seed limits are catalogue entries; use the market tools for live
     bids and shop sightings. Supply only conditions actually seen on the plot."""
     return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_crop_breeding(crop: crop_breeding.CropName, field: crop_breeding.FieldReport,
+                             target_grade: crop_breeding.CrownGrade = "dreamcrown",
+                             language: Language = "eng") -> dict[str, Any]:
+    """Plan a Dreamcrown or Radiant Crown bed from one field report or screenshot transcription. Use the base crop
+    name and neighboring row/column coordinates for this field. Supply only observed plots, grades and stock.
+    An empty tile is confirmed tilled soil. Include the capture time if known. Returns places to sow or leave
+    growing, parents to protect, a possible whole-plant replanting option, and ordinary crops to harvest."""
+    return await crop_breeding.plan(crop, field, target_grade, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
