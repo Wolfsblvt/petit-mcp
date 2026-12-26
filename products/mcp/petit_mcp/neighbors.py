@@ -294,6 +294,25 @@ def distinct_gift_options(choices: list[dict]) -> dict:
     return {"gift_options": {"variety_first": varied, "surplus_first": usable[0]}}
 
 
+async def gift_budget(uid: str, server: str, language: str, records: list[dict], reports: visits.GiftReports,
+                      goals: list[dict], *, keep_in_bag: dict | None = None, goal_ids: list[str] | None = None) -> dict:
+    """Keep the chosen recipe goals and explicit reserves in one dated bag budget."""
+    reserves = dict(keep_in_bag or {})
+    budget = {"reserved_counts": reserves,
+              "reserve_coverage": "Only supplied reserves and selected goal allocations are protected; confirm any other plans.",
+              "competing_recipe_goals": [{"id": goal["id"], "title": goal["title"], "crafts": goal["crafts"]}
+                                         for goal in goals if goal.get("crafts")]}
+    if goal_ids:
+        saved = recipes.saved_batches(goals, goal_ids)
+        goal_plan = await recipes.plan_session(None, language, uid, server, records, set_aside=reserves,
+                                               reports=reports, saved=saved)
+        budget["competing_goal_plan"] = goal_plan
+        if goal_plan["status"] == "ok":
+            for item, amount in goal_plan["stock_comparison"]["allocated_counts"].items():
+                reserves[item] = reserves.get(item, 0) + amount
+    return budget
+
+
 async def gift_from_records(slug: str, language: str, records: list[dict], gift_times: visits.GiftTimes, *,
                             history: dict | None = None, reserves: dict | None = None) -> dict:
     """Match listed favorites to dated bag counts, keeping journal data on this installation."""
@@ -528,7 +547,7 @@ def birthday_in_window(entry: dict, starting: date, days: int) -> tuple[bool, da
 
 
 async def birthdays(roster: dict, records: list[dict], starting: date, days: int, language: str,
-                    gift_times: visits.GiftTimes, visited: dict[str, str] | None = None, *,
+                    gift_times: visits.GiftTimes, visited: visits.GiftCutoffs | None = None, *,
                     calendar_only: tuple | None = None, history: dict | None = None) -> dict:
     """Select birthdays of dated residents before allocating gifts from this player's recorded bag."""
     if roster.get("status") != "observed":
@@ -552,8 +571,12 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
             answer["unresolved"].append({"name": name, "reason": "unknown_birthday"})
         elif occasion is not None:
             stop = {"name": name, "birthday_on": occasion.isoformat(), "days_until": (occasion - starting).days}
-            if visited and name.casefold() in visited:
-                answer.setdefault("already_visited", []).append({**stop, "visited_at": visited[name.casefold()]})
+            timing = (visited or {}).get(name.casefold())
+            if isinstance(timing, dict) and timing.get("cutoff_uncertain"):
+                answer["suggestions"].append({**stop, "gift_timing_uncertain": timing})
+            elif timing:
+                evidence = timing if isinstance(timing, dict) else {"visited_at": timing}
+                answer.setdefault("already_visited", []).append({**stop, **evidence})
             else:
                 answer["suggestions"].append(stop)
     answer["suggestions"].sort(key=lambda row: (row["days_until"], row["name"].casefold()))
@@ -565,7 +588,7 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
 async def session_birthdays(roles: list[dict], day: date, language: str, visits_since: datetime | None,
                             records: list[dict], roster: dict, latest_visits: list[dict], gift_times: visits.GiftTimes,
                             *, calendar_only: tuple | None = None,
-                            gift_reports: visits.GiftCutoffs | None = None) -> dict:
+                            gift_reports: visits.GiftCutoffs | None = None, history: dict | None = None) -> dict:
     """Reserve today's gifts from the same bag snapshot used by the rest of the plan."""
     if not roles:
         return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
@@ -575,7 +598,8 @@ async def session_birthdays(roles: list[dict], day: date, language: str, visits_
     if visits_since is not None:
         visited = {row["name"].casefold(): row["visited_at"] for row in latest_visits
                    if datetime.fromisoformat(row["visited_at"]) >= visits_since}
-    result = await birthdays(roster, records, day, 1, language, gift_times, visited=visited, calendar_only=calendar_only)
+    result = await birthdays(roster, records, day, 1, language, gift_times, visited=visited,
+                             calendar_only=calendar_only, history=history)
     if result.get("already_visited"):
         names = ", ".join(row["name"] for row in result["already_visited"])
         activity = "gifts" if gift_reports is not None else "visits"
@@ -608,7 +632,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
     birthday = None
     if day is not None:
         birthday = await session_birthdays(roles, day, language, since, records, roster, latest, gift_times,
-                                           calendar_only=index, gift_reports=gift_reports)
+                                           calendar_only=index, gift_reports=gift_reports, history=history)
     moves = []
     route = visits.include(moves, latest, roster, since, birthday,
                            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since,

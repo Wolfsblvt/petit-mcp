@@ -107,6 +107,19 @@ class Visit(BaseModel):
                 self.name, self.gift, self.note)
 
 
+def reported_visit(uid: PlanetUid, server: Region, name: Name, visited_at: datetime | None, gift: Name | None,
+                   note: Note, *, gifted_on: date | None, time_zone: Name | None, gift_source: BagSource) -> Visit | DayGift:
+    """Validate the player report without inventing a time for a date-only gift."""
+    if gifted_on is not None:
+        if visited_at is not None or time_zone is None or gift is None:
+            raise ValueError("Give the actual gift, its local date and time zone for a day-only report.")
+        return DayGift(uid=uid, server=server, name=name, gift=gift, gifted_on=gifted_on,
+                       time_zone=time_zone, source=gift_source, note=note)
+    if visited_at is None or time_zone is not None:
+        raise ValueError("Give visited_at with a timezone offset, or use gifted_on and time_zone for a date-only gift.")
+    return Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note)
+
+
 def latest_gifts(exact: dict[str, dict], days: list[DayGift]) -> dict[str, dict]:
     """Keep every possible last gift when the recorded times overlap."""
     history = exact.copy()

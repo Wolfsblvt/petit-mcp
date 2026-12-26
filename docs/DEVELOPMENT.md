@@ -330,7 +330,7 @@ The v20 packet introduced `recipe_book_entries` with `uid`, `server`, `recipe_id
 
 Version 23 adds `cooking_reports`. Each report belongs to its UID/server and retains its own observation time and report ID. The community workspace export and reviewed clear include cooking reports for the authenticated player.
 
-Version 24 adds `neighbor_gift_days` alongside the earlier records, including any cooking reports. Each date-only gift keeps its planet, Neighbor, local date, IANA time zone, gift, note and provenance. An exact visit still retains its timestamp in `neighbor_visits`. Readings-only exports omit both types of gift report. Date-only gifts currently use the private MCP journal.
+Version 24 adds `neighbor_gift_days` alongside the earlier records, including any cooking reports. Each date-only gift keeps its planet, Neighbor, local date, IANA time zone, gift, note and provenance. An exact visit still retains its timestamp in `neighbor_visits`. Readings-only exports omit both types of gift report. Community workspace exports carry their own `neighbor_gift_days` records when present, and reviewed workspace clear covers those records.
 
 The v21 full packet also carries `museum_donations` with `uid`, `server`, `creature_id`, `name`, `mark` (`donated` or `not_donated`), `source` (`screenshot` or `player_report`) and offset-bearing `observed_at`. Earlier full packets restore with no donation marks. Readings-only export and ingest omit the marks. Restore preserves the recorded date and provenance, while new writes reject implausibly future observations.
 

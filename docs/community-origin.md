@@ -74,6 +74,10 @@ The assistant can read matched levels alongside names in the roster and visit pl
 
 Ask “What gifts can I take on that round?” With `plan_neighbor_gift_round`, the assistant can pack from the dated counts you recorded for that planet. One shared stack can be divided across visits. If there are too few items, the plan identifies the Neighbors who still need a gift and any favorites you can check in your bag.
 
+With write access, ask “Remember that I gave Vale a cherry yesterday.” Confirm the planet, local date and time zone with the assistant if needed. The report can be recalled in a later conversation. To correct it, reuse the same Neighbor, date and time zone. You can also ask to forget that gift. If the reported day overlaps the start of the round, check whether you already gave the gift before packing. Recount a matching bag stack if the gift could have come after its count.
+
+Ask for a different gift and a surplus-first option. The planner can offer both when their recorded counts support it. Use `keep_in_bag` or `goal_ids` to protect supplies for other plans. In a round, choose a swap for one stop at a time so the other gifts stay packed. Workspace export and reviewed workspace clear include date-only gifts for the connected player.
+
 The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. Add `--forget` to the roster selector to clear both roster permissions locally. To erase the hosted names and levels and keep your other planet data, use `remove_shared_neighbor_roster`.
 
 ### Read your account from a native client

@@ -662,15 +662,10 @@ def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
     Use visited_at for an exact time with offset. For a gift known only by local date, give gifted_on and an IANA time_zone
     with the actual gift name or item ID. Set gift_source to screenshot when transcribing a confirmed gift-history entry.
     Reuse the exact timestamp or the same date and time zone to correct a report. Use forget_neighbor_visit to remove it."""
+    report = visits.reported_visit(uid, server, name, visited_at, gift, note,
+                                  gifted_on=gifted_on, time_zone=time_zone, gift_source=gift_source)
     book = journal()
-    if gifted_on is not None:
-        if visited_at is not None or time_zone is None or gift is None:
-            raise ValueError("Give the actual gift, its local date and time zone for a day-only report.")
-        return book.record_day_gift(visits.DayGift(uid=uid, server=server, name=name, gift=gift, gifted_on=gifted_on,
-                                                  time_zone=time_zone, source=gift_source, note=note))
-    if visited_at is None or time_zone is not None:
-        raise ValueError("Give visited_at with a timezone offset, or use gifted_on and time_zone for a date-only gift.")
-    return book.record_visit(visits.Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note))
+    return book.record_day_gift(report) if isinstance(report, visits.DayGift) else book.record_visit(report)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -749,22 +744,9 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
 
 
 async def _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids):
-    """Keep the chosen recipe goals and explicit reserves in one dated bag budget."""
     goals = goals_for_planet(book.list_goals(), uid, server, book.planning_roles())
-    reserves = dict(keep_in_bag or {})
-    budget = {"reserved_counts": reserves,
-              "reserve_coverage": "Only supplied reserves and selected goal allocations are protected; confirm any other plans.",
-              "competing_recipe_goals": [{"id": goal["id"], "title": goal["title"], "crafts": goal["crafts"]}
-                                         for goal in goals if goal.get("crafts")]}
-    if goal_ids:
-        saved = recipes.saved_batches(goals, goal_ids)
-        goal_plan = await recipes.plan_session(None, language, uid, server, records, set_aside=reserves,
-                                               reports=times, saved=saved)
-        budget["competing_goal_plan"] = goal_plan
-        if goal_plan["status"] == "ok":
-            for item, amount in goal_plan["stock_comparison"]["allocated_counts"].items():
-                reserves[item] = reserves.get(item, 0) + amount
-    return budget
+    return await neighbors.gift_budget(uid, server, language, records, times, goals,
+                                       keep_in_bag=keep_in_bag, goal_ids=goal_ids)
 
 
 @mcp.tool(annotations=READ_SOURCE)
