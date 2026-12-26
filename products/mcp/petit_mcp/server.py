@@ -50,6 +50,7 @@ instructions = (
     "Clarify uncertain dates or planet, never save a proposed gift as given, and use list_neighbor_visits to recall or correct prior reports. "
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
+    "When gift_options lists a variety-first choice and a surplus-first repeat, offer both. Explain the repeat using the recorded surplus and treat the varied choice as a swap for that stop. "
     "Use plan_gathering_trip for replenishment routes. For clothing gifts and outfit suggestions, the Dec 18 Neighbor Wardrobe guide "
     "(https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide) describes giving wearable clothes from the gift interaction and suggesting outfits at Bond 5. "
     "For dyeing, the community appearance guide (https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/) reports dyeing furniture and hair, with clothes acquired in their existing colors. "
@@ -696,7 +697,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first to prioritize low Card levels when gifts are scarce. Prefer varied, plentiful gifts.
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
-    the remaining bag; check cookware, stale counts and unknown recipes. Alternatives are substitutions, not extra gifts."""
+    the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
+    and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
     book = journal()
     roster = get_observed_neighbors(uid, server)
     gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
@@ -767,6 +769,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Prefer usable surplus and variety, show the last actual gift, and use keep_in_bag for known reserves
     or goal_ids to reserve ingredients for competing open recipe goals.
+    When gift_options is present, offer both the varied choice and the repeat with greater recorded surplus.
     Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
     Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.

@@ -274,6 +274,17 @@ def gift_rank(gift: dict, last: dict | None, surplus: int) -> tuple:
     return ("recount" in gift, -surplus, repeated_gift(gift, last), gift["reaction"] != "loved")
 
 
+def distinct_gift_options(choices: list[dict]) -> dict:
+    """Offer a usable change from the last gift alongside the surplus-first choice."""
+    usable = [gift for gift in choices if "recount" not in gift]
+    if not usable or not usable[0]["repeats_last_reported_gift"]:
+        return {}
+    varied = next((gift for gift in usable if not gift["repeats_last_reported_gift"]), None)
+    if varied is None:
+        return {}
+    return {"gift_options": {"variety_first": varied, "surplus_first": usable[0]}}
+
+
 async def gift_from_records(slug: str, language: str, records: list[dict], gift_times: dict[str, datetime], *,
                             history: dict | None = None, reserves: dict | None = None) -> dict:
     """Match listed favorites to dated bag counts, keeping journal data on this installation."""
@@ -315,6 +326,7 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             "category_hints": plan["category_hints"],
             "catalogue_category_hints": plan["catalogue_category_hints"],
             "exact_avoid_items": {key: plan["gifts"][key] for key in ("disliked", "conflicting")},
+            **distinct_gift_options(available),
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero, "reserved_choices": reserved_choices,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
@@ -684,6 +696,8 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
     if states is not None:
         answer.update(await cook_round(options, packing, bag, descriptions, visits.GiftReports(gift_times),
                                        reserves or {}, states, language))
+    for stop, _ in options:
+        stop.update(distinct_gift_options(stop["recorded_choices"]))
     if not sample.sample_active.get():
         packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
         corpus = None

@@ -110,20 +110,42 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 result = await client.call_tool("record_neighbor_visit", {**role, "name": "Cove", "gift": "Wheat",
                                                 "visited_at": "2026-03-01T10:00:00Z"})
                 self.assertFalse(result.isError, result.content)
-                for which, item, amount in ((role, "crop.1", 3), (role, "crop.2", 12),
+                for which, item, amount in ((role, "crop.1", 12), (role, "crop.2", 4),
                                            ({"uid": "43", "server": "two"}, "crop.2", 1)):
                     result = await client.call_tool("record_ingredient_count", {**which, "item_id": item,
                                               "quantity": amount, "observed_at": today})
                     self.assertFalse(result.isError, result.content)
             async with connect_gift_fixture(state) as (client, _):
-                result = await client.call_tool("plan_neighbor_gift_round", {**role, "gifted_since": today})
+                reserves = {"crop.1": 2, "crop.2": 1}
+                result = await client.call_tool("plan_neighbor_gift_round", {**role, "gifted_since": today,
+                                                                            "keep_in_bag": reserves})
                 self.assertFalse(result.isError, result.content)
                 stops = {stop["name"]: stop for stop in result.structuredContent["suggestions"]}
                 self.assertEqual(stops["Cove"]["last_reported_gift"]["gift"], "Wheat")
-                self.assertEqual(stops["Cove"]["gift"]["id"], "crop.2")
+                self.assertEqual(stops["Cove"]["gift"]["id"], "crop.1")
                 self.assertEqual(stops["Dawn"]["gift"]["id"], "crop.1")
                 self.assertEqual(stops["Vale"]["gift"]["id"], "crop.1")
-                self.assertEqual(result.structuredContent["remaining_counts"]["crop.2"]["quantity"], 11)
+                choices = stops["Cove"]["gift_options"]
+                self.assertEqual(choices["surplus_first"]["id"], "crop.1")
+                self.assertTrue(choices["surplus_first"]["repeats_last_reported_gift"])
+                self.assertEqual(choices["variety_first"]["id"], "crop.2")
+                self.assertEqual(choices["variety_first"]["remaining_if_substituted"], 3)
+                self.assertEqual(choices["variety_first"]["reserved_quantity"], 1)
+                self.assertEqual(result.structuredContent["remaining_counts"]["crop.2"]["quantity"], 4)
+                self.assertNotIn("gift_options", stops["Dawn"])
+                solo = await client.call_tool("plan_neighbor_gift_from_journal", {**role, "slug": "sample-cove",
+                                                                                 "keep_in_bag": reserves})
+                self.assertFalse(solo.isError, solo.content)
+                self.assertEqual(solo.structuredContent["gift_options"]["variety_first"]["id"], "crop.2")
+                self.assertEqual(solo.structuredContent["gift_options"]["surplus_first"]["id"], "crop.1")
+                later_gift = await client.call_tool("record_neighbor_visit", {**role, "name": "Dawn",
+                    "visited_at": "2026-03-02T11:00:00Z", "gift": "Sample beans"})
+                self.assertFalse(later_gift.isError, later_gift.content)
+                stale = await client.call_tool("plan_neighbor_gift_from_journal", {**role, "slug": "sample-cove"})
+                self.assertFalse(stale.isError, stale.content)
+                self.assertNotIn("gift_options", stale.structuredContent)
+                beans = next(gift for gift in stale.structuredContent["recorded_choices"] if gift["id"] == "crop.2")
+                self.assertIn("recount", beans)
                 other = await client.call_tool("plan_neighbor_gift_round", {"uid": "43", "server": "two", "candidates": ["Cove"]})
                 self.assertFalse(other.isError, other.content)
                 self.assertIsNone(other.structuredContent["suggestions"][0]["last_reported_gift"])
