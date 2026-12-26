@@ -2266,6 +2266,8 @@
       const later = byId("later");
       const preview = byId("visit-preview");
       const rest = byId("rest");
+      const route = rest.parentElement;
+      const firstChoice = byId("first-choice");
       const outing = byId("outing-result");
       later.replaceChildren();
       preview.replaceChildren();
@@ -2347,7 +2349,11 @@
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
         rest.hidden = !count;
         preview.hidden = !count;
-        byId("rest-title").textContent = lead?.gift_matches?.length
+        const startsWithRecount = Boolean(lead?.gift_matches?.length);
+        // Keep the conditional sale beside its recount, ahead of unrelated goal controls.
+        if (startsWithRecount && firstChoice.nextElementSibling === route) firstChoice.before(route);
+        if (!startsWithRecount && route.nextElementSibling === firstChoice) firstChoice.after(route);
+        byId("rest-title").textContent = startsWithRecount
           ? "Check the sale and next steps" : "More in this plan (" + count + ")";
         if (movedFocus) {
           const next = count ? byId("rest-title") : primary.querySelector("h1");
