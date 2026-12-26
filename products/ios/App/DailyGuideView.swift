@@ -5,9 +5,7 @@ struct DailyTaskScreenshot {
     let lines: [String]
     let capturedAt: Date?
 
-    var evidence: String {
-        capturedAt.map { "Screenshot captured " + $0.ISO8601Format() + "." } ?? "Screenshot capture time unknown."
-    }
+    var observation: DailyGuide.Checklist.Observation { .screenshot(capturedAt: capturedAt) }
 
     func shows(_ entry: DailyGuide.Entry) -> Bool {
         lines.contains { line in
@@ -101,7 +99,7 @@ struct DailyGuideView: View {
                         }
                     }
                     TaskByNameButton(journal: journal, scope: scope, checklist: checklist,
-                                     evidence: screenshot?.evidence) { checklist = $0.checklist }
+                                     observation: screenshot?.observation) { checklist = $0.checklist }
                         .disabled(saving)
                 }
             }
@@ -112,7 +110,7 @@ struct DailyGuideView: View {
         List {
             if let screenshot {
                 Section {
-                    Text(screenshot.evidence).font(.footnote).foregroundStyle(.secondary)
+                    if let evidence = screenshot.observation.note { Text(evidence).font(.footnote).foregroundStyle(.secondary) }
                     Toggle("Show all guide tasks", isOn: $showAllTasks)
                 } footer: {
                     Text("Select only tasks you can confirm are still open. Matching text can appear on several boards or sets.")
@@ -248,12 +246,12 @@ struct DailyGuideView: View {
                     SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
                 }
             }
-            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, evidence: screenshot?.evidence)
+            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, observation: screenshot?.observation)
             if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
                 if let checklist {
                     Button(screenshot == nil ? "Add to saved checklist" : "Save confirmed tasks") {
                         let now = Date.now
-                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, evidence: screenshot?.evidence,
+                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, observation: screenshot?.observation,
                                                            confirmingOlderMatches: screenshot != nil, at: now)
                         if next == checklist {
                             openIDs.removeAll()
@@ -272,7 +270,7 @@ struct DailyGuideView: View {
                     .disabled(saving)
                     Text(screenshot == nil
                          ? "Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved."
-                         : "Adds new tasks and confirms older counters when the board, title and set match.")
+                         : "Adds new tasks. A newer dated screenshot can confirm a matching earlier counter.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if checklist == nil || screenshot == nil {
@@ -357,14 +355,14 @@ private struct TaskByNameButton: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
-    var evidence: String? = nil
+    var observation: DailyGuide.Checklist.Observation? = nil
     let updated: (PlayGoals) -> Void
     @State private var adding = false
 
     var body: some View {
         Button("Add by name") { adding = true }
             .sheet(isPresented: $adding) {
-                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, evidence: evidence, updated: updated)
+                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: observation, updated: updated)
             }
     }
 }
@@ -373,7 +371,7 @@ private struct TaskByNameForm: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
-    let evidence: String?
+    let observation: DailyGuide.Checklist.Observation?
     let updated: (PlayGoals) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var board = DailyGuide.Board.footprints
@@ -421,7 +419,7 @@ private struct TaskByNameForm: View {
                 let setNumber = Int(number)
                 if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
                 let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist,
-                                                    evidence: evidence)
+                                                    observation: observation)
                 let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
                 updated(plan)
                 dismiss()

@@ -51,7 +51,7 @@ enum PlayGoalTools {
         let plan = try await journal.read(scope)
         do {
             let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist,
-                                                evidence: DailyLookup.screenshotEvidence(screenshot))
+                                                observation: DailyLookup.screenshotObservation(screenshot))
             try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
             return "Added to this plan. Nothing changed in game.\n" + next.report
         } catch DailyGuide.Checklist.ReportError.duplicate {

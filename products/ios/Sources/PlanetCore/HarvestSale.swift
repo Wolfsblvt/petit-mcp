@@ -30,16 +30,24 @@ public struct SaleTravel: Equatable, Sendable {
 
 /// A market recommendation and the exact visit code associated with its suggested trip.
 public struct MarketAdvice: Equatable, Sendable {
+    /// Scheduling facts survive the report wrapper that keeps packing notes as text in the native views.
+    public struct TimedQuote: Equatable, Sendable {
+        public let headline: String
+        public let endsAt: Date
+    }
+
     public let text: String
     public let visitCode: String?
     public let backupVisitCode: String?
     public let harvest: HarvestBreakdown?
+    public let timedQuote: TimedQuote?
 
     init(_ text: String, visitCode: String? = nil, backupVisitCode: String? = nil) {
         self.text = text
         self.visitCode = visitCode
         self.backupVisitCode = backupVisitCode
         harvest = nil
+        timedQuote = nil
     }
 
     /// Packing and recount notices travel with the sale as one report. Keep both copy actions.
@@ -48,10 +56,12 @@ public struct MarketAdvice: Equatable, Sendable {
         visitCode = sale.visitCode
         backupVisitCode = sale.backupVisitCode
         harvest = nil
+        timedQuote = sale.timedQuote
     }
 
     init(_ breakdown: HarvestBreakdown, evidence: String) {
         harvest = breakdown
+        timedQuote = breakdown.total.map { _ in TimedQuote(headline: breakdown.headline, endsAt: breakdown.endsAt) }
         visitCode = breakdown.buyer
         backupVisitCode = breakdown.backupBuyer?.buyer
         text = breakdown.report(evidence: evidence)

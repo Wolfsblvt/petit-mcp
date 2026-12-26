@@ -1224,6 +1224,7 @@ private struct ApplePlanetChat: View {
                     Choose operations from this index to answer the latest request. Select across domains when needed.
                     For a saved recipe find its goal ID first. Only select a player-record change when the player asks to make it.
                     For gifts across the current roster or a Gifts for Neighbors task, select plan_neighbor_gift_round when listed. For clothing gifts, outfit suggestions or dyeing select get_neighbor_wardrobe_guide.
+                    For what to do before the game resets, select plan_before_reset. It can read the saved journal and market itself.
                     For a time-sensitive market or planet progress question, select refresh_market or refresh_planet_card when available so the answer can use a newly checked display.
                     \(catalogue.index)
                     """)

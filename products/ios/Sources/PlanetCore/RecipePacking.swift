@@ -48,12 +48,14 @@ public struct RecipePacking: Sendable {
     }
 
     public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, keep: [String: Int] = [:],
-                           at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
+                           at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
+                           confirmedBy stockDate: Date? = nil) -> MarketAdvice {
         guard covered else { return MarketAdvice(report) }
         if !unresolvedMarketItems.isEmpty {
             return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
-        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel)
+        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel,
+                                        confirmedBy: stockDate)
         return MarketAdvice(report: report + "\n\n" + surplus.text, including: surplus)
     }
 }
@@ -238,7 +240,8 @@ extension PlayGoals {
 
     /// Reserve one item per chosen visit and share the remaining stacks between the selected crafts.
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = [],
-                            preview: (recipe: SavedRecipe, crafts: Int)? = nil) -> RecipePacking {
+                            preview: (recipe: SavedRecipe, crafts: Int)? = nil,
+                            confirmedBy stockDate: Date? = nil) -> RecipePacking {
         var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
         for (id, crafts) in orders {
@@ -256,7 +259,7 @@ extension PlayGoals {
             }
             gifts.append(gift)
         }
-        return RecipePacking.pack(selected, gifts: gifts, in: self)
+        return RecipePacking.pack(selected, gifts: gifts, in: self, confirmedBy: stockDate)
     }
 }
 
@@ -279,7 +282,8 @@ extension RecipePacking {
     }
 
     fileprivate static func pack(_ orders: [(goalID: UUID?, recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
-                                 in plan: PlayGoals, cookingReserves: [String: Int]? = nil) -> Self {
+                                 in plan: PlayGoals, cookingReserves: [String: Int]? = nil,
+                                 confirmedBy stockDate: Date? = nil) -> Self {
         guard !orders.isEmpty || !gifts.isEmpty, orders.allSatisfy({ $0.crafts > 0 }) else {
             return .unavailable("Enter a positive number of crafts.")
         }
@@ -324,11 +328,12 @@ extension RecipePacking {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
         let available: [String: Int]
-        if let reserves = cookingReserves {
+        if cookingReserves != nil || stockDate != nil {
+            let reserves = cookingReserves ?? [:]
             let labels = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
             available = counts.filter { id, row in
                 let name = labels[id]?.first { $0.name != id }?.name
-                return !plan.needsRecount(row, ingredientID: id, ingredientName: name)
+                return row.observedAt <= (stockDate ?? .distantFuture) && !plan.needsRecount(row, ingredientID: id, ingredientName: name)
             }.mapValues(\.quantity)
                 .reduce(into: [:]) { $0[$1.key] = max(0, $1.value - (reserves[$1.key] ?? 0)) }
         } else {
@@ -408,7 +413,7 @@ extension RecipePacking {
         var alternatives: [SmallerBatch] = []
         var smallerPreview: Int?
         let targets = needed.compactMap { $0 }
-        if cookingReserves == nil, !covered, groups.count > 1, targets.count == requirements.count,
+        if cookingReserves == nil, stockDate == nil, !covered, groups.count > 1, targets.count == requirements.count,
            orders.contains(where: { $0.crafts > 1 }) {
             let current = counts.filter { !plan.needsRecount($0.value, ingredientID: $0.key) }.mapValues(\.quantity)
             // Each gift occupies one slot before the recipes. Vary only the chosen recipe’s slots.

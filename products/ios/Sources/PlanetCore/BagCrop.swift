@@ -96,7 +96,8 @@ extension PlayGoals {
                               reserveVisit: Bool = true, availableMinutes: Int? = nil,
                               skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
                               reserveGoalIDs: Set<UUID> = [],
-                              at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
+                              at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
+                              confirmedBy stockDate: Date? = nil) -> MarketAdvice {
         let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID,
                            reserveGoalIDs: reserveGoalIDs)
         let open = openPackingGoals
@@ -108,10 +109,11 @@ extension PlayGoals {
         let gifts = reserveVisit ? visit.giftGoals : extra.filter { $0.giftVisit != nil }.map(\.id)
         let advice: MarketAdvice
         if !orders.isEmpty || !gifts.isEmpty {
-            let packing = packRecipes(orders, giftGoals: gifts)
-            advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel)
+            let packing = packRecipes(orders, giftGoals: gifts, confirmedBy: stockDate)
+            advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel,
+                                       confirmedBy: stockDate)
         } else {
-            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel)
+            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel, confirmedBy: stockDate)
         }
         var notes: [String] = []
         if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID) { notes.append(notice) }
@@ -145,7 +147,8 @@ extension PlayGoals {
     }
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: [String: Int]] = [:],
-                      at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
+                      at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init(),
+                      confirmedBy stockDate: Date? = nil) -> MarketAdvice {
         let bag = cropBag
         guard !bag.isEmpty else { return MarketAdvice(bagReport) }
         let ids = Set(bag.map(\.itemID))
@@ -161,9 +164,15 @@ extension PlayGoals {
             let minimum = keep[crop.itemID] ?? 0
             let reserve = min(crop.quantity, max(minimum, allocated))
             let surplus = crop.quantity - reserve
+            let recount = surplus > 0 && needsRecount(crop)
+            if let stockDate, surplus > 0, recount || stockDate < crop.observedAt {
+                let reason = recount ? "a later recipe or gift may have used this stack" : "the count is newer than the comparison"
+                lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · \(crop.observedAt.ISO8601Format()) · recheck because \(reason).")
+                continue
+            }
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
-                if needsRecount(crop) { recheck.append(crop.label) }
+                if recount { recheck.append(crop.label) }
             }
             lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")
             var reasons = Self.packingReasons(uses)

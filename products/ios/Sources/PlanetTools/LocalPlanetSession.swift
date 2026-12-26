@@ -944,12 +944,17 @@ public struct LocalPlanetSession: Sendable {
             }
             // Read a single display for the whole answer, including its validity and next boundary.
             let marketContext = scope.role != nil && !samplePrices ? "Saved Starmigo display on this device. The display has no planet ID.\n" : ""
+            let resetPlan = if request.name == BeforeResetLookup.tool.name, scope.role != nil,
+                               request.arguments?["use_saved_plan"] != .bool(false) {
+                try await goals.read(scope)
+            } else { nil as PlayGoals? }
             let currentShop: HomeShopReading?
             var shopUnavailable = false
             if let shopJournal {
                 let needsShop = shopTools.contains { $0.name == request.name }
                     || request.name == ReadingReport.returning.name
-                    || (request.name == BeforeResetLookup.tool.name && request.arguments?["harvest"] != nil)
+                    || (request.name == BeforeResetLookup.tool.name &&
+                        (request.arguments?["harvest"] != nil || resetPlan?.cropBag.isEmpty == false))
                     || ["check_price_watches", "change_price_watch", CropBagTools.sale.name].contains(request.name)
                     || request.name == "get_reading_coverage"
                     || (scope == .personal && request.name == planTool.name)
@@ -967,8 +972,11 @@ public struct LocalPlanetSession: Sendable {
             // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
             let priceTime = sampleDate ?? Date.now
             if request.name == BeforeResetLookup.tool.name {
-                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, shop: homeShop, at: priceTime)
-                let prefix = samplePrices ? "Sample visit at the time of its saved display.\n" : ""
+                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, shop: homeShop,
+                                                            playerPlan: resetPlan, at: priceTime)
+                let prefix = if samplePrices { "Sample visit at the time of its saved display.\n" }
+                    else if shopUnavailable { "The saved Starmigo display could not be read. Open Home crop bids to check it.\n" }
+                    else { "" }
                 let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : report.quoteEnd)
                 return .init(content: [.text(text: prefix + report.text, annotations: nil, _meta: metadata)])
             }

@@ -55,6 +55,18 @@ enum CropBagTools {
         return SaleTravel(homeOnly: home, skipped: skipped)
     }
 
+    static let keepSchema: Value = ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
+
+    static func quantitiesToKeep(_ value: Value?) throws -> [String: Int] {
+        guard case .object(let values) = value ?? .object([:]) else {
+            throw MCPError.invalidParams("Use keep quantities by exact market ID.")
+        }
+        return try values.mapValues { value in
+            guard case .int(let count) = value, count >= 0 else { throw MCPError.invalidParams("Use nonnegative whole quantities.") }
+            return count
+        }
+    }
+
     static let list = Tool(name: "get_crop_bag", title: "What’s in my backpack?",
         description: "Read this planet’s dated backpack counts, including crop market grades, catalogue ingredients and gifts, and personally named items. Personal labels do not establish crafting or sale eligibility. Ask for a new count when a recipe or gift may have used a stack.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
@@ -71,7 +83,7 @@ enum CropBagTools {
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
             "first_goal_id": LocalPlanetSession.firstGoalSchema,
             "visit_estimates": LocalPlanetSession.visitEstimatesSchema,
-            "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
+            "keep": keepSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let change = Tool(name: "change_crop_bag", title: "Record crop counts or forget a count",
@@ -93,18 +105,13 @@ enum CropBagTools {
             guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
             return try await journal.read(scope).backpackReport
         case sale.name:
-            var keep: [String: Int] = [:]
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
                                                     "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
                                                     "home_only", "skip_buyer_codes"]),
-                  case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
-                  case .object(let values) = arguments["keep"] ?? .object([:]) else {
+                  case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
             }
-            for (id, value) in values {
-                guard case .int(let count) = value, count >= 0 else { throw MCPError.invalidParams("Use nonnegative whole quantities.") }
-                keep[id] = count
-            }
+            let keep = try quantitiesToKeep(arguments["keep"])
             let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])

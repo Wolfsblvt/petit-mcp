@@ -1,0 +1,164 @@
+import Foundation
+@testable import PlanetCore
+import PlanetTools
+import XCTest
+
+private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
+    static let tasks = #"""
+    {"sections":[{"id":"footprints","rows":[
+      {"set":1,"task":{"eng":"Water orchard"},"goal":{"eng":"Water a tree"},"reward":[{"name":{"eng":"Snowspring Archiboo"},"qty":2}]},
+      {"set":2,"task":{"eng":"Collect fruit"},"goal":{"eng":"Collect an orchard fruit"},"reward":[{"name":{"eng":"Snowspring Archiboo"},"qty":99}]},
+      {"set":3,"task":{"eng":"Carry seeds"},"goal":{"eng":"Carry seeds home"},"reward":[{"name":{"eng":"Snowspring Archiboo"},"qty":5}]}
+    ]}]}
+    """#
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let body: String
+        let url = request.url
+        guard let url, url.host == "api.miracleparade.com", !request.httpShouldHandleCookies,
+              request.httpBody == nil, url.query == "langs=eng" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        switch url.path {
+        case "/v1/datasets/daily-tasks": body = Self.tasks
+        case "/v1/datasets/calendar":
+            body = #"""
+            {"seasons":[],"market":[{"start":"2026-12-26T06:00:00","end":"2026-12-27T05:59:59","groups":[{"crops":[{"eng":"Sunbean"}]}]}]}
+            """#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class BeforeResetJournalTests: XCTestCase {
+    private let role = PlanetReading.Role(uid: "7", server: "fixture")
+
+    func testNativeBeforeResetUsesScopedJournalAndPreservesSavedBidDeadline() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let older = try XCTUnwrap(PlanetReading.instant("2026-12-26T04:50:00Z"))
+        let giftAt = try XCTUnwrap(PlanetReading.instant("2026-12-26T06:00:00Z"))
+        var board = CropBoard(observedAt: now, rowsSeen: 2, offers: [
+            .init(itemID: "8", code: "SampleBuyer", unitPrice: 9, name: "Sunbean"),
+            .init(itemID: "9", code: "SampleBuyer", unitPrice: 10, name: "Pear")
+        ])
+        board.endsAt = now.addingTimeInterval(300)
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
+                                   bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 5)], board: board)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let guide = try JSONDecoder().decode(DailyGuide.self, from: Data(ResetJournalCatalogue.tasks.utf8))
+        let list = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water orchard").map(\.id), at: now)
+        _ = try await journal.saveChecklist(list, replacing: nil, in: scope)
+        _ = try await journal.recordCrops([("8", "Sunbean", 5), ("9", "Pear", 4)], in: scope, now: older)
+        try await journal.recordGift(.init(name: "Garden Friend", gift: "Pear", timing: .instant(giftAt)), in: scope)
+        var cook = PlayGoal(title: "Keep enough for the soup")
+        cook.recipe = try JSONDecoder().decode(SavedRecipe.self, from: Data(#"""
+        {"slug":"sample-soup","title":"Sample soup","ingredients":["2 Sunbean"],"hasIngredientSlots":true,"savedAt":0,
+         "marketIDs":{"crop.8":"8"},"requirements":[{"label":"Sunbean","quantity":2,"choices":[{"id":"crop.8","name":"Sunbean"}],"partial":false}]}
+        """#.utf8))
+        _ = try await journal.save(cook, in: scope)
+        var craft = PlayGoal(title: "Make a lantern")
+        craft.recipe = try JSONDecoder().decode(SavedRecipe.self, from: Data(#"""
+        {"slug":"sample-lantern","title":"Sample lantern","ingredients":["1 Metal"],"hasIngredientSlots":true,"savedAt":0,
+         "requirements":[{"label":"Metal","quantity":1,"choices":[{"id":"material.1","name":"Metal"}],"partial":false}]}
+        """#.utf8))
+        _ = try await journal.save(craft, in: scope)
+
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+                                                      gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let screenshotSave = try await tools.perform("save_daily_tasks", argumentsJSON: #"""
+        {"open":[{"board":"footprints","title":"Collect fruit","set":2}],"screenshot":{"captured_at":"2026-12-26T04:50:00Z"}}
+        """#)
+        XCTAssertTrue(screenshotSave.contains("New counters added: 1"), screenshotSave)
+        _ = try await tools.perform("save_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Carry seeds","set":3}],"screenshot":{}}"#)
+        let report = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},"minutes":12,
+         "snow":{"snow_on_ground":true,"built_this_game_day":1,"snowmen_placed":7}}
+        """#)
+        let bid = try XCTUnwrap(report.range(of: "Recheck the displayed bid. Check buyer SampleBuyer"), report)
+        let footprint = try XCTUnwrap(report.range(of: "Do a confirmed open Snowfall Footprint"), report)
+        XCTAssertLessThan(bid.lowerBound, footprint.lowerBound)
+        XCTAssertTrue(report.contains("Before 2026-12-26 23:55:00 -05:00"), report)
+        XCTAssertTrue(report.contains("Total: 27 Dough"), report)
+        XCTAssertTrue(report.contains("Sunbean [8] · 5 counted · keep 2 · 3 available"), report)
+        XCTAssertTrue(report.contains("Pear [9] · 4 counted") && report.contains("a later recipe or gift may have used this stack"), report)
+        XCTAssertTrue(report.contains("Unchecked Footprints list 2 Archiboos"), report)
+        XCTAssertTrue(report.contains("Recheck Footprints from another game day or screenshots with an unknown capture time"), report)
+        XCTAssertFalse(report.contains("99 Archiboos"), report)
+        XCTAssertTrue(report.contains("Current rotation · Sunbean"), report)
+        let kept = try await tools.perform("plan_before_reset", argumentsJSON:
+            #"{"clock":{"game_server":"europe"},"keep":{"8":4}}"#)
+        XCTAssertTrue(kept.contains("keep 4 · 1 available"), kept)
+        XCTAssertTrue(kept.contains("Total: 9 Dough"), kept)
+        let override = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe"},"use_saved_plan":false,"harvest":[{"crop":"8","quantity":2}]}
+        """#)
+        XCTAssertTrue(override.contains("Total: 18 Dough"), override)
+        XCTAssertFalse(override.contains("Saved Footprints"), override)
+        XCTAssertFalse(override.contains("Player-reported counts"), override)
+        await local.close()
+
+        let atExpiry = try XCTUnwrap(board.endsAt)
+        let homeAfterBid = HomeShopReading(observedAt: atExpiry, endsAt: shop.endsAt, bids: shop.bids, board: board)
+        let expired = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: homeAfterBid,
+                                                        gradeReader: reader, samplePrices: true)
+        let expiredTools = try await expired.catalogue()
+        let repriced = try await expiredTools.perform("plan_before_reset", argumentsJSON: #"{"clock":{"game_server":"europe"}}"#)
+        XCTAssertTrue(repriced.contains("Total: 15 Dough"), repriced)
+        XCTAssertFalse(repriced.contains("SampleBuyer"), repriced)
+        await expired.close()
+
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.cropBag.map(\.quantity).sorted(), [4, 5])
+        XCTAssertEqual(current.checklist?.completed.count, 0)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "8", server: role.server))
+        let openOther = try await LocalPlanetSession.open(in: other, readings: [], goals: journal, homeShop: shop,
+                                                          gradeReader: reader, samplePrices: true)
+        let otherTools = try await openOther.catalogue()
+        let foreign = try await otherTools.perform("plan_before_reset", argumentsJSON: #"{"clock":{"game_server":"europe"}}"#)
+        XCTAssertFalse(foreign.contains("Water orchard"), foreign)
+        XCTAssertFalse(foreign.contains("SampleBuyer"), foreign)
+        await openOther.close()
+    }
+
+    func testSavedFootprintsKeepCaptureDatesAcrossReopenAndCheckmarks() throws {
+        let guide = try JSONDecoder().decode(DailyGuide.self, from: Data(ResetJournalCatalogue.tasks.utf8))
+        let start = try XCTUnwrap(PlanetReading.instant("2026-12-26T05:00:00Z"))
+        let now = start.addingTimeInterval(2700)
+        let old = start.addingTimeInterval(-60)
+        let id = try XCTUnwrap(guide.search("Water orchard").first?.id)
+        let legacy = DailyGuide.Checklist(guide: guide, openIDs: [id], evidence: "Screenshot captured \(old.ISO8601Format()).", at: now)
+        XCTAssertTrue(legacy.footprints(since: start, through: now).open.isEmpty)
+        let earlier = DailyGuide.Checklist(guide: guide, openIDs: [id], observation: .screenshot(capturedAt: old), at: now)
+        let reopened = try JSONDecoder().decode(DailyGuide.Checklist.self, from: JSONEncoder().encode(earlier))
+        XCTAssertTrue(reopened.footprints(since: start, through: now).needsRecheck)
+        let explicitlyOpen = reopened.changing(id, done: false, at: now)
+        XCTAssertEqual(explicitlyOpen.footprints(since: start, through: now).open.flatMap(\.tasks).count, 1)
+        XCTAssertEqual(explicitlyOpen.changing(id, done: false, at: now.addingTimeInterval(30)), explicitlyOpen)
+        let unknown = reopened.addingMissing(from: guide, openIDs: [id], observation: .screenshot(capturedAt: nil),
+                                            confirmingOlderMatches: true, at: now)
+        XCTAssertEqual(unknown, reopened)
+        let recent = reopened.addingMissing(from: guide, openIDs: [id], observation: .screenshot(capturedAt: now.addingTimeInterval(-120)),
+                                           confirmingOlderMatches: true, at: now)
+        XCTAssertEqual(recent.footprints(since: start, through: now).open.flatMap(\.tasks).count, 1)
+        let finished = recent.changing(id, done: true, at: now)
+        XCTAssertTrue(finished.footprints(since: start, through: now).open.isEmpty)
+        XCTAssertFalse(finished.footprints(since: start, through: now).needsRecheck)
+    }
+}

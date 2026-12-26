@@ -24,13 +24,14 @@ enum BeforeResetLookup {
     ]
 
     static let tool = Tool(name: "plan_before_reset", title: "What should I do before reset?",
-        description: "Order actually reported Snowfall tasks, snowman builds and a sale by deadline. Supply the selected game server or a reported reset time with an offset. Give timestamps from confirmed screenshots, finished tasks only when checked, and quantities available to sell. Prices are compared only from the device’s saved market display.",
-        inputSchema: ["type": "object", "additionalProperties": false, "required": ["clock"], "properties": [
+        description: "Order confirmed Footprints, potential snowman builds and a sale by deadline. On a selected planet, use its saved Footprints and bag unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. Supply the game server or a reported reset time with an offset. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(clockFields)],
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
             "snow": ["type": "object", "additionalProperties": false, "properties": .object(snowFields)],
             "checklist": ["type": "object", "additionalProperties": false, "required": ["tasks"], "properties": .object(checklistFields)],
             "harvest": CropBagTools.harvestSchema, "home_only": CropBagTools.homeOnly,
+            "keep": CropBagTools.keepSchema, "use_saved_plan": ["type": "boolean"],
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     struct Reply {
@@ -38,11 +39,18 @@ enum BeforeResetLookup {
         let quoteEnd: Date?
     }
 
-    static func run(_ args: [String: Value], reader: CatalogueReader, shop: HomeShopReading?, at now: Date) async throws -> Reply {
-        guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only"].contains($0) }),
-              case .object(let clock) = args["clock"],
+    static func run(_ args: [String: Value], reader: CatalogueReader, shop: HomeShopReading?, playerPlan: PlayGoals? = nil,
+                    at now: Date) async throws -> Reply {
+        guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
+              case .object(let clock) = args["clock"] ?? .object([:]),
+              case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true),
               clock.keys.allSatisfy({ clockFields[$0] != nil }) else {
-            throw MCPError.invalidParams("Supply the game clock and only the reports you want to use.")
+            throw MCPError.invalidParams("Choose the game clock, saved plan and reports you want to use.")
+        }
+        let saved = useSaved ? playerPlan : nil
+        let keep = try CropBagTools.quantitiesToKeep(args["keep"])
+        if !keep.isEmpty && (saved == nil || args["harvest"] != nil) {
+            throw MCPError.invalidParams("Use keep for the selected planet’s saved bag, or report only quantities already available to sell.")
         }
         let server: BeforeResetGuide.Server?
         if let value = clock["game_server"] {
@@ -58,7 +66,7 @@ enum BeforeResetLookup {
             }
             local = zone
         } else { local = .current }
-        let minutes = try LocalPlanetSession.visitMinutes(args["minutes"])
+        let minutes = try LocalPlanetSession.visitMinutes(args["minutes"]) ?? saved?.minutes
         let reportedReset = try time(clock["next_reset_at"], label: "next reset")
         let plan = BeforeResetGuide(now: now, server: server, localZone: local, reportedReset: reportedReset)
         var gameDate = plan.gameDate
@@ -100,31 +108,20 @@ enum BeforeResetLookup {
             let result = try await footprints(value, plan: plan, reader: reader)
             details += result.details
             if let action = result.action { actions.append(action) }
+        } else if let checklist = saved?.checklist {
+            let result = savedFootprints(checklist, plan: plan)
+            details += result.details
+            if let action = result.action { actions.append(action) }
         }
         var quoteEnd: Date?
-        let requestedTravel = try CropBagTools.travel(args)
-        if let value = args["harvest"] {
-            let harvest = try CropBagTools.harvestStacks(value)
-            if let shop {
-                var travel = requestedTravel
-                // A bid with an undated board cannot compete on an exact deadline. Keep a usable home quote.
-                let awayCurrent = shop.board.map { board in
-                    board.observedAt <= now && board.endsAt.map { now < $0 } == true
-                } ?? false
-                if !travel.homeOnly && !awayCurrent {
-                    travel.homeOnly = true
-                    details.append("The saved crop board has no current confirmed expiry. Check a fresh board for away bids.")
-                }
-                let advice = shop.harvestAdvice(harvest, at: now, travel: travel)
-                details += ["Saved device Starmigo display · the display has no planet ID.", advice.text]
-                if let breakdown = advice.harvest, breakdown.total != nil {
-                    quoteEnd = breakdown.endsAt
-                    actions.append(.init("Recheck the displayed bid. " + breakdown.headline, by: quoteEnd))
-                } else {
-                    actions.append(.init("Check the missing or expired prices before choosing a sale.", by: nil))
-                }
+        if args["harvest"] != nil || saved?.cropBag.isEmpty == false || !keep.isEmpty {
+            let sale = try saleAdvice(args, shop: shop, saved: saved, keep: keep, at: now)
+            details += sale.details
+            if let quote = sale.quote {
+                quoteEnd = quote.endsAt
+                actions.append(.init("Recheck the displayed bid. " + quote.headline, by: quote.endsAt))
             } else {
-                actions.append(.init("Read a current Starmigo display before pricing those crops.", by: nil))
+                actions.append(.init("Check the saved counts, required reserves or current bids before choosing a sale.", by: nil))
             }
         }
         details += try await cropWindows
@@ -134,6 +131,67 @@ enum BeforeResetLookup {
         details += [BeforeResetGuide.resetSource,
                     "Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations."]
         return .init(text: (plan.ordered(actions, minutes: minutes) + details).joined(separator: "\n\n"), quoteEnd: quoteEnd)
+    }
+
+    private static func saleAdvice(_ args: [String: Value], shop: HomeShopReading?, saved: PlayGoals?, keep: [String: Int],
+                                   at now: Date) throws -> (details: [String], quote: MarketAdvice.TimedQuote?) {
+        var details: [String] = []
+        var travel = try CropBagTools.travel(args)
+        if let shop {
+            details.append("Saved device Starmigo display · the display has no planet ID.")
+            // A board with no current deadline cannot compete with the valid home quote.
+            let awayCurrent = shop.board.map { board in
+                board.observedAt <= now && board.endsAt.map { now < $0 } == true
+            } ?? false
+            if !travel.homeOnly && !awayCurrent {
+                travel.homeOnly = true
+                details.append("The saved crop board has no current confirmed expiry. Check a fresh board for away bids.")
+            }
+        }
+        if let value = args["harvest"] {
+            let harvest = try CropBagTools.harvestStacks(value)
+            guard let shop else { return (["Read a current Starmigo display before pricing those crops."], nil) }
+            let advice = shop.harvestAdvice(harvest, at: now, travel: travel)
+            return (details + [advice.text], advice.timedQuote)
+        }
+        guard let saved else { return (details, nil) }
+        let marketIDs = Set(saved.cropBag.map(\.itemID))
+        let competingGoals = saved.openPackingGoals.filter { goal in
+            // An unknown recipe can still use crops. An exact unrelated requirement cannot spend this bag.
+            guard !goal.packingItems.isEmpty else { return true }
+            return goal.packingItems.contains { item in
+                if let marketID = goal.marketIDs?[item.id] { return marketIDs.contains(marketID) }
+                return item.id.hasPrefix("crop.") || item.id.hasPrefix("forage.")
+            }
+        }
+        let advice = saved.bagSaleAdvice(using: shop, keep: keep, reserveVisit: false,
+                                        reserveGoalIDs: Set(competingGoals.map(\.id)), at: now, travel: travel, confirmedBy: now)
+        return (details + [advice.text], advice.timedQuote)
+    }
+
+    private static func savedFootprints(_ checklist: DailyGuide.Checklist, plan: BeforeResetGuide)
+        -> (details: [String], action: BeforeResetGuide.Action?) {
+        guard Snowfall.start <= plan.now && plan.now < Snowfall.end else {
+            return (["The Season of Snowfall is outside its published window."], nil)
+        }
+        let tasks = checklist.footprints(since: plan.gameDayStart, through: plan.now)
+        let end = min(plan.reset ?? Snowfall.end, Snowfall.end)
+        var details = ["Saved Footprints · checklist first saved \(checklist.savedAt.ISO8601Format()).",
+                       Snowfall.notice.absoluteString, DailyGuide.source.absoluteString]
+        if let offlineNotice = checklist.offlineNotice { details.append(offlineNotice) }
+        if tasks.needsRecheck {
+            details.append("Recheck Footprints from another game day or screenshots with an unknown capture time.")
+        }
+        if let eligible = Snowfall.Footprints(tasks.open, savedAt: checklist.savedAt) {
+            details += [eligible.summary, eligible.details]
+            return (details, .init("Do a confirmed open Snowfall Footprint for its listed Archiboo reward.", by: end))
+        }
+        if !tasks.open.isEmpty || tasks.needsRecheck {
+            details += tasks.open.flatMap(\.tasks).map { "Confirmed open · \($0.label) · \($0.action)" }
+            return (details, .init("Check the saved Footprints and their rewards in game.", by: end))
+        }
+        details.append("No saved Footprint was confirmed open for this game day.")
+        return (details, nil)
     }
 
     private static func time(_ value: Value?, label: String) throws -> Date? {
