@@ -74,10 +74,9 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
         item = row["item_id"]
         if requested is not None and item not in requested:
             continue
-        gifted_at = reports.after_count(item, None, row["observed_at"]) if reports and row["quantity"] else None
-        if gifted_at:
-            row = {**row, "recount": {"gifted_at": gifted_at,
-                                      "action": "A gift after this count may have used this item. Check what is left."}}
+        gift = reports.after_count(item, None, row["observed_at"]) if reports and row["quantity"] else None
+        if gift:
+            row = {**row, "recount": {**gift, "action": "A reported gift may have used this counted item. Check what is left."}}
         counts.append(row)
     result = {"source": "player-recorded counts", "role": {"uid": uid, "server": server}, "counts": counts,
               "coverage": "Counts reflect the last observation of each stack. An unrecorded stack has unknown quantity."}
@@ -114,8 +113,8 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
                 continue
             if gifted := reports.after_count(item, row.get("name"), row["observed_at"]):
                 label = f"{row['name']} [{item}]" if row.get("name") else item
-                checks.append({"item_id": item, "gifted_at": gifted, "counted_at": row["observed_at"],
-                               "action": f"Recount {label} before cooking. A later gift may have used this stack."})
+                checks.append({"item_id": item, **gifted, "counted_at": row["observed_at"],
+                               "action": f"Recount {label} before cooking. A reported gift may have used this stack."})
         if checks:
             comparison["recount_before_cooking"] = checks
     has_temporary_count = any(row.get("source") == "this_check" for row in selected)

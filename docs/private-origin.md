@@ -36,7 +36,7 @@ Ask “Compare these possible gifts for Heyu” and name the items. The assistan
 
 ### Plan today's Neighbor round
 
-Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts a dated visit with a named gift as a reported gift. A chat or visit without a recorded gift still leaves that Neighbor on the gift round. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
+Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts gifts recorded at or after that start. If you say “I gave Heyu a cherry yesterday,” it can save the local date and time zone with the gift. When that date overlaps the start of the round, check the gift in game before packing for that Neighbor. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
 
 When your play plan offers **Plan gift round**, it uses the start you already chose or local midnight. Choose **Check gifts for this round** to compare the remaining stops with your recorded bag. If a screenshot shows the task title but its completion mark is unclear, the play plan points you back to that counter for confirmation.
 

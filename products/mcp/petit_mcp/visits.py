@@ -1,35 +1,95 @@
 """Use dated, player-reported visits to plan a round of Neighbor visits."""
 
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from .collection import Name, Note
-from .ingredients import PlanetUid, Region
+from .ingredients import BagSource, PlanetRole, PlanetUid, Region, check_observation_time
 from .progress import count
 
 Candidates = Annotated[list[Name], Field(max_length=100)]
 
 
+class DayGift(PlanetRole):
+    """An actual gift whose local date is known but whose time is not."""
+
+    name: Name
+    gift: Name
+    gifted_on: date
+    time_zone: Name
+    source: BagSource = "player_report"
+    note: Note = ""
+
+    @model_validator(mode="after")
+    def valid_day(self):
+        start, end = self.bounds()
+        if start >= end:
+            raise ValueError("The local date does not exist in this time zone.")
+        check_observation_time(start)
+        return self
+
+    def bounds(self) -> tuple[datetime, datetime]:
+        """Return the earliest possible instant and the exclusive end of the reported day."""
+        try:
+            zone = ZoneInfo(self.time_zone)
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            raise ValueError("Use an IANA time zone such as Europe/Berlin or UTC.") from error
+        try:
+            start = datetime.combine(self.gifted_on, time.min, zone).astimezone(UTC)
+            end = datetime.combine(self.gifted_on + timedelta(days=1), time.min, zone).astimezone(UTC)
+        except (ValueError, OverflowError) as error:
+            raise ValueError("Give a valid local gift date.") from error
+        return start, end
+
+    def evidence(self) -> dict:
+        return {"gifted_on": self.gifted_on.isoformat(), "time_zone": self.time_zone, "precision": "day"}
+
+    def values(self) -> tuple:
+        return (self.uid, self.server, self.name.casefold(), self.gifted_on.isoformat(), self.time_zone,
+                self.name, self.gift, self.source, self.note)
+
+
 class GiftReports:
     """Compare bag counts to gift reports without assuming an exact grade or quantity was given."""
 
-    def __init__(self, times: dict[str, datetime]):
+    def __init__(self, times: dict[str, datetime], days: Iterable[DayGift] = ()):
         self.latest: dict[str, datetime] = {}
         for label, at in times.items():
             key = label.strip().casefold()
             if key not in self.latest or at > self.latest[key]:
                 self.latest[key] = at
+        self.days: dict[str, list[DayGift]] = {}
+        for report in days:
+            self.days.setdefault(report.gift.strip().casefold(), []).append(report)
 
-    def after_count(self, item_id: str, name: str | None, counted_at: str, *, aliases: Iterable[str] = ()) -> str | None:
-        """Use the latest gift matching the exact ID or an available name of that item."""
+    @classmethod
+    def for_times(cls, times: "GiftTimes") -> "GiftReports":
+        return times if isinstance(times, cls) else cls(times)
+
+    def after_count(self, item_id: str, name: str | None, counted_at: str, *, aliases: Iterable[str] = ()) -> dict | None:
+        """Find evidence that a gift may have used this counted item."""
         keys = {item_id.casefold(), (name or "").strip().casefold(), *(alias.strip().casefold() for alias in aliases)}
+        counted = datetime.fromisoformat(counted_at)
         gifted = max((self.latest[key] for key in keys if key in self.latest), default=None)
-        if gifted and gifted > datetime.fromisoformat(counted_at):
-            return gifted.isoformat()
+        if gifted and gifted > counted:
+            return {"gifted_at": gifted.isoformat()}
+        applicable = []
+        for key in keys:
+            for report in self.days.get(key, ()):
+                start, end = report.bounds()
+                if end > counted:
+                    applicable.append((start, end, report))
+        if applicable:
+            start, _, report = max(applicable, key=lambda row: row[:2])
+            return {**report.evidence(), "order_uncertain": start <= counted}
         return None
+
+
+GiftTimes = GiftReports | dict[str, datetime]
 
 
 class Visit(BaseModel):
@@ -45,6 +105,58 @@ class Visit(BaseModel):
     def values(self) -> tuple:
         return (self.uid, self.server, self.name.casefold(), self.visited_at.astimezone(UTC).isoformat(timespec="microseconds"),
                 self.name, self.gift, self.note)
+
+
+def reported_visit(uid: PlanetUid, server: Region, name: Name, visited_at: datetime | None, gift: Name | None,
+                   note: Note, *, gifted_on: date | None, time_zone: Name | None, gift_source: BagSource) -> Visit | DayGift:
+    """Validate the player report without inventing a time for a date-only gift."""
+    if gifted_on is not None:
+        if visited_at is not None or time_zone is None or gift is None:
+            raise ValueError("Give the actual gift, its local date and time zone for a day-only report.")
+        return DayGift(uid=uid, server=server, name=name, gift=gift, gifted_on=gifted_on,
+                       time_zone=time_zone, source=gift_source, note=note)
+    if visited_at is None or time_zone is not None:
+        raise ValueError("Give visited_at with a timezone offset, or use gifted_on and time_zone for a date-only gift.")
+    return Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note)
+
+
+def latest_gifts(exact: dict[str, dict], days: list[DayGift]) -> dict[str, dict]:
+    """Keep every possible last gift when the recorded times overlap."""
+    history = exact.copy()
+    by_name: dict[str, list[DayGift]] = {}
+    for report in days:
+        by_name.setdefault(report.name.casefold(), []).append(report)
+    for name_key, reports in by_name.items():
+        dated = [(report, *report.bounds()) for report in reports]
+        at = datetime.fromisoformat(exact[name_key]["visited_at"]) if name_key in exact else None
+        latest_start = max(start for _, start, _ in dated)
+        if at is not None:
+            latest_start = max(latest_start, at)
+        choices = [exact[name_key]] if at == latest_start else []
+        choices.extend({"name": report.name, "gift": report.gift, **report.evidence(), "source": report.source}
+                       for report, _, end in dated if end > latest_start)
+        history[name_key] = choices[0] if len(choices) == 1 else {"possible_gifts": choices, "order_uncertain": True}
+    return history
+
+
+GiftCutoffs = dict[str, str | dict]
+
+
+def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime) -> GiftCutoffs:
+    """Distinguish a definite gift after the cutoff from one on a day that straddles it."""
+    result = exact.copy()
+    for report in days:
+        key = report.name.casefold()
+        if key in exact:
+            continue
+        start, end = report.bounds()
+        if end <= since:
+            continue
+        uncertain = start < since
+        previous = result.get(key)
+        if previous is None or (not uncertain and previous.get("cutoff_uncertain")):
+            result[key] = {**report.evidence(), "gift_day_start": start.isoformat(), "cutoff_uncertain": uncertain}
+    return result
 
 
 def roster_names(roster: dict) -> tuple[dict[str, str], int]:
@@ -99,7 +211,7 @@ def compare_rosters(earlier: dict, latest: dict) -> dict:
 
 def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None,
          limit: int | None, *, keep_order: bool = False, lowest_favor_first: bool = False,
-         gifted_since: datetime | None = None, gift_reports: dict[str, str] | None = None) -> dict:
+         gifted_since: datetime | None = None, gift_reports: GiftCutoffs | None = None) -> dict:
     """Choose visit order before applying the stop limit or allocating gifts."""
     if lowest_favor_first and keep_order:
         raise ValueError("Choose either lowest_favor_first or keep_order for this round.")
@@ -127,8 +239,13 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
         row = {"name": name, "last_reported_visit": last}
         if key in levels:
             row["favor_level"] = levels[key]
-        if gift_time := gift_reports.get(key):
-            already_gifted.append({"name": name, "last_reported_gift_at": gift_time})
+        gift_time = gift_reports.get(key)
+        if isinstance(gift_time, dict) and gift_time.get("cutoff_uncertain"):
+            row["gift_timing_uncertain"] = gift_time
+            gift_time = None
+        if gift_time:
+            evidence = gift_time if isinstance(gift_time, dict) else {"last_reported_gift_at": gift_time}
+            already_gifted.append({"name": name, **evidence})
         elif last and since is not None and datetime.fromisoformat(last["visited_at"]) >= since:
             already_visited.append(row)
         else:
@@ -163,7 +280,7 @@ def round_names(itinerary: dict, birthdays: dict | None) -> tuple[list[str], lis
 
 def include(suggestions: list[dict], latest: list[dict], roster: dict, since: datetime | None,
             birthdays: dict | None, *, lowest_favor_first: bool = False, gifted_since: datetime | None = None,
-            gift_reports: dict[str, str] | None = None) -> dict | None:
+            gift_reports: GiftCutoffs | None = None) -> dict | None:
     """Keep the one-stop default. A dated round shows names without private visit notes."""
     start = since or gifted_since
     itinerary = plan(latest, roster, None, since, None if start else 1, lowest_favor_first=lowest_favor_first,
@@ -174,10 +291,13 @@ def include(suggestions: list[dict], latest: list[dict], roster: dict, since: da
         return None
     remaining, birthday_names = round_names(itinerary, birthdays)
     levels = {row["name"]: row["favor_level"] for row in itinerary["suggestions"] if "favor_level" in row}
+    uncertain = {row["name"]: row["gift_timing_uncertain"] for row in itinerary["suggestions"]
+                 if "gift_timing_uncertain" in row}
     return {"since": itinerary["since"], "candidate_source": itinerary["candidate_source"],
             **({"gifted_since": itinerary["gifted_since"]} if gifted_since is not None else {}),
             **({"lowest_favor_first": True} if lowest_favor_first else {}),
             **({"favor_levels": levels} if levels else {}),
+            **({"gift_timing_uncertain": uncertain} if uncertain else {}),
             "roster_observed_at": itinerary["roster_observed_at"],
             "unnamed_rows": roster_names(roster)[1] if roster.get("status") == "observed" else 0,
             "birthdays": birthday_names, "remaining": remaining,
@@ -201,6 +321,8 @@ def first_visit(itinerary: dict) -> dict | None:
               if stamp else f"Your dated roster includes {stop['name']}, and your journal has no visit recorded for them.")
     if "favor_level" in stop:
         reason += f" The Planet Card reported favor level {stop['favor_level']}."
+    if stop.get("gift_timing_uncertain"):
+        reason += " A date-only report may fall within this round. Check whether they already received a gift."
     purpose = "a gift" if itinerary.get("gifted_since") else "a Neighbor visit"
     return {"action": f"Look for {stop['name']} for {purpose}.", "reason": reason,
             "source": itinerary["candidate_source"], "neighbor": stop["name"],

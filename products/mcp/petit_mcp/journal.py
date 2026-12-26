@@ -14,8 +14,8 @@ from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
-from .visits import Visit, compare_rosters
-from . import museum, recipe_book
+from .visits import DayGift, GiftReports, Visit, compare_rosters, gifts_since, latest_gifts
+from . import cooking_progress, museum, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -101,6 +101,11 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, name_key TEXT NOT NULL, visited_at TEXT NOT NULL,
                         name TEXT NOT NULL, gift TEXT, note TEXT NOT NULL, PRIMARY KEY(uid,server,name_key,visited_at)
                     );
+                    CREATE TABLE IF NOT EXISTS neighbor_gift_days (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, name_key TEXT NOT NULL, gifted_on TEXT NOT NULL,
+                        time_zone TEXT NOT NULL, name TEXT NOT NULL, gift TEXT NOT NULL, source TEXT NOT NULL,
+                        note TEXT NOT NULL, PRIMARY KEY(uid,server,name_key,gifted_on,time_zone)
+                    );
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
                     );
@@ -136,6 +141,10 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, recipe_id TEXT NOT NULL,
                         name TEXT NOT NULL, mark TEXT NOT NULL, observed_at TEXT NOT NULL,
                         PRIMARY KEY(uid,server,recipe_id)
+                    );
+                    CREATE TABLE IF NOT EXISTS cooking_reports (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, report_id TEXT NOT NULL, payload TEXT NOT NULL,
+                        PRIMARY KEY(uid,server,report_id)
                     );
                     CREATE TABLE IF NOT EXISTS museum_donations (
                         uid TEXT NOT NULL, server TEXT NOT NULL, creature_id TEXT NOT NULL,
@@ -468,6 +477,22 @@ class Journal:
             return dict(db.execute("""SELECT entry_id,state FROM collection_entries
                 WHERE uid=? AND server=? AND entry_id LIKE 'recipe.%'""", (uid, server)).fetchall())
 
+    def record_cooking_report(self, report: cooking_progress.CookingReport, correct: bool = False) -> dict:
+        with self.open() as db:
+            changed = db.execute("""INSERT INTO cooking_reports VALUES (?,?,?,?)
+                ON CONFLICT(uid,server,report_id) DO UPDATE SET payload=excluded.payload
+                WHERE cooking_reports.payload=excluded.payload OR ?""", (*report.values(), correct)).rowcount
+        return {"report_id": report.report_id, "status": "recorded" if changed else "correction_required"}
+
+    def cooking_reports(self, uid: str, server: str) -> list[dict]:
+        with self.open() as db:
+            return [json.loads(row[0]) for row in db.execute("SELECT payload FROM cooking_reports WHERE uid=? AND server=? ORDER BY report_id", (uid, server))]
+
+    def forget_cooking_report(self, uid: str, server: str, report_id: str) -> dict:
+        with self.open() as db:
+            removed = db.execute("DELETE FROM cooking_reports WHERE uid=? AND server=? AND report_id=?", (uid, server, report_id)).rowcount
+        return {"report_id": report_id, "removed": bool(removed)}
+
     def record_recipe_book(self, entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict:
         recipe_book.validate_batch(entries)
         receipts = []
@@ -552,20 +577,59 @@ class Journal:
                 (uid, server, name.strip().casefold(), visited_at.astimezone(UTC).isoformat(timespec="microseconds"))).rowcount
         return {"removed": bool(deleted)}
 
-    def visits(self, uid, server, name=None, limit=20, offset=0):
+    def record_day_gift(self, report: DayGift) -> dict:
         with self.open() as db:
+            db.execute("""INSERT INTO neighbor_gift_days VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(uid,server,name_key,gifted_on,time_zone)
+                DO UPDATE SET name=excluded.name, gift=excluded.gift, source=excluded.source, note=excluded.note""",
+                report.values())
+        return {"status": "recorded", **report.model_dump(mode="json"), "precision": "day"}
+
+    def forget_day_gift(self, uid, server, name, gifted_on, time_zone) -> dict:
+        with self.open() as db:
+            deleted = db.execute("""DELETE FROM neighbor_gift_days
+                WHERE uid=? AND server=? AND name_key=? AND gifted_on=? AND time_zone=?""",
+                (uid, server, name.strip().casefold(), gifted_on.isoformat(), time_zone)).rowcount
+        return {"removed": bool(deleted)}
+
+    def visits(self, uid, server, name=None, limit=20, offset=0):
+        key = name.strip().casefold() if name else None
+        with self.open() as db:
+            db.execute("BEGIN")
             rows = db.execute("""SELECT name,visited_at,gift,note FROM neighbor_visits WHERE uid=? AND server=?
                 AND (? IS NULL OR name_key=?) ORDER BY visited_at DESC,name_key LIMIT ? OFFSET ?""",
-                (uid, server, name, name.strip().casefold() if name else None, limit + 1, offset)).fetchall()
-        return {"source": "player visit journal", "visits": [dict(row) for row in rows[:limit]],
-                "next_offset": offset + limit if len(rows) > limit else None}
+                (uid, server, key, key, limit + 1, offset)).fetchall()
+            days = db.execute("""SELECT name,gifted_on,time_zone,gift,source,note FROM neighbor_gift_days
+                WHERE uid=? AND server=? AND (? IS NULL OR name_key=?)
+                ORDER BY gifted_on DESC,name_key,time_zone LIMIT ? OFFSET ?""",
+                (uid, server, key, key, limit + 1, offset)).fetchall()
+        result = {"source": "player visit journal", "visits": [dict(row) for row in rows[:limit]],
+                  "next_offset": offset + limit if len(rows) > limit else None}
+        if days:
+            result.update(gift_days=[{**dict(row), "precision": "day"} for row in days[:limit]],
+                          next_gift_day_offset=offset + limit if len(days) > limit else None)
+        return result
 
     def gift_times(self, uid, server):
         """A later visit without a gift must not hide an earlier gift report."""
         with self.open() as db:
-            rows = db.execute("""SELECT gift, MAX(utc_instant(visited_at)) FROM neighbor_visits
-                WHERE uid=? AND server=? AND gift IS NOT NULL GROUP BY gift""", (uid, server))
-            return {gift: datetime.fromisoformat(at) for gift, at in rows}
+            return self._gift_times(db, uid, server)
+
+    @staticmethod
+    def _gift_times(db, uid, server):
+        rows = db.execute("""SELECT gift, MAX(utc_instant(visited_at)) FROM neighbor_visits
+            WHERE uid=? AND server=? AND gift IS NOT NULL GROUP BY gift""", (uid, server))
+        return {gift: datetime.fromisoformat(at) for gift, at in rows}
+
+    @staticmethod
+    def _day_gifts(db, uid, server) -> list[DayGift]:
+        return [DayGift.model_validate(dict(row)) for row in db.execute("""SELECT uid,server,name,gifted_on,
+            time_zone,gift,source,note FROM neighbor_gift_days WHERE uid=? AND server=?""", (uid, server))]
+
+    def gift_reports(self, uid, server) -> GiftReports:
+        with self.open() as db:
+            db.execute("BEGIN")
+            return GiftReports(self._gift_times(db, uid, server), self._day_gifts(db, uid, server))
 
     def latest_visits(self, uid, server):
         with self.open() as db:
@@ -573,20 +637,37 @@ class Journal:
                 SELECT *,ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY visited_at DESC) AS position
                 FROM neighbor_visits WHERE uid=? AND server=?) WHERE position=1""", (uid, server))]
 
-    def gifted_neighbors_since(self, uid, server, since: datetime) -> dict[str, str]:
+    def latest_neighbor_gifts(self, uid, server):
+        """Return the last actual gift per Neighbor, even after a later giftless visit."""
+        with self.open() as db:
+            db.execute("BEGIN")
+            exact = {row["name_key"]: {"name": row["name"], "gift": row["gift"], "visited_at": row["visited_at"]}
+                     for row in db.execute("""SELECT name_key,name,gift,visited_at FROM (
+                    SELECT *, ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY utc_instant(visited_at) DESC) AS position
+                    FROM neighbor_visits WHERE uid=? AND server=? AND TRIM(gift)<>'') WHERE position=1""",
+                                          (uid, server))}
+            days = self._day_gifts(db, uid, server)
+        return latest_gifts(exact, days)
+
+    def gifted_neighbors_since(self, uid, server, since: datetime) -> dict[str, str | dict]:
         """Keep a reported gift even when a later visit was just a chat."""
         cutoff = utc_instant(since.isoformat())
         with self.open() as db:
+            db.execute("BEGIN")
             rows = db.execute("""SELECT name_key,MAX(utc_instant(visited_at)) FROM neighbor_visits
                 WHERE uid=? AND server=? AND TRIM(gift)<>'' AND utc_instant(visited_at)>=? GROUP BY name_key""",
                 (uid, server, cutoff))
-            return dict(rows.fetchall())
+            exact = dict(rows.fetchall())
+            days = self._day_gifts(db, uid, server)
+        return gifts_since(exact, days, since)
 
     def planning_roles(self):
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
                 UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits
+                UNION SELECT uid,server FROM neighbor_gift_days
                 UNION SELECT uid,server FROM recipe_book_entries
+                UNION SELECT uid,server FROM cooking_reports
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups
