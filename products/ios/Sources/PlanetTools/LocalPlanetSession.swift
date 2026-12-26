@@ -666,7 +666,7 @@ public struct LocalPlanetSession: Sendable {
                 "days_claimed": ["type": "integer", "minimum": 0]]],
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
-                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.reference, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -867,6 +867,10 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FarmingLookup.tool.name {
                 let report = try await FarmingLookup.run(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CropBreedingLookup.tool.name {
+                let report = try await CropBreedingLookup.run(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CropGradeLookup.tool.name {

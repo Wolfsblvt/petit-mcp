@@ -131,6 +131,69 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testNativeCropBreedingCombinesAReportedLayoutAndPublicCareWithoutOpeningAPlan() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        XCTAssertTrue(catalogue.contains("plan_crop_breeding"))
+        let answer = try await catalogue.perform("plan_crop_breeding", argumentsJSON: #"""
+        {"crop":"Sunbean","target_grade":"radiant_crown","field":{
+          "source":"screenshot","observed_at":"2026-03-08T06:00:00+00:00","farming_skill":13,
+          "watered_this_stage":false,"pests_present":true,"seeds_on_hand":1,"tiles":[
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":1,"column":1,"state":"ripe","crop":"sunbean","grade":"strange"},
+            {"row":0,"column":1,"state":"empty"},
+            {"row":1,"column":0,"state":"growing","crop":"Sunbean"},
+            {"row":0,"column":2,"state":"ripe","crop":"Sunbean","grade":"regular"},
+            {"row":2,"column":1,"state":"ripe","crop":"Moonbean","grade":"plump"}
+          ]}}
+        """#)
+        XCTAssertTrue(answer.contains("Screenshot · 2026-03-08T06:00:00+00:00"), answer)
+        XCTAssertTrue(answer.contains("Sow if you have seeds · row 0, column 1"), answer)
+        XCTAssertTrue(answer.contains("Leave the seedling growing · row 1, column 0"), answer)
+        XCTAssertTrue(answer.contains("Ordinary ripe crops to harvest · row 0, column 2"), answer)
+        XCTAssertTrue(answer.contains("Protect ripe Strange plants at row 1, column 1"), answer)
+        XCTAssertTrue(answer.contains("Reported seeds cover 1 of the empty candidate tiles."), answer)
+        XCTAssertTrue(answer.contains("Requires Farming Skill 13."), answer)
+        XCTAssertTrue(answer.contains("Orange plants nearby favor Copper Sunbean."), answer)
+        XCTAssertFalse(answer.contains("Midnight Moonbean"), answer)
+        XCTAssertTrue(answer.contains("Water this plot."), answer)
+        XCTAssertTrue(answer.contains("Remove the pests."), answer)
+        await session.close()
+    }
+
+    func testCropReportKeepsDugUpPlantsHarvestedProduceAndUnknownSoilSeparate() throws {
+        let plan = { (extra: String, tileList: String) in
+            let data = Data("""
+                {"harvested_produce":{"strange":3},\(extra)"tiles":[\(tileList)]}
+                """.utf8)
+            return try JSONDecoder().decode(CropFieldReport.self, from: data).plan(crop: "Sunbean")
+        }
+        let tiles = """
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":0,"column":1,"state":"empty"},
+            {"row":1,"column":0,"state":"empty"},
+            {"row":1,"column":1,"state":"empty"}
+            """
+        let produceOnly = try plan("", tiles)
+        XCTAssertNil(produceOnly.replanting)
+        XCTAssertEqual(produceOnly.gradesToFind, [.strange])
+        let wholePlant = try plan(#""dug_up_plants":{"strange":1},"#, tiles)
+        let replanting = try XCTUnwrap(wholePlant.replanting)
+        XCTAssertEqual(replanting.moves.count, 1)
+        XCTAssertEqual(replanting.moves.first?.parent.grade, .strange)
+        XCTAssertNil(replanting.moves.first?.fromTile)
+        XCTAssertEqual(replanting.sowAfterReplanting.count, 2)
+        XCTAssertTrue(wholePlant.candidates.isEmpty)
+
+        let sparse = try plan("", """
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":0,"column":1,"state":"ripe","crop":"Sunbean","grade":"strange"},
+            {"row":1,"column":0,"state":"empty"}
+            """)
+        XCTAssertTrue(sparse.candidates.isEmpty)
+        XCTAssertTrue(sparse.checkTiles.contains { $0.row == 1 && $0.column == 1 })
+    }
+
     func testConfirmedScreenshotDoughRetainsCaptureTimeAndNewerCount() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))

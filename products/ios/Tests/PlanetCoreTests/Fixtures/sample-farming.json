@@ -8,6 +8,10 @@
       {"grade":{"eng":"Radiant Crown"},"level":13,"how":{"eng":"Check the group."}},
       {"grade":{"eng":"Stunted"},"level":1,"how":{"eng":"An earlier stage may have dried out."}}
     ]},
+    {"id":"radiant-colors","rows":[
+      {"crop":{"eng":"Sunbean"},"color":{"eng":"Orange"},"variant":[{"name":{"eng":"Copper Sunbean"}}]},
+      {"crop":{"eng":"Moonbean"},"color":{"eng":"Purple"},"variant":[{"name":{"eng":"Fictional Midnight Moonbean"}}]}
+    ]},
     {"id":"care","rows":[
       {"check":{"eng":"The plot is watered"},"effect":{"eng":"A dry stage reduces quality."}},
       {"check":{"eng":"Pests are on the plant"},"effect":{"eng":"Protect the seedlings."}}

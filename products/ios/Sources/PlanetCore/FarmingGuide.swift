@@ -2,7 +2,7 @@ import Foundation
 
 /// A plot assessment uses only the conditions the player has actually checked.
 public struct FarmingGuide: Decodable, Sendable {
-    public enum Grade: String, CaseIterable, Sendable {
+    public enum Grade: String, CaseIterable, Decodable, Sendable {
         case regular, plump, strange, dreamcrown, radiantCrown = "radiant_crown", stunted
         public var label: String { rawValue.replacingOccurrences(of: "_", with: " ").capitalized }
     }
@@ -13,10 +13,10 @@ public struct FarmingGuide: Decodable, Sendable {
     }
 
     private struct Row: Decodable {
-        let grade, how, check, effect, goal, perk, limits, mix, crops: [String: String]?
+        let grade, how, check, effect, goal, perk, limits, mix, crops, crop, color: [String: String]?
         let level, points: Int?
         let chance: Double?
-        let fertilizer, reward, unlockedItems: [Item]?
+        let fertilizer, reward, unlockedItems, variant: [Item]?
     }
 
     private struct Item: Decodable {
@@ -81,6 +81,13 @@ public struct FarmingGuide: Decodable, Sendable {
             }
             if let how = row.how?["eng"] { target.append(how) }
         } else { target.append("No growing conditions listed for this grade.") }
+        if grade == .radiantCrown, let crop = crop?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            for row in rows("radiant-colors") where row.crop?["eng"]?.caseInsensitiveCompare(crop) == .orderedSame {
+                let variants = (row.variant ?? []).compactMap(\.label)
+                guard let color = row.color?["eng"], !variants.isEmpty else { continue }
+                target.append("\(color) plants nearby favor \(variants.joined(separator: ", ")).")
+            }
+        }
 
         var next: [String] = []
         var fertilizers: [String] = []
