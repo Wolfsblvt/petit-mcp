@@ -40,10 +40,15 @@ class OwnerOAuth:
     client_secret: str = field(repr=False)
 
     def __post_init__(self):
+        endpoint_error = "Configure the owner's HTTPS OAuth endpoints."
         for value in (self.authorization_url, self.token_url, self.introspection_url):
-            parts = urlsplit(value)
-            if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.fragment or parts.query:
-                raise ValueError("Configure the owner's HTTPS OAuth endpoints.")
+            try:
+                endpoint = httpx.URL(value)
+            except httpx.InvalidURL:
+                raise ValueError(endpoint_error) from None
+            if (endpoint.scheme != "https" or not endpoint.host or endpoint.userinfo or endpoint.fragment or endpoint.query
+                    or (endpoint.port is not None and not 1 <= endpoint.port <= 65535)):
+                raise ValueError(endpoint_error)
         if not self.client_secret:
             raise ValueError("Configure the owner's confidential OAuth client secret.")
 

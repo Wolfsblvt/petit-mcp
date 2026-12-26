@@ -102,8 +102,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             ("legacy flag cannot rescue partial web", {**missing, **legacy}, True, 503, 0, 0),
             ("empty web field with legacy", {**legacy, "PETIT_OWNER_INTROSPECTION_URL": ""}, True, 503, 0, 0),
             ("invalid introspection", {**web, "PETIT_OWNER_INTROSPECTION_URL": "http://id.example.test/introspect"}, True, 503, 0, 0),
+            ("out-of-range introspection port", {**web, "PETIT_OWNER_INTROSPECTION_URL": "https://id.example.test:65536/introspect"}, True, 503, 0, 0),
             ("conflicting web and legacy modes", {**web, **legacy}, True, 503, 0, 0),
         ]
+        cases.extend((f"malformed {setting}", {**web, setting: "https://id.example.test:invalid/endpoint"}, True, 503, 0, 0)
+                     for setting in web if setting.endswith("_URL"))
 
         @asynccontextmanager
         async def connect(_journal):
@@ -146,6 +149,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual("existing separately authorized owner recovery client" in journal.text, bool(queries))
                             original = await self.http.get("/journal/original", follow_redirects=True)
                             self.assertEqual(original.status_code, 503)
+                            writer = self.token("alice", f"{READ} {WRITE}")
+                            withdrawal = await self.call(writer, "keep_journal_page_private", {
+                                "entry_id": str(uuid4()), "expected_saved_at": datetime.now(UTC).isoformat(),
+                                "expected_storage": "hosted_workspace"})
+                            self.assertEqual(withdrawal["structuredContent"]["status"], "owner_recovery_unavailable")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_withheld_retry_overlaps_reviewed_workspace_clear(self):
