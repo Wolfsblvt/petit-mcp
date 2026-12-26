@@ -112,6 +112,8 @@ Screenshot and share-sheet import can fill gaps the sources do not expose. Local
 
 Cooking book screenshots use the same iPhone and iPad import as other references. In a planet journal, save the picture as **Cooking book** and choose **Review learned recipes**. The app matches visible names on device using the public cooking guide. Confirm each card you can read. Saving learned recipes adds the confirmed entries to this planet’s collection for Sprout and keeps the capture date when known. Locked recipes can show published cookware and Chef Level when available. They stay out of the learned list and the wanted list.
 
+Sprout can also keep dated Chef XP and per-dish progress from a confirmed screenshot transcription or typed report. These reports live in the open planet’s play plan and transfer with the other [saved player data](planet-journal/saved-data.md). Chef planning uses them alongside learned marks and dated ingredient counts. A cap applies to a plan only when the player confirms the matching game day. Each suggested rotation allocates one shared pantry after any requested reserves. The quest dish tool compares name and ingredient clues against public recipe cards and Memo text. It shows remaining uncertainty and leaves recipe marks untouched.
+
 Widgets and App Intents can expose selected cached facts, saved plans and useful actions. They use the same core and truthful freshness rules; they do not imply an always-running agent.
 
 ## Complete tools with model-directed selection

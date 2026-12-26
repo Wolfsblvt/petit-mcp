@@ -25,6 +25,7 @@ public actor RecipeGuide {
         public var ingredients: String? { fact("Ingredients") }
         public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
         public var neighborTeacher: String? { dish?.neighborTeacher }
+        var sourceType: String? { dish?.sourceType }
         public var cookwareMemo: String? {
             // These Memos name an appliance explicitly. Recipe discovery levels are separate.
             switch station?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -55,6 +56,7 @@ public actor RecipeGuide {
             public let slots: [Slot]?
             fileprivate let cookware: LocalText?
             private let source: Source?
+            fileprivate var sourceType: String? { source?.type }
             fileprivate var neighborTeacher: String? {
                 guard source?.type == "neighbor" else { return nil }
                 return source?.neighbor?.name?.eng
@@ -89,6 +91,12 @@ public actor RecipeGuide {
                     var seen = Set<String>()
                     return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.eng }.filter { seen.insert($0).inserted }
                 }
+                var listedPrices: [(id: String, price: Double)] {
+                    (options ?? []).flatMap { $0.fits ?? [] }.compactMap { item in
+                        guard let id = item.id, let price = item.sellPrice, price.isFinite, price >= 0 else { return nil }
+                        return (id, price)
+                    }
+                }
                 var requirement: RecipeRequirement {
                     let items = (options ?? []).flatMap { $0.fits ?? [] }
                     var seen = Set<String>()
@@ -104,7 +112,21 @@ public actor RecipeGuide {
                 private struct Option: Decodable, Sendable {
                     let partial: Bool?
                     let fits: [Item]?
-                    struct Item: Decodable, Sendable { let id: String?; let name: LocalText }
+                    struct Item: Decodable, Sendable {
+                        let id: String?
+                        let name: LocalText
+                        let sellPrice: Double?
+
+                        enum CodingKeys: String, CodingKey { case id, name, sellPrice }
+
+                        init(from decoder: Decoder) throws {
+                            let fields = try decoder.container(keyedBy: CodingKeys.self)
+                            id = try fields.decodeIfPresent(String.self, forKey: .id)
+                            name = try fields.decode(LocalText.self, forKey: .name)
+                            // A missing numeric price still leaves an exact usable ingredient option.
+                            sellPrice = try? fields.decode(Double.self, forKey: .sellPrice)
+                        }
+                    }
                 }
             }
         }

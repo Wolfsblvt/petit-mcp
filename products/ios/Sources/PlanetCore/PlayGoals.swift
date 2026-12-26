@@ -424,6 +424,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
     fileprivate var reportedGifts: [ReportedGift]?
     public var giftReports: [ReportedGift] { reportedGifts ?? [] }
+    fileprivate var savedCookingReports: [CookingReport]?
+    public var cookingReports: [CookingReport] { savedCookingReports ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
@@ -446,12 +448,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
                                      ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
-                                     gifts: [ReportedGift]) {
+                                     gifts: [ReportedGift], cooking: [CookingReport]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
         reportedVisits = visits
         reportedGifts = gifts.isEmpty ? nil : gifts
+        savedCookingReports = cooking.isEmpty ? nil : cooking
         museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
     }
 
@@ -962,6 +965,34 @@ public actor PlayGoalJournal {
         let remaining = current.giftReports.filter { $0.key != key }
         guard remaining.count != current.giftReports.count else { return false }
         _ = try update(scope) { $0.reportedGifts = remaining.isEmpty ? nil : remaining }
+        return true
+    }
+
+    /// Keep confirmed reports per planet and replace a differing report only on an explicit correction.
+    @discardableResult
+    public func recordCooking(_ report: CookingReport, correct: Bool = false,
+                              in scope: PlayGoalScope, now: Date = .now) throws -> Bool {
+        guard scope.role != nil, report.valid, let date = report.instant,
+              date <= now.addingTimeInterval(120) else { throw CookingReportError.invalidReport }
+        var reports = try read(scope).cookingReports
+        if let index = reports.firstIndex(where: { $0.reportID == report.reportID }) {
+            if reports[index] == report { return true }
+            guard correct else { return false }
+            reports[index] = report
+        } else {
+            reports.append(report)
+        }
+        _ = try update(scope) { $0.savedCookingReports = reports }
+        return true
+    }
+
+    /// Forget a single dated report without changing recipe book marks or other planets.
+    public func forgetCooking(_ id: String, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil, CookingReport.validID(id) else { throw CookingReportError.invalidReport }
+        let current = try read(scope).cookingReports
+        let remaining = current.filter { $0.reportID != id }
+        guard remaining.count != current.count else { return false }
+        _ = try update(scope) { $0.savedCookingReports = remaining.isEmpty ? nil : remaining }
         return true
     }
 

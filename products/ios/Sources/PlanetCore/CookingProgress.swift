@@ -1,0 +1,288 @@
+import Foundation
+
+struct CookingMilestone: Sendable {
+    let level: Int
+    let title, requirement, unlocks: String?
+
+    var line: String {
+        ([("Chef Level \(level)" + (title.map { " · " + $0 } ?? ""))] + [requirement, unlocks].compactMap { $0 })
+            .joined(separator: " · ")
+    }
+
+    func reportedGap(learned: Int?, proficient: Int?) -> String? {
+        guard let requirement else { return nil }
+        if let match = requirement.prefixMatch(of: #/([0-9]+) dishes discovered/#),
+           let required = Int(match.1), let learned {
+            return "\(max(0, required - learned)) more discoveries from the reported total."
+        }
+        if let match = requirement.prefixMatch(of: #/([0-9]+) dishes at Proficient/#),
+           let required = Int(match.1), let proficient {
+            return "\(max(0, required - proficient)) more Proficient dishes from the reported total."
+        }
+        return nil
+    }
+}
+
+private struct CookingReadings {
+    let dated: [(report: CookingReport, date: Date)]
+    let today: [(report: CookingReport, date: Date)]
+
+    init(_ reports: [CookingReport], gameDay: String?) {
+        dated = reports.compactMap { report in report.instant.map { (report, $0) } }
+        today = dated.filter { gameDay != nil && $0.report.gameDay == gameDay }
+    }
+
+    struct Fact<Value: Equatable> {
+        let value: Value?
+        let date: Date
+        let IDs: [String]
+
+        func line(_ label: String) -> String {
+            let stamp = PlanetReading.exportTimestamp(date)
+            let reading = value.map { String(describing: $0) } ?? "conflicting reports"
+            return "\(label): \(reading) · \(stamp) [\(IDs.joined(separator: ", "))]"
+        }
+    }
+
+    func fact<Value: Equatable>(_ daily: Bool = false, _ extract: (CookingReport) -> Value?) -> Fact<Value>? {
+        let rows = (daily ? today : dated).compactMap { row in
+            extract(row.report).map { (value: $0, date: row.date, id: row.report.reportID) }
+        }
+        guard let latest = rows.max(by: { $0.date < $1.date }) else { return nil }
+        let sameTime = rows.filter { $0.date == latest.date }
+        return Fact(value: sameTime.allSatisfy { $0.value == latest.value } ? latest.value : nil,
+                    date: latest.date, IDs: sameTime.map(\.id).sorted())
+    }
+
+    func tier(_ id: String, thresholds: [Int: Int]) -> Int? {
+        let tier = fact { $0.dishes?[id]?.proficiencyTier }
+        let percent = fact { $0.dishes?[id]?.proficiencyPercent }
+        let inferred = percent?.value.flatMap { value in thresholds.filter { $0.value <= value }.keys.max() }
+        guard let tier, let percent, let inferred else { return tier?.value ?? inferred }
+        if tier.date == percent.date, tier.value != inferred { return nil }
+        return tier.date >= percent.date ? tier.value : inferred
+    }
+
+    func dailyCapacity(_ id: String) -> (capped: Bool, remaining: Int?) {
+        let cap = fact(true) { $0.dishes?[id]?.dailyCapReached }
+        let remaining = fact(true) { $0.dishes?[id]?.remainingToday }
+        let cooked = fact(true) { $0.dishes?[id]?.cookedToday }
+        let capped: Bool
+        if let cap, let remaining, cap.date != remaining.date {
+            capped = cap.date > remaining.date ? cap.value == true : remaining.value == 0
+        } else {
+            capped = cap?.value == true || remaining?.value == 0
+        }
+        guard !capped, let remaining,
+              cooked.map({ $0.date > remaining.date }) != true,
+              cap.map({ $0.date > remaining.date && $0.value == nil }) != true else { return (capped, nil) }
+        return (false, remaining.value)
+    }
+
+    var summary: [String] {
+        let level = fact { $0.chefLevel }
+        let xp = fact { $0.chefXP }
+        let target = fact { $0.chefXPTarget }
+        var lines = [
+            level?.line("Chef Level"), xp?.line("Displayed Chef XP"), target?.line("Displayed XP target"),
+            fact { $0.chefXPBasis?.rawValue }?.line("XP basis"),
+            fact { $0.learnedTotal }?.line("Recipes learned"),
+            fact { $0.cookedTotal }?.line("Dishes cooked"),
+            fact { $0.proficientTotal }?.line("Reported proficient dishes"),
+            fact { $0.cookware?.joined(separator: ", ") }?.line("Reported cookware"),
+            fact { $0.lockedCookware?.joined(separator: ", ") }?.line("Reported locked cookware"),
+            fact { $0.milestoneNotes }?.line("Promotion note"),
+            fact(true) { $0.repeatXPCapReached }?.line("Repeat Chef XP cap today")
+        ].compactMap { $0 }
+        if let level, [xp, target].compactMap({ $0 }).contains(where: { $0.date < level.date }) {
+            lines.append("The XP bar was read before the latest level report. Check the current bar and target before estimating progress.")
+        }
+        return lines
+    }
+}
+
+extension RecipeGuide {
+    /// Plan Chef progression from the selected planet and the public cooking reference.
+    /// Only public recipe slugs are requested from the catalogue.
+    public func cookingProgress(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
+                                offset: Int = 0) async throws -> String {
+        let readings = CookingReadings(plan.cookingReports, gameDay: gameDay)
+        let level = readings.fact { $0.chefLevel }?.value
+        let ids = Set(plan.cookingReports.flatMap { ($0.dishes ?? [:]).keys })
+        let headings = ["Chef progression to Level \(target)", "Game day: " + (gameDay ?? "unconfirmed")]
+        var lines = headings + readings.summary
+        if level == nil { lines.append("Confirm the current Chef Level to check discovery unlocks.") }
+        let historical = plan.cookingReports.filter { report in
+            (gameDay == nil || report.gameDay != gameDay) &&
+            (report.repeatXPCapReached != nil || (report.dishes ?? [:]).values.contains {
+                $0.dailyCapReached != nil || $0.cookedToday != nil || $0.remainingToday != nil
+            })
+        }.sorted { ($0.instant ?? .distantPast, $0.reportID) > ($1.instant ?? .distantPast, $1.reportID) }
+        if let report = historical.first {
+            lines.append("Historical cap/counter readings exist [\(report.reportID), \(report.observedAt)]. Only a confirmed matching game day affects this plan. Open list_cooking_reports to see all readings.")
+        }
+        if !reserving.isEmpty {
+            lines.append("Set aside in both rotations: " + reserving.sorted { $0.key < $1.key }
+                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+        }
+        lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Check both in game. Published XP, cap and reset figures disagree, so follow the displayed XP target and promotion counters.")
+        guard let guide = try? await dishGuide() else {
+            try Task.checkCancellation()
+            return (lines + ["Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations."]).joined(separator: "\n")
+        }
+        let qualifying = ids.filter { (readings.tier($0, thresholds: guide.tierThresholds) ?? 0) >= 3 }
+        lines.append("Observed Tier 3 or higher: \(qualifying.count). Unreported dishes may add to that count.")
+        let milestones = guide.milestones.filter { $0.level > (level ?? 0) && $0.level <= target }
+        if milestones.isEmpty, (level ?? 0) < target { lines.append("No matching milestones are listed in the public table.") }
+        if let level, level >= target { lines.append("The reported level already reaches this target.") }
+        let learnedTotal = readings.fact { $0.learnedTotal }?.value
+        let proficientTotal = readings.fact { $0.proficientTotal }?.value
+        for milestone in milestones {
+            lines.append(milestone.line)
+            if let gap = milestone.reportedGap(learned: learnedTotal, proficient: proficientTotal) { lines.append("  " + gap) }
+        }
+        lines.append("Cooking reference: https://miracleparade.com/data/cooking")
+        let locked = readings.fact { $0.lockedCookware }?.value ?? []
+        func stationLocked(_ dish: DishGuide.Dish) -> Bool {
+            dish.cookware.map { station in locked.contains { $0.caseInsensitiveCompare(station) == .orderedSame } } ?? false
+        }
+        let learned = guide.dishes.filter { dish in
+            let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+            let legacy = dish.name.flatMap {
+                plan.recipeCollectionEntry(named: $0, recipeID: dish.id, uniqueName: guide.uniquelyIdentifies($0, as: dish.id))
+            }
+            return PlayGoals.recipeKnowledge(mark, legacy: legacy) == .learned
+        }
+        let discoveries = guide.ideas(in: plan, chefLevel: level, cookware: nil)
+        let future = guide.ideas(in: plan, chefLevel: target, cookware: nil).filter {
+            guard let level, let unlockAt = $0.dish.level else { return false }
+            return unlockAt > level
+        }
+        if !future.isEmpty {
+            lines.append("After leveling: " + future.prefix(5).map { "\($0.title) (\($0.dish.conditions))" }.joined(separator: ", "))
+        }
+
+        func shortList(_ dishes: [DishGuide.Dish], proficiency: Bool) -> [DishGuide.Dish] {
+            var seen = Set<String>()
+            let unique = dishes.filter { seen.insert($0.id).inserted }
+            let ordered = unique.sorted { a, b in
+                func rank(_ dish: DishGuide.Dish) -> (Int, Int, Int, Double, String) {
+                    let percent = readings.fact { $0.dishes?[dish.id]?.proficiencyPercent }?.value ?? 0
+                    let later = stationLocked(dish) || readings.dailyCapacity(dish.id).capped ||
+                        (proficiency && qualifying.contains(dish.id))
+                    return (later ? 1 : 0, dish.dishType == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
+                            dish.listedMinSellPrice ?? .infinity, dish.id)
+                }
+                return rank(a) < rank(b)
+            }
+            return Array(ordered.dropFirst(offset).prefix(8))
+        }
+        let selected = shortList(learned, proficiency: true).map { ($0, true) } +
+            shortList(discoveries.map(\.dish), proficiency: false).map { ($0, false) }
+
+        var candidates: [CookingCandidate] = []
+        for (dish, known) in selected {
+            let name = dish.name ?? dish.id
+            guard let slug = dish.slug, let detail = try? await recipe(slug), detail.id == dish.id else {
+                try Task.checkCancellation()
+                lines.append("\(name): exact recipe details unavailable. Check \(dish.conditions).")
+                continue
+            }
+            let capacity = readings.dailyCapacity(dish.id)
+            let next: CookingCandidate.Next
+            if stationLocked(dish) { next = .unlock }
+            else if known && qualifying.contains(dish.id) { next = .optional }
+            else if capacity.capped { next = .reset }
+            else if !known && (level == nil || dish.level == nil || detail.sourceType != "chef" ||
+                               plan.recipeBookEntries.contains { $0.recipeID == dish.id && $0.mark == .locked }) { next = .unlock }
+            else { next = .today }
+            let saved = SavedRecipe(detail)
+            let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
+            let candidate = CookingCandidate(recipe: saved, known: known, next: next, remaining: known ? capacity.remaining : nil,
+                                             covered: packing.covered)
+            candidates.append(candidate)
+            lines.append("\(name) [\(dish.id)] · \(candidate.label) · \(dish.conditions)" +
+                         (packing.covered ? " · recorded stock covers one after reserves" : " · check pantry or ingredient requirements"))
+            if known, next == .today {
+                if let remaining = capacity.remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }
+                else { lines.append("  Today's remaining proficiency capacity is unknown. Check after each cook.") }
+            }
+            if let teacher = detail.neighborTeacher { lines.append("  Recipe teacher: " + teacher) }
+            else if let source = detail.sourceType { lines.append("  Listed recipe source: " + source) }
+            if let memo = detail.cookwareMemo { lines.append("  Cookware Memo: " + memo) }
+            if let tier = readings.tier(dish.id, thresholds: guide.tierThresholds) { lines.append("  Observed proficiency tier: \(tier)") }
+            if let progress = readings.fact(false, { $0.dishes?[dish.id]?.proficiencyPercent }) { lines.append("  " + progress.line("Proficiency %")) }
+            lines += saved.instructions.dropFirst().map { "  " + $0 }
+        }
+        if selected.isEmpty { lines.append("No recipe candidates on this page. Confirm learned cards separately from cooking progress.") }
+        if offset < max(learned.count, discoveries.count) - 8 { lines.append("More recipe candidates at offset \(offset + 8).") }
+        let eligible = candidates.filter { $0.next == .today && $0.covered }.sorted {
+            ($0.cost, $0.recipe.slug) < ($1.cost, $1.recipe.slug)
+        }
+        lines += ["", "Proficiency first", Self.cookingRotation(eligible.filter(\.known) + eligible.filter { !$0.known }, plan, reserving),
+                  "", "Discovery first", Self.cookingRotation(eligible.filter { !$0.known } + eligible.filter(\.known), plan, reserving),
+                  "These are alternatives using the same pantry. Try one cook at a time when the cap is unknown. Use plan_gathering_trip for missing exact ingredients. No counts or recipe marks changed."]
+        return lines.joined(separator: "\n")
+    }
+
+    private static func cookingRotation(_ candidates: [CookingCandidate], _ plan: PlayGoals, _ reserves: [String: Int]) -> String {
+        var chosen: [(recipe: SavedRecipe, crafts: Int)] = []
+        var capacities: [Int] = []
+        var packing: RecipePacking?
+        for row in candidates {
+            let next = chosen + [(row.recipe, 1)]
+            let packed = RecipePacking.cooking(next, in: plan, reserving: reserves)
+            guard packed.covered else { continue }
+            chosen = next
+            capacities.append(row.remaining ?? 1)
+            packing = packed
+        }
+        for index in chosen.indices where capacities[index] > 1 {
+            var low = 1
+            var high = capacities[index]
+            // Counted stock only. Each trial keeps all the other dishes and can reassign flexible slots.
+            while low < high {
+                let gap = high - low
+                let middle = low + gap / 2 + gap % 2
+                var next = chosen
+                next[index].crafts = middle
+                let packed = RecipePacking.cooking(next, in: plan, reserving: reserves)
+                if packed.covered {
+                    low = middle
+                    packing = packed
+                } else {
+                    high = middle - 1
+                }
+            }
+            chosen[index].crafts = low
+        }
+        guard let packing else { return "No cook in this shortlist is covered by the dated, unreserved counts and known requirements." }
+        let actions = chosen.map { "\($0.crafts) × \($0.recipe.title)" }.joined(separator: ", ")
+        return actions + "\n" + packing.report
+    }
+}
+
+private struct CookingCandidate {
+    enum Next { case today, reset, unlock, optional }
+    let recipe: SavedRecipe
+    let known: Bool
+    let next: Next
+    let remaining: Int?
+    let covered: Bool
+
+    var cost: Int {
+        recipe.requirements?.reduce(0) { total, slot in
+            let sum = total.addingReportingOverflow(slot.quantity ?? 100)
+            return sum.overflow ? Int.max : sum.partialValue
+        } ?? Int.max
+    }
+
+    var label: String {
+        switch next {
+        case .today: known ? "raise proficiency today" : "discovery candidate today"
+        case .reset: "wait for the in-game reset before progressing this dish"
+        case .unlock: "check the unlock or cookware first"
+        case .optional: "already observed at Tier 3 or higher"
+        }
+    }
+}

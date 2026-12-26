@@ -89,6 +89,8 @@ Capture a Cooking Book page with the recipe names visible. Open the saved planet
 
 Mark the cards you can read as **Learned** or **Locked**. Leave the others **Unclear**. Tap **Save learned recipes** to record the learned cards for that planet so Sprout can use them in cooking and gift suggestions. Locked cards can show the published cookware or Chef Level needed. If you keep the page to yourself, it stays out of Sprout’s recipe list.
 
+In that planet’s Sprout chat, ask it to remember your confirmed Chef Level, displayed XP and any dish counters you can read. Include when you took the screenshot and the game day if you know it. You can ask Sprout to show, correct or forget a saved report. Try asking “What should I cook to reach Banquets? Keep two oats for my order.” Sprout can also compare a dish you half remember with the recipe card and the Memo title. Verify the ingredients, grades and current cap in game before cooking.
+
 ### Review a batch
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.

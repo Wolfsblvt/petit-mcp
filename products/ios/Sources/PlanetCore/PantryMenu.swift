@@ -99,12 +99,15 @@ private struct CookingTable: Decodable, Sendable {
     }
     struct Row: Decodable, Sendable {
         let chef: Int?
+        let level, from: Int?
+        let title, requirement, unlocks, category: Text?
+        let priceLow: Double?
         let cookware: Text?
         let dish: [Reference]?
         let effect, gift, what, length: Text?
         let chance, giftChance: Double?
         enum CodingKeys: String, CodingKey {
-            case chef, cookware, dish, effect, gift, what, length, chance
+            case chef, level, from, title, requirement, unlocks, category, priceLow, cookware, dish, effect, gift, what, length, chance
             case giftChance = "gift_chance"
         }
     }
@@ -141,6 +144,7 @@ public struct DishGuide: Sendable {
         public let cookware: String?
         var ingredients: Set<String> = []
         var dishType: String? = nil
+        var listedMinSellPrice: Double? = nil
         public internal(set) var mealEffects: [MealEffect] = []
 
         public var conditions: String {
@@ -168,6 +172,8 @@ public struct DishGuide: Sendable {
     }
 
     let dishes: [Dish]
+    var milestones: [CookingMilestone] = []
+    var tierThresholds: [Int: Int] = [:]
 
     /// Return exact visible titles only when the public guide identifies one recipe.
     public func recipeBookMatches(_ lines: [String]) -> [Dish] {
@@ -324,11 +330,22 @@ extension RecipeGuide {
                 let station = row.cookware?.eng?.trimmingCharacters(in: .whitespacesAndNewlines)
                 dishes.append(.init(id: id, name: name, slug: link?.slug,
                                     level: row.chef.flatMap { $0 > 0 ? $0 : nil },
-                                    cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [], dishType: link?.dishType,
+                                    cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [],
+                                    dishType: row.category?.eng ?? link?.dishType, listedMinSellPrice: row.priceLow,
                                     mealEffects: effects[id] ?? []))
             }
         }
-        return DishGuide(dishes: dishes)
+        let milestones = (table.sections.first { $0.id == "chef-levels" }?.rows ?? []).compactMap { row -> CookingMilestone? in
+            guard let level = row.level, level > 0 else { return nil }
+            return CookingMilestone(level: level, title: row.title?.eng, requirement: row.requirement?.eng, unlocks: row.unlocks?.eng)
+        }.sorted { $0.level < $1.level }
+        var thresholds: [Int: Int] = [:]
+        for row in table.sections.first(where: { $0.id == "proficiency" })?.rows ?? [] {
+            if let level = row.level, let percent = row.from, (1...4).contains(level), (0...100).contains(percent) {
+                thresholds[level] = percent
+            }
+        }
+        return DishGuide(dishes: dishes, milestones: milestones, tierThresholds: thresholds)
     }
 
     /// The public menu lacks ingredient slots. Request details only for the page the player is comparing.

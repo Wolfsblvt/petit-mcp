@@ -1,0 +1,160 @@
+import Foundation
+import PlanetCore
+import PlanetTools
+import XCTest
+
+private final class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let body: String
+        switch request.url?.path {
+        case "/v1/datasets/cooking":
+            body = #"""
+            {"sections":[
+              {"id":"chef-levels","rows":[
+                {"level":7,"requirement":{"eng":"4 dishes at Proficient or better"}},
+                {"level":8,"unlocks":{"eng":"Can discover Banquet Dishes"}}
+              ]},
+              {"id":"proficiency","rows":[{"level":1,"from":0},{"level":3,"from":50}]},
+              {"id":"dishes","rows":[
+                {"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}}],"cookware":{"eng":"Cooking Pot"}},
+                {"chef":2,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.102","name":{"eng":"Pear Soup"}}],"cookware":{"eng":"Cooking Pot"}}
+              ]}
+            ]}
+            """#
+        case "/v1/recipe":
+            body = #"""
+            [{"id":"recipe.101","slug":"oat-broth","name":{"eng":"Oat Broth"}},
+             {"id":"recipe.102","slug":"pear-soup","name":{"eng":"Pear Soup"}}]
+            """#
+        case "/v1/search-index":
+            body = #"""
+            [{"id":"recipe.101","kind":"recipe","slug":"oat-broth","name":"Oat Broth"},
+             {"id":"recipe.102","kind":"recipe","slug":"pear-soup","name":"Pear Soup"}]
+            """#
+        case "/v1/recipe/oat-broth", "/v1/recipe/pear-soup":
+            let broth = request.url?.lastPathComponent == "oat-broth"
+            body = #"""
+            {"id":"recipe.\#(broth ? 101 : 102)","slug":"\#(broth ? "oat-broth" : "pear-soup")",
+             "name":{"eng":"\#(broth ? "Oat Broth" : "Pear Soup")"},
+             "dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},"slots":[
+               {"label":{"eng":"Grain"},"qty":2,"grade":"A","options":[
+                 {"fits":[{"id":"material.101","name":{"eng":"Oats"},"sellPrice":3}]}
+               ]}
+             ]}}
+            """#
+        case "/v1/datasets/quests":
+            body = #"""
+            {"sections":[{"id":"planet-memos","rows":[
+              {"memo":{"eng":"Dinner Bell"},"description":{"eng":"Serve Oat Broth from the Cooking Pot."}}
+            ]}]}
+            """#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        reply(body)
+    }
+
+    private func reply(_ body: String) {
+        guard let url = request.url, !request.httpShouldHandleCookies,
+              url.query == "langs=eng", request.httpBody == nil else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class CookingTests: XCTestCase {
+    private let role = PlanetReading.Role(uid: "7", server: "fixture")
+    private let date = "2026-03-01T10:00:00Z"
+
+    func testNativeCookingUsesConfirmedDaysAndOnePantryAcrossTwoRotations() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let bag = Data(#"{"format":"petit-player-v3","exported_at":"2026-03-01T10:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],"ingredient_counts":[{"uid":"7","server":"fixture","item_id":"material.101","quantity":5,"observed_at":"2026-03-01T10:00:00Z"}]}"#.utf8)
+        let bagPreview = try await journal.previewPortablePlayer(bag, in: scope)
+        _ = try await journal.restore(bagPreview.plan)
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.101",
+                                                     name: "Oat Broth", mark: .learned, observedAt: date)], in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        let recorded = try await tools.perform("record_cooking_report", argumentsJSON: #"""
+        {"report":{"report_id":"first","observed_at":"2026-03-01T10:00:00Z","source":"screenshot","chef_level":6,
+                   "chef_xp":955,"chef_xp_target":980,"game_day":"March day",
+                   "dishes":{"recipe.101":{"daily_cap_reached":true,"proficiency_percent":47}}}}
+        """#)
+        XCTAssertTrue(recorded.contains("Saved cooking report first"), recorded)
+        await local.close()
+
+        let resumed = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let reopenedTools = try await resumed.catalogue()
+        let laterDay = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
+            #"{"game_day":"Next day","set_aside":{"material.101":2}}"#)
+        XCTAssertTrue(laterDay.contains("Displayed Chef XP: 955"), laterDay)
+        XCTAssertTrue(laterDay.contains("Can discover Banquet Dishes"), laterDay)
+        XCTAssertTrue(laterDay.contains("Historical cap/counter readings exist [first"), laterDay)
+        XCTAssertTrue(laterDay.contains("Proficiency first\n1 × Oat Broth"), laterDay)
+        XCTAssertTrue(laterDay.contains("Discovery first\n1 × Pear Soup"), laterDay)
+        XCTAssertFalse(laterDay.contains("1 × Oat Broth, 1 × Pear Soup"), laterDay)
+        let sameDay = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
+            #"{"game_day":"March day","set_aside":{"material.101":2}}"#)
+        XCTAssertTrue(sameDay.contains("wait for the in-game reset before progressing this dish"), sameDay)
+        XCTAssertTrue(sameDay.contains("Proficiency first\n1 × Pear Soup"), sameDay)
+        let quest = try await reopenedTools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Ot Broth","memo_query":"Dinner Bell","ingredient_clue":"Oats","order_reward_dough":12,"set_aside":{"material.101":2}}"#)
+        XCTAssertTrue(quest.contains("possible name match, named in a matching Memo"), quest)
+        XCTAssertTrue(quest.contains("Ingredient clue matches: Grain · A grade"), quest)
+        XCTAssertTrue(quest.contains("Listed raw sell value for allocated ingredients: 6 Dough"), quest)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.ingredientBag.first?.quantity, 5)
+        XCTAssertEqual(after.recipeBookEntries.map(\.recipeID), ["recipe.101"])
+        await resumed.close()
+    }
+
+    func testCookingReportsKeepTheirScopeAndSurviveNativeAndPortableRestore() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("goals.json")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "8", server: role.server))
+        let journal = PlayGoalJournal(file: url)
+        let first = try CookingReport.decodeReport(["report_id": "first", "observed_at": date, "chef_level": 6])
+        let corrected = try CookingReport.decodeReport(["report_id": "first", "observed_at": date, "chef_level": 7])
+        let saved = try await journal.recordCooking(first, in: scope)
+        let conflicting = try await journal.recordCooking(corrected, in: scope)
+        let correction = try await journal.recordCooking(corrected, correct: true, in: scope)
+        XCTAssertTrue(saved)
+        XCTAssertFalse(conflicting)
+        XCTAssertTrue(correction)
+        let reopened = PlayGoalJournal(file: url)
+        let onDisk = try await reopened.read(scope)
+        XCTAssertEqual(onDisk.cookingReports, [corrected])
+        let otherPlan = try await reopened.read(other)
+        XCTAssertTrue(otherPlan.cookingReports.isEmpty)
+        let nativeFile = try await reopened.exportPlan(in: scope)
+        let receiver = PlayGoalJournal()
+        let native = try await receiver.previewPlan(nativeFile, in: scope)
+        XCTAssertEqual(native.incoming.cookingReports, [corrected])
+        let exported = try await reopened.exportPortablePlayer(in: scope)
+        let portable = try await receiver.previewPortablePlayer(exported.data, in: scope)
+        XCTAssertEqual(portable.plan.incoming.cookingReports, [corrected])
+        let foreign = try await receiver.previewPortablePlayer(exported.data, in: other)
+        XCTAssertTrue(foreign.plan.incoming.cookingReports.isEmpty)
+        let forgotten = try await reopened.forgetCooking("first", in: scope)
+        XCTAssertTrue(forgotten)
+        let after = try await reopened.read(scope)
+        XCTAssertTrue(after.cookingReports.isEmpty)
+    }
+}

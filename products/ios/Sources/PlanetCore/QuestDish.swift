@@ -1,0 +1,137 @@
+import Foundation
+
+extension RecipeGuide {
+    /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
+    public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, reward: Int?,
+                          in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
+        var lines: [String] = []
+        var memoText = ""
+        if let memoQuery {
+            if let guide = try? await MemoGuide.load(using: reader) {
+                let matches = Array(guide.search(memoQuery).prefix(10))
+                memoText = Self.questKey(matches.map { $0.title + " " + $0.details }.joined(separator: " "))
+                if matches.isEmpty { lines.append("No Memo matched the supplied quest clue.") }
+                lines += matches.map { "\($0.category) · \($0.title)\n\($0.details)" }
+                lines.append("Memo reference: " + MemoGuide.source.absoluteString)
+            } else {
+                try Task.checkCancellation()
+                lines.append("Memo reference unavailable. Recipe matches below use the catalogue.")
+            }
+        }
+        let index = try await reader.read([QuestRecipe].self, path: "search-index", route: "search-index", params: [])
+        let key = Self.questKey(clue)
+        guard !key.isEmpty else { throw Failure.invalidQuery }
+        let choices = index.compactMap { row -> QuestCandidate? in
+            guard row.kind == "recipe", let slug = row.slug, let name = row.name else { return nil }
+            let aliases = [name, row.alt].compactMap { $0 }.map(Self.questKey).filter { !$0.isEmpty }
+            let exact = aliases.contains(key)
+            let memo = aliases.contains { !memoText.isEmpty && (" " + memoText + " ").contains(" " + $0 + " ") }
+            let score = aliases.map { Self.questSimilarity(key, $0) }.max() ?? 0
+            guard exact || memo || aliases.contains(where: { $0.contains(key) }) || score >= 0.55 else { return nil }
+            return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
+        }.sorted { ($0.exact ? 0 : 1, $0.memo ? 0 : 1, -$0.score, $0.id) < ($1.exact ? 0 : 1, $1.memo ? 0 : 1, -$1.score, $1.id) }
+        let listedDishes = try? await dishGuide()
+        try Task.checkCancellation()
+        var visited = Set<String>()
+        let unique = choices.filter { row in
+            // Exact names can also surface a craft whose card explains the mismatch.
+            (row.exact || listedDishes?.recipeBookDish(id: row.id) != nil || listedDishes == nil) &&
+                visited.insert(row.id).inserted
+        }
+        if !reserving.isEmpty {
+            lines.append("Set aside in each comparison: " + reserving.sorted { $0.key < $1.key }
+                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+        }
+        for row in unique.prefix(8) {
+            let evidence = [row.exact ? "exact catalogue name" : "possible name match", row.memo ? "named in a matching Memo" : nil]
+                .compactMap { $0 }.joined(separator: ", ")
+            lines.append("\n\(row.name) [\(row.id)] · \(evidence)")
+            guard let detail = try? await recipe(row.slug), detail.id == row.id else {
+                try Task.checkCancellation()
+                lines.append("Exact cooking card unavailable.")
+                continue
+            }
+            guard detail.dish != nil else {
+                lines.append("The catalogue lists this title as a craft. Confirm the quest asks for a cooked dish.")
+                continue
+            }
+            let saved = SavedRecipe(detail)
+            let recorded = plan.recipeBookEntries.first { $0.recipeID == row.id }
+            let legacy = plan.recipeCollectionEntry(named: row.name, recipeID: row.id, uniqueName: false)
+            lines.append("Recipe book: " + String(describing: PlayGoals.recipeKnowledge(recorded, legacy: legacy)))
+            lines += saved.instructions.dropFirst()
+            if let teacher = detail.neighborTeacher { lines.append("Recipe teacher: " + teacher) }
+            else if let source = detail.sourceType { lines.append("Listed recipe source: " + source) }
+            if let cookwareMemo = detail.cookwareMemo { lines.append("Cookware Memo: " + cookwareMemo) }
+            if let ingredientClue {
+                let ingredient = Self.questKey(ingredientClue)
+                let slots = saved.requirements?.filter {
+                    !ingredient.isEmpty && (Self.questKey($0.label).contains(ingredient) ||
+                    $0.choices.contains { Self.questKey($0.name).contains(ingredient) })
+                } ?? []
+                lines.append(slots.isEmpty ? "The listed slots leave this ingredient clue unconfirmed." :
+                    "Ingredient clue matches: " + slots.map(\.label).joined(separator: ", "))
+            }
+            let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
+            lines.append(packing.report)
+            if let reward {
+                let slots = detail.dish?.slots ?? []
+                let prices = Dictionary(grouping: slots.flatMap(\.listedPrices), by: \.id)
+                let priced = packing.ingredientUses.compactMap { id, amount -> Double? in
+                    guard let options = prices[id], let first = options.first?.price,
+                          options.allSatisfy({ $0.price == first }) else { return nil }
+                    return first * Double(amount)
+                }
+                let value = priced.reduce(0, +)
+                if packing.covered, !priced.isEmpty, priced.count == packing.ingredientUses.count, value.isFinite {
+                    lines.append("Reported order reward: \(reward) Dough. Listed raw sell value for allocated ingredients: \(value.formatted()) Dough. Difference before other costs: \((Double(reward) - value).formatted()) Dough.")
+                } else {
+                    lines.append("Reported order reward: \(reward) Dough. Raw sell value stays unknown until the allocation and all its prices are known.")
+                }
+            }
+            if (row.exact || row.memo), packing.canLookUpStops {
+                if let stops = try? await gathering(for: packing) { lines.append(stops.report) }
+                else { try Task.checkCancellation() }
+            }
+        }
+        if unique.isEmpty { lines.append("No recipe matched that clue in the public index.") }
+        else if unique.count > 8 { lines.append("\(unique.count) candidates matched. A more exact title or Memo can narrow the list.") }
+        lines.append("Confirm the exact objective and card in game. Candidate matches never change learned marks or ingredient counts.")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func questKey(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
+    }
+
+    /// A one-letter misspelling can be a lead. It never counts as an exact match.
+    private static func questSimilarity(_ left: String, _ right: String) -> Double {
+        let a = Array(left), b = Array(right)
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        let length = max(a.count, b.count)
+        let lowerBound = abs(a.count - b.count)
+        guard Double(lowerBound) / Double(length) <= 0.45 else { return 0 }
+        var previous = Array(0...b.count)
+        for (index, letter) in a.enumerated() {
+            var current = [index + 1]
+            for (position, other) in b.enumerated() {
+                current.append(min(current[position] + 1, previous[position + 1] + 1,
+                                   previous[position] + (letter == other ? 0 : 1)))
+            }
+            previous = current
+        }
+        return 1 - Double(previous[b.count]) / Double(length)
+    }
+}
+
+private struct QuestRecipe: Decodable, Sendable {
+    let id, kind: String
+    let slug, name, alt: String?
+}
+
+private struct QuestCandidate {
+    let id, slug, name: String
+    let exact, memo: Bool
+    let score: Double
+}

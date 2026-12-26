@@ -657,7 +657,7 @@ public struct LocalPlanetSession: Sendable {
             Tool(name: "latest_planet_reading", title: "What’s in my latest planet reading?",
                  description: "Read the latest saved profile, planet and galaxy names when available, resident and Omnidex counters with their source and date. Includes registration, last login and status at observation when reported. Never infer current presence.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
-        ]
+        ] + CookingLookup.tools
         let calendar = Tool(name: "get_web_check_in_calendar", title: "What are this month’s web rewards?",
             description: "Read HoYoLAB’s public web check-in sequence. Use reward for an item by English name and days_claimed for a player-supplied count. Cannot claim rewards." +
                 (checkIn == nil ? "" : " Without an explicit count, estimate from the device’s last reviewed account reading if the month matches."),
@@ -926,6 +926,11 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == NeighborGiftHistory.forget.name {
                 let report = try await NeighborGiftHistory.remove(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if CookingLookup.tools.contains(where: { $0.name == request.name }) {
+                let report = try await CookingLookup.run(request.name, args: request.arguments ?? [:],
+                                                         journal: goals, scope: scope, recipes: recipes)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             // Read a single display for the whole answer, including its validity and next boundary.
