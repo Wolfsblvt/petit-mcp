@@ -39,7 +39,7 @@ class RecordedIngredient(BaseModel):
 def observation_time(source: BagSource, supplied: datetime | None) -> datetime:
     """A screenshot depicts its capture time, which can differ from the time of upload."""
     if source == "screenshot" and supplied is None:
-        raise ValueError("Supply the capture time with timezone for counts read from a screenshot.")
+        raise ValueError("Supply the capture time with timezone for a reading from a screenshot.")
     return supplied or datetime.now(UTC)
 
 

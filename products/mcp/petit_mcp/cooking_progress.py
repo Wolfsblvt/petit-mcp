@@ -11,7 +11,7 @@ from . import catalogue, gathering, harvest, memos, recipe_book, recipes
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
-                          compare_stock, largest_batch, plan_from_records, reserve_checks)
+                          compare_stock, largest_batch, observation_time, plan_from_records, reserve_checks)
 
 ReportId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 Percent = Annotated[int, Field(ge=0, le=100, strict=True)]
@@ -40,7 +40,7 @@ class CookingReport(PlanetRole):
 
     model_config = ConfigDict(extra="forbid")
     report_id: ReportId
-    observed_at: AwareDatetime
+    observed_at: AwareDatetime | None = Field(None, description="Omit for progress the player reports now. A screenshot needs its capture time.")
     source: BagSource = "player_report"
     chef_level: recipes.ChefLevel | None = None
     chef_xp: ItemCount | None = None
@@ -59,6 +59,7 @@ class CookingReport(PlanetRole):
 
     @model_validator(mode="after")
     def valid_observation_time(self):
+        self.observed_at = observation_time(self.source, self.observed_at)
         check_observation_time(self.observed_at)
         return self
 

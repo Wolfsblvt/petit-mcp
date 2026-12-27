@@ -102,6 +102,17 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             await record("two-left", 10, remaining_today=2)
             self.assertEqual(await tea_plan(), 2)
 
+    async def test_a_level_reached_just_now_needs_no_exact_time(self):
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            before = datetime.now(UTC)
+            await server.mcp.call_tool("record_cooking_report", {"report": {**ROLE, "report_id": "level", "chef_level": 7}})
+            saved, = server.list_cooking_reports(**ROLE)["reports"]
+            self.assertEqual(saved["chef_level"], 7)
+            self.assertTrue(before <= datetime.fromisoformat(saved["observed_at"]) <= datetime.now(UTC))
+            with self.assertRaisesRegex(Exception, "capture time"):
+                await server.mcp.call_tool("record_cooking_report", {"report": {
+                    **ROLE, "report_id": "screen", "chef_level": 8, "source": "screenshot"}})
+
     async def test_disagreeing_daily_reports_only_pause_the_affected_dish(self):
         async def record(report_id, minute, **dish):
             await server.mcp.call_tool("record_cooking_report", {"report": {

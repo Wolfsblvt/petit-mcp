@@ -1655,7 +1655,8 @@ def application(settings: CommunitySettings, keys=None):
     async def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime | None = None,
                                     gift: Name | None = None, note: Note = "", *, gifted_on: date | None = None,
                                     time_zone: Name | None = None, gift_source: BagSource = "player_report") -> dict:
-        """Save a player-reported visit or actual gift in this workspace. Use visited_at for an exact time with offset.
+        """Save a player-reported visit or actual gift in this workspace. Omit both times only for one happening now.
+        Use visited_at for an exact time with offset.
         For a gift known only by local date, supply gifted_on, an IANA time_zone and the gift. Use gift_source=screenshot
         for a confirmed history entry. Reuse the exact timestamp or the same date and time zone to correct a report."""
         player = player_subject(write=True)
@@ -1825,7 +1826,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_cooking_report(report: cooking_progress.CookingReport, correct: bool = False) -> dict[str, Any]:
-        """On request save verified dated cooking progress. Use canonical recipe IDs and game_day when known for daily caps.
+        """Save cooking progress the player reports or asks you to keep. Use canonical recipe IDs and game_day when known for daily caps.
         Save learned marks separately. Reuse an ID with correct=true only for a confirmed correction."""
         return await journal.record_cooking_report(player_subject(write=True), report, correct)
 

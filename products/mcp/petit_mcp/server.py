@@ -64,10 +64,10 @@ PLAYER_QUESTIONS = (
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
     "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
     "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first. "
-    "When asked to keep something, use record_cooking_report for Chef Level, XP or proficiency, "
+    "When the player tells you something to keep, such as progress they just made, use record_cooking_report for Chef Level, XP or proficiency, "
     "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, "
     "and remember_journal_page for a moment, with the planet it happened on. "
-    "With no planet known, ask for the UID and game server shown in game and use remember_my_planet first. Save nothing unasked. "
+    "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a recap or keepsake, use search_journal_pages for that planet and again without a planet, led by the player's own words, "
@@ -882,7 +882,8 @@ def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
                           gift: Name | None = None, note: Note = "", *, gifted_on: date | None = None,
                           time_zone: Name | None = None, gift_source: BagSource = "player_report") -> dict:
     """Record a visit or actual gift explicitly reported by the player, including a dated earlier gift from their in-game history.
-    Use visited_at for an exact time with offset. For a gift known only by local date, give gifted_on and an IANA time_zone
+    Omit both times only for a visit or gift happening now. Use visited_at for an exact time with offset.
+    For a gift known only by local date, give gifted_on and an IANA time_zone
     with the actual gift name or item ID. Set gift_source to screenshot when transcribing a confirmed gift-history entry.
     Reuse the exact timestamp or the same date and time zone to correct a report. Use forget_neighbor_visit to remove it."""
     report = visits.reported_visit(uid, server, name, visited_at, gift, note,
@@ -1160,7 +1161,7 @@ async def get_chef_level_requirements(chef_level: recipes.ChefLevel, language: L
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_cooking_report(report: cooking_progress.CookingReport, correct: bool = False) -> dict[str, Any]:
-    """Only on request save a dated cooking-screen transcription or typed report. Use confirmed canonical recipe IDs
+    """Save cooking progress the player reports or a cooking screen they ask you to keep. Use confirmed canonical recipe IDs
     from compare_recipe_book. Leave unreadable values omitted. Save learned/locked marks separately using record_recipe_book.
     Give a new report_id for a new observation, reuse the existing ID with correct=true only for a confirmed correction.
     Identify game_day when known for daily use, cap or remaining cooks. An undetermined game day preserves the dated
