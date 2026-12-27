@@ -86,6 +86,42 @@ final class CropFieldReportTests: XCTestCase {
         XCTAssertTrue(unchecked.text.contains("Check your Farming Skill"), unchecked.text)
     }
 
+    func testFutureFieldWaitsBeforeAdvisingAParentMove() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "11", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let later = Date.now.addingTimeInterval(90)
+        let stamp = PlanetReading.exportTimestamp(later)
+        let field = CropFieldReport(tiles: [
+            .init(position: .init(row: 0, column: 0), state: .ripe, crop: "Sunbean", grade: .plump),
+            .init(position: .init(row: 0, column: 1), state: .empty),
+            .init(position: .init(row: 1, column: 0), state: .empty),
+            .init(position: .init(row: 1, column: 1), state: .empty),
+            .init(position: .init(row: 5, column: 5), state: .ripe, crop: "Sunbean", grade: .strange)
+        ], source: .screenshot, observedAt: stamp, farmingSkill: 7, seedsOnHand: 1)
+        let report = CropFieldReport.Saved(name: "Orchard", crop: "Sunbean", target: .dreamcrown, field: field)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureGuides.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let payload = try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(report))
+        _ = try await CropBreedingLookup.run("record_crop_field_report", ["report": payload], reader: reader,
+                                             journal: journal, scope: scope)
+        let saved = try await CropBreedingLookup.run("plan_crop_breeding", ["saved_report_id": .string(report.id.uuidString)],
+                                                     reader: reader, journal: journal, scope: scope)
+        let input = try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(field))
+        let direct = try await CropBreedingLookup.run("plan_crop_breeding", ["crop": .string("Sunbean"), "field": input],
+                                                      reader: reader, journal: journal, scope: scope)
+        for answer in [saved, direct] {
+            XCTAssertTrue(answer.contains("Check the capture time"), answer)
+            XCTAssertTrue(answer.contains(stamp), answer)
+            XCTAssertFalse(answer.contains("Move the whole"), answer)
+        }
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.cropFields, [report])
+        let ready = try field.plan(crop: "Sunbean", at: later.addingTimeInterval(1))
+        XCTAssertEqual(ready.replanting?.moves.first?.fromTile, .init(row: 5, column: 5))
+        XCTAssertEqual(ready.seedBudget, 1)
+    }
+
     func testNativeCrownBedKeepsThePlacementConditionalUntilSeedsAreReported() async throws {
         typealias Tile = CropFieldReport.Tile
         let destination = CropFieldReport.Position(row: 0, column: 1)

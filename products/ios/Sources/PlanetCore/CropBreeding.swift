@@ -159,7 +159,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     }
 
     public enum InvalidReport: LocalizedError {
-        case tiles, duplicateTile, tileContents, counts, time, savedField, changed
+        case tiles, duplicateTile, tileContents, counts, time, future(String), savedField, changed
         public var errorDescription: String? {
             switch self {
             case .tiles: "Give actual field tiles with usable row and column coordinates."
@@ -167,6 +167,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
             case .tileContents: "Give the crop and grade only for a tile that could hold a plant."
             case .counts: "Use positive Farming Skill levels and nonnegative reported counts."
             case .time: "Use a past field observation time with a UTC offset or leave it unknown."
+            case .future(let stamp): "Check the capture time. This field report is dated after the plan (\(stamp)). Use a current observation before moving a plant, sowing or harvesting."
             case .savedField: "Choose a planet and name the bed and crop. Include the source and at least one confirmed tile."
             case .changed: "This field report changed. Reopen it before replacing or forgetting it."
             }
@@ -183,7 +184,11 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     }
 
     /// Find a ripe same-crop Plump and Strange pair in each shared 2×2 square.
-    public func plan(crop: String, includeUnreportedTiles: Bool = true) throws -> Plan {
+    public func plan(crop: String, includeUnreportedTiles: Bool = true, at now: Date = .now) throws -> Plan {
+        try validateTime(at: now)
+        if let observedAt, let stamp = PlanetReading.instant(observedAt), stamp > now {
+            throw InvalidReport.future(observedAt)
+        }
         let field = try validatedTiles()
         let targets = field.filter {
             $0.value.crop?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(crop) == .orderedSame

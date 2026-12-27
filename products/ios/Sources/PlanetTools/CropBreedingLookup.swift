@@ -17,7 +17,6 @@ public struct CropBreedingAdvice: Sendable {
                                reader: CatalogueReader = .shared) async throws -> Self {
         let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !crop.isEmpty else { throw MCPError.invalidParams("Choose an English base crop name.") }
-        try field.validateTime()
         let layout = try field.plan(crop: crop, includeUnreportedTiles: includeUnreportedTiles)
         var care: [String: Value] = ["crop": .string(crop), "target_grade": .string(target.rawValue)]
         if let skill = field.farmingSkill { care["farming_skill"] = .int(skill) }
@@ -98,6 +97,8 @@ enum CropBreedingLookup {
                 return try await plan(arguments, reader: reader, journal: journal, scope: scope)
             }
             return try await useJournal(name, arguments, journal: journal, scope: scope)
+        } catch CropFieldReport.InvalidReport.future(let stamp) {
+            return CropFieldReport.InvalidReport.future(stamp).localizedDescription
         } catch let error as CropFieldReport.InvalidReport {
             throw MCPError.invalidParams(error.localizedDescription)
         }

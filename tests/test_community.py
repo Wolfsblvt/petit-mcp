@@ -482,7 +482,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             packet = await answer(reader, "export_crop_field_reports", role)
             self.assertEqual((packet["format"], packet["crop_field_reports"]), ("petit-player-v27", [entry]))
             self.assertTrue((await self.call(other, "plan_crop_breeding", selection))["isError"])
-            foreign = {**report, "name": "Other orchard"}
+            foreign = {**report, "name": "Other orchard", "field": {**report["field"],
+                       "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()}}
             await answer(other, "record_crop_field_report", {**role, "report": foreign})
             with patch("petit_mcp.catalogue.fetch", side_effect=farming_reference) as lookup:
                 plan = await answer(reader, "plan_crop_breeding", selection)
@@ -495,6 +496,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                  ["/datasets/farming", "/datasets/crop-grades"])
                 other_plan = await answer(other, "plan_crop_breeding", selection)
             self.assertEqual(other_plan["saved_report"]["name"], foreign["name"])
+            self.assertEqual(other_plan["status"], "check_observation_time")
+            self.assertNotIn("replanting_option", other_plan)
             original = (await answer(reader, "list_crop_field_reports", {**role, "report_id": report["report_id"]}))["reports"][0]
             reviewed = await answer(reader, "get_workspace", {"include_data_summary": True})
             self.assertEqual(reviewed["counts"]["crop_field_reports"], 1)

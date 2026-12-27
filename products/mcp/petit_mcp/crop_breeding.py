@@ -1,5 +1,6 @@
 """Use the player's field report to plan a Dreamcrown or Radiant Crown bed."""
 
+from datetime import UTC, datetime
 from itertools import product
 from typing import Annotated, Literal
 from uuid import UUID
@@ -142,7 +143,9 @@ async def plan_saved(rows: list[dict], target_grade: CrownGrade | None, language
         raise ValueError("No matching Crown bed on this planet. Check the report ID.")
     record = Entry.model_validate(rows[0])
     result = await plan(record.crop, record.field, target_grade or record.target_grade, language)
-    return {**result, "saved_report": rows[0], "report_action": "Check the current field, stock and crop care in game before acting."}
+    action = result["next_step"] if result.get("status") == "check_observation_time" else (
+        "Check the current field, stock and crop care in game before acting.")
+    return {**result, "saved_report": rows[0], "report_action": action}
 
 
 async def plan_current(crop: str | None, field: FieldReport | None, target_grade: CrownGrade | None, language: str) -> dict:
@@ -153,6 +156,14 @@ async def plan_current(crop: str | None, field: FieldReport | None, target_grade
 
 async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownGrade, language: str) -> dict:
     """Check actual and possible layouts, then bring in the published crop-care reference."""
+    observed = report.observed_at
+    if isinstance(observed, str):
+        observed = datetime.fromisoformat(observed)
+    if observed is not None and observed > datetime.now(UTC):
+        return {"status": "check_observation_time", "crop": crop, "target_grade": target_grade,
+                "observation": {"source": report.source, "observed_at": report.observed_at},
+                "next_step": "Check the capture time. This field report is dated after the plan. "
+                             "Use a current observation before moving a plant, sowing or harvesting."}
     guide = await farming.plan(crop, target_grade, report.farming_skill, report.watered_this_stage,
                                report.pests_present, language)
     listed_crop = guide.get("crop", {})

@@ -1,5 +1,6 @@
 """Verify the farming tool's geometry, evidence, and whole-plant handling."""
 
+from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
 import sys
@@ -34,6 +35,35 @@ def reference(path, **_):
 
 
 class CropBreeding(unittest.IsolatedAsyncioTestCase):
+    async def test_future_field_waits_before_advising_a_parent_move(self):
+        role = {"uid": "42", "server": "garden"}
+        now = datetime.now(UTC)
+        later = now + timedelta(seconds=90)
+        field = {"source": "screenshot", "observed_at": later.isoformat(), "farming_skill": 7, "seeds_on_hand": 1,
+                 "tiles": [tile(0, 0, "ripe", "Wheat", "plump"), tile(0, 1, "empty"),
+                           tile(1, 0, "empty"), tile(1, 1, "empty"), tile(5, 5, "ripe", "Wheat", "strange")]}
+        report = {"report_id": str(uuid4()), "name": "North orchard", "crop": "Wheat", "target_grade": "dreamcrown", "field": field}
+        selection = {"planet": role, "saved_report_id": report["report_id"]}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=reference) as lookup:
+            await server.mcp.call_tool("record_crop_field_report", {**role, "report": report})
+            with patch.object(crop_breeding, "datetime", wraps=datetime) as planner_time:
+                planner_time.now.return_value = now
+                _, saved = await server.mcp.call_tool("plan_crop_breeding", selection)
+                _, direct = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": field})
+                lookup.assert_not_awaited()
+                planner_time.now.return_value = later
+                _, ready = await server.mcp.call_tool("plan_crop_breeding", selection)
+        for result in (direct, saved):
+            self.assertEqual(result["status"], "check_observation_time")
+            self.assertIn("Check the capture time", result["next_step"])
+            self.assertEqual(datetime.fromisoformat(result["observation"]["observed_at"]), later)
+            self.assertNotIn("replanting_option", result)
+            self.assertNotIn("care_reference", result)
+        self.assertEqual(ready["saved_report"], saved["saved_report"])
+        self.assertEqual(ready["replanting_option"]["place_whole_plants"][0]["from_tile"], [5, 5])
+        self.assertEqual(ready["seed_budget"]["covered_by_reported_seeds"], 1)
+
     async def test_saved_field_reopens_on_its_planet_and_never_replaces_a_correction_on_import(self):
         role = {"uid": "42", "server": "garden"}
         field = {"source": "screenshot", "observed_at": "2026-03-08T06:00:05.123456789-04:00",

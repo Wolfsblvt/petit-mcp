@@ -82,6 +82,8 @@ Ask “I have ripe Plump Wheat and Strange Wheat next to each other, with two em
 
 `record_crop_field_report` saves a confirmed bed on the selected planet when requested. `list_crop_field_reports` finds its ID, which `plan_crop_breeding` can reopen with `saved_report_id`. The desktop and hosted planners also take the selected `planet`. The estimate carries the original observation time when known and asks the player to check current tiles and supplies. Version 7 native play-plan files and version 27 portable player files preserve these reports. [Using saved Crown beds](planet-journal/crops-and-bids.md#crop-care-and-seed-shopping)
 
+If the field capture time is ahead of the plan, `plan_crop_breeding` returns `check_observation_time` with the reported time. Check the date or use a current observation. The same saved bed can be planned once its capture time arrives.
+
 If the seed count is zero or unknown, the layout still shows where a parent could go. Check the `move_after` advice before relocating a plant. It uses the same skill and seed checks as the next step. A different target grade can change that advice for the same saved bed. The seed budget describes how many confirmed empty plots the reported seeds can cover.
 
 Ask “Which Omnidex category is closest to finished?” or “Which category have I explored least?” The assistant can rank unfinished categories by the number of discoveries left or by the fraction collected. `get_collection_progress` returns the counts, percentages and observation time. Complete categories and categories with insufficient counts have separate lists.
