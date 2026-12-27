@@ -44,6 +44,41 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 final class BeforeResetJournalTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
+    func testNativeBeforeResetRanksAConfirmedFootprintBeforeASnowCheckAtTheSameDeadline() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: shop,
+                                                       gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let check = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},"minutes":15,
+         "snow":{"snow_on_ground":true,"built_this_game_day":1},
+         "checklist":{"source":"screenshot","observed_at":"2026-12-27T04:45:00Z","tasks":[
+           {"board":"footprints","title":"Water orchard","set":1,"done":false}
+         ]}}
+        """#)
+        let ready = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},"minutes":15,
+         "snow":{"snow_on_ground":true,"built_this_game_day":1,"free_placements":1},
+         "checklist":{"source":"screenshot","observed_at":"2026-12-27T04:45:00Z","tasks":[
+           {"board":"footprints","title":"Water orchard","set":1,"done":false}
+         ]}}
+        """#)
+        await local.close()
+
+        let task = try XCTUnwrap(check.range(of: "Do a confirmed open Snowfall Footprint"), check)
+        let placementCheck = try XCTUnwrap(check.range(of: "Check the open snowy space and available placements"), check)
+        XCTAssertLessThan(task.lowerBound, placementCheck.lowerBound, check)
+        XCTAssertEqual(check.components(separatedBy: "Before 2026-12-27 00:00:00 -05:00").count, 3, check)
+        let build = try XCTUnwrap(ready.range(of: "Try building up to 1 small snowman"), ready)
+        let equalDeadlineTask = try XCTUnwrap(ready.range(of: "Do a confirmed open Snowfall Footprint"), ready)
+        XCTAssertLessThan(build.lowerBound, equalDeadlineTask.lowerBound, ready)
+    }
+
     func testNativeBeforeResetKeepsLocalDeadlinesWhenTheCropRotationNeedsAGameDate() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])

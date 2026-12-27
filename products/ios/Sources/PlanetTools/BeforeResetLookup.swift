@@ -93,7 +93,7 @@ enum BeforeResetLookup {
             details.append("Next game reset · \(plan.local(reset)) · \(basis)")
         } else {
             details.append("Next game reset unconfirmed.")
-            actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil))
+            actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil, needsCheck: true))
         }
         if clock["next_reset_at"] != nil && !plan.usedReportedReset {
             details.append("Check the reported reset again. It falls outside the next game day.")
@@ -129,12 +129,12 @@ enum BeforeResetLookup {
                 quoteEnd = quote.endsAt
                 actions.append(.init("Recheck the displayed bid. " + quote.headline, by: quote.endsAt))
             } else {
-                actions.append(.init("Check the saved counts, required reserves or current bids before choosing a sale.", by: nil))
+                actions.append(.init("Check the saved counts, required reserves or current bids before choosing a sale.", by: nil, needsCheck: true))
             }
         }
         details += try await cropWindows
         if actions.isEmpty {
-            actions.append(.init("Check unfinished Footprints and unclaimed daily rewards.", by: plan.reset))
+            actions.append(.init("Check unfinished Footprints and unclaimed daily rewards.", by: plan.reset, needsCheck: true))
         }
         details += [BeforeResetGuide.resetSource,
                     "Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations."]
@@ -266,7 +266,7 @@ enum BeforeResetLookup {
         }
         if needsRecheck {
             let deadline = seasonActive ? seasonDeadline : plan.reset
-            return (details, .init("Check open Footprints and their rewards in game.", by: deadline))
+            return (details, .init("Check open Footprints and their rewards in game.", by: deadline, needsCheck: true))
         }
         details.append("No Footprint was confirmed open for this game day.")
         return (details, nil)

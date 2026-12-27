@@ -101,6 +101,22 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["actions"][0]["kind"], "footprints")
         self.assertEqual(answer["actions"][0]["deadline_local"], answer["reset"]["next_local"])
 
+    async def test_confirmed_footprint_precedes_a_snow_check_at_the_same_deadline(self):
+        clock = before_reset.ClockReport(game_server="europe", local_timezone="America/New_York")
+        tasks = daily_tasks.Checklist(source="screenshot", observed_at=NOW - timedelta(minutes=5),
+            tasks=[{"board": "footprints", "title": "Open catch", "done": False}])
+        snow = before_reset.SnowReport(snow_on_ground=True, built_this_game_day=1)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            missing_space = await before_reset.plan(clock, 15, snow, tasks, None, "eng", now=NOW)
+            ready = await before_reset.plan(clock, 15, snow.model_copy(update={"free_placements": 1}),
+                                           tasks, None, "eng", now=NOW)
+
+        self.assertEqual(missing_space["snowmen"]["status"], "needs_placement_check")
+        self.assertEqual([action["kind"] for action in missing_space["actions"]], ["footprints", "snowmen"])
+        self.assertEqual({action["deadline_local"] for action in missing_space["actions"]},
+                         {missing_space["reset"]["next_local"]})
+        self.assertEqual([action["kind"] for action in ready["actions"]], ["snowmen", "footprints"])
+
     async def test_mcp_combines_deadlines_and_only_current_reported_rewards(self):
         display = {"visit": "fixture", "observed_at": (NOW - timedelta(minutes=5)).isoformat()}
         shop = {**display, "crop_period_expired": False, "facts": {

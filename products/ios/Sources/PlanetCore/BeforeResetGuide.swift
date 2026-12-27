@@ -28,10 +28,12 @@ public struct BeforeResetGuide: Sendable {
     public struct Action: Sendable {
         public let text: String
         public let deadline: Date?
+        fileprivate let needsCheck: Bool
 
-        public init(_ text: String, by deadline: Date?) {
+        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false) {
             self.text = text
             self.deadline = deadline
+            self.needsCheck = needsCheck
         }
     }
 
@@ -80,7 +82,8 @@ public struct BeforeResetGuide: Sendable {
     public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
         return actions.enumerated().sorted {
-            ($0.element.deadline ?? .distantFuture, $0.offset) < ($1.element.deadline ?? .distantFuture, $1.offset)
+            ($0.element.deadline ?? .distantFuture, $0.element.needsCheck ? 1 : 0, $0.offset)
+                < ($1.element.deadline ?? .distantFuture, $1.element.needsCheck ? 1 : 0, $1.offset)
         }.map { _, action in
             guard let deadline = action.deadline else { return action.text }
             let within = visitEnd.map { deadline <= $0 } == true ? " · during this visit" : ""
@@ -128,7 +131,7 @@ public struct BeforeResetGuide: Sendable {
         let current = observedAt.map(isCurrentReport) ?? (report.source != .screenshot)
         if !current {
             let step = "Check your planet’s snow, builds today and free placement space."
-            return ("Snowman report needs a current game-day check.", .init(step, by: reset))
+            return ("Snowman report needs a current game-day check.", .init(step, by: reset, needsCheck: true))
         }
         let remaining = report.builtThisGameDay.map { max(0, 3 - $0) }
         let free = report.freePlacements ?? report.snowmenPlaced.flatMap { $0 <= 8 ? 8 - $0 : nil }
@@ -137,17 +140,17 @@ public struct BeforeResetGuide: Sendable {
         if remaining == 0 { return (detail + " Cleaning up a snowman does not restore a used build.", nil) }
         if report.snowOnGround == false { return (detail + " No snow on the ground was reported.", nil) }
         if report.buildingUnlocked == false {
-            return (detail, .init("Talk to Mobai about the snow before trying to build.", by: reset))
+            return (detail, .init("Talk to Mobai about the snow before trying to build.", by: reset, needsCheck: true))
         }
         guard let remaining, report.snowOnGround == true,
               report.buildingUnlocked == true || (report.builtThisGameDay ?? 0) > 0 else {
-            return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset))
+            return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset, needsCheck: true))
         }
         guard let free else {
-            return (detail, .init("Check the open snowy space and available placements.", by: reset))
+            return (detail, .init("Check the open snowy space and available placements.", by: reset, needsCheck: true))
         }
         if free == 0 {
-            return (detail, .init("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman.", by: reset))
+            return (detail, .init("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman.", by: reset, needsCheck: true))
         }
         let possible = min(remaining, free)
         let label = possible == 1 ? "snowman" : "snowmen"

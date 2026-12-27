@@ -302,7 +302,7 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
     else:
         calendar, footprints = await asyncio.gather(rotation(clock, clock_report, language),
                                                    footprints_opportunity(checklist, clock, language))
-    actions = []
+    actions: list[tuple[str, str, datetime | None, bool]] = []
     answer = {"as_of_local": clock.local(clock.now), "local_timezone": clock_report.local_timezone,
               "minutes_available": minutes,
               "reset": clock.reset_evidence(clock_report),
@@ -313,7 +313,8 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
     if snow is not None:
         answer["snowmen"], step = snow_opportunity(snow, clock)
         if step:
-            actions.append(("snowmen", step, clock.reset))
+            needs_check = answer["snowmen"]["status"] != "possible"
+            actions.append(("snowmen", step, clock.reset, needs_check))
     if footprints is not None:
         seasonal = "potential_archiboos" in footprints
         answer["snowfall_footprints"] = footprints if seasonal else {"status": "season_inactive", "official_notice": snowfall.NOTICE}
@@ -323,22 +324,22 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
         if footprints["activities"]:
             activity = footprints["activities"][0]
             end = season_end if any(task.get("snowfall_archiboos") for task in activity["tasks"]) else clock.reset
-            actions.append(("footprints", f"Do this open Footprint first: {activity['action']}", end))
+            actions.append(("footprints", f"Do this confirmed open Footprint: {activity['action']}", end, False))
         elif footprints["status"] != "ok" or footprints["unresolved"]:
-            actions.append(("footprints", "Recheck the open Footprints and their rewards in game.", season_end))
+            actions.append(("footprints", "Recheck the open Footprints and their rewards in game.", season_end, True))
     if comparison is not None:
         answer["harvest_bid"], step, expires = trade_opportunity(comparison, clock)
-        actions.append(("market", step, expires))
+        actions.append(("market", step, expires, expires is None))
     if clock.reset is None:
-        actions.append(("reset", "Check your game server or give the next reset time shown in game.", None))
+        actions.append(("reset", "Check your game server or give the next reset time shown in game.", None, True))
     elif not actions:
-        actions.append(("reset", "Check unfinished Daily Footprints and unclaimed daily rewards before reset.", clock.reset))
-    ordered = sorted(actions, key=lambda row: (row[2] is None, row[2] or clock.now))
+        actions.append(("reset", "Check unfinished Daily Footprints and unclaimed daily rewards before reset.", clock.reset, True))
+    ordered = sorted(actions, key=lambda row: (row[2] is None, row[2] or clock.now, row[3]))
     answer["actions"] = [
         {"kind": kind, "action": action, "deadline_local": clock.local(deadline),
          "deadline_within_visit": (deadline <= clock.now + timedelta(minutes=minutes)
                                    if deadline and minutes is not None else None)}
-        for kind, action, deadline in ordered
+        for kind, action, deadline, _ in ordered
     ]
     answer["coverage"] = ("Deadlines are displayed in the requested local time zone. Published rotation windows describe "
                           "featured crops. They do not predict prices. Use the actual observed bid and expiry to trade. "
