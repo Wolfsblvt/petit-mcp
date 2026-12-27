@@ -2,7 +2,7 @@ import Foundation
 
 /// A plot assessment uses only the conditions the player has actually checked.
 public struct FarmingGuide: Decodable, Sendable {
-    public enum Grade: String, CaseIterable, Decodable, Sendable {
+    public enum Grade: String, CaseIterable, Codable, Sendable {
         case regular, plump, strange, dreamcrown, radiantCrown = "radiant_crown", stunted
         public var label: String { rawValue.replacingOccurrences(of: "_", with: " ").capitalized }
     }

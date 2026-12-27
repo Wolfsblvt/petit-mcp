@@ -26,7 +26,8 @@ struct CropCareView: View {
         List {
             NavigationLink("Plan a Crown bed") {
                 CropFieldPlanView(crop: crop, grade: grade, skill: level, watered: watered, pests: pests,
-                                  sample: sample, sampleGuide: sample ? guide : nil)
+                                  journal: journal, scope: scope, sample: sample, sampleGuide: sample ? guide : nil)
+                    .id(scope)
             }
             if !sample {
                 NavigationLink("Upcoming crop rotations") { GameCalendarView() }

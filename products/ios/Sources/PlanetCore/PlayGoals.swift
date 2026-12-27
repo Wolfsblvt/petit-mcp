@@ -438,6 +438,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var cookingReports: [CookingReport] { savedCookingReports ?? [] }
     fileprivate var savedSnowfallReports: [SnowfallReport]?
     public var snowfallReports: [SnowfallReport] { savedSnowfallReports ?? [] }
+    fileprivate var savedCropFields: [CropFieldReport.Saved]?
+    public var cropFields: [CropFieldReport.Saved] { savedCropFields ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
@@ -1065,6 +1067,33 @@ public actor PlayGoalJournal {
         guard reports[index] == report else { throw SnowfallReportError.changedReport }
         reports.remove(at: index)
         _ = try update(scope) { $0.savedSnowfallReports = reports.isEmpty ? nil : reports }
+        return true
+    }
+
+    /// Keep a confirmed layout in the selected planet and apply corrections to its exact reviewed reading.
+    public func saveCropField(_ report: CropFieldReport.Saved, replacing previous: CropFieldReport.Saved? = nil,
+                              in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, previous.map({ $0.id == report.id }) != false else {
+            throw CropFieldReport.InvalidReport.savedField
+        }
+        try report.validate(at: now)
+        var saved = try read(scope).cropFields
+        let index = saved.firstIndex { $0.id == report.id }
+        let current = index.map { saved[$0] }
+        if current == report { return }
+        guard current == previous else { throw CropFieldReport.InvalidReport.changed }
+        if let index { saved[index] = report } else { saved.append(report) }
+        _ = try update(scope) { $0.savedCropFields = saved }
+    }
+
+    /// Forget a saved layout only if it still matches the report the player reviewed.
+    public func forgetCropField(_ report: CropFieldReport.Saved, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil else { throw CropFieldReport.InvalidReport.savedField }
+        var saved = try read(scope).cropFields
+        guard let index = saved.firstIndex(where: { $0.id == report.id }) else { return false }
+        guard saved[index] == report else { throw CropFieldReport.InvalidReport.changed }
+        saved.remove(at: index)
+        _ = try update(scope) { $0.savedCropFields = saved.isEmpty ? nil : saved }
         return true
     }
 

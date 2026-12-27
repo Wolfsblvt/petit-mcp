@@ -1,0 +1,98 @@
+import Foundation
+import PlanetCore
+@testable import PlanetTools
+import MCP
+import XCTest
+
+final class CropFieldReportTests: XCTestCase {
+    func testSavedLayoutReopensWithItsExactEvidenceAndSurvivesNativeBackup() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("play-goals.json")
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "11", server: "fixture"))
+        let role = try XCTUnwrap(scope.role)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "12", server: "fixture"))
+        let report = CropFieldReport.Saved(name: "South path", crop: "Sunbean", target: .dreamcrown,
+            field: .init(tiles: [.init(position: .init(row: 0, column: -1), state: .empty),
+                                 .init(position: .init(row: 0, column: 0), state: .unknown)],
+                         source: .screenshot, observedAt: "2026-03-08T06:00:05.123456789-04:00", seedsOnHand: 0,
+                         wateredThisStage: false, dugUpPlants: .init(plump: 1), harvestedProduce: .init(strange: 4)))
+        let writer = PlayGoalJournal(file: file)
+        try await writer.saveCropField(report, in: scope)
+        try await writer.saveCropField(report, in: scope)
+        let reopened = PlayGoalJournal(file: file)
+        let plan = try await reopened.read(scope)
+        XCTAssertEqual(plan.cropFields, [report])
+        let wrongPlanet = try await reopened.read(other)
+        XCTAssertTrue(wrongPlanet.cropFields.isEmpty)
+        let backup = try await reopened.exportPlan(in: scope)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        XCTAssertEqual(object["format"] as? String, "petit-play-plan-v7")
+        let received = PlayGoalJournal()
+        let destination = PlayGoalScope(journalID: UUID(), role: role)
+        let preview = try await received.previewPlan(backup, in: destination)
+        let restored = try await received.restore(preview)
+        XCTAssertEqual(restored.cropFields, [report])
+        do {
+            _ = try await received.previewPlan(backup, in: other)
+            XCTFail("A different planet must keep its own beds.")
+        } catch PlayPlanFileError.wrongPlan {}
+        object["format"] = "petit-play-plan-v6"
+        do {
+            _ = try await received.previewPlan(JSONSerialization.data(withJSONObject: object), in: destination)
+            XCTFail("Older backups cannot declare saved crop fields.")
+        } catch PlayPlanFileError.unreadable {}
+
+        let correction = CropFieldReport.Saved(id: report.id, name: "Lower path", crop: report.crop,
+                                               target: report.target, field: report.field)
+        try await received.saveCropField(correction, replacing: report, in: destination)
+        do {
+            _ = try await received.forgetCropField(report, in: destination)
+            XCTFail("An older reading cannot remove a corrected field.")
+        } catch CropFieldReport.InvalidReport.changed {}
+        let forgotten = try await received.forgetCropField(correction, in: destination)
+        XCTAssertTrue(forgotten)
+    }
+
+    func testPlannerUsesTheSavedCropAndUnknownTilesWithoutChangingItsReport() async throws {
+        let journalID = UUID()
+        let scope = PlayGoalScope(journalID: journalID, role: .init(uid: "11", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let report = CropFieldReport.Saved(name: "Orchard", crop: "Sunbean", target: .dreamcrown,
+            field: .init(tiles: [
+                .init(position: .init(row: 1, column: 1), state: .ripe, crop: "Sunbean", grade: .plump),
+                .init(position: .init(row: 1, column: 2), state: .ripe, crop: "Sunbean", grade: .strange),
+                .init(position: .init(row: 2, column: 1), state: .empty),
+                .init(position: .init(row: 2, column: 2), state: .unknown),
+            ], source: .playerReport))
+        let args: [String: Value] = ["saved_report_id": .string(report.id.uuidString)]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureGuides.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let payload = try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(report))
+        _ = try await CropBreedingLookup.run("record_crop_field_report", ["report": payload], reader: reader,
+                                             journal: journal, scope: scope)
+        let snapshot = try await CropBreedingLookup.run("list_crop_field_reports", ["report_id": .string(report.id.uuidString)],
+                                                       reader: reader, journal: journal, scope: scope)
+        XCTAssertEqual(try JSONDecoder().decode(CropFieldReport.Saved.self, from: Data(snapshot.utf8)), report)
+        let result = try await CropBreedingLookup.run(CropBreedingLookup.tool.name, args, reader: reader,
+                                                      journal: journal, scope: scope)
+        XCTAssertTrue(result.contains("Saved bed · Orchard"))
+        XCTAssertTrue(result.contains("observation time unknown"))
+        XCTAssertTrue(result.contains("row 2, column 2"))
+        XCTAssertFalse(result.contains("Sow if you have seeds"))
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(unchanged.cropFields, [report])
+        do {
+            _ = try await CropBreedingLookup.run(CropBreedingLookup.tool.name, args, reader: reader,
+                                                  journal: journal, scope: .personal)
+            XCTFail("A saved field needs its selected planet.")
+        } catch MCPError.invalidParams {}
+        let other = PlayGoalScope(journalID: journalID, role: .init(uid: "12", server: "fixture"))
+        do {
+            _ = try await CropBreedingLookup.run(CropBreedingLookup.tool.name, args, reader: reader,
+                                                  journal: journal, scope: other)
+            XCTFail("Another planet cannot reuse this bed by ID.")
+        } catch MCPError.invalidParams {}
+    }
+}

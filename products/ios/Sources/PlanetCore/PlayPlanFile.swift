@@ -56,7 +56,8 @@ extension PlayGoalJournal {
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
         let plan = try read(scope)
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
+        let format = if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
+            else if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
             else if !plan.neighborChats.isEmpty { "petit-play-plan-v5" }
             else if !plan.snowfallReports.isEmpty { "petit-play-plan-v4" }
             else if !plan.cookingReports.isEmpty { "petit-play-plan-v3" }
@@ -75,7 +76,8 @@ extension PlayGoalJournal {
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               let version = file.format.last?.wholeNumberValue,
-              (1...6).contains(version), file.format == "petit-play-plan-v\(version)",
+              (1...7).contains(version), file.format == "petit-play-plan-v\(version)",
+              file.plan.cropFields.isEmpty || version >= 7,
               version >= 6 || !file.plan.goals.contains(where: { $0.neighborRequest != nil }),
               file.plan.neighborChats.isEmpty || version >= 5,
               file.plan.snowfallReports.isEmpty || version >= 4,
@@ -94,7 +96,8 @@ extension PlayGoalJournal {
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
             !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.giftReports.isEmpty ||
-            !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.neighborChats.isEmpty {
+            !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.neighborChats.isEmpty ||
+            !file.plan.cropFields.isEmpty {
             throw PlayPlanFileError.unreadable
         }
         return try PlayPlanRestore(scope: scope, current: read(scope), incoming: file.plan, exportedAt: file.exportedAt)
@@ -115,6 +118,8 @@ private extension PlayGoals {
               snowfallReports.allSatisfy(\.valid) else { return false }
         guard Set(neighborChats.map(\.id)).count == neighborChats.count,
               neighborChats.allSatisfy(\.valid) else { return false }
+        guard Set(cropFields.map(\.id)).count == cropFields.count,
+              cropFields.allSatisfy({ (try? $0.validate(at: .now)) != nil }) else { return false }
         guard Set(collectionNotes.map(\.id)).count == collectionNotes.count,
               collectionNotes.allSatisfy({ !$0.name.isEmpty && $0.name == $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return false

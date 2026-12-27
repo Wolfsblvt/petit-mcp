@@ -1,7 +1,46 @@
 import Foundation
 
 /// One field transcribed by the player or from an image. Coordinates share the same row and column grid.
-public struct CropFieldReport: Decodable, Sendable {
+public struct CropFieldReport: Codable, Equatable, Sendable {
+    public enum Target: String, CaseIterable, Codable, Sendable {
+        case dreamcrown, radiantCrown = "radiant_crown"
+        public var label: String { self == .dreamcrown ? "Dreamcrown" : "Radiant Crown" }
+    }
+
+    /// The player-confirmed facts for a named bed, without a copy of the reference picture or the advice.
+    public struct Saved: Codable, Equatable, Identifiable, Sendable {
+        public let id: UUID
+        public let name: String
+        public let crop: String
+        public let target: Target
+        public let field: CropFieldReport
+
+        public init(id: UUID = UUID(), name: String, crop: String, target: Target, field: CropFieldReport) {
+            self.id = id
+            self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.crop = crop.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.target = target
+            self.field = field
+        }
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case id = "report_id", name, crop, target = "target_grade", field
+        }
+
+        public static var fields: Set<String> { Set(CodingKeys.allCases.map(\.rawValue)) }
+        public var provenance: String { "\(field.provenance) · \(crop) · \(target.label)" }
+
+        func validate(at now: Date) throws {
+            guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  field.source != nil, field.tiles.contains(where: { $0.state != .unknown }) else {
+                throw InvalidReport.savedField
+            }
+            try field.validateTime(at: now)
+            _ = try field.validatedTiles()
+        }
+    }
+
     public struct Position: Hashable, Comparable, Sendable {
         public let row, column: Int
         public init(row: Int, column: Int) {
@@ -19,8 +58,8 @@ public struct CropFieldReport: Decodable, Sendable {
         }
     }
 
-    public struct Tile: Decodable, Equatable, Sendable {
-        public enum State: String, CaseIterable, Decodable, Sendable { case empty, growing, ripe, untilled, unknown }
+    public struct Tile: Codable, Equatable, Sendable {
+        public enum State: String, CaseIterable, Codable, Sendable { case empty, growing, ripe, untilled, unknown }
         public let row, column: Int
         public let state: State
         public let crop: String?
@@ -36,8 +75,8 @@ public struct CropFieldReport: Decodable, Sendable {
         }
     }
 
-    public struct Stock: Decodable, Sendable {
-        let plump, strange: Int?
+    public struct Stock: Codable, Equatable, Sendable {
+        public let plump, strange: Int?
 
         public init(plump: Int? = nil, strange: Int? = nil) {
             self.plump = plump
@@ -47,13 +86,17 @@ public struct CropFieldReport: Decodable, Sendable {
         subscript(grade: Parent.Grade) -> Int? { grade == .plump ? plump : strange }
     }
 
-    public enum Source: String, Decodable, Sendable { case playerReport = "player_report", screenshot }
+    public enum Source: String, CaseIterable, Codable, Sendable {
+        case playerReport = "player_report", screenshot
+        public var label: String { self == .screenshot ? "Screenshot" : "Player report" }
+    }
     public let observedAt: String?
     public let farmingSkill, seedsOnHand: Int?
     public let wateredThisStage, pestsPresent: Bool?
-    let tiles: [Tile]
-    let source: Source?
-    let dugUpPlants, harvestedProduce: Stock?
+    public let tiles: [Tile]
+    public let source: Source?
+    public let dugUpPlants, harvestedProduce: Stock?
+    public var provenance: String { "\((source ?? .playerReport).label) · \(observedAt ?? "observation time unknown")" }
 
     /// Omitted facts carry no evidence about the field or available supplies.
     public init(tiles: [Tile], source: Source, observedAt: String? = nil, farmingSkill: Int? = nil,
@@ -112,13 +155,25 @@ public struct CropFieldReport: Decodable, Sendable {
     }
 
     public enum InvalidReport: LocalizedError {
-        case tiles, duplicateTile, tileContents, counts
+        case tiles, duplicateTile, tileContents, counts, time, savedField, changed
         public var errorDescription: String? {
             switch self {
             case .tiles: "Give actual field tiles with usable row and column coordinates."
             case .duplicateTile: "Report each field tile once. Check any conflicting observations first."
             case .tileContents: "Give the crop and grade only for a tile that could hold a plant."
             case .counts: "Use positive Farming Skill levels and nonnegative reported counts."
+            case .time: "Use a past field observation time with a UTC offset or leave it unknown."
+            case .savedField: "Choose a planet and name the bed and crop. Include the source and at least one confirmed tile."
+            case .changed: "This field report changed. Reopen it before replacing or forgetting it."
+            }
+        }
+    }
+
+    /// Preserve a known observation time without treating a later save as a new reading.
+    public func validateTime(at now: Date = .now) throws {
+        if let observedAt {
+            guard let stamp = PlanetReading.instant(observedAt), stamp <= now.addingTimeInterval(120) else {
+                throw InvalidReport.time
             }
         }
     }
@@ -244,8 +299,7 @@ public struct CropFieldReport: Decodable, Sendable {
 
     /// Turn the same field result into lines the companion can use without reinterpreting the layout.
     public func report(_ plan: Plan) -> [String] {
-        let origin = source == .screenshot ? "Screenshot" : "Player report"
-        var lines = ["\(origin) · \(observedAt ?? "observation time unknown")",
+        var lines = [provenance,
                      "Use the layout for Crown planting once the target grade is unlocked."]
         for grade in Parent.Grade.allCases {
             let positions = plan.parents.filter { $0.grade == grade }.map(\.tile.label)

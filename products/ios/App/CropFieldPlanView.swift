@@ -4,13 +4,14 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// An editable observation for this visit, shared with the local Crown planner.
+/// Check a Crown bed for this visit and keep confirmed observations with the selected planet.
 struct CropFieldPlanView: View {
     private typealias Position = CropFieldReport.Position
     private typealias Tile = CropFieldReport.Tile
     private typealias Target = CropBreedingAdvice.Target
 
-    private static let initialSize = 2
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
     let sample: Bool
     let sampleGuide: FarmingGuide?
     @State private var draft: FieldDraft
@@ -22,10 +23,19 @@ struct CropFieldPlanView: View {
     @State private var request: UUID?
     @State private var result: FieldResult?
     @State private var failure: String?
+    @State private var storedFields: [CropFieldReport.Saved] = []
+    @State private var opened: CropFieldReport.Saved?
+    @State private var pendingForget: CropFieldReport.Saved?
+    @State private var bedName = ""
+    @State private var recordedTime: Date?
+    @State private var saving = false
+    @State private var fieldMessage: String?
     @FocusState private var typing: Bool
 
     init(crop: String, grade: FarmingGuide.Grade, skill: Int?, watered: Bool?, pests: Bool?,
-         sample: Bool, sampleGuide: FarmingGuide?) {
+         journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, sampleGuide: FarmingGuide?) {
+        self.journal = journal
+        self.scope = scope
         self.sample = sample
         self.sampleGuide = sampleGuide
         _draft = State(initialValue: FieldDraft(crop: crop, target: grade == .radiantCrown ? .radiantCrown : .dreamcrown,
@@ -41,20 +51,22 @@ struct CropFieldPlanView: View {
                 }
                 if sample { Button("Try the sample bed", action: loadSample) }
             }
+            if canSave { savedBeds }
             Section("Field layout") {
                 Text("Add rows and columns to match your field. Tap a tile to enter what you can confirm.")
                     .font(.footnote)
                 grid
                 HStack {
-                    Button("Add row") { draft.rows += 1 }
+                    Button("Add row") { if let last = draft.rows.last, last < Int.max - 1 { draft.rows.append(last + 1) } }
                     Spacer()
-                    Button("Add column") { draft.columns += 1 }
+                    Button("Add column") { if let last = draft.columns.last, last < Int.max - 1 { draft.columns.append(last + 1) } }
                 }
                 .buttonStyle(.borderless)
                 if !sample {
                     PhotosPicker(selection: $selection, matching: .images) {
                         Text(reference == nil ? "Choose a field screenshot" : "Choose another screenshot")
                     }
+                    if openingPicture { ProgressView("Opening field screenshot…") }
                     if reference != nil {
                         Button("Open field screenshot") { viewingPicture = true }
                         Button("Remove screenshot") {
@@ -86,6 +98,7 @@ struct CropFieldPlanView: View {
                     failure = nil
                     request = UUID()
                 }
+                .disabled(openingPicture)
                 if request != nil, result == nil, failure == nil { ProgressView("Checking the field…") }
                 if let failure { Text(failure) }
             }
@@ -101,15 +114,23 @@ struct CropFieldPlanView: View {
                     }
                 }
             }
+            if canSave { saveBed }
         }
         .navigationTitle("Plan a Crown bed")
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: draft) { _ in resetResult() }
+        .onChange(of: recordedTime) { _ in resetResult() }
         .task(id: request) {
             guard let request else { return }
-            await check(request, draft: draft, reference: reference)
+            await check(request, draft: draft, fieldSource: observation(correction: opened != nil))
         }
         .task(id: selection) { await openPicture(selection) }
+        .task(id: scope) { if canSave { await readSavedFields() } }
+        .confirmationDialog("Forget this field report?", isPresented: Binding(
+            get: { pendingForget != nil }, set: { if !$0 { pendingForget = nil } }
+        ), presenting: pendingForget) { report in
+            Button("Forget \(report.name)", role: .destructive) { Task { await forget(report) } }
+        }
         .sheet(item: $editing) { tile in
             FieldTileEditor(draft: tile, targetCrop: draft.crop, save: { updated in
                 draft.tiles[updated.position] = updated
@@ -124,17 +145,137 @@ struct CropFieldPlanView: View {
         }
     }
 
+    private var canSave: Bool { !sample && scope.role != nil }
+    private var openingPicture: Bool { selection != nil && selection != reference?.item }
+
+    private var savedBeds: some View {
+        Section("Saved Crown beds") {
+            if let opened {
+                Text("\(opened.name) · \(opened.provenance)").font(.subheadline)
+                Text("This is an earlier observation. Check which plants, seeds and conditions still apply before acting.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Start another bed") { startAnotherBed(after: opened) }
+            }
+            ForEach(storedFields.reversed()) { report in
+                Button {
+                    open(report)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(report.name)
+                        Text(report.provenance).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Forget", role: .destructive) { pendingForget = report }
+                }
+            }
+            if storedFields.isEmpty { Text("Save a confirmed layout to find it here later.").foregroundStyle(.secondary) }
+        }
+        .disabled(saving)
+    }
+
+    private var saveBed: some View {
+        Section("Save field observation") {
+            TextField("Bed name", text: $bedName).focused($typing)
+            Toggle("Enter a known observation time", isOn: Binding(
+                get: { recordedTime != nil }, set: { recordedTime = $0 ? .now : nil }
+            ))
+            if recordedTime != nil {
+                DatePicker("Observed at", selection: Binding(
+                    get: { recordedTime ?? .now }, set: { recordedTime = $0 }
+                ), in: ...Date.now)
+            }
+            if let opened, reference == nil {
+                Button("Correct \(opened.name)") { Task { await save(replacing: opened) } }
+            }
+            Button(opened == nil ? "Save this field" : "Save as a new observation") { Task { await save(replacing: nil) } }
+            if saving { ProgressView() }
+            if let fieldMessage { Text(fieldMessage).font(.footnote) }
+        }
+        .disabled(saving || openingPicture)
+    }
+
+    private func readSavedFields(message: String? = nil) async {
+        do {
+            storedFields = try await journal.read(scope).cropFields
+            fieldMessage = message
+        } catch {
+            fieldMessage = error.localizedDescription
+        }
+    }
+
+    private func open(_ report: CropFieldReport.Saved) {
+        selection = nil
+        reference = nil
+        pictureError = nil
+        recordedTime = nil
+        opened = report
+        bedName = report.name
+        draft = FieldDraft(saved: report)
+        fieldMessage = nil
+        resetResult()
+    }
+
+    private func startAnotherBed(after report: CropFieldReport.Saved) {
+        opened = nil
+        bedName = ""
+        recordedTime = nil
+        selection = nil
+        reference = nil
+        pictureError = nil
+        fieldMessage = nil
+        draft = FieldDraft(crop: report.crop, target: report.target, skill: "", watered: nil, pests: nil)
+        resetResult()
+    }
+
+    private func observation(correction: Bool) -> (source: CropFieldReport.Source, time: String?) {
+        let prior = correction ? opened?.field : nil
+        let source = reference != nil ? .screenshot : prior?.source ?? .playerReport
+        let stamp = recordedTime?.ISO8601Format() ?? (reference == nil ? prior?.observedAt : reference?.takenAt?.ISO8601Format())
+        return (source, stamp)
+    }
+
+    private func save(replacing previous: CropFieldReport.Saved?) async {
+        guard !saving else { return }
+        typing = false
+        saving = true
+        defer { saving = false }
+        do {
+            let evidence = observation(correction: previous != nil)
+            let report = CropFieldReport.Saved(id: previous?.id ?? UUID(), name: bedName, crop: draft.crop,
+                target: draft.target, field: try draft.report(source: evidence.source, observedAt: evidence.time))
+            try await journal.saveCropField(report, replacing: previous, in: scope)
+            open(report)
+            await readSavedFields(message: "Saved \(report.name).")
+        } catch {
+            fieldMessage = error.localizedDescription
+        }
+    }
+
+    private func forget(_ report: CropFieldReport.Saved) async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let removed = try await journal.forgetCropField(report, in: scope)
+            if opened?.id == report.id { startAnotherBed(after: report) }
+            await readSavedFields(message: removed ? "Forgot \(report.name)." : "That report was already removed.")
+        } catch {
+            fieldMessage = error.localizedDescription
+        }
+    }
+
     private var grid: some View {
         ScrollView(.horizontal) {
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
                     Color.clear.frame(width: 26, height: 1).accessibilityHidden(true)
-                    ForEach(1...draft.columns, id: \.self) { Text("\($0)").font(.caption).accessibilityHidden(true) }
+                    ForEach(draft.columns, id: \.self) { Text("\($0)").font(.caption).accessibilityHidden(true) }
                 }
-                ForEach(1...draft.rows, id: \.self) { row in
+                ForEach(draft.rows, id: \.self) { row in
                     GridRow {
                         Text("\(row)").font(.caption).accessibilityHidden(true)
-                        ForEach(1...draft.columns, id: \.self) { column in
+                        ForEach(draft.columns, id: \.self) { column in
                             tileButton(at: Position(row: row, column: column))
                         }
                     }
@@ -208,7 +349,7 @@ struct CropFieldPlanView: View {
                 throw CocoaError(.fileReadCorruptFile)
             }
             guard !Task.isCancelled, selection == item else { return }
-            reference = FieldPicture(image: image, takenAt: ScreenshotText.captureTime(bytes))
+            reference = FieldPicture(item: item, image: image, takenAt: ScreenshotText.captureTime(bytes))
             resetResult()
         } catch {
             guard !Task.isCancelled, selection == item else { return }
@@ -217,11 +358,11 @@ struct CropFieldPlanView: View {
         }
     }
 
-    private func check(_ id: UUID, draft: FieldDraft, reference: FieldPicture?) async {
+    private func check(_ id: UUID, draft: FieldDraft, fieldSource: (source: CropFieldReport.Source, time: String?)) async {
         do {
             let crop = draft.crop.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !crop.isEmpty else { throw FieldInputError.crop }
-            let field = try draft.report(reference)
+            let field = try draft.report(source: fieldSource.source, observedAt: fieldSource.time)
             let next: FieldResult
             if sample {
                 let layout = try field.plan(crop: crop, includeUnreportedTiles: false)
@@ -233,7 +374,7 @@ struct CropFieldPlanView: View {
                 next = FieldResult(layout: layout, lines: lines)
             } else {
                 let advice = try await CropBreedingAdvice.preview(crop: crop, target: draft.target, field: field,
-                                                                includeUnreportedTiles: false)
+                                                                includeUnreportedTiles: draft.sparse)
                 next = FieldResult(layout: advice.layout, lines: advice.lines)
             }
             guard !Task.isCancelled, request == id else { return }
@@ -245,6 +386,7 @@ struct CropFieldPlanView: View {
     }
 
     private struct FieldPicture {
+        let item: PhotosPickerItem
         let image: UIImage
         let takenAt: Date?
     }
@@ -260,27 +402,55 @@ struct CropFieldPlanView: View {
         var dugStrange = ""
         var pickedPlump = ""
         var pickedStrange = ""
-        var rows = initialSize
-        var columns = initialSize
+        var rows = [1, 2]
+        var columns = [1, 2]
         var tiles: [Position: Tile] = [:]
+        var sparse = false
+
+        init(crop: String, target: Target, skill: String, watered: Bool?, pests: Bool?, seeds: String = "") {
+            self.crop = crop
+            self.target = target
+            self.skill = skill
+            self.watered = watered
+            self.pests = pests
+            self.seeds = seeds
+        }
+
+        init(saved: CropFieldReport.Saved) {
+            let field = saved.field
+            self.init(crop: saved.crop, target: saved.target, skill: field.farmingSkill.map(String.init) ?? "",
+                      watered: field.wateredThisStage, pests: field.pestsPresent, seeds: field.seedsOnHand.map(String.init) ?? "")
+            dugPlump = field.dugUpPlants?.plump.map(String.init) ?? ""
+            dugStrange = field.dugUpPlants?.strange.map(String.init) ?? ""
+            pickedPlump = field.harvestedProduce?.plump.map(String.init) ?? ""
+            pickedStrange = field.harvestedProduce?.strange.map(String.init) ?? ""
+            tiles = Dictionary(uniqueKeysWithValues: field.tiles.map { ($0.position, $0) })
+            rows = Set(field.tiles.map(\.row)).sorted()
+            columns = Set(field.tiles.map(\.column)).sorted()
+            sparse = true
+        }
 
         func tile(at position: Position) -> Tile {
             tiles[position] ?? Tile(position: position, state: .unknown)
         }
 
-        func report(_ picture: FieldPicture?) throws -> CropFieldReport {
-            let layout = (1...rows).flatMap { row in
-                (1...columns).map { column in tile(at: .init(row: row, column: column)) }
+        func report(source: CropFieldReport.Source, observedAt: String?) throws -> CropFieldReport {
+            let layout = sparse ? tiles.values.sorted { $0.position < $1.position } : rows.flatMap { row in
+                columns.map { column in tile(at: .init(row: row, column: column)) }
             }
-            return try CropFieldReport(tiles: layout, source: picture == nil ? .playerReport : .screenshot,
-                                       observedAt: picture?.takenAt?.ISO8601Format(),
+            let dug = try stock(dugPlump, dugStrange, "whole plants")
+            let picked = try stock(pickedPlump, pickedStrange, "produce")
+            return try CropFieldReport(tiles: layout, source: source, observedAt: observedAt,
                                        farmingSkill: whole(skill, "Farming Skill", minimum: 1),
                                        seedsOnHand: whole(seeds, "Seeds left"),
                                        wateredThisStage: watered, pestsPresent: pests,
-                                       dugUpPlants: .init(plump: whole(dugPlump, "Plump whole plants"),
-                                                          strange: whole(dugStrange, "Strange whole plants")),
-                                       harvestedProduce: .init(plump: whole(pickedPlump, "Plump produce"),
-                                                               strange: whole(pickedStrange, "Strange produce")))
+                                       dugUpPlants: dug, harvestedProduce: picked)
+        }
+
+        private func stock(_ plump: String, _ strange: String, _ label: String) throws -> CropFieldReport.Stock? {
+            let first = try whole(plump, "Plump " + label)
+            let second = try whole(strange, "Strange " + label)
+            return first == nil && second == nil ? nil : .init(plump: first, strange: second)
         }
 
         private func whole(_ input: String, _ label: String, minimum: Int = 0) throws -> Int? {

@@ -676,8 +676,8 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
-        let snowfallJournalTools = scope.role == nil ? [] : SnowfallLookup.journalTools
-        let sharedTools = guides + accountTools + memoryTools + snowfallJournalTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
+        let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
+        let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates]
         let canReadShop = homeShop != nil || shopJournal != nil
@@ -880,8 +880,9 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await FarmingLookup.run(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if request.name == CropBreedingLookup.tool.name {
-                let report = try await CropBreedingLookup.run(request.arguments ?? [:], reader: gradeReader)
+            if request.name == CropBreedingLookup.tool.name || CropBreedingLookup.journalTools.contains(where: { $0.name == request.name }) {
+                let report = try await CropBreedingLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
+                                                              journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CropGradeLookup.tool.name {

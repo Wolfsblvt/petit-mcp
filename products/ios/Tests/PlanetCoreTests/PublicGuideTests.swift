@@ -3,7 +3,7 @@ import Foundation
 import PlanetTools
 import XCTest
 
-private final class FixtureGuides: URLProtocol, @unchecked Sendable {
+final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -242,6 +242,37 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Water this plot."), answer)
         XCTAssertTrue(answer.contains("Remove the pests."), answer)
         await session.close()
+    }
+
+    func testAssistantReopensOnlyAnExactSavedCropFieldOnItsPlanet() async throws {
+        let journalID = UUID()
+        let scope = PlayGoalScope(journalID: journalID, role: .init(uid: "123", server: "fixture"))
+        let foreign = PlayGoalScope(journalID: journalID, role: .init(uid: "124", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let other = try await LocalPlanetSession.open(in: foreign, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let foreignTools = try await other.catalogue()
+        let id = UUID().uuidString
+        let snapshot = #"""
+        {"report_id":"\#(id)","name":"Orchard bed","crop":"Sunbean","target_grade":"radiant_crown","field":{
+          "source":"screenshot","observed_at":"2026-03-08T06:00:00+02:00","seeds_on_hand":1,"tiles":[
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":1,"column":1,"state":"ripe","crop":"Sunbean","grade":"strange"},
+            {"row":0,"column":1,"state":"empty"},{"row":1,"column":0,"state":"unknown"}]}}
+        """#
+        _ = try await tools.perform("record_crop_field_report", argumentsJSON: #"{"report":\#(snapshot)}"#)
+        let named = try await tools.perform("list_crop_field_reports", argumentsJSON: #"{"report_id":"\#(id)"}"#)
+        let report = try JSONDecoder().decode(CropFieldReport.Saved.self, from: Data(named.utf8))
+        XCTAssertEqual(report.field.observedAt, "2026-03-08T06:00:00+02:00")
+        let saved = try await tools.perform("plan_crop_breeding", argumentsJSON: #"{"saved_report_id":"\#(id)"}"#)
+        XCTAssertTrue(saved.contains("Saved bed · Orchard bed"), saved)
+        XCTAssertTrue(saved.contains("Check the current field"), saved)
+        XCTAssertTrue(saved.contains("Check unclear tiles"), saved)
+        let empty = try await foreignTools.perform("list_crop_field_reports", argumentsJSON: "{}")
+        XCTAssertFalse(empty.contains("Orchard bed"), empty)
+        await session.close()
+        await other.close()
     }
 
     func testCropReportKeepsDugUpPlantsHarvestedProduceAndUnknownSoilSeparate() throws {

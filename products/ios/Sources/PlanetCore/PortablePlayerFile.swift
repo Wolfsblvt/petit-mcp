@@ -315,6 +315,9 @@ extension PlayGoalJournal {
         var omitted = ["Goals, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
                        "Journal take-back decisions stay in their original backups.",
                        "The desktop companion stores observation times to microsecond precision."]
+        if !plan.cropFields.isEmpty {
+            omitted.append("Use Export this plan to Files to keep \(plan.cropFields.count) saved Crown bed layouts.")
+        }
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {

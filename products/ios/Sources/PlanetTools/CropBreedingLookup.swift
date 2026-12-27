@@ -4,10 +4,7 @@ import PlanetCore
 
 /// A checked plot layout with the published skill and care guidance used by the local tool.
 public struct CropBreedingAdvice: Sendable {
-    public enum Target: String, CaseIterable, Sendable {
-        case dreamcrown, radiantCrown = "radiant_crown"
-        public var label: String { self == .dreamcrown ? "Dreamcrown" : "Radiant Crown" }
-    }
+    public typealias Target = CropFieldReport.Target
 
     public let layout: CropFieldReport.Plan
     public let lines: [String]
@@ -19,11 +16,7 @@ public struct CropBreedingAdvice: Sendable {
                                reader: CatalogueReader = .shared) async throws -> Self {
         let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !crop.isEmpty else { throw MCPError.invalidParams("Choose an English base crop name.") }
-        if let stamp = field.observedAt {
-            guard let at = PlanetReading.instant(stamp), at <= Date.now.addingTimeInterval(120) else {
-                throw MCPError.invalidParams("Use a past field observation time with a UTC offset or leave it unknown.")
-            }
-        }
+        try field.validateTime()
         let layout = try field.plan(crop: crop, includeUnreportedTiles: includeUnreportedTiles)
         var lines = ["\(crop) · \(target.label)"] + field.report(layout)
         var care: [String: Value] = ["crop": .string(crop), "target_grade": .string(target.rawValue)]
@@ -61,38 +54,126 @@ enum CropBreedingLookup {
         "dug_up_plants": ["type": "object", "additionalProperties": false, "properties": .object(stock)],
         "harvested_produce": ["type": "object", "additionalProperties": false, "properties": .object(stock)],
     ]
+    private static let fieldSchema: Value = ["type": "object", "additionalProperties": false,
+                                             "required": ["tiles"], "properties": .object(field)]
+    private static let grade: Value = ["type": "string", "enum": .array(CropFieldReport.Target.allCases.map { .string($0.rawValue) })]
+    private static let reportID: Value = ["type": "string", "format": "uuid"]
+    private static let saved: Value = ["type": "object", "additionalProperties": false,
+        "required": ["report_id", "name", "crop", "target_grade", "field"], "properties": [
+            "report_id": reportID, "name": ["type": "string", "minLength": 1],
+            "crop": ["type": "string", "minLength": 1], "target_grade": grade, "field": fieldSchema,
+        ]]
 
     static let tool = Tool(name: "plan_crop_breeding", title: "Plan where to grow Crown crops",
-        description: "Use a typed field or a field screenshot you actually received. Transcribe confirmed row and column positions, base crop names, ripe grades, and empty tilled soil. Leave unclear tiles unknown. The plan protects ripe Plump and Strange parents, separates whole plants from harvested produce and marks where to sow, care for seedlings or harvest.",
-        inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop", "field"], "properties": [
+        description: "Give a crop and confirmed field, or use one saved_report_id on the selected planet. Mark uncertain tiles unknown. Saved layouts describe an earlier observation. The plan distinguishes whole plants from harvested produce, protects ripe Plump and Strange parents, and checks where to sow or harvest.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "crop": ["type": "string", "minLength": 1, "description": "Choose one English base crop name."],
-            "field": ["type": "object", "additionalProperties": false, "required": ["tiles"], "properties": .object(field)],
-            "target_grade": ["type": "string", "enum": .array(CropBreedingAdvice.Target.allCases.map { .string($0.rawValue) })],
+            "field": fieldSchema, "target_grade": grade, "saved_report_id": reportID,
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
-        guard arguments.keys.allSatisfy({ ["crop", "field", "target_grade"].contains($0) }),
-              case .string(let input) = arguments["crop"],
-              case .object(let values) = arguments["field"],
-              case .string(let rawTarget) = arguments["target_grade"] ?? .string("dreamcrown"),
-              let target = CropBreedingAdvice.Target(rawValue: rawTarget) else {
-            throw MCPError.invalidParams("Give one base crop, its field report, and Dreamcrown or Radiant Crown as the target.")
-        }
-        let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !crop.isEmpty, validField(values) else {
-            throw MCPError.invalidParams("Give unique field positions and only the listed details.")
-        }
-        let report: CropFieldReport
+    private static let history = Tool(name: "list_crop_field_reports", title: "Find saved Crown beds",
+        description: "List confirmed field reports on the selected planet. Give report_id to read the exact observation and facts for a correction.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": ["report_id": reportID]],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    private static let record = Tool(name: "record_crop_field_report", title: "Save a confirmed Crown bed",
+        description: "Save a field only when the player asks. Use its actual observation time if known. Reuse the same report UUID on retry. For a requested correction pass the exact previous report as replacing. Leave uncertain tiles unknown.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["report"],
+                      "properties": ["report": saved, "replacing": saved]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    private static let forget = Tool(name: "forget_crop_field_report", title: "Forget a saved Crown bed",
+        description: "On request, forget the exact field report the player reviewed. Read its snapshot with list_crop_field_reports first.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["report"], "properties": ["report": saved]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static let journalTools = [history, record, forget]
+
+    static func run(_ name: String, _ arguments: [String: Value], reader: CatalogueReader,
+                    journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
         do {
-            report = try JSONDecoder().decode(CropFieldReport.self, from: JSONEncoder().encode(values))
-        } catch {
-            throw MCPError.invalidParams("Check the field report. Row, column, skill and counts need whole numbers. Use listed tile states and crop grades.")
-        }
-        do {
-            return try await CropBreedingAdvice.preview(crop: crop, target: target, field: report, reader: reader).text
+            if name == tool.name {
+                return try await plan(arguments, reader: reader, journal: journal, scope: scope)
+            }
+            return try await useJournal(name, arguments, journal: journal, scope: scope)
         } catch let error as CropFieldReport.InvalidReport {
             throw MCPError.invalidParams(error.localizedDescription)
         }
+    }
+
+    private static func plan(_ args: [String: Value], reader: CatalogueReader,
+                             journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        let target = try args["target_grade"].map { value in
+            guard case .string(let text) = value, let grade = CropFieldReport.Target(rawValue: text) else {
+                throw MCPError.invalidParams("Choose Dreamcrown or Radiant Crown.")
+            }
+            return grade
+        }
+        if let id = args["saved_report_id"] {
+            guard scope.role != nil, args.keys.allSatisfy({ ["saved_report_id", "target_grade"].contains($0) }) else {
+                throw MCPError.invalidParams("Open the planet and choose one saved field, or enter a new crop and field observation.")
+            }
+            let selectedID = try uuid(id)
+            guard let saved = try await journal.read(scope).cropFields.first(where: { $0.id == selectedID }) else {
+                throw MCPError.invalidParams("No field report with that ID on this planet.")
+            }
+            let answer = try await CropBreedingAdvice.preview(crop: saved.crop, target: target ?? saved.target, field: saved.field, reader: reader)
+            return "Saved bed · \(saved.name) · \(saved.id.uuidString)\nCheck the current field, stock and crop care in game before acting.\n" + answer.text
+        }
+        guard args.keys.allSatisfy({ ["crop", "field", "target_grade"].contains($0) }), case .string(let crop) = args["crop"],
+              case .object(let values) = args["field"], validField(values),
+              let report = try? JSONDecoder().decode(CropFieldReport.self, from: JSONEncoder().encode(values)) else {
+            throw MCPError.invalidParams("Give one base crop and a field report with confirmed positions, crop grades and any known counts.")
+        }
+        return try await CropBreedingAdvice.preview(crop: crop, target: target ?? .dreamcrown, field: report, reader: reader).text
+    }
+
+    private static func useJournal(_ toolName: String, _ args: [String: Value], journal: PlayGoalJournal,
+                                   scope: PlayGoalScope) async throws -> String {
+        guard scope.role != nil else { throw MCPError.invalidParams("Open the planet that owns this field report.") }
+        switch toolName {
+        case history.name:
+            guard args.keys.allSatisfy({ $0 == "report_id" }) else { throw MCPError.invalidParams("Use an exact field report UUID.") }
+            let reports = try await journal.read(scope).cropFields.reversed()
+            if let value = args["report_id"] {
+                let id = try uuid(value)
+                guard let report = reports.first(where: { $0.id == id }) else { return "No field report with that ID on this planet." }
+                return String(decoding: try JSONEncoder().encode(report), as: UTF8.self)
+            }
+            if reports.isEmpty { return "No saved Crown beds on this planet." }
+            return reports.map { "\($0.name) · \($0.provenance) · \($0.id.uuidString)" }.joined(separator: "\n")
+        case record.name:
+            guard args.keys.allSatisfy({ ["report", "replacing"].contains($0) }) else {
+                throw MCPError.invalidParams("Give a confirmed field report and its exact previous snapshot for a correction.")
+            }
+            let report = try savedReport(args["report"])
+            let previous = try args["replacing"].map { try savedReport($0) }
+            try await journal.saveCropField(report, replacing: previous, in: scope)
+            return "Saved \(report.name) · \(report.provenance) · \(report.id.uuidString)"
+        case forget.name:
+            guard args.keys.allSatisfy({ $0 == "report" }) else { throw MCPError.invalidParams("Give the exact field report to forget.") }
+            let report = try savedReport(args["report"])
+            let removed = try await journal.forgetCropField(report, in: scope)
+            return removed ? "Forgot \(report.name)." : "No field report with that ID on this planet."
+        default:
+            throw MCPError.invalidParams("Choose a Crown bed tool.")
+        }
+    }
+
+    private static func savedReport(_ value: Value?) throws -> CropFieldReport.Saved {
+        guard case .object(let values) = value, CropFieldReport.Saved.fields.isSuperset(of: values.keys),
+              case .object(let layout) = values["field"], validField(layout),
+              let report = try? JSONDecoder().decode(CropFieldReport.Saved.self, from: JSONEncoder().encode(values)) else {
+            throw MCPError.invalidParams("Give a field report with a UUID, name, crop, target and confirmed layout.")
+        }
+        return report
+    }
+
+    private static func uuid(_ value: Value) throws -> UUID {
+        guard case .string(let text) = value, let id = UUID(uuidString: text) else {
+            throw MCPError.invalidParams("Use the exact field report UUID.")
+        }
+        return id
     }
 
     private static func validField(_ values: [String: Value]) -> Bool {
