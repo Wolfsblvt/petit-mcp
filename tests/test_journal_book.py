@@ -4,21 +4,24 @@ import base64
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
 import jwt
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from petit_mcp import book, pages, server
 from petit_mcp.ingredients import PlanetRole
@@ -47,6 +50,10 @@ def parsed(html: str) -> Tags:
     return tags
 
 
+def originals(journal: Journal, chosen: list[dict]) -> dict[str, bytes]:
+    return pages.book_pictures(journal, ROLE, [page["entry_id"] for page in chosen if page["image_size"]])
+
+
 def journal_with_pages(root: Path) -> tuple[Journal, dict[str, str]]:
     journal = Journal(root / "companion.sqlite3")
     saved = {}
@@ -72,7 +79,7 @@ class BookRendering(unittest.TestCase):
             rows = pages.book_rows(journal, ROLE)
             chosen, _ = book.choose(rows, "all")
             html = book.render(HOSTILE, chosen, "all", opening_words=HOSTILE, assistant_words=HOSTILE,
-                               assistant_name=HOSTILE)
+                               assistant_name=HOSTILE, pictures=originals(journal, chosen))
         tags = parsed(html)
         self.assertNotIn("script", tags.tags)
         self.assertFalse([name for name in tags.attributes if name.startswith("on")])
@@ -91,7 +98,8 @@ class BookRendering(unittest.TestCase):
             self.assertEqual([page["entry_id"] for page in chosen], [ids["bench"], ids["hostile"], ids["agent_only"]])
             self.assertEqual(skipped, [])
             html = book.render("Our first autumn", chosen, "all", opening_words="For the slow evenings.",
-                               assistant_words="I gathered these from your pages.", assistant_name="Claude")
+                               assistant_words="I gathered these from your pages.", assistant_name="Claude",
+                               pictures=originals(journal, chosen))
             self.assertNotIn("Hidden hollow", html)
             self.assertNotIn("A private landmark", html)
             self.assertIn(book.PRIVATE_NOTE, html)
@@ -104,7 +112,8 @@ class BookRendering(unittest.TestCase):
 
             mine, skipped = book.choose(rows, "player", since=autumn[0], before=autumn[1])
             self.assertEqual(skipped, [ids["agent_only"]])
-            self.assertNotIn("The bench now faces west", book.render("Mine", mine, "player"))
+            self.assertNotIn("The bench now faces west",
+                             book.render("Mine", mine, "player", pictures=originals(journal, mine)))
 
             ordered, skipped = book.choose(rows, "all", order=[
                 ids["late"], ids["secret"], ids["bench"], ids["late"]], leave_out=[ids["bench"]])
@@ -129,7 +138,8 @@ class BookRendering(unittest.TestCase):
             journal, ids = journal_with_pages(Path(state))
             rows = pages.book_rows(journal, ROLE)
             shelf = book.Shelf()
-            made = book.make_postcard(rows, shelf, "local", pages=[ids["bench"], ids["late"]],
+            selection = book.select_postcard(rows, [ids["bench"], ids["late"]])
+            made = book.make_postcard(selection, originals(journal, selection.pages), shelf, "local",
                                       caption="Wish you were here " + HOSTILE)
             html = shelf.file("local", made["book_id"])["text"]
             self.assertEqual(parsed(html).tags.count("img"), 2)
@@ -138,7 +148,85 @@ class BookRendering(unittest.TestCase):
                 self.assertNotIn(detail, html)
             for wrong in ([ids["hostile"]], [ids["secret"]], [ids["bench"], ids["late"], ids["bench"], ids["agent_only"]]):
                 with self.assertRaises(book.BookProblem):
-                    book.make_postcard(rows, shelf, "local", pages=wrong, caption="Hi")
+                    book.select_postcard(rows, wrong)
+
+    def test_a_postcard_picture_is_a_new_upright_copy_without_where_and_when(self):
+        sideways = Image.new("RGB", (40, 20), "#4f6f57")
+        details = Image.Exif()
+        details[0x0112] = 6  # shown rotated a quarter turn
+        details[0x0132] = "2026:09:03 19:30:00"
+        details[0x8825] = {1: "N", 2: (52.0, 31.0, 12.0), 3: "E", 4: (13.0, 24.0, 5.0)}
+        photo = BytesIO()
+        sideways.save(photo, "JPEG", exif=details)
+        graphic = Image.new("RGB", (30, 30), "white")
+        meta = PngInfo()
+        meta.add_text("Comment", "taken at the secret hollow")
+        flat = BytesIO()
+        graphic.save(flat, "PNG", pnginfo=meta)
+        self.assertIn(b"secret hollow", flat.getvalue())
+        with TemporaryDirectory() as state:
+            journal = Journal(Path(state) / "companion.sqlite3")
+            first, second = uuid4(), uuid4()
+            for entry, data in ((first, photo.getvalue()), (second, flat.getvalue())):
+                pages.save(journal, ROLE, entry, "Picture", "", "", None, base64.b64encode(data).decode())
+            shelf = book.Shelf()
+            selection = book.select_postcard(pages.book_rows(journal, ROLE), [first, second])
+            made = book.make_postcard(selection, originals(journal, selection.pages), shelf, "local", caption="Hi")
+            html = shelf.file("local", made["book_id"])["text"]
+            sent = [base64.b64decode(url.split(",", 1)[1]) for url in re.findall(r'src="(data:image/jpeg;base64,[^"]+)"', html)]
+            self.assertEqual(len(sent), 2)
+            for data in sent:
+                self.assertNotIn(b"Exif", data)
+                self.assertNotIn(b"secret hollow", data)
+                self.assertNotIn(b"2026:09", data)
+            with Image.open(BytesIO(sent[0])) as upright:
+                self.assertEqual(upright.size, (20, 40))
+                self.assertFalse(upright.getexif())
+            # The player's own book keeps the original bytes, details and all.
+            kept = book.make_book(book.select_book(pages.book_rows(journal, ROLE), "all"),
+                                  pages.book_pictures(journal, ROLE, [str(first), str(second)]), shelf, "local", title="Mine")
+            self.assertIn(base64.b64encode(photo.getvalue()).decode(), shelf.file("local", kept["book_id"])["text"])
+
+    def test_a_large_picture_is_made_smaller_for_a_postcard(self):
+        big = BytesIO()
+        Image.new("RGB", (3000, 2000), "#b5543a").save(big, "JPEG")
+        with Image.open(BytesIO(book.prepared_copy(big.getvalue()))) as copy:
+            self.assertEqual(copy.size, (1200, 800))
+        with self.assertRaises(book.BookProblem):
+            book.prepared_copy(b"not a picture")
+        with patch.object(book, "MAX_POSTCARD_SOURCE_PIXELS", 100), self.assertRaises(book.BookProblem):
+            book.prepared_copy(big.getvalue())
+
+    def test_pages_and_stored_sizes_come_before_any_picture(self):
+        with TemporaryDirectory() as state:
+            journal, ids = journal_with_pages(Path(state))
+            rows = pages.book_rows(journal, ROLE)
+            self.assertTrue(all("image" not in row for row in rows))
+            self.assertEqual({row["entry_id"]: row["image_size"] for row in rows if row["image_size"]},
+                             {ids["bench"]: len(base64.b64decode(PNG)), ids["late"]: len(base64.b64decode(GREEN_PNG))})
+            heavy = [{**row, "image_size": 30 * 1024 * 1024 if row["image_size"] else 0} for row in rows]
+            with self.assertRaises(book.BookProblem):
+                book.select_book(heavy, "all")
+            # Only the chosen pages' pictures are loaded: the one in the span, not the one outside it.
+            with patch.object(pages, "book_pictures", wraps=pages.book_pictures) as loaded, \
+                    patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+                server.make_journal_book("Autumn", planet=ROLE, since=datetime(2026, 9, 1, tzinfo=UTC),
+                                         before=datetime(2026, 12, 1, tzinfo=UTC))
+            self.assertEqual(loaded.call_args.args[2], [ids["bench"]])
+
+    def test_a_book_too_large_for_one_file_is_refused_before_reading_pictures(self):
+        filler = b"\x00" * (22 * 1024 * 1024)
+        giant = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + filler + b"IEND\xaeB\x60\x82").decode()
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal = Journal(Path(state) / "companion.sqlite3")
+            for day in (1, 2):
+                pages.save(journal, None, uuid4(), f"Large {day}", "", "", datetime(2026, 9, day, tzinfo=UTC), giant)
+            with patch.object(pages, "book_pictures", side_effect=AssertionError("a picture was read")), \
+                    self.assertRaises(book.BookProblem) as refused:
+                server.make_journal_book("Too much")
+            self.assertIn("Choose fewer pages", str(refused.exception))
+            self.assertEqual(server.make_journal_book("One", pages_in_order=[
+                row["entry_id"] for row in pages.book_rows(journal, None)][:1])["page_count"], 1)
 
     def test_a_waiting_file_belongs_to_its_owner_and_a_link_opens_once(self):
         shelf = book.Shelf()
@@ -163,6 +251,56 @@ class BookRendering(unittest.TestCase):
         gone = expiring.put("local", "x.html", "x")
         with self.assertRaises(book.BookProblem):
             expiring.file("local", gone["book_id"])
+
+    def test_each_player_has_their_own_share_of_the_waiting_space(self):
+        alice, bob = ("issuer", "alice"), ("issuer", "bob")
+        shelf = book.Shelf(max_bytes=100, max_bytes_each=40)
+        bobs = shelf.put(bob, "bob.html", "b" * 30)
+        first = shelf.put(alice, "one.html", "a" * 30)
+        second = shelf.put(alice, "two.html", "a" * 30)
+        with self.assertRaises(book.BookProblem):
+            shelf.file(alice, first["book_id"])
+        self.assertEqual(shelf.file(alice, second["book_id"])["bytes"], 30)
+        self.assertEqual(shelf.file(bob, bobs["book_id"])["bytes"], 30)
+        # A full shelf asks the newcomer to wait. It never discards someone else's file.
+        crowded = book.Shelf(max_bytes=60, max_bytes_each=40)
+        crowded.put(alice, "a.html", "a" * 30)
+        crowded.put(bob, "b.html", "b" * 30)
+        with self.assertRaises(book.BookProblem) as full:
+            crowded.put(("issuer", "carol"), "c.html", "c" * 30)
+        self.assertIn("Try again", str(full.exception))
+        self.assertEqual(len(crowded.books), 2)
+        with self.assertRaises(book.BookProblem):
+            book.Shelf(max_bytes_each=10).put(alice, "big.html", "x" * 11)
+
+    def test_a_page_taken_back_takes_back_the_files_and_links_that_hold_it(self):
+        shelf = book.Shelf()
+        shelf.public_base = "https://community.example.test/books/"
+        alice, bob = ("issuer", "alice"), ("issuer", "bob")
+        entry = str(uuid4()).upper()
+        holding = shelf.put(alice, "has.html", "x", [entry])
+        other = shelf.put(alice, "other.html", "y", [str(uuid4())])
+        bobs = shelf.put(bob, "bobs.html", "z", [entry])
+        ticket = shelf.link(alice, holding["book_id"])["url"].rsplit("/", 1)[1]
+        shelf.drop(alice, [entry.lower()])
+        self.assertEqual(book.download_response(shelf, ticket).status_code, 404)
+        for owner, made in ((alice, holding),):
+            with self.assertRaises(book.BookProblem):
+                shelf.file(owner, made["book_id"])
+        self.assertEqual(shelf.file(alice, other["book_id"])["status"], "ready")
+        self.assertEqual(shelf.file(bob, bobs["book_id"])["status"], "ready")
+        shelf.drop(alice)
+        with self.assertRaises(book.BookProblem):
+            shelf.file(alice, other["book_id"])
+        self.assertEqual(shelf.file(bob, bobs["book_id"])["status"], "ready")
+
+    def test_both_introductions_lead_to_the_book_within_the_first_4000_characters(self):
+        from petit_mcp import community
+
+        self.assertIs(community.PLAYER_QUESTIONS, server.PLAYER_QUESTIONS)
+        for tool in ("make_journal_book", "make_journal_postcard"):
+            self.assertLess(server.instructions.index(tool), 4000)
+        self.assertIn("something I could keep", server.instructions[:4000])
 
     def test_file_names_travel_safely(self):
         self.assertEqual(book.file_name("Our first season"), "Our first season.html")
@@ -231,6 +369,10 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("Hidden hollow", json.dumps(result))
                     collected = (await session.call_tool("get_journal_book_file", {"book_id": result["book_id"]})).structuredContent
                     self.assertEqual(collected["sha256"], result["sha256"])
+                    # The file travels once, in the structured answer the card reads, not again as text.
+                    answer = await session.call_tool("get_journal_book_file", {"book_id": result["book_id"]})
+                    self.assertNotIn("slow evenings", "".join(block.text for block in answer.content))
+                    self.assertLess(len(json.dumps([block.model_dump() for block in answer.content])), 400)
                     self.assertIn("For the slow evenings.", collected["text"])
                     link = (await session.call_tool("get_journal_book_link", {"book_id": result["book_id"]})).structuredContent
                     self.assertTrue(link["url"].startswith("https://planet.example.test/mcp/books/"))
@@ -248,6 +390,35 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(fetched.text, collected["text"])
                 self.assertIn('filename="Our first autumn.html"', fetched.headers["content-disposition"])
                 self.assertEqual((await client.get(path)).status_code, 404)
+
+    def test_withdrawing_or_removing_a_page_takes_back_the_file_made_from_it(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal, ids = journal_with_pages(Path(state))
+            saved = pages.save(journal, ROLE, uuid4(), "Fresh", "Just saved.", "", datetime(2026, 9, 20, tzinfo=UTC), None)
+
+            def waiting(*page_ids):
+                return server.make_journal_book("Autumn", planet=ROLE, pages_in_order=list(page_ids))["book_id"]
+
+            def collectable(book_id):
+                try:
+                    server.get_journal_book_file(book_id)
+                except book.BookProblem:
+                    return False
+                return True
+
+            kept, removed, undone, untouched = (waiting(ids["bench"]), waiting(ids["hostile"]),
+                                                waiting(UUID(saved["entry_id"])), waiting(ids["late"]))
+            receipt = server.keep_journal_page_private(ids["bench"], datetime.fromisoformat(next(
+                row["recorded_at"] for row in pages.book_rows(journal, ROLE) if row["entry_id"] == ids["bench"])),
+                                                       "single_player_journal", ROLE)
+            self.assertEqual(receipt["status"], "private")
+            self.assertFalse(collectable(kept))
+            self.assertEqual(server.forget_journal_page(ids["hostile"], ROLE)["status"], "removed")
+            self.assertFalse(collectable(removed))
+            self.assertEqual(server.undo_journal_save(
+                UUID(saved["entry_id"]), UUID(saved["undo_id"]), datetime.fromisoformat(saved["recorded_at"]), ROLE)["status"], "removed")
+            self.assertFalse(collectable(undone))
+            self.assertTrue(collectable(untouched))
 
     def test_stdio_companion_also_writes_the_book_beside_the_journal(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
@@ -318,6 +489,37 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(path.startswith("/books/"))
             self.assertEqual((await client.get(path)).text, mine["text"])
             self.assertEqual((await client.get(path)).status_code, 404)
+
+            async def waiting(player, entry):
+                made = (await call(player, "make_journal_book", {"title": "Mine", "planet": planet,
+                                                                 "pages_in_order": [entry]}))["structuredContent"]
+                return made["book_id"]
+
+            async def collectable(player, book_id):
+                return not (await call(player, "get_journal_book_file", {"book_id": book_id}))["isError"]
+
+            garden = (await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "title": "Garden", "player_text": "Beans.", "image_base64": GREEN_PNG}))["structuredContent"]
+            forgotten, untouched = await waiting(alice, garden["entry_id"]), await waiting(alice, bench["entry_id"])
+            bobs_page = (await call(bob, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "title": "Pond", "player_text": "Frogs."}))["structuredContent"]
+            bobs_book = await waiting(bob, bobs_page["entry_id"])
+            await call(alice, "forget_journal_page", {"entry_id": garden["entry_id"], "planet": planet})
+            self.assertFalse(await collectable(alice, forgotten))
+            self.assertTrue(await collectable(alice, untouched))
+            await call(alice, "keep_journal_page_private", {"entry_id": bench["entry_id"], "planet": planet,
+                "expected_saved_at": bench["recorded_at"], "expected_storage": "hosted_workspace"})
+            self.assertFalse(await collectable(alice, untouched))
+            self.assertTrue(await collectable(bob, bobs_book))
+            spare = (await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "title": "Spare", "player_text": "Soon cleared."}))["structuredContent"]
+            cleared = await waiting(alice, spare["entry_id"])
+            summary = await call(alice, "get_workspace", {"include_data_summary": True})
+            reviewed = summary.get("structuredContent") or json.loads(summary["content"][0]["text"])
+            await call(alice, "clear_workspace_data", {"expected_workspace": reviewed["workspace_id"],
+                                                      "reviewed_revision": reviewed["revision"]})
+            self.assertFalse(await collectable(alice, cleared))
+            self.assertTrue(await collectable(bob, bobs_book))
 
 
 if __name__ == "__main__":

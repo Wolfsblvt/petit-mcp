@@ -2331,7 +2331,11 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject(write=True)
         if expected_workspace != workspace_id(settings.issuer, player):
             raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
-        return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        cleared = await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        if cleared.get("status") == "cleared_reviewed_data":
+            # No file made from the cleared pages may stay waiting, and neither may its links.
+            books.drop((settings.issuer, player))
+        return cleared
 
     @app.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
     async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None,

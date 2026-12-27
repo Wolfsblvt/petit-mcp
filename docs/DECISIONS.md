@@ -80,6 +80,12 @@ On 28 December 2026 the Petit Planet Lead asked for a book a player can keep fro
 
 Made files stay in memory for half an hour and are never stored, so no copy of a book stays behind in the workspace. Rendering again from saved state was the alternative. It would need either stored books or a signed request that anyone holding the link could replay. The cost is that a restart forgets unfinished handovers, and a hosted deployment with several instances would have to route the card back to the same one.
 
+### Make a postcard's pictures new copies
+
+On 28 December 2026 the Petit Planet Lead asked that a postcard carry no hidden picture data, because an original photo can hold where and when it was taken and a postcard goes to a friend. The phone already prepares postcard pictures as new copies. The servers now do the same: decode, turn the picture upright, shrink it to 1,200 pixels on a side, convert its colours to sRGB and write a new JPEG at the phone's quality. Pillow does this. Removing the metadata segments from the original was the alternative. It needs no dependency, but a sideways photo cannot be turned upright without keeping its orientation tag, and the postcard would still be a 20 MB file. A book keeps the player's originals, and the guide and the book card say they can carry that data.
+
+Both servers choose a book's pages and check its size from the stored picture sizes, then read only the chosen originals. Each player also has their own share of the waiting space, and a full shelf asks the newcomer to wait rather than discarding another player's file.
+
 ### Give Planet Journal a face
 
 The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.
