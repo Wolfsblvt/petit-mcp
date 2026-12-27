@@ -116,6 +116,10 @@ extension PlayGoals {
             advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel, confirmedBy: stockDate)
         }
         var notes: [String] = []
+        let unpriced = harvestCountsWithoutMarketGrade.filter { $0.quantity > 0 }.map(\.itemID)
+        if !unpriced.isEmpty {
+            notes.append("Check the market grade before pricing these catalogue counts: " + unpriced.joined(separator: ", ") + ".")
+        }
         if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID) { notes.append(notice) }
         if !extra.isEmpty { notes.append("Also packing for: " + extra.map(\.title).joined(separator: ", ")) }
         let packed = Set(orders.map { $0.0 } + gifts)
@@ -150,7 +154,10 @@ extension PlayGoals {
                       at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init(),
                       confirmedBy stockDate: Date? = nil) -> MarketAdvice {
         let bag = cropBag
-        guard !bag.isEmpty else { return MarketAdvice(bagReport) }
+        guard !bag.isEmpty else {
+            return MarketAdvice(harvestCountsWithoutMarketGrade.isEmpty ? bagReport
+                                : "No recorded crop count has a confirmed market grade for this estimate.")
+        }
         let ids = Set(bag.map(\.itemID))
         guard keep.allSatisfy({ ids.contains($0.key) && $0.value >= 0 }) else {
             return MarketAdvice("Use recorded crop IDs and nonnegative whole quantities to keep.")

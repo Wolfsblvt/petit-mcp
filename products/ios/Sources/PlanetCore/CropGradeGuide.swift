@@ -44,6 +44,14 @@ extension CatalogueReader {
             return grade
         }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
+
+    /// Price imported counts when the public table can resolve them. A missing table leaves saved market grades usable.
+    public func marketSalePlan(_ plan: PlayGoals) async throws -> PlayGoals {
+        guard !plan.harvestCountsWithoutMarketGrade.isEmpty else { return plan }
+        let grades = (try? await cropGrades()) ?? []
+        try Task.checkCancellation()
+        return plan.forSale(using: grades)
+    }
 }
 
 /// A reference estimate and independent ways to bring a list within budget.

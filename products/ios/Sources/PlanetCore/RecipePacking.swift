@@ -306,6 +306,7 @@ extension RecipePacking {
             }
             groups.append(("\(crafts) × \(recipe.title)", recipe.title, crafts, slots, recipe.marketIDs))
         }
+        let linkedCrops = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)
         for (index, group) in groups.enumerated() {
             for slot in group.slots {
                 requirements.append(slot)
@@ -313,7 +314,12 @@ extension RecipePacking {
                 let total = (slot.quantity ?? 0).multipliedReportingOverflow(by: group.units)
                 needed.append(total.overflow || total.partialValue <= 0 ? nil : total.partialValue)
                 for item in slot.choices {
-                    guard let market = group.grades?[item.id] else { continue }
+                    let linked = linkedCrops[item.id]
+                    let bagMarket = linked?.count == 1 ? linked?.first?.itemID : nil
+                    if let saved = group.grades?[item.id], let bagMarket, saved != bagMarket {
+                        return .unavailable("The saved goal and bag disagree on the market grade for \(item.name). Check the grade before selling.")
+                    }
+                    guard let market = group.grades?[item.id] ?? bagMarket else { continue }
                     if let prior = marketIDs[item.id], prior != market {
                         return .unavailable("The saved goals disagree on the market grade for \(item.name). Refresh them before selling.")
                     }
@@ -328,7 +334,7 @@ extension RecipePacking {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
         let available: [String: Int]
-        var excludedCookingStacks = Set<String>()
+        var excludedRecounts = Set<String>()
         if cookingReserves != nil || stockDate != nil {
             let reserves = cookingReserves ?? [:]
             let labels = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
@@ -337,7 +343,7 @@ extension RecipePacking {
                 let name = labels[id]?.first { $0.name != id }?.name
                 let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
                 if plan.needsRecount(row, ingredientID: id, ingredientName: name) {
-                    if cookingReserves != nil, unreserved > 0 { excludedCookingStacks.insert(name ?? row.label) }
+                    if unreserved > 0 { excludedRecounts.insert(name ?? row.label) }
                 } else {
                     usable[id] = unreserved
                 }
@@ -399,7 +405,7 @@ extension RecipePacking {
             }
         }
         let covered = firstCheck == nil
-        if !covered { recheck.formUnion(excludedCookingStacks) }
+        if !covered { recheck.formUnion(excludedRecounts) }
         let bundle = gifts.isEmpty ? "these \(orders.count) recipes together" : "all \(groups.count) goals together"
         let target = groups.count == 1 ? groups[0].label : bundle
         let station = orders.count == 1 ? orders[0].recipe.station : nil

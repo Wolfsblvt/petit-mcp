@@ -739,7 +739,13 @@ private struct BeforeResetView: View {
         .navigationTitle("Plan before reset")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
-        .task { if let plan = try? await journal.read(scope), !Task.isCancelled { bag = plan.cropBag } }
+        .task {
+            guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+            bag = plan.cropBag
+            if let sale = try? await CatalogueReader.shared.marketSalePlan(plan), !Task.isCancelled {
+                bag = sale.cropBag
+            }
+        }
         .task(id: check?.id) { await run() }
     }
 

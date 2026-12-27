@@ -122,8 +122,9 @@ enum BeforeResetLookup {
             if let action = result.action { actions.append(action) }
         }
         var quoteEnd: Date?
-        if args["harvest"] != nil || saved?.cropBag.isEmpty == false || !keep.isEmpty {
-            let sale = try saleAdvice(args, shop: shop, saved: saved, keep: keep, at: now)
+        if args["harvest"] != nil || saved?.cropBag.isEmpty == false ||
+            saved?.harvestCountsWithoutMarketGrade.isEmpty == false || !keep.isEmpty {
+            let sale = try await saleAdvice(args, shop: shop, saved: saved, keep: keep, reader: reader, at: now)
             details += sale.details
             if let quote = sale.quote {
                 quoteEnd = quote.endsAt
@@ -142,7 +143,8 @@ enum BeforeResetLookup {
     }
 
     private static func saleAdvice(_ args: [String: Value], shop: HomeShopReading?, saved: PlayGoals?, keep: [String: Int],
-                                   at now: Date) throws -> (details: [String], quote: MarketAdvice.TimedQuote?) {
+                                   reader: CatalogueReader, at now: Date) async throws
+        -> (details: [String], quote: MarketAdvice.TimedQuote?) {
         var details: [String] = []
         var travel = try CropBagTools.travel(args)
         if let shop {
@@ -163,8 +165,9 @@ enum BeforeResetLookup {
             return (details + [advice.text], advice.timedQuote)
         }
         guard let saved else { return (details, nil) }
-        let marketIDs = Set(saved.cropBag.map(\.itemID))
-        let competingGoals = saved.openPackingGoals.filter { goal in
+        let plan = if shop != nil { try await reader.marketSalePlan(saved) } else { saved }
+        let marketIDs = Set(plan.cropBag.map(\.itemID))
+        let competingGoals = plan.openPackingGoals.filter { goal in
             // An unknown recipe can still use crops. An exact unrelated requirement cannot spend this bag.
             guard !goal.packingItems.isEmpty else { return true }
             return goal.packingItems.contains { item in
@@ -172,7 +175,7 @@ enum BeforeResetLookup {
                 return item.id.hasPrefix("crop.") || item.id.hasPrefix("forage.")
             }
         }
-        let advice = saved.bagSaleAdvice(using: shop, keep: keep, reserveVisit: false,
+        let advice = plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: false,
                                         reserveGoalIDs: Set(competingGoals.map(\.id)), at: now, travel: travel, confirmedBy: now)
         return (details + [advice.text], advice.timedQuote)
     }

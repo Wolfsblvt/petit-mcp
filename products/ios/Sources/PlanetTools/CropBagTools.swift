@@ -99,7 +99,8 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                       scope: PlayGoalScope, shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
+                       scope: PlayGoalScope, shop: HomeShopReading?, reader: CatalogueReader,
+                       sampleDate: Date?) async throws -> String {
         switch operation {
         case list.name:
             guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
@@ -114,7 +115,8 @@ enum CropBagTools {
             let keep = try quantitiesToKeep(arguments["keep"])
             let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
-            let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
+            let visit = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
+            let plan = if shop != nil { try await reader.marketSalePlan(visit) } else { visit }
             let skipped = try LocalPlanetSession.openGoalIDs(arguments["skip_goal_ids"], in: plan)
             let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
             let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)

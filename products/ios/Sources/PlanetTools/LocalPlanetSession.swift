@@ -995,7 +995,8 @@ public struct LocalPlanetSession: Sendable {
                 let needsShop = shopTools.contains { $0.name == request.name }
                     || request.name == ReadingReport.returning.name
                     || (request.name == BeforeResetLookup.tool.name &&
-                        (request.arguments?["harvest"] != nil || resetPlan?.cropBag.isEmpty == false))
+                        (request.arguments?["harvest"] != nil || resetPlan?.cropBag.isEmpty == false ||
+                            resetPlan?.harvestCountsWithoutMarketGrade.isEmpty == false))
                     || ["check_price_watches", "change_price_watch", CropBagTools.sale.name].contains(request.name)
                     || request.name == "get_reading_coverage"
                     || (scope == .personal && request.name == planTool.name)
@@ -1155,7 +1156,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: marketContext + prefix + report, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
-                let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
+                let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals,
+                    scope: scope, shop: homeShop, reader: gradeReader, sampleDate: sampleDate)
                 let metadata = request.name == CropBagTools.sale.name ? Self.replyMetadata(priceChange: nextChange()) : nil
                 return .init(content: [.text(text: report, annotations: nil, _meta: metadata)])
             }

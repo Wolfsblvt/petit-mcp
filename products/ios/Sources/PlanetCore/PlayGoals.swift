@@ -444,6 +444,34 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
+
+    /// Dated catalogue counts that still need a market identity for a sale.
+    public var harvestCountsWithoutMarketGrade: [BagCrop] {
+        let linked = Set(cropBag.compactMap(\.catalogueItemID))
+        return ingredientBag.filter { stack in
+            (stack.itemID.hasPrefix("crop.") || stack.itemID.hasPrefix("forage.")) && !linked.contains(stack.itemID)
+        }
+    }
+
+    /// Use the public harvest grades for this estimate while keeping the journal's observations intact.
+    public func forSale(using grades: [CropGrade]) -> Self {
+        let counts = Dictionary(uniqueKeysWithValues: harvestCountsWithoutMarketGrade.map { ($0.itemID, $0) })
+        guard !counts.isEmpty, !grades.isEmpty else { return self }
+        var sale = self
+        var crops = cropBag
+        for grade in grades {
+            guard let count = counts[grade.id] else { continue }
+            if let index = crops.firstIndex(where: { $0.itemID == grade.itemID }) {
+                if crops[index].catalogueItemID == nil { crops[index].catalogueItemID = grade.id }
+            } else {
+                crops.append(BagCrop(itemID: grade.itemID, name: grade.name, quantity: count.quantity,
+                                     observedAt: count.observedAt, origin: count.origin, catalogueItemID: grade.id))
+            }
+        }
+        sale.reportedCrops = crops
+        return sale
+    }
+
     fileprivate static let doughID = "currency.200002"
     /// The same dated count used for this currency in the player's bag. Missing means unknown.
     public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }

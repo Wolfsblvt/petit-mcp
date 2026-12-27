@@ -20,7 +20,7 @@ struct CropBagView: View {
                 if let seedGap {
                     Section("Seed shopping") {
                         Text("You need \(seedGap) more Dough for the full order.")
-                        if plan.cropBag.isEmpty {
+                        if plan.cropBag.isEmpty && plan.harvestCountsWithoutMarketGrade.isEmpty {
                             Text("Count a crop below to check how much of it you’d need to sell.")
                         } else {
                             NavigationLink("Compare surplus for seeds") {
@@ -105,7 +105,7 @@ struct CropBagView: View {
                         }
                     }
                 }
-                if seedGap == nil && !plan.cropBag.isEmpty {
+                if seedGap == nil && (!plan.cropBag.isEmpty || !plan.harvestCountsWithoutMarketGrade.isEmpty) {
                     NavigationLink("Compare bag at home shop") {
                         BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: $shop,
                                     sample: sample, reserveGoalIDs: $reserveGoalIDs)
@@ -793,9 +793,10 @@ struct BagSaleView: View {
     @State private var saving = false
     @State private var failed = false
     @State private var readingShop = false
+    @State private var marketGrades: [CropGrade] = []
 
     var body: some View {
-        let plan = savedPlan.forVisit(estimates: estimates)
+        let plan = savedPlan.forVisit(estimates: estimates).forSale(using: marketGrades)
         let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped, firstGoalID: firstGoalID)
         let packed = reserveVisit ? Set(visit.selected.map(\.id)) : []
         let otherGoals = plan.openPackingGoals.filter { !packed.contains($0.id) }
@@ -872,6 +873,11 @@ struct BagSaleView: View {
             }
         }
         .navigationTitle("Bag surplus")
+        .task {
+            guard !savedPlan.harvestCountsWithoutMarketGrade.isEmpty,
+                  let grades = try? await CatalogueReader.shared.cropGrades(), !Task.isCancelled else { return }
+            marketGrades = grades
+        }
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: shop) { display in
                 shop = try await HomeShopJournal.appDisplay.save(display)

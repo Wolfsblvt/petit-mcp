@@ -26,6 +26,8 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
         }
         switch url.path {
         case "/v1/datasets/daily-tasks": body = Self.tasks
+        case "/v1/datasets/crop-grades":
+            body = #"{"sections":[{"rows":[{"item":[{"ref":"crop.8","name":{"eng":"Sunbean"}}]}]}]}"#
         case "/v1/datasets/calendar":
             body = #"""
             {"seasons":[],"market":[{"start":"2026-12-26T06:00:00","end":"2026-12-27T05:59:59","groups":[{"crops":[{"eng":"Sunbean"}]}]}]}
@@ -262,6 +264,59 @@ final class BeforeResetJournalTests: XCTestCase {
         _ = try await journal.recordCrop(itemID: "8", name: "Sunbean", quantity: 3, in: scope, now: recounted)
         let updated = try await tools.perform("plan_before_reset", argumentsJSON: args)
         XCTAssertTrue(updated.contains("Total: 15 Dough"), updated)
+        await local.close()
+    }
+
+    func testNativeSalePricesAnImportedCropWithoutRequiringAMarketBagCount() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
+                                   bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 5)], board: nil)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let transfer = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-12-26T15:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"crop.8","quantity":6,"observed_at":"2026-12-26T15:00:00Z"},
+            {"uid":"7","server":"fixture","item_id":"forage.8","quantity":30,"observed_at":"2026-12-26T15:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(transfer, in: scope)
+        let restored = try await journal.restore(preview.plan)
+        XCTAssertTrue(restored.cropBag.isEmpty)
+        var goal = PlayGoal(title: "Make the soup first")
+        goal.recipe = try JSONDecoder().decode(SavedRecipe.self, from: Data(#"""
+        {"slug":"sample-soup","title":"Sample soup","ingredients":["2 Sunbean"],"hasIngredientSlots":true,"savedAt":0,
+         "requirements":[{"label":"Sunbean","quantity":2,"choices":[{"id":"crop.8","name":"Sunbean"}],"partial":false}]}
+        """#.utf8))
+        _ = try await journal.save(goal, in: scope)
+        var visit = PlayGoal(title: "Bring a gift")
+        visit.giftVisit = try JSONDecoder().decode(SavedGiftVisit.self, from: Data(#"""
+        {"neighborSlug":"garden-friend","neighborName":"Garden Friend","giftID":"crop.8","giftName":"Sunbean",
+         "reaction":"Liked","savedAt":0}
+        """#.utf8))
+        _ = try await journal.save(visit, in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+                                                      gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let resetArgs = #"{"clock":{"game_server":"europe"},"home_only":true}"#
+        let beforeReset = try await tools.perform("plan_before_reset", argumentsJSON: resetArgs)
+        let bagSale = try await tools.perform("plan_bag_sale", argumentsJSON: #"{"home_only":true}"#)
+        for report in [beforeReset, bagSale] {
+            XCTAssertTrue(report.contains("Sunbean [8] · 6 counted · keep 3 · 3 available"), report)
+            XCTAssertTrue(report.contains("Total: 15 Dough"), report)
+            XCTAssertTrue(report.contains("forage.8"), report)
+        }
+        let readBack = try await journal.read(scope)
+        XCTAssertTrue(readBack.cropBag.isEmpty)
+        XCTAssertEqual(readBack.recordedIngredients, restored.recordedIngredients)
+        let giftAt = try XCTUnwrap(PlanetReading.instant("2026-12-26T16:00:00Z"))
+        try await journal.recordGift(.init(name: "Garden Friend", gift: "Sunbean", timing: .instant(giftAt)), in: scope)
+        let needsRecount = try await tools.perform("plan_before_reset", argumentsJSON: resetArgs)
+        XCTAssertFalse(needsRecount.contains("Total:"), needsRecount)
+        XCTAssertTrue(needsRecount.contains("Recheck Sunbean"), needsRecount)
         await local.close()
     }
 
