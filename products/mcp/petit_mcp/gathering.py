@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -10,7 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from . import catalogue, giftarium, reference_tables
 from .collection import Name
-from .ingredients import ItemId, PlanetRole
+from .ingredients import ItemId, PlanetRole, bag_counts_at
 from .visits import GiftReports
 
 Target = Annotated[int, Field(gt=0, le=2**63 - 1, strict=True)]
@@ -124,10 +124,14 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
 
 
 def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports: GiftReports | None = None,
-                   aliases: dict[str, set[str]] | None = None) -> dict[str, dict]:
+                   aliases: dict[str, set[str]] | None = None, as_of: datetime | None = None) -> dict[str, dict]:
     """Compare dated absolute counts without consulting catalogue locations or assuming current stock."""
     if any(not catalogue.PUBLIC_ITEM.fullmatch(key) for key in targets):
         raise ValueError("Choose public catalogue item IDs for the gathering list.")
+    relevant = [counts[key] for key in targets if key in counts]
+    current, future = bag_counts_at(relevant, as_of or datetime.now(UTC))
+    counts = {row["item_id"]: row for row in current}
+    later = {row["item_id"]: row for row in future}
     items = {}
     for key, target in targets.items():
         count = counts.get(key)
@@ -139,6 +143,8 @@ def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports:
             missing = None
         items[key] = {"item_id": key, "target": target, "recorded": count["quantity"] if count else None,
                       "observed_at": count["observed_at"] if count else None, "needed": missing}
+        if key in later:
+            items[key]["future_count"] = later[key]
         if gifted:
             items[key]["recount"] = {**gifted, "action": "A reported gift may have used this counted item. Check what is left."}
         if count and count.get("source") == "screenshot":
@@ -150,6 +156,7 @@ async def plan(targets: dict[str, int], records: list[dict], language: str, *, r
                aliases: dict[str, set[str]] | None = None) -> dict:
     """Group outstanding targets by listed location while keeping unchecked stacks uncertain."""
     items = compare_counts(targets, {row["item_id"]: row for row in records}, reports=reports, aliases=aliases)
+    future_counts = [item["future_count"] for item in items.values() if "future_count" in item]
     outstanding = [key for key, item in items.items() if item["needed"] != 0]
     if not outstanding:
         return {"status": "covered_by_recorded_counts", "items": list(items.values()), "places": []}
@@ -169,6 +176,7 @@ async def plan(targets: dict[str, int], records: list[dict], language: str, *, r
     shortages = {key: items[key]["needed"] for key in outstanding if items[key]["needed"] is not None}
     return {"status": "planned" if reference["status"] == "ok" else "locations_unavailable",
             "items": list(items.values()), "places": stops, "catalogue": reference,
+            **({"future_counts": future_counts} if future_counts else {}),
             **_shopping_estimate(shortages, details),
             **_giftarium_estimate(items),
             "coverage": "Locations are published possibilities. A missing location is unknown. Check uncounted stacks "

@@ -2795,6 +2795,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     theirs = await answer(bob, "plan_setup_requirements", setup)
                 self.assertIsNone(mine["gathering"]["items"][0]["needed"])
                 self.assertEqual(theirs["gathering"]["items"][0]["needed"], 3)
+                await answer(bob, "record_bag_counts", {
+                    **role, "counts": {"forage.1": 4}, "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": []}):
+                    pending = await answer(bob, "plan_gathering_trip", target)
+                    self.assertIsNone(pending["items"][0]["needed"])
+                    self.assertEqual(pending["future_counts"][0]["quantity"], 4)
+                    self.assertNotIn("future_counts", await answer(reader, "plan_gathering_trip", target))
                 await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
                 specimen = {**role, "item_id": "critter.1"}
                 await answer(bob, "record_ingredient_count", {**specimen, "quantity": 1})

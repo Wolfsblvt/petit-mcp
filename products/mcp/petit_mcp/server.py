@@ -1245,7 +1245,8 @@ async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
     """Compare desired final bag quantities with this planet's dated counts and group items by catalogue location."""
-    return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
+    book = journal()
+    return await gathering.plan(targets, book.ingredient_counts(uid, server), language, reports=book.gift_reports(uid, server))
 
 
 @mcp.tool(title="Find Vignettes to try next", annotations=READ_SOURCE)

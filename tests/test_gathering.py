@@ -1,7 +1,7 @@
 """Gathering suggestions combine catalogue locations with just the selected planet's dated counts."""
 
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -9,6 +9,36 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_gathering_checks_future_and_gifted_items_before_travelling(self):
+        role = {"uid": "42", "server": "garden"}
+        now = datetime.now(UTC)
+        place = {"id": "planetoid.test", "kind": "planetoid"}
+        items = [{"id": f"forage.{n}", "locations": [place]} for n in (1, 2, 3)]
+
+        def public(path, **params):
+            self.assertEqual(path, "/entities")
+            return {"status": "ok", "data": [{**place, "name": "Test Isle"}] if params["ids"] == place["id"] else items}
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public):
+            server.record_bag_counts(**role, counts={"forage.1": 7, "forage.4": 2}, observed_at=now + timedelta(seconds=90))
+            server.record_bag_counts(**role, counts={"forage.2": 1, "forage.3": 0}, observed_at=now - timedelta(minutes=1))
+            server.record_neighbor_visit(**role, name="Aster", gift="forage.2", visited_at=now)
+            targets = {"forage.1": 1, "forage.2": 1, "forage.3": 2}
+            result = await server.plan_gathering_trip(**role, targets=targets)
+            self.assertEqual(len(server.list_ingredient_counts(**role)["counts"]), 4)
+
+        first, gifted, missing = result["items"]
+        self.assertIsNone(first["needed"])
+        self.assertIsNone(first["recorded"])
+        self.assertEqual([row["item_id"] for row in result["future_counts"]], ["forage.1"])
+        self.assertIsNone(gifted["needed"])
+        self.assertIn("recount", gifted)
+        self.assertEqual(missing["needed"], 2)
+        stop, = result["places"]
+        self.assertEqual(stop["check_bag_first"], ["forage.1", "forage.2"])
+        self.assertEqual(stop["needed_items"], ["forage.3"])
+
     async def test_vignette_gift_aliases_and_incomplete_rows_survive_the_named_plan(self):
         role = {"uid": "42", "server": "one"}
         stamp = datetime.fromisoformat("2026-12-17T09:00:00+00:00")
@@ -126,6 +156,13 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             _, no_match = await server.mcp.call_tool("discover_vignettes", {**role, "creature": "Unlisted Creature"})
             self.assertEqual(no_match["candidates"], [])
             self.assertEqual(source.await_count, 6)
+            server.record_bag_counts(**role, counts={"furniture.1": 4}, observed_at=datetime.now(UTC) + timedelta(seconds=90))
+            _, later = await server.mcp.call_tool("discover_vignettes", {**args, "limit": 2})
+            self.assertEqual([row["name"] for row in later["candidates"]], ["Sample Garden", "Covered Park"])
+            park = later["candidates"][1]
+            self.assertEqual(park["recorded_available_quantity"], 0)
+            self.assertEqual(park["unknown_count_quantity"], 4)
+            self.assertEqual(park["specific_items"][0]["future_count"]["item_id"], "furniture.1")
 
     async def test_vignette_discovery_preserves_directory_failure(self):
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -360,7 +397,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         def fetch(path, **params):
             return {"status": "ok", "data": {"/entities": [bench], "/recipe": [], "/datasets/shops": data}[path]}
 
-        counts = [{"item_id": "furniture.1", "quantity": 1, "observed_at": "yesterday"}]
+        counts = [{"item_id": "furniture.1", "quantity": 1, "observed_at": "2026-03-01T10:00:00Z"}]
         with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as source:
             trial = await gathering.plan({"furniture.1": 4}, counts, "eng")
             unchecked = await gathering.plan({"furniture.1": 4}, [], "eng")
@@ -405,7 +442,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
 
         items = [{"id": "forage.1", "extra": [price(10)]}, {"id": "forage.2", "extra": [price(10)]},
                  {"id": "forage.3", "extra": [price(4), price(6)]}]
-        counts = [{"item_id": key, "quantity": 1, "observed_at": "yesterday"} for key in ("forage.1", "forage.3")]
+        counts = [{"item_id": key, "quantity": 1, "observed_at": "2026-03-01T10:00:00Z"} for key in ("forage.1", "forage.3")]
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": items}):
             trip = await gathering.plan({row["id"]: 3 for row in items}, counts, "eng")
         self.assertEqual(trip["shopping_estimate"]["subtotal_dough"], 20)
@@ -504,13 +541,13 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             return {"status": "ok", "data": [{"id": "forage.1", "locations": [loc, loc]},
                 {"id": "forage.2", "locations": [loc]}, {"id": "forage.4", "extra": [
                     {"label": {"eng": "Grows on"}, "value": {"eng": "Apple Tree"}}]}]}
-        counts = [{"item_id": "forage.1", "quantity": 0, "observed_at": "yesterday"},
-                  {"item_id": "forage.3", "quantity": 8, "observed_at": "today"},
-                  {"item_id": "private.note", "quantity": 4, "observed_at": "today"}]
+        counts = [{"item_id": "forage.1", "quantity": 0, "observed_at": "2026-03-01T10:00:00Z"},
+                  {"item_id": "forage.3", "quantity": 8, "observed_at": "2026-03-02T10:00:00Z"},
+                  {"item_id": "private.note", "quantity": 4, "observed_at": "2026-03-02T10:00:00Z"}]
         with patch("petit_mcp.catalogue.fetch", side_effect=public):
             plan = await gathering.plan({"forage.1": 2, "forage.2": 1, "forage.3": 3, "forage.4": 1}, counts, "eng")
         one, two, three, four = plan["items"]
-        self.assertEqual((one["needed"], one["observed_at"], two["needed"], three["needed"]), (2, "yesterday", None, 0))
+        self.assertEqual((one["needed"], one["observed_at"], two["needed"], three["needed"]), (2, counts[0]["observed_at"], None, 0))
         stop, = plan["places"]
         self.assertEqual((stop["name"], stop["needed_items"], stop["check_bag_first"]), ("Test Isle", ["forage.1"], ["forage.2"]))
         self.assertEqual((four["location_ids"], four["catalogue_details"][0]["value"]), ([], "Apple Tree"))
@@ -521,7 +558,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         with patch("petit_mcp.catalogue.fetch") as public:
             with self.assertRaises(ValueError):
                 await gathering.plan({"local.me": 1}, [], "eng")
-            covered = await gathering.plan({"crop.8": 2}, [{"item_id": "crop.8", "quantity": 3, "observed_at": "today"}], "eng")
+            covered = await gathering.plan({"crop.8": 2}, [{"item_id": "crop.8", "quantity": 3, "observed_at": "2026-03-01T10:00:00Z"}], "eng")
             self.assertEqual(covered["status"], "covered_by_recorded_counts")
             public.assert_not_called()
             public.return_value = {"status": "rate_limited", "retry_after": "15"}

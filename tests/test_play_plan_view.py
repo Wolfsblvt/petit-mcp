@@ -5521,6 +5521,11 @@ async def setup_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("Selected item · Bluebell pot · furniture.6", exact=True).wait_for()
                     assert await frame.get_by_text("Player-selected item for this requirement. Confirm it qualifies in game.", exact=True).count() == 1
                     assert await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).count() == 1
+                    later = {"item_id": "furniture.1", "quantity": 2, "observed_at": "2027-01-01T10:00:00Z"}
+                    bench_check = {"item_id": "furniture.1", "target": 2, "recorded": None, "needed": None, "future_count": later}
+                    await deliver({**result, "gathering": {"items": [bench_check]}})
+                    await frame.get_by_text("Check this count’s date", exact=False).wait_for()
+                    assert not await frame.locator("meter").count()
                     await page.evaluate("updates.length=0")
                     await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
                         {"goal_id": "park"})
@@ -5651,6 +5656,9 @@ async def setup_browser_specimen(preview: Path | None = None):
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name("vignette-incomplete.png")))
 
+                    await deliver({**incomplete, "gathering": {"items": [bench_check]}})
+                    await frame.get_by_text("Check the count date", exact=False).wait_for()
+                    assert not await frame.get_by_text("Covered by recorded counts", exact=False).count()
                     shortage = {**incomplete, "gathering": {"status": "planned", "items": [
                         {"item_id": "furniture.1", "target": 2, "recorded": 1, "needed": 1, "observed_at": stamp}]}}
                     await deliver(shortage)
