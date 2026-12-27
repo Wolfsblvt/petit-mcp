@@ -1379,7 +1379,7 @@ def application(settings: CommunitySettings, keys=None):
                       "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
                       "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
-                      "For personal Chef Level, Banquets, caps and what to cook next use plan_cooking_progress. "
+                      "For personal Chef Level, Banquets, caps and what to cook next use plan_cooking_progress with the confirmed server or reported reset in clock, or a confirmed saved game-day label. "
                       "On request record cooking reports and confirmed learned marks separately. Use resolve_quest_dish for exact quest recipes. "
                       "Use discover_vignettes for choosing a published setup from this planet's dated bag or a desired creature or reward. "
                       "Read petit://guide for help with shared planets, market labels and dated observations. "
@@ -1725,13 +1725,14 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
                                     target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
-                                    set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
-        """Plan cooking milestones from saved reports, dated bags and learned marks. Give a confirmed current game day
-        for daily caps. Reserve rare ingredients by ID; each rotation uses one budget. Confirm counts, grades and unlocks."""
+                                    set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0, *,
+                                    clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+        """Plan milestones with saved reports, dated bags and learned recipes. Use either a confirmed game_day label or
+        the game server or reported reset in clock. Reserve rare ingredients by ID. Confirm counts, grades and unlocks."""
         player = player_subject()
         return await cooking_progress.progression(uid, server, await journal.cooking_reports(player, uid, server),
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),
-            language, game_day, target_level, set_aside, await journal.gift_reports(player, uid, server), offset)
+            language, game_day, target_level, set_aside, await journal.gift_reports(player, uid, server), offset, clock=clock)
 
     @app.tool(annotations=READ_SOURCE)
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,

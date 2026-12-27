@@ -26,10 +26,16 @@ struct CookingMilestone: Sendable {
 private struct CookingReadings {
     let dated: [(report: CookingReport, date: Date)]
     let today: [(report: CookingReport, date: Date)]
+    let historical: [(report: CookingReport, date: Date)]
 
-    init(_ reports: [CookingReport], gameDay: String?) {
+    init(_ reports: [CookingReport], gameDay: String?, clock: BeforeResetGuide?) {
         dated = reports.compactMap { report in report.instant.map { (report, $0) } }
-        today = dated.filter { gameDay != nil && $0.report.gameDay == gameDay }
+        func isCurrent(_ row: (report: CookingReport, date: Date)) -> Bool {
+            if let clock { return clock.isCurrentReport(row.date) }
+            return gameDay != nil && row.report.gameDay == gameDay
+        }
+        today = dated.filter(isCurrent)
+        historical = dated.filter { !isCurrent($0) }
     }
 
     struct Fact<Value: Equatable> {
@@ -111,33 +117,42 @@ extension RecipeGuide {
     /// Plan Chef progression from the selected planet and the public cooking reference.
     /// Only public recipe slugs are requested from the catalogue.
     public func cookingProgress(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
-                                offset: Int = 0) async throws -> String {
-        try await cookingProgressPage(in: plan, gameDay: gameDay, target: target, reserving: reserving, offset: offset).text
+                                offset: Int = 0, clock: BeforeResetGuide? = nil) async throws -> String {
+        try await cookingProgressPage(in: plan, gameDay: gameDay, target: target, reserving: reserving, offset: offset, clock: clock).text
     }
 
     /// Keep the native guide's next-page action tied to the shortlist actually evaluated.
     public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
-                                    offset: Int = 0) async throws -> CookingProgressPage {
-        let readings = CookingReadings(plan.cookingReports, gameDay: gameDay)
+                                    offset: Int = 0, clock: BeforeResetGuide? = nil) async throws -> CookingProgressPage {
+        let readings = CookingReadings(plan.cookingReports, gameDay: gameDay, clock: clock)
         let level = readings.fact { $0.chefLevel }?.value
         let ids = Set(plan.cookingReports.flatMap { ($0.dishes ?? [:]).keys })
-        let headings = ["Chef progression to Level \(target)", "Game day: " + (gameDay ?? "unconfirmed")]
+        var headings = ["Chef progression to Level \(target)"]
+        if let clock, let start = clock.gameDayStart, let reset = clock.reset {
+            let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
+            headings.append("Game day started \(clock.local(start)) · \(basis).")
+            headings.append("Next game reset · \(clock.local(reset))")
+            if !clock.usedReportedReset { headings.append(BeforeResetGuide.resetSource) }
+        } else {
+            headings.append("Game day: " + (gameDay ?? "unconfirmed"))
+        }
         var lines = headings + readings.summary
         if level == nil { lines.append("Confirm the current Chef Level to check discovery unlocks.") }
-        let historical = plan.cookingReports.filter { report in
-            (gameDay == nil || report.gameDay != gameDay) &&
-            (report.repeatXPCapReached != nil || (report.dishes ?? [:]).values.contains {
+        let historical = readings.historical.filter { row in
+            let report = row.report
+            return report.repeatXPCapReached != nil || (report.dishes ?? [:]).values.contains {
                 $0.dailyCapReached != nil || $0.cookedToday != nil || $0.remainingToday != nil
-            })
-        }.sorted { ($0.instant ?? .distantPast, $0.reportID) > ($1.instant ?? .distantPast, $1.reportID) }
-        if let report = historical.first {
-            lines.append("Historical cap/counter readings exist [\(report.reportID), \(report.observedAt)]. Only a confirmed matching game day affects this plan. Open list_cooking_reports to see all readings.")
+            }
+        }.max { ($0.date, $0.report.reportID) < ($1.date, $1.report.reportID) }?.report
+        if let report = historical {
+            let rule = clock == nil ? "Only a confirmed matching game day affects this plan." : "Only captures in the current reset window affect this plan."
+            lines.append("Historical cap/counter readings exist [\(report.reportID), \(report.observedAt)]. \(rule) Open list_cooking_reports to see all readings.")
         }
         if !reserving.isEmpty {
             lines.append("Set aside in both rotations: " + reserving.sorted { $0.key < $1.key }
                 .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
         }
-        lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Check both in game. Published XP, cap and reset figures disagree, so follow the displayed XP target and promotion counters.")
+        lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock.")
         guard let guide = try? await dishGuide() else {
             try Task.checkCancellation()
             lines.append("Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations.")

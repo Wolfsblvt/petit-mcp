@@ -80,7 +80,7 @@ instructions = (
     "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
     "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "
     "Use list_recipe_book for remembered marks and keep collection goals independent. "
-    "For Chef Level, Banquets, proficiency caps or what to cook next, use plan_cooking_progress with the selected planet and current game-day identifier if confirmed. "
+    "For Chef Level, Banquets, proficiency caps or what to cook next, use plan_cooking_progress with the selected planet. Give the confirmed server or reported reset in clock, or a confirmed saved game-day label. "
     "For Simple or Signature cookbook screenshots, transcribe visible level, XP, numeric proficiency and daily-cap indicators separately from learned marks, resolving names with compare_recipe_book. "
     "On request save the dated cooking report via record_cooking_report and marks via record_recipe_book; never guess unreadable values or reset dates. "
     "For a confusing quest dish or order use resolve_quest_dish with the dish clue, Memo title, ingredient clue and reserved counts. "
@@ -1047,15 +1047,17 @@ def forget_cooking_report(uid: PlanetUid, server: Region, report_id: cooking_pro
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
                                 target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
-                                set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                                set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0, *,
+                                clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
     """Use saved progress and recipe marks with dated bag counts for a multi-level cooking plan.
-    Supply the confirmed current game-day identifier to apply daily cap reports. Reserve rare or promised ingredients by ID.
+    Give the confirmed game server or reported reset in clock to apply counters by capture time, or pass a confirmed game_day label.
+    Reserve rare or promised ingredients by ID.
     Each alternative rotation shares a single budget. Recheck grades, counts, unlocks and current proficiency before cooking.
     Continue with next_offset for more candidates."""
     book = journal()
     return await cooking_progress.progression(uid, server, book.cooking_reports(uid, server),
         book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server), language, game_day,
-        target_level, set_aside, book.gift_reports(uid, server), offset)
+        target_level, set_aside, book.gift_reports(uid, server), offset, clock=clock)
 
 
 @mcp.tool(annotations=READ_SOURCE)

@@ -118,14 +118,30 @@ struct CookingPlanView: View {
         }
     }
 
+    private enum CookingDay: Equatable {
+        case savedLabel(String?)
+        case clock(server: BeforeResetGuide.Server?, nextReset: Date?)
+    }
+
     private enum Query: Equatable {
-        case progress(target: Int, day: String?, reserve: [String: Int])
+        case progress(target: Int, day: CookingDay, reserve: [String: Int])
         case quest(clue: String, memo: String?, ingredient: String?, reward: Int?, reserve: [String: Int])
 
         func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int) async throws -> (text: String, nextOffset: Int?) {
             switch self {
             case .progress(let target, let day, let reserve):
-                let page = try await guide.cookingProgressPage(in: plan, gameDay: day, target: target, reserving: reserve, offset: offset)
+                let label: String?
+                let clock: BeforeResetGuide?
+                switch day {
+                case .savedLabel(let saved):
+                    label = saved
+                    clock = nil
+                case .clock(let server, let reset):
+                    label = nil
+                    clock = BeforeResetGuide(now: .now, server: server, localZone: .current, reportedReset: reset)
+                }
+                let page = try await guide.cookingProgressPage(in: plan, gameDay: label, target: target,
+                                                               reserving: reserve, offset: offset, clock: clock)
                 return (page.text, page.nextOffset)
             case .quest(let clue, let memo, let ingredient, let reward, let reserve):
                 let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient, reward: reward,
@@ -152,6 +168,9 @@ struct CookingPlanView: View {
     let mode: Mode
     @State private var target = 8
     @State private var gameDay = ""
+    @State private var gameServer: BeforeResetGuide.Server?
+    @State private var useReportedReset = false
+    @State private var nextReset = Date.now.addingTimeInterval(3600)
     @State private var savedDays: [String] = []
     @State private var clue = ""
     @State private var memo = ""
@@ -172,9 +191,14 @@ struct CookingPlanView: View {
         guard let counts = PantryReserve.quantities(reserves) else { return nil }
         switch mode {
         case .progress:
-            let day = Self.label(gameDay)
-            guard day.map(CookingReport.validLabel) != false else { return nil }
-            return .progress(target: target, day: day, reserve: counts)
+            if useReportedReset || gameServer != nil {
+                let reset = useReportedReset ? nextReset : nil
+                guard !useReportedReset || reportedResetUsable else { return nil }
+                return .progress(target: target, day: .clock(server: gameServer, nextReset: reset), reserve: counts)
+            }
+            let label = Self.label(gameDay)
+            guard label.map(CookingReport.validLabel) != false else { return nil }
+            return .progress(target: target, day: .savedLabel(label), reserve: counts)
         case .quest:
             let labels = [clue, memo, ingredient].map(Self.label)
             guard let name = labels[0], labels.compactMap({ $0 }).allSatisfy(CookingReport.validLabel) else { return nil }
@@ -231,15 +255,36 @@ struct CookingPlanView: View {
                     Text(level == 8 ? "8 · Banquets" : String(level)).tag(level)
                 }
             }
-            TextField("Game day (optional)", text: $gameDay).textInputAutocapitalization(.never)
-            if !savedDays.isEmpty {
-                Menu("Use a saved game day") {
-                    ForEach(savedDays, id: \.self) { day in Button(day) { gameDay = day } }
+            Toggle("Use the reset time shown in game", isOn: $useReportedReset)
+            if useReportedReset {
+                DatePicker("Next reset (local time)", selection: $nextReset)
+                if !reportedResetUsable {
+                    Text("Choose a reset in the next 24 hours.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Picker("Game server", selection: $gameServer) {
+                    Text("Unknown").tag(nil as BeforeResetGuide.Server?)
+                    ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
+                        Text(server.displayName).tag(Optional(server))
+                    }
+                }
+                if gameServer == nil {
+                    TextField("Game day label (optional)", text: $gameDay).textInputAutocapitalization(.never)
+                    if !savedDays.isEmpty {
+                        Menu("Use a saved game day") {
+                            ForEach(savedDays, id: \.self) { day in Button(day) { gameDay = day } }
+                        }
+                    }
                 }
             }
         } footer: {
-            Text("Daily limits apply only to the same game day. Check the game before choosing a saved day.")
+            Text("Choose a server or enter the next reset to use the Cookbook’s capture times. With an unknown server, you can still use a confirmed game day label.")
         }
+    }
+
+    private var reportedResetUsable: Bool {
+        let clock = BeforeResetGuide(now: .now, server: nil, localZone: .current, reportedReset: nextReset)
+        return clock.usedReportedReset
     }
 
     private var questOptions: some View {

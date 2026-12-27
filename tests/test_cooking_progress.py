@@ -1,5 +1,6 @@
 """Cooking reports and rotations through a real MCP client with a synthetic public catalogue."""
 
+from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
 import sys
@@ -119,6 +120,48 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                         await call("forget_cooking_report", {**ROLE, "report_id": "first"})
                         self.assertEqual((await call("list_cooking_reports", ROLE))["reports"], [])
                         self.assertEqual(len((await call("list_recipe_book", ROLE))["entries"]), 2)
+
+    async def test_real_mcp_uses_dated_cookbook_counters_across_a_reported_reset(self):
+        now = datetime.now(UTC).replace(microsecond=0)
+        reset = now - timedelta(hours=2)
+        previous = (reset - timedelta(milliseconds=1)).isoformat()
+        early_window = {"next_reset_at": (reset + timedelta(hours=5)).isoformat(), "local_timezone": "America/Los_Angeles"}
+        current_window = {"next_reset_at": (reset + timedelta(days=1)).isoformat(), "local_timezone": "America/Los_Angeles"}
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve())],
+                                           env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            async with stdio_client(params) as channels, ClientSession(*channels) as client:
+                await client.initialize()
+
+                async def call(name, args):
+                    result = await client.call_tool(name, args)
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent
+
+                book = await call("compare_recipe_book", {**ROLE, "observed_at": previous,
+                    "marks": {"Sample Soup": "learned", "Sample Tea": "learned"}})
+                await call("record_recipe_book", {"entries": book["recipe_book_entries"]})
+                await call("record_bag_counts", {**ROLE, "counts": {"forage.1": 7}, "observed_at": previous})
+                await call("record_cooking_report", {"report": {**REPORT, "observed_at": previous, "game_day": None,
+                                                                 "repeat_xp_cap_reached": True}})
+                before = await call("plan_cooking_progress", {**ROLE, "clock": early_window})
+                self.assertEqual([row["recipe_id"] for row in before["later_reset"]], ["recipe.1"])
+                self.assertTrue(before["repeat_xp_cap_reached"])
+
+                await call("record_cooking_report", {"report": {**ROLE, "report_id": "at-reset", "source": "screenshot",
+                    "observed_at": reset.isoformat(), "dishes": {"recipe.2": {"remaining_today": 1}}}})
+                after = await call("plan_cooking_progress", {**ROLE, "clock": current_window})
+                self.assertEqual(datetime.fromisoformat(after["cooking_reset"]["game_day_started_local"]), reset)
+                self.assertEqual(after["cooking_reset"]["basis"], "player_report")
+                self.assertIsNone(after["repeat_xp_cap_reached"])
+                self.assertEqual(after["later_reset"], [])
+                self.assertTrue(after["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
+                self.assertEqual(after["report"]["dishes"]["recipe.1"]["proficiency_percent"]["value"], 40)
+                self.assertEqual(after["report"]["dishes"]["recipe.2"]["remaining_today"]["value"], 1)
+                soup, = [row for row in after["candidates"] if row["recipe_id"] == "recipe.1"]
+                self.assertTrue(soup["daily_cap_unknown"])
+                self.assertTrue((await client.call_tool("plan_cooking_progress", {**ROLE, "game_day": "day-one",
+                                                                                "clock": current_window})).isError)
 
     def test_backup_keeps_reports_but_readings_only_omit_them(self):
         with TemporaryDirectory() as tmp:

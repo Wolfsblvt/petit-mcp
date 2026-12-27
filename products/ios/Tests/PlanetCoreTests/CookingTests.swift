@@ -158,6 +158,27 @@ final class CookingTests: XCTestCase {
         let after = try await journal.read(scope)
         XCTAssertEqual(after.ingredientBag.first?.quantity, 5)
         XCTAssertEqual(after.recipeBookEntries.map(\.recipeID), ["recipe.101"])
+
+        let reset = Date.now.addingTimeInterval(-7200)
+        let recordedBefore = PlanetReading.exportTimestamp(reset.addingTimeInterval(-1))
+        let reportedBefore = PlanetReading.exportTimestamp(reset.addingTimeInterval(18_000))
+        let reportedAfter = PlanetReading.exportTimestamp(reset.addingTimeInterval(86_400))
+        let timestamped = try await reopenedTools.perform("record_cooking_report", argumentsJSON: #"""
+        {"report":{"report_id":"before-reset","observed_at":"\#(recordedBefore)","source":"screenshot",
+                   "repeat_xp_cap_reached":true,"dishes":{"recipe.101":{"daily_cap_reached":true}}}}
+        """#)
+        XCTAssertTrue(timestamped.contains("Saved cooking report before-reset"), timestamped)
+        let beforeReset = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
+            #"{"clock":{"next_reset_at":"\#(reportedBefore)"},"set_aside":{"material.101":2}}"#)
+        XCTAssertTrue(beforeReset.contains("wait for the in-game reset before progressing this dish"), beforeReset)
+        XCTAssertTrue(beforeReset.contains("Repeat Chef XP cap today: true"), beforeReset)
+        let afterReset = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
+            #"{"clock":{"next_reset_at":"\#(reportedAfter)"},"set_aside":{"material.101":2}}"#)
+        XCTAssertTrue(afterReset.contains("Game day started"), afterReset)
+        XCTAssertTrue(afterReset.contains("Historical cap/counter readings exist [before-reset"), afterReset)
+        XCTAssertTrue(afterReset.contains("Proficiency first\n1 × Oat Broth"), afterReset)
+        XCTAssertTrue(afterReset.contains("Today's remaining proficiency capacity is unknown"), afterReset)
+        XCTAssertFalse(afterReset.contains("Repeat Chef XP cap today"), afterReset)
         await resumed.close()
     }
 

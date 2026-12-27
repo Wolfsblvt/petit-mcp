@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from . import catalogue, gathering, memos, recipe_book, recipes
+from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import BagSource, ItemCount, PlanetRole, available_counts, check_observation_time, compare_stock, largest_batch, plan_from_records
 
@@ -64,10 +65,11 @@ class CookingReport(PlanetRole):
         return self.uid, self.server, self.report_id, self.model_dump_json(exclude_none=True)
 
 
-def report_view(reports: list[dict], game_day: str | None) -> dict:
+def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | None = None) -> dict:
     """Retain the latest observation of each independent fact across partial screenshots."""
     facts, dishes, last_daily = {}, {}, {}
     daily_fields = {"cooked_today", "daily_cap_reached", "remaining_today"}
+    day_start = clock.day_start if clock else None
     for report in sorted(reports, key=lambda row: datetime.fromisoformat(row["observed_at"])):
         stamp = {"observed_at": report["observed_at"], "report_id": report["report_id"], "source": report["source"]}
         for field in ("chef_level", "chef_xp", "chef_xp_target", "chef_xp_basis", "learned_total", "cooked_total", "proficient_total",
@@ -75,20 +77,27 @@ def report_view(reports: list[dict], game_day: str | None) -> dict:
             if field in report:
                 _observe(facts, field, report[field], stamp)
         daily_stamp = {**stamp, "game_day": report.get("game_day")}
+        if clock is not None:
+            today = day_start is not None and day_start <= datetime.fromisoformat(report["observed_at"]) <= clock.now
+        else:
+            today = game_day is not None and report.get("game_day") == game_day
         if "repeat_xp_cap_reached" in report:
             _observe(last_daily.setdefault("chef", {}), "repeat_xp_cap_reached", report["repeat_xp_cap_reached"], daily_stamp)
-            if game_day and report.get("game_day") == game_day:
+            if today:
                 _observe(facts, "repeat_xp_cap_reached", report["repeat_xp_cap_reached"], daily_stamp)
         for recipe_id, entry in report.get("dishes", {}).items():
             dish = dishes.setdefault(recipe_id, {})
             for field, value in entry.items():
                 if field in daily_fields:
                     _observe(last_daily.setdefault(recipe_id, {}), field, value, daily_stamp)
-                if field not in daily_fields or (game_day and report.get("game_day") == game_day):
+                if field not in daily_fields or today:
                     _observe(dish, field, value, stamp)
     return {"facts": facts, "dishes": dishes, "game_day": game_day,
             "last_daily_observations": last_daily,
-            "daily_coverage": "Only reports tied to the selected, confirmed game day affect today's rotation. Other timed cap readings remain historical."}
+            "daily_coverage": ("Daily counters apply only to reports captured in the current game reset window. "
+                               "Earlier counters remain historical." if clock else
+                               "Only reports tied to the selected, confirmed game day affect today's rotation. "
+                               "Other timed cap readings remain historical.")}
 
 
 def _observe(facts: dict, field: str, reading, stamp: dict) -> None:
@@ -198,8 +207,15 @@ def _cap_reached(dish: dict) -> bool:
 
 async def progression(uid: str, server: str, reports: list[dict], states: dict, records: list[dict],
                       language: str, game_day: str | None, target_level: int, set_aside: dict | None,
-                      gift_reports=None, offset: int = 0) -> dict:
-    view = report_view(reports, game_day)
+                      gift_reports=None, offset: int = 0, *, clock: ClockReport | None = None) -> dict:
+    visit_clock = None
+    if clock is not None:
+        if game_day is not None:
+            raise ValueError("Choose a game clock or a confirmed game-day label.")
+        visit_clock = VisitClock.from_report(clock, datetime.now(UTC))
+        if visit_clock.day_start is None:
+            raise ValueError("Choose the game server or give the next reset time shown in game with its time zone offset.")
+    view = report_view(reports, game_day, visit_clock)
     facts, dishes = view["facts"], view["dishes"]
     level = value(facts, "chef_level")
     reference = await recipes.chef_progress(level, language)
@@ -224,6 +240,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                               "reported_qualifying_total": proficient_total,
                                               "remaining_from_report": max(0, 8 - proficient_total) if proficient_total is not None else None,
                                               "possibly_more_unreported": True}}}
+    if visit_clock is not None and clock is not None:
+        output["cooking_reset"] = visit_clock.reset_evidence(clock)
     if level is None:
         output["level_check"] = "Report the current Chef Level to confirm which discoveries are accessible."
     elif any(field in facts and datetime.fromisoformat(facts[field]["observed_at"]) < datetime.fromisoformat(facts["chef_level"]["observed_at"])

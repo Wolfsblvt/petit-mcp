@@ -43,9 +43,10 @@ enum CookingLookup {
     private static let reservesSchema: Value = ["type": "object", "additionalProperties": count]
 
     private static let plan = Tool(name: "plan_cooking_progress", title: "What should I cook to reach my next Chef Level?",
-        description: "Use the planet’s Chef XP and proficiency reports, learned marks and dated bag counts for a plan to Banquets or another Chef Level. Include only a confirmed game_day to apply daily counters. Reserve scarce or promised supplies with set_aside by exact ingredient ID. Each rotation uses one budget. Recheck grades, counts, unlocks and caps in game.",
+        description: "Use the planet’s Chef XP, proficiency, learned marks and bag counts for a plan to Banquets or another Chef Level. To apply daily counters, give the confirmed game server or reported reset in clock, or pass a confirmed game_day label. Reserve scarce or promised supplies with set_aside by exact ingredient ID. Each rotation uses one budget.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "game_day": label, "target_level": ["type": "integer", "minimum": 1, "maximum": 10],
+            "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
             "set_aside": reservesSchema, "offset": count
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -87,14 +88,25 @@ enum CookingLookup {
             }
             return try await journal.forgetCooking(id, in: scope) ? "Forgot cooking report \(id)." : "No cooking report has ID \(id)."
         case plan.name:
-            guard args.keys.allSatisfy({ ["game_day", "target_level", "set_aside", "offset"].contains($0) }),
+            guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset"].contains($0) }),
                   case .int(let target) = args["target_level"] ?? .int(8), (1...10).contains(target),
                   case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
                 throw MCPError.invalidParams("Choose a target Chef Level from 1 to 10 and a nonnegative offset.")
             }
             let day = try optionalLabel(args, "game_day")
+            let clock: BeforeResetGuide?
+            if let value = args["clock"] {
+                guard case .object(let fields) = value, day == nil else {
+                    throw MCPError.invalidParams("Choose a game clock or a confirmed game-day label.")
+                }
+                let selected = try BeforeResetLookup.clockPlan(fields, at: .now)
+                guard selected.gameDayStart != nil else {
+                    throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
+                }
+                clock = selected
+            } else { clock = nil }
             return try await recipes.cookingProgress(in: journal.read(scope), gameDay: day, target: target,
-                                                     reserving: reserves(args), offset: offset)
+                                                     reserving: reserves(args), offset: offset, clock: clock)
         case quest.name:
             guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "set_aside", "order_reward_dough"].contains($0) }),
                   let clue = try optionalLabel(args, "dish_clue") else {

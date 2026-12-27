@@ -28,6 +28,7 @@ from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, wo
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import GiftReports
 from test_before_reset import public_reference as reset_reference
+from test_cooking_progress import public_fixture as cooking_catalogue
 from test_crop_breeding import reference as farming_reference
 from test_share import FixtureVault
 from test_neighbors import CookedGiftBudgetCatalogue, CookingCatalogue
@@ -77,6 +78,46 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_cooking_uses_the_same_reset_window_for_chef_and_dish_caps(self):
+        await CommunityJournal(self.settings).prepare()
+        role = {"uid": "42", "server": "garden"}
+        player = str(uuid4())
+        early = datetime(2026, 3, 1, 4, 59, 59, 999000, tzinfo=UTC)
+        reset = datetime(2026, 3, 1, 5, 0, tzinfo=UTC)
+        clock = {"game_server": "europe", "local_timezone": "America/Los_Angeles"}
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(player, f"{READ} {WRITE}")
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+
+                    async def answer(tool, args):
+                        result = await session.call_tool(tool, args)
+                        self.assertFalse(result.isError, result.content)
+                        return result.structuredContent
+
+                    await answer("record_recipe_book", {"entries": [{**role, "recipe_id": "recipe.1", "name": "Sample Soup",
+                                                                      "observed_at": early.isoformat(), "mark": "learned"}]})
+                    await answer("record_bag_counts", {**role, "counts": {"forage.1": 5}, "observed_at": early.isoformat()})
+                    await answer("record_cooking_report", {"report": {**role, "report_id": "pre-reset", "chef_level": 6,
+                        "repeat_xp_cap_reached": True, "observed_at": early.isoformat(), "dishes": {
+                            "recipe.1": {"daily_cap_reached": True, "proficiency_percent": 40}}}})
+                    with patch("petit_mcp.catalogue.fetch", side_effect=cooking_catalogue), \
+                            patch("petit_mcp.cooking_progress.datetime", wraps=datetime) as planner_time:
+                        planner_time.now.return_value = early
+                        before = await answer("plan_cooking_progress", {**role, "clock": clock})
+                        planner_time.now.return_value = reset
+                        after = await answer("plan_cooking_progress", {**role, "clock": clock})
+
+        self.assertTrue(before["repeat_xp_cap_reached"])
+        self.assertEqual([row["recipe_id"] for row in before["later_reset"]], ["recipe.1"])
+        self.assertIsNone(after["repeat_xp_cap_reached"])
+        self.assertEqual(after["later_reset"], [])
+        self.assertEqual(after["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
+        self.assertTrue(after["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
+        self.assertEqual(after["report"]["dishes"]["recipe.1"]["proficiency_percent"]["value"], 40)
 
     async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
         tool = "get_neighbor_wardrobe_guide"
