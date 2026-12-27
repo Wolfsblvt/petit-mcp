@@ -222,6 +222,49 @@ final class BeforeResetJournalTests: XCTestCase {
         await openOther.close()
     }
 
+    func testNativeBeforeResetPricesTheLatestCountOfAnExactlyLinkedCrop() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let old = try XCTUnwrap(PlanetReading.instant("2026-12-26T14:00:00Z"))
+        let recounted = try XCTUnwrap(PlanetReading.instant("2026-12-26T16:00:00Z"))
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
+                                   bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 5)], board: nil)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let grade = CropGrade(id: "crop.8", itemID: "8", name: "Sunbean")
+        let slot = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 5, confident: true)
+        _ = try await journal.identifySlot(slot, name: "", grade: grade, quantity: 5,
+                                           replacing: nil, in: scope, takenAt: old)
+
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+                                                      gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let args = #"{"clock":{"game_server":"europe"},"home_only":true}"#
+        let first = try await tools.perform("plan_before_reset", argumentsJSON: args)
+        XCTAssertTrue(first.contains("Total: 25 Dough"), first)
+
+        let transfer = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-12-26T15:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"crop.8","quantity":1,"observed_at":"2026-12-26T15:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(transfer, in: scope)
+        let restored = try await journal.restore(preview.plan)
+        XCTAssertEqual(restored.cropBag.first?.quantity, 5)
+        XCTAssertEqual(restored.recordedIngredients.first?.quantity, 1)
+        let imported = try await tools.perform("plan_before_reset", argumentsJSON: args)
+        XCTAssertTrue(imported.contains("Sunbean [8] · 1 counted · keep 0 · 1 available"), imported)
+        XCTAssertTrue(imported.contains("Total: 5 Dough"), imported)
+
+        _ = try await journal.recordCrop(itemID: "8", name: "Sunbean", quantity: 3, in: scope, now: recounted)
+        let updated = try await tools.perform("plan_before_reset", argumentsJSON: args)
+        XCTAssertTrue(updated.contains("Total: 15 Dough"), updated)
+        await local.close()
+    }
+
     func testNativeBeforeResetKeepsConfirmedDailyFootprintsAtSnowfallClose() async throws {
         let close = Snowfall.end
         let countedAt = close.addingTimeInterval(-600)

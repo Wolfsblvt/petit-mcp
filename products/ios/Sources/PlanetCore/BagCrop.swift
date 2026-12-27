@@ -159,24 +159,29 @@ extension PlayGoals {
         var recheck: [String] = []
         var lines: [String] = []
         for crop in bag {
+            // A confirmed grade link lets a later desktop import supersede the market count without losing its grade ID.
+            let observation = crop.catalogueItemID.flatMap { id in
+                count(for: RecipeIngredient(id: id, name: crop.label), marketID: crop.itemID)
+            } ?? crop
             let uses = packed[crop.itemID] ?? [:]
             let allocated = uses.values.reduce(0, +)
             let minimum = keep[crop.itemID] ?? 0
-            let reserve = min(crop.quantity, max(minimum, allocated))
-            let surplus = crop.quantity - reserve
-            let recount = surplus > 0 && needsRecount(crop)
-            if let stockDate, surplus > 0, recount || stockDate < crop.observedAt {
+            let reserve = min(observation.quantity, max(minimum, allocated))
+            let surplus = observation.quantity - reserve
+            let recount = surplus > 0 && needsRecount(observation, ingredientID: crop.catalogueItemID,
+                                                       ingredientName: crop.label)
+            if let stockDate, surplus > 0, recount || stockDate < observation.observedAt {
                 let reason = recount ? "a later recipe or gift may have used this stack" : "the count is newer than the comparison"
-                lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · \(crop.observedAt.ISO8601Format()) · recheck because \(reason).")
+                lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason).")
                 continue
             }
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
                 if recount { recheck.append(crop.label) }
             }
-            lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")
+            lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
             var reasons = Self.packingReasons(uses)
-            if minimum > crop.quantity {
+            if minimum > observation.quantity {
                 if reserve > allocated && allocated > 0 { reasons.append("\(reserve - allocated) extra kept") }
                 reasons.append("\(minimum - reserve) short of your minimum of \(minimum)")
             } else if minimum > 0 {
