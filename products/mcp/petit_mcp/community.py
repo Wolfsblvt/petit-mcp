@@ -749,9 +749,11 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_told_planets WHERE issuer=%s AND player=%s
+                UNION ALL SELECT split_part(scope,'/',2),split_part(scope,'/',1),NULL FROM petit_journal_pages
+                WHERE issuer=%s AND player=%s AND recall AND scope LIKE '%%/%%'
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 14)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 15)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -2711,11 +2713,13 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_planets() -> dict:
-        """List planets with readings you have shared in this workspace and planets you named, marked as told by the
-        player. With none yet, keep answering from the conversation."""
+        """List every planet with a shared reading, a name the player told you or a saved record, such as a bag count,
+        recipe, gift or journal page. source=player_records has no collector reading. Its saved records still answer
+        questions about that planet. With none yet, keep answering from the conversation."""
         player = player_subject()
-        return {"source": "player-shared collector readings and planets the player named",
-                **starting.planet_list(await journal.planets(player), await journal.told_planets(player))}
+        return {"source": "player-shared readings and saved player records",
+                **starting.planet_list(await journal.planets(player), await journal.told_planets(player),
+                                       await journal.planning_roles(player))}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_my_planet(planet: starting.ToldPlanet) -> dict:

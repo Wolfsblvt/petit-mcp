@@ -32,13 +32,15 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
 
         def respond(request):
             path = request.url.path.removeprefix("/v1")
-            self.requests.append(path)
+            self.requests.append(str(request.url))
             if path == "/search-index":
                 return httpx.Response(200, json=[{key: row[key] for key in ("id", "kind", "name", "slug")}
                                                  for row in ITEMS.values()])
             if path == "/datasets/cooking":
                 return httpx.Response(200, json={"sections": [{"id": "dishes", "rows": [
                     {"chef": 1, "dish": [{"ref": dish["id"], "name": dish["name"]}]} for dish in (STEW, PORRIDGE)]}]})
+            if path in ("/forage", "/recipe"):
+                return httpx.Response(200, json=[row for row in ITEMS.values() if row["kind"] == path[1:]])
             if path == "/entities":
                 return httpx.Response(200, json=[ITEMS[key] for key in request.url.params["ids"].split(",") if key in ITEMS])
             if path == "/recipe/sample-porridge":
@@ -138,6 +140,15 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Sample Porridge (learned dish)", wheat["keep_for"])
         self.assertEqual(guide["normal_total_if_sold"], 144 + 84 + 2)
 
+    async def test_the_public_catalogue_never_learns_which_items_are_in_the_bag(self):
+        role = {"uid": "7", "server": "os_euro"}
+        server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6})
+        await server.list_ingredient_counts(**role)
+        await server.plan_recorded_harvest_sale(**role)
+        await server.mcp.call_tool("find_dishes_from_my_bag", {"said_counts": [{"name": "potatoes", "quantity": 5}]})
+        self.assertTrue(self.requests)
+        self.assertFalse([url for url in self.requests if "forage." in url or "otato" in url])
+
     async def test_a_named_harvest_gets_normal_prices_when_no_market_was_read(self):
         from petit_mcp.harvest import HarvestStack
         sale = await server.plan_harvest_sale([HarvestStack(crop="Potatoes", quantity=3), HarvestStack(crop="forage.1", quantity=2)])
@@ -154,5 +165,5 @@ class PlanetRows(unittest.TestCase):
                                 {"uid": "2", "server": "os_asia", "name": "Dew", "source": starting.TOLD, "readings": "none yet"}])
 
     def test_connection_problems_stay_visible_beside_told_planets(self):
-        listing = starting.planet_list([], [{"uid": "2", "server": "os_asia", "name": None}], "rate_limited")
+        listing = starting.planet_list([], [{"uid": "2", "server": "os_asia", "name": None}], [], "rate_limited")
         self.assertEqual((listing["status"], listing["connection_status"]), ("told_by_player", "rate_limited"))

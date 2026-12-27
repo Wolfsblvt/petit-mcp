@@ -24,6 +24,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=table)
             if request.url.path == "/v1/entities":
                 return httpx.Response(200, json=entries)
+            if request.url.path == "/v1/forage":
+                return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
             self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
             slug = request.url.path.rsplit("/", 1)[-1]
             card = next(row for row in entries if row["slug"] == slug)

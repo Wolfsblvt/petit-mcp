@@ -50,28 +50,28 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "This server holds the player's own dated planet records, and it also helps from conversation alone. Nothing needs connecting first. "
+    "This server holds the player's own dated planet records and helps from conversation alone. Nothing needs connecting first. "
     "Use saved records before general game facts, and look for a saved level, count or roster before asking for it. "
-    "Find the planet with list_planets. With none yet, answer from what the player says and ask only for what the next answer needs. "
-    "Offer a collector as an optional later step for live readings, never as a condition for helping. Then choose by question: "
-    "what to do first, what_should_i_do_next, and search_game_guides for the beginner guide when the player is new; "
+    "Find the planet with list_planets. With none yet, answer from what the player says. "
+    "A collector is an optional later step for live readings, never a condition for helping. Then choose by question: "
+    "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides for a new player; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress, which reads the saved Chef Level; "
-    "what the bag can cook, find_dishes_from_my_bag, passing counts the player mentions as said_counts, with or without a planet; "
+    "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
     "a confusing quest dish or order, resolve_quest_dish with the dish clue, Memo title or ingredient; "
-    "better crop grades from a field, plan_crop_breeding with the confirmed layout or a saved report; "
-    "what to do before reset, plan_before_reset; "
-    "selling recorded crops, plan_recorded_harvest_sale, or plan_harvest_sale for stacks the player names; without live prices they rank by normal public prices and say today's shop may differ; "
-    "furniture or anything to craft, plan_furniture for each piece, then plan_crafting_session to check the whole list against the bag; "
-    "conversations before reset, plan_neighbor_chats; "
-    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, so it can draw on its journal, hint first; "
-    "a recap or keepsake, search_journal_pages for that planet and again without a planet, led by the player's own words, then get_progress_timeline; "
-    "a recipe dare for a friend, make_traveling_recipe. "
-    "When the player asks you to keep something they tell you, use record_cooking_report for a new Chef Level, XP or proficiency, "
-    "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, and remember_journal_page for a moment, with the planet it happened on. "
-    "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under the player's own name for it, "
-    "then add every attempt or guess with edit_goal story_entry, so the story stays together. "
-    "If no planet is known yet, ask for the UID and game server shown in game and use remember_my_planet first. Save nothing unasked. "
+    "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
+    "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
+    "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
+    "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
+    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first. "
+    "When asked to keep something, use record_cooking_report for Chef Level, XP or proficiency, "
+    "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, "
+    "and remember_journal_page for a moment, with the planet it happened on. "
+    "With no planet known, ask for the UID and game server shown in game and use remember_my_planet first. Save nothing unasked. "
+    "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
+    "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
+    "For a recap or keepsake, use search_journal_pages for that planet and again without a planet, led by the player's own words, "
+    "then get_progress_timeline. For a recipe dare to a friend, use make_traveling_recipe. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
 )
@@ -325,14 +325,12 @@ def pass_traveling_recipe(card_file: Annotated[str, Field(min_length=1, max_leng
 
 @mcp.tool(annotations=READ_SOURCE)
 async def list_planets() -> dict:
-    """List the player's planets: roles bound to this installation's HoYoLAB connection, planets with saved readings,
-    and planets the player named, marked as told by the player. With none yet, keep answering from the conversation."""
-    book = journal()
-    client = account.connected_client()
-    if client:
-        connected = await account.roles(client)
-        return starting.planet_list(connected["roles"], book.told_planets(), connected["status"])
-    return starting.planet_list(book.saved_roles(), book.told_planets())
+    """List every planet with a HoYoLAB connection, a reading, a name the player told you or a saved record, such as a
+    bag count or journal page. source=player_records has no reading. Its saved records still answer questions about
+    that planet. With none yet, keep answering from the conversation."""
+    book, client = journal(), account.connected_client()
+    connected = await account.roles(client) if client else {"roles": book.saved_roles(), "status": None}
+    return starting.planet_list(connected["roles"], book.told_planets(), book.planning_roles(), connected["status"])
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

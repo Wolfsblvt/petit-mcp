@@ -641,13 +641,13 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
 
 async def dishes_fed_by(records: list[dict], language: str) -> set[str] | None:
     """Limit a bag menu to dishes at least one positive stack is listed for. None keeps the full menu."""
-    held = sorted({row["item_id"] for row in records if row["quantity"] > 0 and row["item_id"].startswith("forage.")})
+    held = {row["item_id"] for row in records if row["quantity"] > 0 and row["item_id"].startswith("forage.")}
     if not held:
         return None
-    lookup = await catalogue.fetch("/entities", ids=",".join(held), langs=language)
-    if lookup.get("status") != "ok" or not isinstance(lookup.get("data"), list):
+    lookup = await catalogue.held_items(held, language)
+    if lookup["status"] != "ok":
         return None
-    fed = {link["id"] for row in lookup["data"] if isinstance(row, dict)
+    fed = {link["id"] for row in lookup["items"].values()
            for link in row.get("cooksInto") or [] if isinstance(link, dict) and isinstance(link.get("id"), str)}
     return fed or None
 

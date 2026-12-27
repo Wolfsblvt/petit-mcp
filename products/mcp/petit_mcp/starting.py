@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from . import bag_names, catalogue, recipe_book, recipes
 from .collection import Name
 from .ingredients import PlanetUid, plan_from_records
-from .planning import is_open_goal
+from .planning import is_open_goal, known_planets
 
 TOLD = "told by the player"
 SAID = "said in this chat"
@@ -63,14 +63,14 @@ def merge_planets(roles: list[dict], told: list[dict]) -> list[dict]:
     return sorted(merged, key=lambda row: (row["uid"], row["server"]))
 
 
-def planet_list(roles: list[dict], told: list[dict], status: str | None = None) -> dict:
-    """Say plainly when no planet is known yet and how a conversation continues without one."""
-    rows = merge_planets(roles, told)
+def planet_list(roles: list[dict], told: list[dict], records: list[dict], status: str | None = None) -> dict:
+    """List readings, told planets and planets known only from saved records. Say plainly when there is none yet."""
+    rows = known_planets(merge_planets(roles, told), records)
     connection = {"connection_status": status} if status not in {None, "ok", "observed_roles"} else {}
     if not rows:
         return {"status": "no_planet_yet", "roles": [], "next": NO_PLANET_YET, **connection}
     if not roles:
-        return {"status": "told_by_player", "roles": rows, **connection}
+        return {"status": "told_by_player" if told else "player_records", "roles": rows, **connection}
     return {"status": status or "observed_roles", "roles": rows}
 
 
@@ -164,9 +164,8 @@ async def keep_reasons(records: list[dict], states: dict, goals: list[dict], lan
     learned = [key for key, state in states.items() if recipe_book.state_of(state) == "discovered"]
     orders: list[tuple[str, str | None, int, str]] = []
     if learned:
-        lookup = await catalogue.fetch("/entities", ids=",".join(learned[:MAX_KEEP_DISHES]), langs=language)
-        slugs = {row["id"]: row["slug"] for row in lookup.get("data") or []
-                 if isinstance(row, dict) and isinstance(row.get("slug"), str)}
+        lookup = await catalogue.held_items(set(learned[:MAX_KEEP_DISHES]), language)
+        slugs = {key: row["slug"] for key, row in lookup.get("items", {}).items() if isinstance(row.get("slug"), str)}
         orders += [(slugs[key], key, 1, "learned dish") for key in learned[:MAX_KEEP_DISHES] if key in slugs]
     for goal in goals:
         if is_open_goal(goal):
@@ -198,10 +197,10 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
     positive = [row for row in stacks if row.get("quantity", 0) > 0]
     if not positive:
         return {"status": "nothing_to_price"}
-    lookup = await catalogue.fetch("/entities", ids=",".join(sorted({row["item_id"] for row in positive})), langs=language)
-    if lookup.get("status") != "ok" or not isinstance(lookup.get("data"), list):
-        return {"status": lookup.get("status", "source_unavailable"), "source": catalogue.SOURCE}
-    items = {row["id"]: row for row in lookup["data"] if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    lookup = await catalogue.held_items({row["item_id"] for row in positive}, language)
+    if lookup["status"] != "ok":
+        return lookup
+    items = lookup["items"]
     rows, unpriced = [], []
     for stack in positive:
         item = items.get(stack["item_id"], {})

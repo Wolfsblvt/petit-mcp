@@ -453,6 +453,19 @@ def gift_traits(item: dict, language: str) -> dict[str, str]:
     return traits
 
 
+async def held_items(item_ids: set[str], language: str) -> dict:
+    """Find a player's items in the whole public lists, so the source never learns what they hold or have learned."""
+    kinds = sorted({item_id.split(".")[0] for item_id in item_ids if PUBLIC_ITEM.fullmatch(item_id)})
+    items = {}
+    for lookup in await asyncio.gather(*(fetch(f"/{kind}", langs=language) for kind in kinds)):
+        if lookup["status"] != "ok" or not isinstance(lookup.get("data"), list):
+            status = "source_schema_changed" if lookup["status"] == "ok" else lookup["status"]
+            return {**{key: value for key, value in lookup.items() if key != "data"}, "status": status, "source": SOURCE}
+        items.update((row["id"], row) for row in lookup["data"] if isinstance(row, dict) and row.get("id") in item_ids)
+        observed_at = lookup.get("observed_at")
+    return {"status": "ok", "source": SOURCE, "observed_at": observed_at if kinds else None, "items": items}
+
+
 async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False) -> dict:
     """Resolve linked entity names together and retain known identities when lookup is unavailable."""
     items = {ref["id"]: ref for ref in refs if ref.get("id")}

@@ -46,6 +46,7 @@ async def label_counts(observation: dict, language: str) -> dict:
     counts = observation.get("counts") or []
     if not counts:
         return observation
-    names = await catalogue.describe_items([{"id": row["item_id"]} for row in counts], language)
-    labelled = [{**row, "name": name} if (name := names.get(row["item_id"], {}).get("name")) else row for row in counts]
+    reference = await catalogue.match_names([], language, selected_ids={row["item_id"] for row in counts})
+    names = reference.get("selected", {})
+    labelled = [{**row, "name": names[row["item_id"]]["name"]} if row["item_id"] in names else row for row in counts]
     return {**observation, "counts": labelled}

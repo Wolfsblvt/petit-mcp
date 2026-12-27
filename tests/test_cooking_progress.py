@@ -39,6 +39,8 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
                                        "dish": [{"ref": item["id"], "name": item["name"]}]} for i, item in enumerate(entries, 1)]}]}
     elif path in ("/entities", "/search-index"):
         data = entries
+    elif path == "/forage":
+        data = [{"id": "forage.1", "kind": "forage", "name": "Sample Grain", "slug": "sample-grain"}]
     elif path.startswith("/recipe/"):
         item = next(row for row in entries if row["slug"] == path.split("/")[-1])
         grain_per_dish = 2 if item["id"] == "recipe.2" else 1
