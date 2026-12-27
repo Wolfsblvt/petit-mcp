@@ -54,10 +54,7 @@ instructions = (
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
-    "Use plan_gathering_trip for replenishment routes. For clothing gifts and outfit suggestions, the Dec 18 Neighbor Wardrobe guide "
-    "(https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide) describes giving wearable clothes from the gift interaction and suggesting outfits at Bond 5. "
-    "For dyeing, the community appearance guide (https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/) reports dyeing furniture and hair, with clothes acquired in their existing colors. "
-    "Check the in-game Memo and item compatibility; don't infer that outfit suggestions or dyeing count as daily gifts. "
+    "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag. "
@@ -422,6 +419,59 @@ def get_launch_reward_rules() -> dict:
     """Find official rules for the launch letter, Seven Cups of Tea and Planet Growth Rewards.
     Check player counters and claims in the game. For HoYoLAB, use the separate web check-in tool."""
     return launch_rewards.guide()
+
+
+WardrobeTopic = Literal["clothing_gifts", "outfit_suggestions", "dye"]
+
+
+class WardrobeGuideSource(TypedDict):
+    """Publication details of a community guide used for wardrobe advice."""
+
+    title: str
+    updated_on: str
+    url: str
+
+
+class WardrobeGuide(TypedDict):
+    """Dated guidance scoped to one wardrobe interaction."""
+
+    topic: WardrobeTopic
+    evidence: Literal["community_guide"]
+    checked_on: str
+    uses_daily_gift: bool
+    guidance: str
+    check_in_game: str
+    sources: list[WardrobeGuideSource]
+
+
+@mcp.tool(title="Clothing gifts, outfit suggestions and dyeing", annotations=READ_LOCAL)
+def get_neighbor_wardrobe_guide(topic: WardrobeTopic) -> WardrobeGuide:
+    """Explain whether clothes, outfit suggestions or dyeing use a daily gift, with dated community guide links.
+    Check personal eligibility and task progress in game."""
+    wardrobe = ("GameWith Neighbor Wardrobe", "2026-12-18",
+                "https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide")
+    appearance = ("Miracle Parade appearance guide", "2026-12-21",
+                  "https://miracleparade.com/guides/change-clothes-hair-eyes")
+    match topic:
+        case "clothing_gifts":
+            guidance = ("Glenn's bonfire outfit Memo opens the Neighbor Wardrobe. Use Neighbor Outfit Tokens to buy "
+                        "Neighbor-sized clothing. Check the wearable marker and size, then use the Clothing tab in the daily "
+                        "gift interaction. A gift the Neighbor accepts is added to their wardrobe. Check the gift counter in game.")
+            guides = (wardrobe, ("Miracle Parade Neighbor gift guide", "2026-12-26",
+                                 "https://miracleparade.com/guides/neighbor-gift-guide"))
+        case "outfit_suggestions":
+            guidance = ("Finish the Neighbor's Bond Story and reach Bond Level 5 to suggest an outfit using pieces already "
+                        "in their wardrobe. To give them a new piece, use the daily gift interaction separately.")
+            guides = (wardrobe, appearance)
+        case "dye":
+            guidance = ("At Nimue's salon, flowers dye the hair base color and Spellbubbles dye highlights. Furniture can "
+                        "also be dyed. To wear clothes in another color, obtain that color variant. Dyeing is separate from gifting.")
+            guides = (appearance, ("Gameta appearance guide", "2026-12-07",
+                                   "https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/"))
+    return {"topic": topic, "evidence": "community_guide", "checked_on": "2026-12-27",
+            "uses_daily_gift": topic == "clothing_gifts", "guidance": guidance,
+            "check_in_game": "Check the current Memo, wardrobe, item compatibility and gift counter.",
+            "sources": [{"title": title, "updated_on": updated_on, "url": url} for title, updated_on, url in guides]}
 
 
 @mcp.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})

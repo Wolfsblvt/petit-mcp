@@ -44,7 +44,9 @@ from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
-                     find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, list_redeem_codes, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
+                     find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
+                     get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
+                     match_catalogue_names, narrow_creature_sighting,
                      compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
                      plan_neighbor_visit,
                      plan_recipe, plan_starsea_voyage, search_catalogue, search_game_guides,
@@ -1346,6 +1348,7 @@ def application(settings: CommunitySettings, keys=None):
         instructions=("Begin a play session with what_should_i_do_next and the player's priorities. "
                       "Resolve the shared planet with list_planets and the dated roster with list_shared_neighbor_rosters. "
                       "For personal gifts use plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking. "
+                      "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
                       "For today's gift round pass the confirmed game server or reported reset in clock. "
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
                       "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
@@ -1381,6 +1384,7 @@ def application(settings: CommunitySettings, keys=None):
     app.add_tool(get_event_calendar, title="Explore event deadlines", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
+    app.add_tool(get_neighbor_wardrobe_guide, title="Clothing gifts, outfit suggestions and dyeing", annotations=READ_LOCAL)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
@@ -1487,6 +1491,7 @@ def application(settings: CommunitySettings, keys=None):
             "Use plan_neighbor_chats with the player's game reset, and list_neighbor_reports for confirmed request or conversation history. "
             "Use record_neighbor_report on request with the observed game status, source and known time. "
             "Use plan_neighbor_gift_round to pack gifts for that itinerary from the planet's recorded bag. "
+            "Use get_neighbor_wardrobe_guide to explain clothing gifts, outfit suggestions and dyeing with dated sources. "
             "For birthdays, use plan_resident_birthdays with the date shown in game. "
             "Explain when each reading was observed. Planet Cards give aggregate progress. Individual discoveries, "
             "bag counts and Neighbor visits come from player reports. Catalogue entries describe possible items, "

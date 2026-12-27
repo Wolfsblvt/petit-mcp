@@ -1,6 +1,6 @@
 """Exercise the saved chat and request evidence through the private MCP and backup entry points."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 from pathlib import Path
 import sys
@@ -17,6 +17,25 @@ from petit_mcp.transfer import export_player, import_neighbor_reports, neighbor_
 
 
 class NeighborReports(unittest.IsolatedAsyncioTestCase):
+    async def test_private_wardrobe_guide_is_discoverable_without_a_planet(self):
+        tool = "get_neighbor_wardrobe_guide"
+        with TemporaryDirectory() as temp:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": temp})
+            async with stdio_client(params) as pipes, ClientSession(*pipes) as session:
+                initialized = await session.initialize()
+                self.assertIn(tool, initialized.instructions or "")
+                result = await session.call_tool(tool, {"topic": "clothing_gifts"})
+                self.assertFalse(result.isError, result.content)
+                answer = result.structuredContent
+                self.assertEqual(answer["topic"], "clothing_gifts")
+                self.assertTrue(answer["uses_daily_gift"])
+                checked_on = date.fromisoformat(answer["checked_on"])
+                self.assertTrue(answer["sources"])
+                for source in answer["sources"]:
+                    self.assertLessEqual(date.fromisoformat(source["updated_on"]), checked_on)
+                self.assertTrue((await session.call_tool(tool, {"topic": "unknown"})).isError)
+
     async def test_saved_snowfall_v26_round_trip_and_invitation_over_stdio(self):
         role = {"uid": "42", "server": "garden"}
         entry = {**role, "report_id": str(uuid4()), "report": {"type": "snowfall", "neighbor": "Heyu",

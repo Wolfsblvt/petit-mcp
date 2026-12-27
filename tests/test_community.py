@@ -78,6 +78,26 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
+        tool = "get_neighbor_wardrobe_guide"
+        reader = self.token(str(uuid4()), READ)
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + reader
+            async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    initialized = await session.initialize()
+                    self.assertIn(tool, initialized.instructions or "")
+                    topics = ("clothing_gifts", "outfit_suggestions", "dye")
+                    for topic, uses_daily_gift in zip(topics, (True, False, False), strict=True):
+                        with self.subTest(topic=topic):
+                            result = await session.call_tool(tool, {"topic": topic})
+                            self.assertFalse(result.isError, result.content)
+                            answer = result.structuredContent
+                            self.assertEqual(answer["topic"], topic)
+                            self.assertIs(answer["uses_daily_gift"], uses_daily_gift)
+                            self.assertTrue(answer["sources"])
+                            self.assertTrue(all(source["url"].startswith("https://") for source in answer["sources"]))
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_saved_reset_inputs_are_revisioned_and_scoped_to_the_workspace_and_planet(self):
         await CommunityJournal(self.settings).prepare()
