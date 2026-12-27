@@ -2600,7 +2600,7 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
         elif dish := stop.get("cooking_gift"):
             item = plain(dish.get("name") or dish["id"])
             hint = f"Cook one {item} ({dish['reaction']}). Check the cookware before cooking."
-        elif check := stop.get("cookware_check"):
+        elif check := stop.get("cookware_check") or stop.get("recipe_card_check"):
             hint = plain(check["dish"]) + " · " + plain(check["action"])
         elif stop["gift_status"] == "recorded_stock_allocated_to_other_visits":
             hint = "The counted favorites are set aside for other stops."

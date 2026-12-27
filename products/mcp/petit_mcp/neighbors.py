@@ -711,7 +711,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["category_hints"] = stop["category_hints"]
         for field in ("gift_timing_uncertain", "gift_if_needed", "cooking_gift_if_needed", "category_candidates", "category_reference",
                       "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items",
-                      "cookware_check", "favor_level", "next_bond"):
+                      "cookware_check", "recipe_card_check", "favor_level", "next_bond"):
             if field in stop:
                 hint[field] = stop[field]
         hints.append(hint)
@@ -943,7 +943,7 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
     if learned:
         for item in sorted(learned):
             slug = descriptions.get(item, {}).get("slug")
-            detail = await recipes.plan(slug, 1, language) if slug else {"status": "recipe_slug_unavailable"}
+            detail = await recipes.plan_dish_card(item, slug, language)
             details[item] = detail
             for slot in detail.get("requirements", []):
                 for ingredient in slot["alternatives"]:
@@ -957,7 +957,8 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
             detail = details[item]
             gift = {**descriptions.get(item, {"id": item}), "reaction": eligible[item]}
             if detail["status"] != "ok":
-                choices.append({**gift, "stock_status": detail["status"]})
+                choices.append({**gift, "stock_status": detail["status"],
+                                **({"action": detail["action"]} if detail.get("action") else {})})
                 continue
             comparison = compare_stock(detail["requirements"], counts)
             ingredient_names = {option["id"]: option.get("name") for slot in detail["requirements"] for option in slot["alternatives"]}
@@ -1033,6 +1034,10 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
             if check is not None:
                 stop["cookware_check"] = {"dish": check.get("name") or check["id"], "action": check["cookware_action"],
                                           "evidence": check["cookware_evidence"]}
+            card = next((dish for dish in stop["cooking_choices"] if dish.get("action")), None)
+            if card is not None:
+                stop["recipe_card_check"] = {"recipe_id": card["id"], "dish": card.get("name") or card["id"],
+                                             "status": card["stock_status"], "action": card["action"]}
         if "cooking_gift" in stop:
             for row in stop["cooking_gift"]["counts_used"]:
                 item = row["item_id"]

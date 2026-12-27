@@ -308,10 +308,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         capped = _cap_reached(dish)
         unknown_unlock = not known and (candidate.get("chef_level") is None or level is None
                                         or candidate["journal_state"] in {"locked", "conflicting"})
-        detail = await recipes.plan(candidate["slug"], 1, language, dish_only=True) if candidate.get("slug") else {}
-        if detail.get("status") == "ok" and detail.get("recipe_id") != key:
-            detail = {"status": "recipe_card_mismatch",
-                      "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
+        detail = await recipes.plan_dish_card(key, candidate.get("slug"), language)
         station = detail.get("station") or candidate.get("cookware")
         cookware = view["cookware"].get(catalogue.name_key(station))
         blocked = cookware is not None and cookware["value"] != "available"
@@ -415,11 +412,8 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         }
     results = []
     for exact, named, _, item in choices[:8]:
-        detail = await recipes.plan(item["slug"], 1, language, dish_only=True)
-        if detail.get("status") in ("ok", "craft_recipe", "dish_card_unconfirmed") and detail.get("recipe_id") != item["id"]:
-            detail = {"status": "recipe_card_mismatch", "indexed_id": item["id"], "card_id": detail.get("recipe_id"),
-                      "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
-        elif detail.get("status") == "ok":
+        detail = await recipes.plan_dish_card(item["id"], item["slug"], language)
+        if detail.get("status") == "ok":
             detail = plan_from_records(detail, uid, server, records, set_aside=set_aside, reports=gift_reports)
             station = detail.get("station")
             cookware_evidence = (cookware or {}).get(catalogue.name_key(station))

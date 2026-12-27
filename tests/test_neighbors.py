@@ -601,6 +601,47 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ingredient["stock"]["unfilled"], 1)
         self.assertNotIn("sale", shortage)
 
+    async def test_unconfirmed_cooking_card_does_not_hold_stock_for_a_gift(self):
+        fixture = CookedGiftBudgetCatalogue()
+        shop = {"status": "ok", "observed_at": fixture.stamp, "crop_period_expired": False, "facts": fixture.facts}
+        cutoff = {**fixture.role, "gifted_since": fixture.stamp}
+        card_status = "recipe_card_mismatch"
+
+        async def public_data(path, **params):
+            if path == "/recipe/garden-soup":
+                if card_status == "recipe_card_mismatch":
+                    return await fixture.fetch("/recipe/bread", **params)
+                return {"status": "ok", "data": {**fixture.soup,
+                    "materials": [{"item": fixture.stalk, "qty": 2}]}}
+            return await fixture.fetch(path, **params)
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                patch.object(server, "get_market_observation", return_value=shop):
+            server.journal().remember({"role": fixture.role, "observed_at": fixture.stamp, "source": "fixture",
+                "facts": {"neighbors": {"entries": [{"name": name} for name in fixture.names]}}})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [fixture.learned]})
+            await server.mcp.call_tool("record_bag_counts", {
+                **fixture.role, "counts": {"crop.8": 7}, "observed_at": fixture.stamp,
+            })
+            for card_status in ("recipe_card_mismatch", "craft_recipe"):
+                with self.subTest(card=card_status):
+                    _, round_plan = await server.mcp.call_tool("plan_neighbor_gift_round", cutoff)
+                    _, visit = await server.mcp.call_tool("what_should_i_do_next", {
+                        **cutoff, "pack_round_gifts": True, "home_only": True, "crafts_before_sale": {"bread": 1},
+                    })
+                    for plan, key in ((round_plan, "suggestions"), (visit["neighbor_round"], "gift_stops")):
+                        brook = next(stop for stop in plan[key] if stop["name"] == "Brook")
+                        self.assertEqual(brook["recipe_card_check"]["status"], card_status)
+                        self.assertEqual(brook["recipe_card_check"]["recipe_id"], fixture.soup["id"])
+                        self.assertNotIn("cooking_gift", brook)
+                        self.assertFalse(plan.get("cooking_ingredients_reserved"))
+                        self.assertEqual(plan["packing_list"][0]["pack_quantity"], 1)
+                    sale = visit["recorded_harvest"]
+                    self.assertEqual(sale["recipe_reserve"]["quantities"], {"crop.8": 2})
+                    self.assertEqual(sale["stacks"][0]["available_to_sell"], 4)
+                    self.assertEqual(sale["sale"]["home"]["total_proceeds"], 20)
+
     async def test_reset_overlap_keeps_an_optional_gift_from_using_the_confirmed_round_budget(self):
         fixture = CookedGiftBudgetCatalogue()
         shop = {"status": "ok", "observed_at": fixture.stamp, "crop_period_expired": False, "facts": fixture.facts}
@@ -964,7 +1005,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             "forage.1": {"id": "forage.1", "name": "Pear"},
             "recipe.1": {"id": "recipe.1", "name": "Soup", "slug": "sample-soup"},
         }
-        recipe = {"status": "ok", "station": "Cooking Pot",
+        recipe = {"status": "ok", "recipe_id": "recipe.1", "station": "Cooking Pot",
                   "requirements": [{"label": "Grain", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Grain"}]}]}
         role = {"uid": "42", "server": "test"}
         at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
@@ -1016,7 +1057,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             entries[name.casefold()] = [(entry, neighbors.preferences_for(entry))]
         itinerary = {"suggestions": [{"name": name} for name in ("Aster", "Brook", "Cove")]}
         records = [{"item_id": "forage.1", "quantity": 3, "observed_at": at}]
-        detail = {"status": "ok", "requirements": [{"label": "Root", "quantity": 1, "alternatives": [root]}]}
+        detail = {"status": "ok", "recipe_id": recipe["id"],
+                  "requirements": [{"label": "Root", "quantity": 1, "alternatives": [root]}]}
         with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
                 patch.object(neighbors, "gift_names", return_value=refs), patch.object(recipes, "plan", return_value=detail):
             result = await neighbors.pack_round(itinerary, records, "eng", {}, reserves={"forage.1": 1},
@@ -1052,11 +1094,16 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         records = [{"item_id": oat["id"], "quantity": 2, "observed_at": at},
                    {"item_id": barley["id"], "quantity": 1, "observed_at": at}]
         states = dict.fromkeys(refs, "discovered")
+        cards = {entry["slug"]: entry["id"] for entry in refs.values()}
+
+        def cooking_card(slug, _, __, *, dish_only):
+            self.assertTrue(dish_only)
+            return {"status": "ok", "recipe_id": cards[slug], "requirements": [slots[slug]],
+                    "station": "Oven" if slug == "barley-bun" else "Cooking Pot"}
+
         with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
-                patch.object(neighbors, "gift_names", return_value=refs), patch.object(
-                    recipes, "plan", side_effect=lambda slug, *_: {"status": "ok", "requirements": [slots[slug]],
-                                                                   "station": "Oven" if slug == "barley-bun" else "Cooking Pot"}
-                ):
+                patch.object(neighbors, "gift_names", return_value=refs), \
+                patch.object(recipes, "plan", side_effect=cooking_card):
             preview = await neighbors.pack_round({"suggestions": [{"name": "Baker"}]}, records, "eng", {}, states=states)
             itinerary = {"suggestions": [{"name": name} for name in ("Baker", "Cook", "Dyer")]}
             round_plan = await neighbors.pack_round(itinerary, records, "eng", {}, states=states)

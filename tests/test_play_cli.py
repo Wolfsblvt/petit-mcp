@@ -192,11 +192,12 @@ class TerminalPlan(unittest.TestCase):
                 return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
             return {"status": "ok", "data": [{"id": "crop.1", "kind": "crop", "name": "Sweet Pear"}]}
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, dish_only=False):
+            recipe_id = slug.replace("soup-", "recipe.")
             if slug == "soup-3":
-                return {"status": "ok", "name": slug, "requirements": [
+                return {"status": "ok", "recipe_id": recipe_id, "name": slug, "requirements": [
                     {"label": "Fruit", "quantity": 1, "alternatives": [{"id": "crop.2"}]} for _ in range(2)]}
-            return {"status": "ok", "name": slug, "requirements": [
+            return {"status": "ok", "recipe_id": recipe_id, "name": slug, "requirements": [
                 {"label": "Pear", "quantity": 6 if slug == "soup-1" else 2,
                  "alternatives": [{"id": "crop.1", "name": "Sweet Pear"}]}]}
 
@@ -238,7 +239,8 @@ class TerminalPlan(unittest.TestCase):
                     {"label": "Ingredients", "value": "Pear"}]} for key, slug in [("recipe.9", "tea"), ("recipe.8", "tart")]]}
             self.assertIn(path, ["/recipe/tea", "/recipe/tart"])
             option = "forage.5" if path.endswith("tea") else "forage.6"
-            return {"status": "ok", "data": {"kind": "recipe", "dish": {"slots": [
+            recipe_id = "recipe.9" if path.endswith("tea") else "recipe.8"
+            return {"status": "ok", "data": {"kind": "recipe", "id": recipe_id, "dish": {"slots": [
                 {"label": "Pear", "qty": 1, "options": [{"fits": [{"id": option}]}]}]}}}
 
         commands = ["kitchen", "discover with Pear", "want 2", "id forage.5 1", "dishes with forage.5", "", ""]

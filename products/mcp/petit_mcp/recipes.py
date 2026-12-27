@@ -461,6 +461,17 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
 
 
+async def plan_dish_card(recipe_id: str, slug: str | None, language: str) -> dict:
+    """Resolve the matching cooking card before using its ingredient requirements."""
+    if not slug:
+        return {"status": "recipe_slug_unavailable"}
+    detail = await plan(slug, 1, language, dish_only=True)
+    if detail["status"] in {"ok", "craft_recipe", "dish_card_unconfirmed"} and detail.get("recipe_id") != recipe_id:
+        return {"status": "recipe_card_mismatch", "indexed_id": recipe_id, "card_id": detail.get("recipe_id"),
+                "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
+    return detail
+
+
 async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: int) -> dict:
     """Look up each distinct saved recipe once. Only public slugs and material IDs leave the journal."""
     query = catalogue.name_key(ingredient)
@@ -578,11 +589,11 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
     """Keep the original discovery order among dishes with equally well-established ingredients."""
     alternatives = []
     for candidate in candidates:
-        slug = candidate.get("slug")
-        detail = await plan(slug, 1, language) if slug else {"status": "recipe_slug_unavailable"}
+        detail = await plan_dish_card(candidate["recipe_id"], candidate.get("slug"), language)
         if detail["status"] != "ok":
             alternatives.append({**candidate, "stock_status": "recipe_unavailable", "lookup_status": detail["status"],
-                                 "retry_after": detail.get("retry_after")})
+                                 "retry_after": detail.get("retry_after"),
+                                 **({"lookup_action": detail["action"]} if detail.get("action") else {})})
             continue
         if ingredient_id is not None:
             listed = any(item["id"] == ingredient_id for slot in detail["requirements"] for item in slot["alternatives"])

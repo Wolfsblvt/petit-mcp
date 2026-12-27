@@ -222,8 +222,8 @@
     }
 
     function giftAdvice(stop, showTiming) {
-      const checkCookware = stop.cookware_check;
-      const cookware = checkCookware ? `${checkCookware.dish}: ${checkCookware.action}` : "";
+      const check = stop.cookware_check || stop.recipe_card_check;
+      const cookingCheck = check ? `${check.dish}: ${check.action}` : "";
       if (stop.gift_timing_uncertain) {
         const note = showTiming ? giftTimingNote(stop.gift_timing_uncertain) : "";
         const gift = stop.gift_if_needed;
@@ -231,7 +231,7 @@
         let option = gift ? "If a gift is still needed, consider one " + (gift.name || gift.id) + "." : "";
         if (gift?.recount) option += " " + gift.recount;
         if (dish) option = cookedGiftHint(dish, "If a gift is still needed, consider cooking one ");
-        return [note, option || cookware, option ? "The bag and sale still include these supplies." : ""].filter(Boolean).join(" ");
+        return [note, option || cookingCheck, option ? "The bag and sale still include these supplies." : ""].filter(Boolean).join(" ");
       }
       const gift = stop.gift;
       if (gift) {
@@ -240,8 +240,8 @@
         return (gift.recount || "Bring one " + label + ".") + " " + count + ".";
       }
       if (stop.cooking_gift) return cookedGiftHint(stop.cooking_gift);
-      const check = stop.check_bag_for?.[0];
-      const alternative = check ? "Check your bag for " + (check.name || check.id) + "." : "";
+      const uncheckedGift = stop.check_bag_for?.[0];
+      const alternative = uncheckedGift ? "Check your bag for " + (uncheckedGift.name || uncheckedGift.id) + "." : "";
       const candidates = (stop.category_candidates || []).map(item => {
         const evidence = [["Catalogue", item.catalogue_category_matches], ["Community guide", item.category_hint_matches]];
         const matches = evidence.flatMap(([label, match]) => [
@@ -261,12 +261,12 @@
         stop.category_reference?.some(source => source.status !== "ok") ? "Some catalogue collections were unavailable." : ""
       ].filter(Boolean).join(" ");
       if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
-        return ["Other stops need the counted favorites.", cookware, alternative, clues].filter(Boolean).join(" ");
+        return ["Other stops need the counted favorites.", cookingCheck, alternative, clues].filter(Boolean).join(" ");
       }
       if (stop.gift_status === "recorded_favorites_empty") {
-        return ["The last counts for these favorites were zero.", cookware, clues].filter(Boolean).join(" ");
+        return ["The last counts for these favorites were zero.", cookingCheck, clues].filter(Boolean).join(" ");
       }
-      return [cookware, alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
+      return [cookingCheck, alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
     function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since || toolArguments?.gift_clock)) {
@@ -554,7 +554,7 @@
           }
           const gift = stop.gift;
           const item = gift?.recount || (gift ? "Bring one " + (gift.name || gift.id) + " · " + gift.reaction
-            : stop.cooking_gift || stop.cookware_check ? giftHint(stop) : "Check your bag for a gift");
+            : stop.cooking_gift || stop.cookware_check || stop.recipe_card_check ? giftHint(stop) : "Check your bag for a gift");
           list.append(element("li", stop.name + " · " + item));
         }
         stops.append(list);
