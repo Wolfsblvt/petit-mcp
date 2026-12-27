@@ -378,7 +378,7 @@ struct NeighborGiftRoundView: View {
             ForEach(Array(plan.summary.dropFirst().enumerated()), id: \.offset) { _, line in Text(line) }
         }
         if !plan.alreadyReported.isEmpty {
-            Section("Check previous gifts") {
+            Section("Gifts already reported") {
                 ForEach(Array(plan.alreadyReported.enumerated()), id: \.offset) { _, line in Text(line) }
             }
         }
@@ -393,6 +393,16 @@ struct NeighborGiftRoundView: View {
                 }
                 Button("Record a gift I gave to \(stop.name)") {
                     reportSelection = GiftToReport(name: stop.name, suggestion: stop.suggestedGiftName)
+                }
+            }
+        }
+        if !plan.needsGiftCheck.isEmpty {
+            Section("Check whether a gift is still needed") {
+                ForEach(plan.needsGiftCheck) { stop in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(stop.heading).font(.headline)
+                        ForEach(Array(stop.lines.enumerated()), id: \.offset) { _, line in Text(line).textSelection(.enabled) }
+                    }
                 }
             }
         }

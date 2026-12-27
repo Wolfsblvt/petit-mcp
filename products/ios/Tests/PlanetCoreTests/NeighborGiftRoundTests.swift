@@ -24,6 +24,7 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
             [
               {"id":"neighbor.apiary","kind":"neighbor","slug":"apiary","name":{"eng":"Apiary"},
                "lovedGifts":[{"id":"material.1"},{"id":"material.9"}],"likedGifts":[{"id":"material.2"}]},
+              {"id":"neighbor.aster","kind":"neighbor","slug":"aster","name":{"eng":"Aster"},"lovedGifts":[{"id":"material.3"}]},
               {"id":"neighbor.brook","kind":"neighbor","slug":"brook","name":{"eng":"Brook"},"lovedGifts":[{"id":"material.1"}]},
               {"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]},
               {"id":"neighbor.early","kind":"neighbor","slug":"early","name":{"eng":"Early"},
@@ -36,6 +37,7 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/entities" where keys == ["ids", "langs"]:
             body = #"""
             [{"id":"material.1","name":{"eng":"Shared Button"}},{"id":"material.2","name":{"eng":"Pocket Bell"}},
+             {"id":"material.3","name":{"eng":"Oats"}},
              {"id":"material.9","name":{"eng":"Dried Pear"}},{"id":"recipe.19","name":{"eng":"Oat Broth"}}]
             """#
         case "/v1/datasets/bond-levels" where keys == ["langs"]:
@@ -154,7 +156,7 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(report.contains("The roster predates this gift round"), report)
         XCTAssertTrue(report.contains("1 entry had no name"), report)
         XCTAssertTrue(report.contains("Done · Gift already reported"), report)
-        XCTAssertTrue(report.contains("Overlap · A date-only report overlaps"), report)
+        XCTAssertTrue(report.contains("Overlap\nA date-only report overlaps"), report)
         XCTAssertTrue(report.contains("Recount before using: Dried Pear"), report)
         XCTAssertTrue(report.contains("Brook · Card favor 2\nBring Shared Button"), report)
         XCTAssertTrue(report.contains("Next listed Bond Memo: Ring the garden bell"), report)
@@ -170,7 +172,8 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(native.summary.contains { $0.contains("Some bag counts predate this round") })
         XCTAssertEqual(native.stops.first?.visit?.neighbor.slug, "brook")
         XCTAssertEqual(native.stops.first?.suggestedGiftName, "Shared Button")
-        XCTAssertEqual(native.alreadyReported.count, 2)
+        XCTAssertEqual(native.alreadyReported.count, 1)
+        XCTAssertEqual(native.needsGiftCheck.map(\.name), ["Overlap"])
         let explicit = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early","Cook"]}"#)
         XCTAssertTrue(explicit.contains("Early\nNo individual favorites listed"), explicit)
         XCTAssertTrue(explicit.contains("Cook\nCook 1 × Oat Broth"), explicit)
@@ -195,6 +198,50 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(updated.visits.map(\.name), ["Brook"])
         XCTAssertEqual(updated.ingredientBag.map(\.quantity).sorted(), [1, 2, 3, 4])
         await opened.close()
+    }
+
+    func testNativeGiftChecksUseOnlyStockLeftAfterThePlannedStops() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let neighbors = NeighborGuide(session: transport)
+        let recipes = RecipeGuide(session: transport)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let cutoff = try XCTUnwrap(PlanetReading.instant("2026-03-08T08:00:00Z"))
+        let countedAt = cutoff.addingTimeInterval(60)
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.19",
+                                                     name: "Oat Broth", mark: .learned,
+                                                     observedAt: PlanetReading.exportTimestamp(cutoff))], in: scope)
+        for name in ["Aster", "Late"] {
+            try await journal.recordGift(.init(name: name, gift: "A different gift",
+                                              timing: .day(date: "2026-03-08", timeZone: "UTC")), in: scope)
+        }
+        let visits = try await neighbors.rosterVisits(for: ["Aster"])
+        let aster = try XCTUnwrap(visits[ReportedVisit.nameKey("Aster")])
+
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await local.catalogue()
+        for quantity in [2, 3, 5] {
+            let before = try await journal.read(scope)
+            let oats = try XCTUnwrap(aster.favorites(in: before).first)
+            let saved = try await journal.countFavorite(oats, quantity: quantity, in: scope, now: countedAt)
+            let native = try await neighbors.planGiftRound(card: nil, in: saved, recipes: recipes, since: cutoff,
+                                                          candidates: ["Cook", "Aster", "Late"])
+            let reply = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"""
+            {"gifted_since":"2026-03-08T08:00:00Z","candidates":["Cook","Aster","Late"]}
+            """#)
+            let after = try await journal.read(scope)
+
+            XCTAssertEqual(native.stops.map(\.suggestedGiftName), ["Oat Broth"])
+            XCTAssertEqual(reply, native.text)
+            XCTAssertFalse(reply.contains("Pack from the bag"), reply)
+            XCTAssertEqual(reply.contains("If a gift is still needed, bring Oats"), quantity >= 3, reply)
+            XCTAssertEqual(reply.contains("If a gift is still needed, consider cooking 1 × Oat Broth"), quantity == 5, reply)
+            XCTAssertEqual(after, saved)
+        }
+        await local.close()
     }
 
     func testNativeGiftRoundOffersAVariedChoiceAndASurplusSwap() async throws {

@@ -4,7 +4,7 @@ import PlanetCore
 
 enum NeighborGiftRoundLookup {
     static let tool = Tool(name: "plan_neighbor_gift_round", title: "What gifts can I bring everyone today?",
-        description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Give the game server or reported reset in clock, or an exact round start in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. Read the game's current eligibility, counts and task credit before acting.",
+        description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Give the game server or reported reset in clock, or an exact round start in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. For a date-only report that overlaps the start, verify the gift counter before using its possible gift. Read the game's current eligibility, counts and task credit before acting.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "gifted_since": ["type": "string", "format": "date-time"],
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
