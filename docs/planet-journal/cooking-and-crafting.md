@@ -24,6 +24,8 @@ Open **Plan Chef progress** from the planet’s Recipe guide or after saving [co
 
 **More recipes** checks another group against the same pantry. If your server has reset, the guide starts with the first group for the new game day. If a reset you entered has passed, enter the next one shown in game or choose your game server.
 
+In Sprout chat, ask for more recipes after a Chef progress plan. When Sprout continues that plan with the game clock, it can pick up where it left off within the same day or start the new day’s shortlist after reset.
+
 In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue or Dough reward you know. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
 
 ## Save a recipe or a craft

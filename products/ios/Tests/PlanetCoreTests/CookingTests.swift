@@ -280,4 +280,57 @@ final class CookingTests: XCTestCase {
         XCTAssertTrue(restarted.text.contains("Historical cap/counter readings exist [before-reset"), restarted.text)
         XCTAssertTrue(restarted.text.contains("Set aside in both rotations: 2 × material.101"), restarted.text)
     }
+
+    func testNativeCookingToolContinuesWithinTheGameDayAndRestartsAfterReset() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PagedCookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let reset = Date.now.addingTimeInterval(-7200)
+        let beforeReset = reset.addingTimeInterval(18_000)
+        let nextReset = reset.addingTimeInterval(86_400)
+        let observedAt = PlanetReading.exportTimestamp(reset.addingTimeInterval(-60))
+        let report = try CookingReport.decodeReport([
+            "report_id": "before-reset", "observed_at": observedAt, "chef_level": 6,
+            "dishes": ["recipe.201": ["daily_cap_reached": true, "proficiency_percent": 47]]
+        ])
+        _ = try await journal.recordCooking(report, in: scope)
+        let recipes = (1...10).map { number in
+            RecipeBookEntry(uid: role.uid, server: role.server, recipeID: "recipe.20\(number)",
+                            name: "Sample dish \(number)", mark: .learned, observedAt: observedAt)
+        }
+        _ = try await journal.recordRecipeBook(recipes, in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+
+        func check(resetAt: Date, continuing previous: [String: Any] = [:]) async throws -> String {
+            var args = previous
+            args["clock"] = ["next_reset_at": PlanetReading.exportTimestamp(resetAt)]
+            args["target_level"] = 9
+            args["set_aside"] = ["material.101": 2]
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: args), as: UTF8.self)
+            return try await tools.perform("plan_cooking_progress", argumentsJSON: json)
+        }
+
+        let first = try await check(resetAt: beforeReset)
+        let continuation = try first.split(separator: "\n").first { $0.hasPrefix("{") }.flatMap { line in
+            try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+        }
+        let previous = continuation ?? ["offset": 8]
+        let sameDay = try await check(resetAt: beforeReset, continuing: previous)
+        let restarted = try await check(resetAt: nextReset, continuing: previous)
+        await local.close()
+
+        XCTAssertFalse(first.contains("Sample dish 1 [recipe.201]"), first)
+        XCTAssertTrue(sameDay.contains("wait for the in-game reset before progressing this dish"), sameDay)
+        XCTAssertFalse(sameDay.contains("More recipe candidates"), sameDay)
+        XCTAssertTrue(restarted.contains("Sample dish 1 [recipe.201]"), restarted)
+        XCTAssertTrue(restarted.contains("Historical cap/counter readings exist [before-reset"), restarted)
+        XCTAssertTrue(restarted.contains("Chef progression to Level 9"), restarted)
+        XCTAssertTrue(restarted.contains("Set aside in both rotations: 2 × material.101"), restarted)
+        XCTAssertEqual(continuation?["offset"] as? Int, 8)
+        let previousStart = try XCTUnwrap(continuation?["previous_game_day_start"] as? String)
+        XCTAssertEqual(PlanetReading.instant(previousStart), beforeReset.addingTimeInterval(-86_400))
+    }
 }

@@ -43,11 +43,12 @@ enum CookingLookup {
     private static let reservesSchema: Value = ["type": "object", "additionalProperties": count]
 
     private static let plan = Tool(name: "plan_cooking_progress", title: "What should I cook to reach my next Chef Level?",
-        description: "Use the planet’s Chef XP, proficiency, learned marks and bag counts for a plan to Banquets or another Chef Level. To apply daily counters, give the confirmed game server or reported reset in clock, or pass a confirmed game_day label. Reserve scarce or promised supplies with set_aside by exact ingredient ID. Each rotation uses one budget.",
+        description: "Use the planet’s Chef XP, proficiency, learned marks and bag counts for a plan to Banquets or another Chef Level. To apply daily counters, give the confirmed game server or reported reset in clock, or pass a confirmed game_day label. Reserve scarce or promised supplies with set_aside by exact ingredient ID. Each rotation uses one budget. For more recipes, reuse the returned continuation fields with the same plan inputs. With a clock, keep previous_game_day_start to restart the shortlist when the game day changes.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "game_day": label, "target_level": ["type": "integer", "minimum": 1, "maximum": 10],
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
-            "set_aside": reservesSchema, "offset": count
+            "set_aside": reservesSchema, "offset": count,
+            "previous_game_day_start": ["type": "string", "format": "date-time"]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let quest = Tool(name: "resolve_quest_dish", title: "Which cooking recipe does this quest mean?",
@@ -88,7 +89,8 @@ enum CookingLookup {
             }
             return try await journal.forgetCooking(id, in: scope) ? "Forgot cooking report \(id)." : "No cooking report has ID \(id)."
         case plan.name:
-            guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset"].contains($0) }),
+            guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset",
+                                          "previous_game_day_start"].contains($0) }),
                   case .int(let target) = args["target_level"] ?? .int(8), (1...10).contains(target),
                   case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
                 throw MCPError.invalidParams("Choose a target Chef Level from 1 to 10 and a nonnegative offset.")
@@ -105,8 +107,20 @@ enum CookingLookup {
                 }
                 clock = selected
             } else { clock = nil }
-            return try await recipes.cookingProgress(in: journal.read(scope), gameDay: day, target: target,
-                                                     reserving: reserves(args), offset: offset, clock: clock)
+            let previousDay = try BeforeResetLookup.time(args["previous_game_day_start"], label: "previous game-day start")
+            guard previousDay == nil || (clock != nil && offset > 0) else {
+                throw MCPError.invalidParams("Use the returned continuation fields with a game clock, or start a fresh cooking plan.")
+            }
+            let page = try await recipes.cookingProgressPage(in: journal.read(scope), gameDay: day, target: target,
+                                                           reserving: reserves(args), offset: offset, clock: clock,
+                                                           previousGameDayStart: previousDay)
+            guard let next = page.nextOffset else { return page.text }
+            var continuation: [String: Value] = ["offset": .int(next)]
+            if let dayStart = page.gameDayStart {
+                continuation["previous_game_day_start"] = .string(PlanetReading.exportTimestamp(dayStart))
+            }
+            let fields = String(decoding: try JSONEncoder().encode(continuation), as: UTF8.self)
+            return page.text + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
         case quest.name:
             guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "set_aside", "order_reward_dough"].contains($0) }),
                   let clue = try optionalLabel(args, "dish_clue") else {

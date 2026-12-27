@@ -202,7 +202,8 @@ enum BeforeResetLookup {
         return (details, nil)
     }
 
-    private static func time(_ value: Value?, label: String) throws -> Date? {
+    /// Read an optional timestamp with an explicit UTC offset for a clock-driven tool.
+    static func time(_ value: Value?, label: String) throws -> Date? {
         guard let value else { return nil }
         guard case .string(let stamp) = value, let instant = PlanetReading.instant(stamp) else {
             throw MCPError.invalidParams("Use a time with an explicit UTC offset for the \(label).")
