@@ -2497,7 +2497,8 @@ def application(settings: CommunitySettings, keys=None):
         """Estimate seed costs and group dated visits. Select a label for home or board sightings, and a planet or trip budget for funds."""
         player = player_subject()
         records = await journal.ingredient_counts(player, planet.uid, planet.server) if planet and available_dough is None else []
-        return await seed_plan(player, shop_label, crops, language, available_dough, records)
+        records, future_counts = bag_counts_at(records, datetime.now(UTC))
+        return await seed_plan(player, shop_label, crops, language, available_dough, records, future_counts)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: seed_shopping.SeedCounts,
@@ -2509,12 +2510,12 @@ def application(settings: CommunitySettings, keys=None):
         shopping = await plan_seed_shopping(purchases, shop_label, language, available_dough, planet) if purchases else None
         return {**review, "purchase_quantities": purchases, "shopping": shopping}
 
-    async def seed_plan(player, shop_label, crops, language, available_dough, records):
+    async def seed_plan(player, shop_label, crops, language, available_dough, records, future_counts):
         shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
         board = await journal.board(player, shop_label, "seed") if shop_label else None
         listings = board.shopping_input() if board else {"status": "seed_board_not_shared"}
         result = await seed_shopping.plan(crops, shop, listings, language,
-                                          available_dough=available_dough, records=records)
+                                          available_dough=available_dough, records=records, future_counts=future_counts)
         return {**result, "shop_label": shop_label}
 
     @app.tool(annotations=READ_LOCAL)
@@ -2833,7 +2834,8 @@ def application(settings: CommunitySettings, keys=None):
                 shop_label = shops[0]["label"]
         shopping = None
         if seed_order is not None:
-            shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough, records)
+            shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough,
+                                       records, future_counts)
         target = target_dough or seed_shopping.funding_gap(shopping)
         if harvest is not None:
             if shop_label is not None:

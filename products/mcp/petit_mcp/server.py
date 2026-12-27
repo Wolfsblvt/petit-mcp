@@ -1557,9 +1557,11 @@ async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Langua
     """
     book = journal()
     records = book.ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
+    records, future_counts = bag_counts_at(records, datetime.now(UTC))
     shop = get_market_observation("shop")
     board = get_market_observation("seed_list")
-    result = await seed_shopping.plan(crops, shop, board, language, available_dough=available_dough, records=records)
+    result = await seed_shopping.plan(crops, shop, board, language, available_dough=available_dough,
+                                      records=records, future_counts=future_counts)
     if result["status"] == "planned" and collector_refresh_available(book.path.parent):
         result["market_refresh_available"] = True
     return with_market_warning(result, shop, board)
@@ -2045,7 +2047,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if seed_order is not None:
         seed_board = get_market_observation("seed_list")
         shopping = await seed_shopping.plan(seed_order.crops, shop, seed_board, language,
-                                            available_dough=seed_order.available_dough, records=records)
+                                            available_dough=seed_order.available_dough, records=records,
+                                            future_counts=future_counts)
     target = target_dough or seed_shopping.funding_gap(shopping)
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1, target_dough=target, travel=travel)

@@ -19,7 +19,7 @@ from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
 from petit_mcp.server import (find_goals_by_ingredient, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
-                              plan_snowfall_keepsake, what_should_i_do_next)
+                              plan_seed_shopping, plan_snowfall_keepsake, what_should_i_do_next)
 
 
 def save_visits(state):
@@ -2910,6 +2910,20 @@ async def browser_specimen(recipe_preview: Path | None = None):
                             return {**data, "shop_label": args["shop_label"]}
 
                     trip = {"crops": {"Wheat": 5, "Other": 2}, "shop_label": "orchard", "available_dough": 8}
+                    wallet_role = {"uid": "43", "server": "seed-trip"}
+                    saved = await client.call_tool("record_bag_counts", {
+                        **wallet_role, "counts": {"currency.200002": 2},
+                        "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                    assert not saved.isError
+                    order_args = {"crops": {"Wheat": 3}, "planet": wallet_role}
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch(
+                            "petit_mcp.catalogue.fetch", return_value={"status": "ok",
+                            "data": {"sections": [{"id": "crops", "rows": seed_table}]}}):
+                        waiting = await plan_seed_shopping(order_args["crops"], planet=PlanetRole(**wallet_role))
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": order_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": waiting})
+                    await frame.get_by_text("dated after this plan", exact=False).wait_for()
+                    assert "short by" not in await frame.locator("#funds").inner_text()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
                     board["facts"]["board_refresh_end_unix"] = 1
                     shelf["facts"]["seed_refresh_end_unix"] = 4102444800

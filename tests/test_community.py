@@ -2424,6 +2424,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual((result["budget"]["status"], result["budget"]["available_dough"]), (status, balance))
                         combined = await answer(who, "what_should_i_do_next", {**role, "seed_order": {"crops": {"Red": 3}}})
                         self.assertEqual(combined["seed_plan"]["budget"], result["budget"])
+                    other = {**role, "uid": "43"}
+                    await answer(alice, "record_bag_counts", {
+                        **other, "counts": {"currency.200002": 2},
+                        "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                    direct = await answer(reader, "plan_seed_shopping", {"crops": {"Red": 3}, "planet": other})
+                    combined = await answer(reader, "what_should_i_do_next", {**other, "seed_order": {"crops": {"Red": 3}}})
+                    self.assertEqual(direct["budget"], combined["seed_plan"]["budget"])
+                    self.assertEqual(direct["budget"]["status"], "balance_unknown")
+                    self.assertEqual(direct["budget"]["future_counts"][0]["quantity"], 2)
+                    self.assertNotIn("to_cover_gap", combined["seed_plan"])
+                    await answer(alice, "forget_ingredient_count", {**other, "item_id": "currency.200002"})
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok",
                            "data": [{"id": "currency.200002", "name": {"eng":"Dough"}}]}) as fetch:
                     for who, balance in ((reader, 0), (bob, 9)):

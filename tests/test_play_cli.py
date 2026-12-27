@@ -114,6 +114,12 @@ class TerminalPlan(unittest.TestCase):
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
                     "status": "ok", "data": {"sections": [{"id": "crops", "rows": table}]}}):
             output = self.run_plan(*role, "--interactive")
+            with patch("builtins.input", side_effect=["seeds wheat 2", ""]), patch(
+                    "petit_mcp.server.datetime", wraps=datetime) as planner_time:
+                planner_time.now.return_value = datetime.fromisoformat("2026-03-01T10:00:00Z")
+                early = self.run_plan(*role, "--interactive")
+            self.assertIn("Dough count is dated after this plan", early)
+            self.assertNotIn("Budget: 4 Dough", early)
         self.assertIn("Try 'seeds wheat 3", output)
         self.assertIn("Known subtotal: 6 Dough", output)
         self.assertIn("Short by at least 2 Dough", output)

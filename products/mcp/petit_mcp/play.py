@@ -2436,7 +2436,7 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
           f"Known subtotal: {result['known_subtotal_dough']} Dough | some prices unknown")
     budget = result["budget"]
     if budget["status"] == "balance_unknown":
-        print("No selected balance. Put a Dough budget before '/' to compare.")
+        print(budget.get("action") or "No selected balance. Put a Dough budget before '/' to compare.")
     else:
         source = budget["source"]
         if planet:
