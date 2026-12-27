@@ -3048,8 +3048,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertIn(call.args, [("/datasets/omnidex",), ("/datasets/cooking",)])
                             self.assertEqual(call.kwargs, {"langs": "eng"})
                     public["/entities"] = [{"id": "recipe.1", "slug": "broth"}, {"id": "recipe.2", "slug": "tea"}]
-                    for slug, item in [("broth", "crop.1"), ("tea", "crop.2")]:
-                        public[f"/recipe/{slug}"] = {"kind": "recipe", "dish": {"slots": [
+                    for recipe_id, slug, item in [("recipe.1", "broth", "crop.1"), ("recipe.2", "tea", "crop.2")]:
+                        public[f"/recipe/{slug}"] = {"id": recipe_id, "kind": "recipe", "dish": {"slots": [
                             {"qty": 1, "label": "Vegetable", "options": [{"fits": [{"id": item}]}]}]}}
                     for writer_token, read_token, item, expected in [(writer, reader, "crop.1", "Broth"), (other, other, "crop.2", "Tea")]:
                         await answer(writer_token, "record_bag_counts", {**role, "counts": {item: 1}})
