@@ -166,6 +166,52 @@ final class CookingTests: XCTestCase {
         XCTAssertFalse(quest.contains("Difference before other costs:"), quest)
     }
 
+    func testNativeRecipeChecksNamedDayGiftAgainstAnImportedStack() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-03-01T10:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"material.101","quantity":5,"observed_at":"2026-03-01T10:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        _ = try await journal.restore(preview.plan)
+        let recipe = SavedRecipe(try await guide.recipe("oat-broth"))
+        var goal = PlayGoal(title: "Make oat broth")
+        goal.recipe = recipe
+        _ = try await journal.save(goal, in: scope)
+        try await journal.recordGift(.init(name: "Vale", gift: "Oats",
+                                           timing: .day(date: "2026-03-01", timeZone: "Europe/Berlin")), in: scope)
+        let plan = try await journal.read(scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        let args = #"{"slug":"oat-broth","crafts":1}"#
+        let before = try await tools.perform("lookup_cooking_recipe", argumentsJSON: args)
+        let quest = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Broth","order_reward_dough":20}"#)
+        let midnight = try XCTUnwrap(PlanetReading.instant("2026-03-01T23:00:00Z"))
+        _ = try await journal.countIngredient(goalID: goal.id, itemID: "material.101", quantity: 5, in: scope, now: midnight)
+        let after = try await tools.perform("lookup_cooking_recipe", argumentsJSON: args)
+        await local.close()
+
+        XCTAssertEqual(plan.ingredientBag.first?.quantity, 5)
+        let menu = PantryMenu.saved(in: plan).choices(in: plan)
+        XCTAssertEqual(menu.count, 1)
+        XCTAssertTrue(menu.first?.packing.nextAction.contains("Recheck Oats") == true)
+        XCTAssertTrue(before.contains("Recheck Oats"), before)
+        XCTAssertFalse(before.contains("Largest batch from the recorded counts: 2."), before)
+        XCTAssertEqual(recipe.largestCountedBatch(in: plan), 0)
+        XCTAssertNil(plan.packRecipes([(goal.id, 1)], preview: (recipe, 3)).smallerPreview)
+        XCTAssertTrue(quest.contains("Recheck Oats"), quest)
+        XCTAssertFalse(quest.contains("Difference before other costs:"), quest)
+        XCTAssertTrue(after.contains("Largest batch from the recorded counts: 2."), after)
+        XCTAssertFalse(after.contains("Recheck Oats"), after)
+    }
+
     func testNativeQuestRanksIngredientCluesAmongPossibleDishes() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [QuestCookingCatalogueFixture.self]

@@ -71,18 +71,17 @@ extension SavedRecipe {
         plan.count(for: ingredient, marketID: marketIDs?[ingredient.id])
     }
 
-    private func recordedCounts(in plan: PlayGoals) -> [String: BagCrop] {
-        Dictionary(uniqueKeysWithValues: ingredientChoices.compactMap { ingredient in
-            count(for: ingredient, in: plan).map { (ingredient.id, $0) }
-        })
-    }
-
-    /// Full crafts supported by the counted stacks and the published ingredient choices.
+    /// Full crafts supported by current counts that need no recheck.
     /// Missing recipe requirements leave the batch size unknown.
     public func largestCountedBatch(in plan: PlayGoals) -> Int? {
         guard let requirements, !requirements.isEmpty else { return nil }
         let now = Date.now
-        let counts = recordedCounts(in: plan).filter { $0.value.observedAt <= now }.mapValues(\.quantity)
+        var counts: [String: Int] = [:]
+        for item in ingredientChoices {
+            guard let row = count(for: item, in: plan), row.observedAt <= now,
+                  !plan.needsRecount(row, ingredientID: item.id, ingredientName: item.name) else { continue }
+            counts[item.id] = row.quantity
+        }
         var upper = Int.max
         var amounts: [Int] = []
         for slot in requirements {
@@ -217,7 +216,7 @@ extension PlayGoals {
             for item in recipe.ingredientChoices {
                 guard let row = recipe.count(for: item, in: self),
                       row.observedAt <= now,
-                      !needsRecount(row, ingredientID: item.id) else { continue }
+                      !needsRecount(row, ingredientID: item.id, ingredientName: item.name) else { continue }
                 let market = recipe.marketIDs?[item.id]
                 let promised = visits.filter { $0.uses(item.id, marketID: market) }.count
                 counts[item.id] = max(0, row.quantity - promised)
@@ -339,17 +338,21 @@ extension RecipePacking {
         let cutoff = stockDate ?? now
         let future = counts.filter { $0.value.observedAt > cutoff }.keys.sorted()
         for id in future { counts[id] = nil }
+        // A portable count can have only an ID. A gift can name the same item in the recipe.
+        let names = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
+            .compactMapValues { choices in choices.first { $0.name != $0.id }?.name }
+        let recountIDs = Set(counts.compactMap { id, row -> String? in
+            plan.needsRecount(row, ingredientID: id, ingredientName: names[id]) ? id : nil
+        })
         let available: [String: Int]
         var excludedRecounts = Set<String>()
         if cookingReserves != nil || stockDate != nil {
             let reserves = cookingReserves ?? [:]
-            let labels = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
             var usable: [String: Int] = [:]
             for (id, row) in counts {
-                let name = labels[id]?.first { $0.name != id }?.name
                 let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
-                if plan.needsRecount(row, ingredientID: id, ingredientName: name) {
-                    if unreserved > 0 { excludedRecounts.insert(name ?? row.label) }
+                if recountIDs.contains(id) {
+                    if unreserved > 0 { excludedRecounts.insert(names[id] ?? row.label) }
                 } else {
                     usable[id] = unreserved
                 }
@@ -386,7 +389,7 @@ extension RecipePacking {
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
                     if cookingReserves != nil { ingredientUses[item.id, default: 0] += amount }
-                    if plan.needsRecount(row, ingredientID: item.id) { recheck.insert(item.name) }
+                    if recountIDs.contains(item.id) { recheck.insert(item.name) }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
@@ -435,7 +438,7 @@ extension RecipePacking {
         let targets = needed.compactMap { $0 }
         if cookingReserves == nil, stockDate == nil, !covered, groups.count > 1, targets.count == requirements.count,
            orders.contains(where: { $0.crafts > 1 }) {
-            let current = counts.filter { !plan.needsRecount($0.value, ingredientID: $0.key) }.mapValues(\.quantity)
+            let current = counts.filter { !recountIDs.contains($0.key) }.mapValues(\.quantity)
             // Each gift occupies one slot before the recipes. Vary only the chosen recipe’s slots.
             var start = gifts.count
             for order in orders {
