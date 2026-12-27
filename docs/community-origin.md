@@ -42,7 +42,7 @@ Give your assistant the open task titles and board names or use **Find tasks for
 
 ### Save a task board for the next chat
 
-Ask the assistant to keep the counters you confirmed for this planet. `save_task_checklist` stores the board in the signed-in workspace. Include the capture time if known and leave unreadable screenshot checkmarks unset. To update one counter, read `get_saved_task_checklist`, then pass its revision and the counter’s zero-based index to `set_saved_task_done`. The original capture time and the other counters stay as recorded. Workspace export and reviewed clear include these boards.
+Choose **Save checklist for [planet]** under **Your task boards** on the Play Plan card, or ask the assistant to keep the counters you confirmed. If a board already exists, you can open it or continue with the current visit. `save_task_checklist` stores the board in the signed-in workspace. Include the capture time if known and leave unreadable screenshot checkmarks unset. To update one counter, read `get_saved_task_checklist`, then pass its revision and the counter’s zero-based index to `set_saved_task_done`. The original capture time and the other counters stay as recorded. Workspace export and reviewed clear include these boards.
 
 Ask “What should I do before reset?” with the planet’s UID and server, the game server or a reported reset time, and your time zone. The plan can use the saved Footprints and dated bag, keep ingredients for open recipes and explicitly planned gifts, and price the remaining crop stacks using the shared shop you select. A supplied checklist or harvest overrides that part for the visit. The first-move planner can also use your selected planet’s saved board. Check counters marked for recheck before counting on rewards.
 

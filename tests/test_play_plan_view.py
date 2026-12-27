@@ -5216,12 +5216,64 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     updated = await client.call_tool("save_task_checklist", call["params"]["arguments"])
                     assert not updated.isError, updated.content
                     await deliver(id=call["id"], result={"structuredContent": updated.structuredContent})
-                    await answer_tool("what_should_i_do_next", {**args, "checklist": None})
+                    await answer_tool("what_should_i_do_next", {**args, "checklist": None, "use_saved_checklist": True})
                     await details.get_by_text("Open · Wheel", exact=False).wait_for()
                     await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
                     saved_again = await client.call_tool("get_saved_task_checklist", {"planet": planet})
                     assert saved_again.structuredContent["board"] == updated.structuredContent["board"]
                     assert saved_again.structuredContent["board"]["checklist"]["observed_at"] == saved_report["observed_at"]
+
+                    # The card can save a draft as the first record for an explicitly selected planet.
+                    new_planet = {"uid": "77", "server": "garden"}
+                    draft = {**screenshot_report, "skip_guide": True}
+                    first_args = {**new_planet, "checklist": draft, "use_saved_checklist": False}
+                    first_plan = await client.call_tool("what_should_i_do_next", first_args)
+                    assert not first_plan.isError, first_plan.content
+                    assert first_plan.structuredContent["matching_planets"] == []
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": first_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **first_plan.structuredContent, "write_allowed": False}})
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    save = details.get_by_role("button", name="Save checklist for 77 · garden")
+                    assert await save.count() == 0
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": first_plan.structuredContent})
+                    await save.click()
+                    await answer_tool("save_task_checklist", {"planet": new_planet, "checklist": draft})
+                    await answer_tool("what_should_i_do_next", {**new_planet, "checklist": None, "use_saved_checklist": True})
+                    await frame.get_by_text("Checklist saved for future visits.", exact=True).wait_for()
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    first_board = (await client.call_tool("get_saved_task_checklist", {"planet": new_planet})).structuredContent["board"]
+                    assert first_board["checklist"]["observed_at"] == draft["observed_at"]
+                    assert first_board["checklist"]["tasks"] == draft["tasks"]
+
+                    # A different conversation can save the board while the visit draft is open.
+                    other_planet = {"uid": "78", "server": "garden"}
+                    other_args = {**other_planet, "checklist": draft}
+                    other_plan = await client.call_tool("what_should_i_do_next", other_args)
+                    assert not other_plan.isError, other_plan.content
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": other_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": other_plan.structuredContent})
+                    already = {**draft, "tasks": [{"board": "footprints", "title": "Pond", "done": True}]}
+                    earlier = await client.call_tool("save_task_checklist", {"planet": other_planet, "checklist": already})
+                    assert not earlier.isError, earlier.content
+                    await details.get_by_role("button", name="Save checklist for 78 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    attempt = await page.evaluate("requests.shift()")
+                    assert attempt["params"] == {"name": "save_task_checklist", "arguments": {
+                        "planet": other_planet, "checklist": draft}}
+                    denied = await client.call_tool("save_task_checklist", attempt["params"]["arguments"])
+                    assert denied.isError, denied.content
+                    await deliver(id=attempt["id"], result=denied.model_dump(mode="json", by_alias=True, exclude_none=True))
+                    await answer_tool("get_saved_task_checklist", {"planet": other_planet})
+                    await details.get_by_text("A checklist is already saved.", exact=False).wait_for()
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    await details.get_by_role("button", name="Open saved checklist").click()
+                    await answer_tool("what_should_i_do_next", {**other_planet, "checklist": None, "use_saved_checklist": True})
+                    await details.get_by_text("Pond", exact=False).first.wait_for()
+                    unchanged = await client.call_tool("get_saved_task_checklist", {"planet": other_planet})
+                    assert unchanged.structuredContent["board"] == earlier.structuredContent["board"]
                 finally:
                     await context.close()
 

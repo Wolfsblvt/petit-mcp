@@ -831,7 +831,8 @@
       choose("this visit", {prioritize_reward: false, subgroup_counts: null});
     });
     const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
-      plan.matching_planets?.some(role => samePlanet(role, chosen)) &&
+      (plan.matching_planets?.some(role => samePlanet(role, chosen)) ||
+        (!plan.matching_planets?.length && samePlanet(plan.daily_plan?.saved_board?.planet, chosen))) &&
       (!plan.recorded_harvest?.role || samePlanet(plan.recorded_harvest.role, chosen));
     function showHarvest(sale, editable) {
       const area = byId("harvest");
@@ -1181,7 +1182,7 @@
         return Number.isInteger(quantity) ? quantity + " × " + item.name : item.name;
       }).join(", ");
     }
-    function dailyChecklist(plan, multiplePlanets, writeAllowed) {
+    function dailyChecklist(plan, multiplePlanets, writeAllowed, planet) {
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
@@ -1196,8 +1197,48 @@
       if (editable) {
         details.open = byId("task-search").open || Boolean(byId("checklist").querySelector("details[open]"));
         details.append(element("p", savedBoard
-          ? "Changes update your saved checklist. Nothing changes in game."
-          : "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
+          ? "Changes update your saved checklist."
+          : "Checklist edits apply to this visit.", "source"));
+      }
+      const target = savedBoard ? savedBoard.planet : planet;
+      const notice = element("p", "", "source");
+      notice.setAttribute("role", "status");
+      const openSaved = element("button", "Open saved checklist");
+      openSaved.type = "button";
+      openSaved.hidden = true;
+      const open = receipt => choose("your saved boards", {...target, checklist: null, use_saved_checklist: true}, null, receipt);
+      openSaved.onclick = () => open();
+      function savedForTarget(result) {
+        const board = result?.status === "saved" ? result.board : null;
+        return board?.revision && (target ? samePlanet(board.planet, target) : board.planet === null);
+      }
+      function saveChecklist(checklist) {
+        notice.textContent = "Saving checklist…";
+        openSaved.hidden = true;
+        const args = {planet: target, checklist};
+        if (savedBoard) args.expected_revision = savedBoard.revision;
+        callCardTool("save_task_checklist", args, result => {
+          if (savedForTarget(result)) {
+            open(savedBoard ? "Saved checklist updated." : "Checklist saved for future visits.");
+            return;
+          }
+          callCardTool("get_saved_task_checklist", {planet: target}, current => {
+            openSaved.hidden = !savedForTarget(current);
+            notice.textContent = openSaved.hidden ? "Couldn’t confirm the save. Try again."
+              : "A checklist is already saved. Open it or continue with this visit.";
+          });
+        });
+      }
+      if (editable && writeAllowed && (savedBoard || target)) {
+        const controls = element("div", "", "options");
+        if (!savedBoard && (report.tasks?.length || Number.isInteger(report.bazaar_first_completed))) {
+          const save = element("button", "Save checklist for " + planetLabel(target));
+          save.type = "button";
+          save.onclick = () => saveChecklist(report);
+          controls.append(save);
+        }
+        controls.append(openSaved);
+        details.append(controls, notice);
       }
       function action(row, task, label, changes) {
         const indices = task.report_indices;
@@ -1215,13 +1256,7 @@
             : report.tasks.filter((_, i) => !indices.includes(i));
           const checklist = {...report, tasks};
           if (savedBoard) {
-            callCardTool("save_task_checklist", {checklist, planet: savedBoard.planet, expected_revision: savedBoard.revision}, result => {
-              if (result?.status !== "saved" || !result.board?.revision) {
-                status("Couldn’t save that change. Reopen your plan to check the latest checklist.");
-                return;
-              }
-              choose("your saved boards", {checklist: null}, null, "Saved checklist updated.");
-            });
+            saveChecklist(checklist);
           } else {
             choose("your updated boards", {checklist});
           }
@@ -2456,10 +2491,13 @@
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];
-      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1, plan.write_allowed === true));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
       const journal = byId("journal-notes");
       const planet = editable && collectionPlanet(plan);
+      const checklistPlanet = planet || (!roles.length && toolArguments?.uid && toolArguments?.server
+        ? {uid: toolArguments.uid, server: toolArguments.server} : null);
+      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1,
+        plan.write_allowed === true, checklistPlanet));
       journal.hidden = !hostCapabilities.serverTools || toolArguments === null;
       journal.open = false;
       const browser = byId("journal-browser");
