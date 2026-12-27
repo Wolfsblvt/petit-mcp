@@ -110,6 +110,8 @@ Tap **Use largest counted batch (2)** to plan two loaves from those same ten whe
 
 Open **Pass the Bowl** in a recipe guide, or **Make a traveling recipe** from a dish you found. Enter the ingredients and quantities you actually used, name your version and add a sentence if you like. Review the card before sending it.
 
+An assistant connected to a companion server can start a bowl or pass one on. Tell it your ingredients, or give it the recipe file a friend sent and name the one ingredient you change. It shows the card for you to review, then gives you the words to paste or the contents of `Traveling recipe.json`, which opens in the app.
+
 **Share as text** opens the share sheet with a copy a friend can read without the app. **Share recipe file** and **Save card to Files** make a file a friend can open in **Pass the Bowl**. They choose one ingredient to change, give their version a name and share it again. Earlier versions appear in the preview and travel only when included. The card contains the chosen titles, ingredients and notes. You confirm what you cooked in the game and can check your counted bag separately in the recipe guide.
 
 Open **Picture of the latest version** to preview a shareable image of the current bowl. Use text or the card file when you want to send earlier versions too.
