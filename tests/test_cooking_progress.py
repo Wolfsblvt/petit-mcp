@@ -335,7 +335,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                 **ROLE, "set_aside": {"crop.1": 2, "forage.1": 1}})
             self.assertEqual([row["item_id"] for row in reserved["pantry_reference"]], ["forage.1"])
             self.assertNotIn("crop.1", reserved["rotations"]["discovery_first"]["allocated_counts"])
-            self.assertEqual({row["item_id"]: row["quantity"] for row in server.list_ingredient_counts(**ROLE)["counts"]},
+            self.assertEqual({row["item_id"]: row["quantity"] for row in server.dated_ingredient_counts(**ROLE)["counts"]},
                              {"crop.1": 2, "forage.1": 2})
 
     async def test_a_fully_reserved_stack_keeps_its_recount_after_a_gift(self):
@@ -372,7 +372,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                 **ROLE, "dish_clue": "Sample Congee", "set_aside": reserves, "order_reward_dough": 20})
             _, preview = await server.mcp.call_tool("plan_recipe_from_journal", {
                 **ROLE, "slug": "dish-3", "set_aside": reserves, "counts_for_this_check": {"forage.1": 5}})
-            self.assertEqual(server.list_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
+            self.assertEqual(server.dated_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
         expected = {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1},
                     "material.2": {"requested": 1, "counted": 0, "shortfall": 1},
                     "material.3": {"requested": 2}}
@@ -401,7 +401,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                 **args, "counts_for_this_check": {"forage.1": 1}})
             _, session = await server.mcp.call_tool("plan_crafting_session", {
                 **ROLE, "crafts_by_recipe": {"dish-2": 1, "dish-3": 1}})
-            self.assertEqual(server.list_ingredient_counts(**ROLE)["counts"][0]["quantity"], 7)
+            self.assertEqual(server.dated_ingredient_counts(**ROLE)["counts"][0]["quantity"], 7)
 
         for rotation in plan["rotations"].values():
             self.assertEqual(rotation["actions"], [])
@@ -432,7 +432,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             menu = await call("find_dishes_from_my_bag", {})
             session = await call("plan_crafting_session", {"crafts_by_recipe": {"dish-2": 2}})
             quest = await call("resolve_quest_dish", {"dish_clue": "Sample Congee", "order_reward_dough": 20})
-            self.assertEqual(server.list_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
+            self.assertEqual(server.dated_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
             await call("record_bag_counts", {"counts": {"forage.1": 3}, "observed_at": "2026-03-01T23:00:00Z"})
             recounted = await call("resolve_quest_dish", {"dish_clue": "Sample Congee", "order_reward_dough": 20})
 

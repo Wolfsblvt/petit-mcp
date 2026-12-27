@@ -22,9 +22,9 @@ from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
-                     journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, list_ingredient_counts,
+                     journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, dated_ingredient_counts,
                      list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_before_reset, plan_crafting_session, plan_creature_outing,
-                     plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_gift_round, plan_neighbor_round,
+                     plan_crop_breeding, plan_dish_discoveries, compare_harvest_sale, plan_neighbor_gift_round, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
@@ -709,7 +709,7 @@ def selected_role(args, parser) -> dict:
 
 def show_bag(role: dict) -> None:
     """List saved quantities offline, including known zeroes."""
-    rows = validate_call(list_ingredient_counts)(**role)["counts"]
+    rows = validate_call(dated_ingredient_counts)(**role)["counts"]
     for row in rows:
         print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
     if not rows:
@@ -2408,7 +2408,7 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
     # The displayed full-harvest route can omit the best buyer for just the seed money.
     # Reuse the visit's post-packing quantities and check the same dated market.
     stacks = [HarvestStack(crop=row["crop"], quantity=row["quantity"]) for row in sale["home"]["lines"]]
-    comparison = plan_harvest_sale(stacks, limit=1, target_dough=short,
+    comparison = compare_harvest_sale(stacks, limit=1, target_dough=short,
                                    home_only=args.home_only, skip_buyer_codes=args.skip_buyer_codes)
     if comparison["status"] != "compared" or any(
             comparison[key] != sale[key] for key in ("home_observed_at", "board_observed_at", "period_ends_unix")):

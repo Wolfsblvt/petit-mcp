@@ -73,6 +73,9 @@ class Journal:
                         DELETE FROM goal_stories WHERE id=OLD.id;
                     END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS told_planets (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, name TEXT, told_at TEXT NOT NULL, PRIMARY KEY(uid,server)
+                    );
                     CREATE TABLE IF NOT EXISTS saved_task_boards (scope TEXT PRIMARY KEY, payload TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
                         observed_at TEXT NOT NULL, checked_in INTEGER NOT NULL, days_claimed INTEGER NOT NULL);
@@ -749,7 +752,26 @@ class Journal:
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups
+                UNION SELECT uid,server FROM told_planets
                 ORDER BY uid,server""")]
+
+    def tell_planet(self, uid: str, server: str, name: str | None) -> dict:
+        """Remember a planet the player named. Telling it again corrects the name."""
+        with self.open() as db:
+            existed = db.execute("SELECT 1 FROM told_planets WHERE uid=? AND server=?", (uid, server)).fetchone()
+            db.execute("""INSERT INTO told_planets VALUES (?,?,?,?) ON CONFLICT(uid,server)
+                DO UPDATE SET name=excluded.name""", (uid, server, name, datetime.now(UTC).isoformat()))
+        return {"status": "updated" if existed else "remembered"}
+
+    def told_planets(self) -> list[dict]:
+        with self.open() as db:
+            return [dict(row) for row in db.execute("SELECT uid,server,name FROM told_planets ORDER BY uid,server")]
+
+    def forget_told_planet(self, uid: str, server: str) -> dict:
+        """Forget only the player's naming. Counts and readings for the planet stay until removed separately."""
+        with self.open() as db:
+            removed = db.execute("DELETE FROM told_planets WHERE uid=? AND server=?", (uid, server)).rowcount
+        return {"uid": uid, "server": server, "removed": bool(removed)}
 
     def remember(self, snap: dict):
         role = snap["role"]

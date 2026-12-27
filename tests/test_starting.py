@@ -1,0 +1,158 @@
+"""A player can start with only a conversation: say counts, name a planet, and ask about selling without live prices."""
+
+from datetime import UTC, datetime
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import httpx
+from pydantic import ValidationError
+
+from petit_mcp import catalogue, server, starting
+
+WHEAT = {"id": "forage.1", "kind": "forage", "name": "Wheat", "slug": "wheat", "sellPrice": {"game": 12, "value": 12},
+         "cooksInto": [{"id": "recipe.1", "kind": "recipe"}]}
+POTATO = {"id": "forage.2", "kind": "forage", "name": "Potato", "slug": "potato", "sellPrice": {"game": 24, "value": 24}}
+MILK = {"id": "forage.3", "kind": "forage", "name": "Milk", "slug": "milk", "sellPrice": {"game": 2, "value": 2}}
+PORRIDGE = {"id": "recipe.1", "kind": "recipe", "slug": "sample-porridge", "name": "Sample Porridge"}
+# Listed first in the menu, but nothing in the sample bags feeds it.
+STEW = {"id": "recipe.9", "kind": "recipe", "slug": "sample-stew", "name": "Sample Stew"}
+CARD = {**PORRIDGE, "dish": {"slots": [
+    {"label": "Wheat", "qty": 2, "options": [{"fits": [{"id": "forage.1"}]}]},
+    {"label": "Milk", "qty": 1, "options": [{"fits": [{"id": "forage.3"}]}]}]}}
+ITEMS = {row["id"]: row for row in (WHEAT, POTATO, MILK, PORRIDGE, STEW)}
+
+
+class StartByTalking(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.requests = []
+        state = TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        client = httpx.AsyncClient
+
+        def respond(request):
+            path = request.url.path.removeprefix("/v1")
+            self.requests.append(path)
+            if path == "/search-index":
+                return httpx.Response(200, json=[{key: row[key] for key in ("id", "kind", "name", "slug")}
+                                                 for row in ITEMS.values()])
+            if path == "/datasets/cooking":
+                return httpx.Response(200, json={"sections": [{"id": "dishes", "rows": [
+                    {"chef": 1, "dish": [{"ref": dish["id"], "name": dish["name"]}]} for dish in (STEW, PORRIDGE)]}]})
+            if path == "/entities":
+                return httpx.Response(200, json=[ITEMS[key] for key in request.url.params["ids"].split(",") if key in ITEMS])
+            if path == "/recipe/sample-porridge":
+                return httpx.Response(200, json=CARD)
+            return httpx.Response(404)
+
+        for patcher in (patch.dict("os.environ", {"PETIT_STATE_DIR": state.name}),
+                        patch.object(catalogue, "_responses", catalogue.OrderedDict()),
+                        patch.object(catalogue, "_retry_at", {}), patch.object(catalogue, "_in_flight", {}),
+                        patch.object(catalogue.httpx, "AsyncClient", side_effect=lambda **kwargs: client(
+                            transport=httpx.MockTransport(respond), **kwargs))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    async def test_a_new_player_is_told_to_keep_talking_not_to_connect_first(self):
+        planets = await server.list_planets()
+        self.assertEqual(planets["status"], "no_planet_yet")
+        self.assertIn("nothing needs connecting first", planets["next"])
+        self.assertIn("beginner guide", planets["next"])
+        self.assertIn("Nothing needs connecting first", server.PLAYER_QUESTIONS)
+        self.assertIn("said_counts", server.PLAYER_QUESTIONS)
+
+    async def test_counts_said_in_chat_answer_a_cooking_question_without_a_planet_or_saving(self):
+        _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {"said_counts": [
+            {"name": "wheat", "quantity": 12}, {"name": "potatoes", "quantity": 5}, {"name": "milk", "quantity": 3}]})
+        self.assertEqual(menu["said_counts"]["counts"], {"forage.1": 12, "forage.2": 5, "forage.3": 3})
+        self.assertFalse(menu["said_counts"]["saved"])
+        self.assertNotIn("role", menu)
+        dish, = menu["dishes"]
+        self.assertEqual(dish["recipe_id"], "recipe.1")
+        self.assertEqual(dish["stock_status"], "covered_by_recorded_counts")
+        self.assertIn("at least one stack", menu["menu_scope"])
+        self.assertEqual(server.journal().planning_roles(), [])
+        self.assertEqual((await server.list_planets())["status"], "no_planet_yet")
+
+    async def test_unknown_said_names_are_returned_instead_of_guessed(self):
+        _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {"said_counts": [
+            {"name": "wheat", "quantity": 4}, {"name": "moon cheese", "quantity": 1}]})
+        self.assertEqual(menu["said_counts"]["counts"], {"forage.1": 4})
+        self.assertEqual([row["name"] for row in menu["said_counts"]["unresolved"]], ["moon cheese"])
+        self.assertIn("Ask which item", menu["said_counts"]["action"])
+
+    async def test_a_told_planet_is_listed_as_told_and_stays_one_planet_after_a_reading(self):
+        with self.assertRaises(ValidationError):
+            starting.ToldPlanet(uid="abc", game_server="europe")
+        with self.assertRaises(ValidationError):
+            starting.ToldPlanet(uid="1", game_server="os_euro")
+        saved = server.remember_my_planet(starting.ToldPlanet(uid="100000042", game_server="europe", name="Quiet Landing"))
+        self.assertEqual(saved["status"], "remembered")
+        role = {"uid": "100000042", "server": "os_euro"}
+        told, = (await server.list_planets())["roles"]
+        self.assertEqual(told, {**role, "name": "Quiet Landing", "source": starting.TOLD, "readings": "none yet"})
+        self.assertNotIn("last_seen", told)
+        self.assertEqual((await server.list_planets())["status"], "told_by_player")
+        self.assertEqual(server.journal().planning_roles(), [role])
+
+        server.record_ingredient_count(**role, item_id="forage.1", quantity=9)
+        server.journal().remember({"role": role, "source": "HoYoLAB Planet Card",
+                                   "observed_at": datetime.now(UTC).isoformat(), "facts": {"profile": {"level": 3}}})
+        joined, = (await server.list_planets())["roles"]
+        self.assertEqual(joined["told_name"], "Quiet Landing")
+        self.assertTrue(joined["told_by_player"])
+        self.assertIn("last_seen", joined)
+
+        renamed = server.remember_my_planet(starting.ToldPlanet(uid="100000042", game_server="europe", name="Loud Landing"))
+        self.assertEqual(renamed["status"], "updated")
+        self.assertEqual(server.forget_told_planet(**role)["removed"], True)
+        self.assertNotIn("told_name", (await server.list_planets())["roles"][0])
+        counted, = (await server.list_ingredient_counts(**role))["counts"]
+        self.assertEqual((counted["name"], counted["quantity"], counted["source"]), ("Wheat", 9, "player_report"))
+
+    async def test_saved_and_said_counts_combine_for_one_answer(self):
+        role = {"uid": "7", "server": "os_euro"}
+        server.record_ingredient_count(**role, item_id="forage.1", quantity=1)
+        server.record_ingredient_count(**role, item_id="forage.3", quantity=2)
+        _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "said_counts": [{"name": "Wheat", "quantity": 6}]})
+        self.assertEqual(menu["role"], role)
+        dish, = menu["dishes"]
+        self.assertEqual(dish["stock_status"], "covered_by_recorded_counts")
+        self.assertEqual(server.dated_ingredient_counts(**role, item_ids=["forage.1"])["counts"][0]["quantity"], 1)
+
+    async def test_selling_without_live_prices_ranks_by_normal_price_and_keeps_learned_dish_ingredients(self):
+        role = {"uid": "7", "server": "os_euro"}
+        server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6, "forage.3": 2})
+        await server.mcp.call_tool("record_recipe_book", {"entries": [
+            {**role, "recipe_id": "recipe.1", "name": "Sample Porridge", "mark": "learned",
+             "observed_at": datetime.now(UTC).isoformat()}]})
+        sale = await server.plan_recorded_harvest_sale(**role)
+        self.assertEqual(sale["status"], "needs_fresh_prices")
+        guide = sale["normal_prices"]
+        self.assertIn("may pay differently", guide["caveat"])
+        self.assertEqual([row["item_id"] for row in guide["stacks"]], ["forage.2", "forage.1", "forage.3"])
+        potato, wheat, milk = guide["stacks"]
+        self.assertEqual((potato["normal_unit_price"], potato["sell"], potato["normal_value_of_sell"]), (24, 6, 144))
+        self.assertEqual((wheat["keep"], wheat["sell"]), (2, 7))
+        self.assertEqual((milk["keep"], milk["sell"]), (1, 1))
+        self.assertIn("Sample Porridge (learned dish)", wheat["keep_for"])
+        self.assertEqual(guide["normal_total_if_sold"], 144 + 84 + 2)
+
+    async def test_a_named_harvest_gets_normal_prices_when_no_market_was_read(self):
+        from petit_mcp.harvest import HarvestStack
+        sale = await server.plan_harvest_sale([HarvestStack(crop="Potatoes", quantity=3), HarvestStack(crop="forage.1", quantity=2)])
+        self.assertIn(sale["status"], starting.NO_LIVE_PRICES)
+        self.assertEqual([(row["item_id"], row["normal_value_of_sell"]) for row in sale["normal_prices"]["stacks"]],
+                         [("forage.2", 72), ("forage.1", 24)])
+
+
+class PlanetRows(unittest.TestCase):
+    def test_merged_rows_never_give_a_told_planet_a_reading_date(self):
+        rows = starting.merge_planets([{"uid": "1", "server": "os_usa", "last_seen": "2026-12-01T00:00:00+00:00"}],
+                                      [{"uid": "1", "server": "os_usa", "name": None}, {"uid": "2", "server": "os_asia", "name": "Dew"}])
+        self.assertEqual(rows, [{"uid": "1", "server": "os_usa", "last_seen": "2026-12-01T00:00:00+00:00", "told_by_player": True},
+                                {"uid": "2", "server": "os_asia", "name": "Dew", "source": starting.TOLD, "readings": "none yet"}])
+
+    def test_connection_problems_stay_visible_beside_told_planets(self):
+        listing = starting.planet_list([], [{"uid": "2", "server": "os_asia", "name": None}], "rate_limited")
+        self.assertEqual((listing["status"], listing["connection_status"]), ("told_by_player", "rate_limited"))

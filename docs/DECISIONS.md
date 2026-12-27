@@ -68,6 +68,12 @@ The maintained genshin.py client already handles bound roles and Petit Planet Ch
 
 On 15 December 2026 Wolf chose to include both names in the journal, personal exports and on-device assistant. They help players recognize the right planet and follow a rename across devices. The UID and region still identify the timeline. Planet Journal removes those two profile fields when preparing readings for cloud chat. That choice keeps the convenience of asking for a name offline without adding it to data sent to a provider. The [saved data guide](planet-journal/saved-data.md) explains what remains visible.
 
+### Let a player start by talking
+
+On 27 December 2026 the Petit Planet Lead selected conversation-first help for the assistant servers. A new player who asked what to do first was told to set up a collector, and counts or sale questions stalled without a connected planet or live market. The selected outcome is that a player can begin with nothing but a conversation and find it still there next time, with a collector as an optional later step that adds live readings.
+
+The servers now answer from counts said in chat without saving them, rank sales by the catalogue's normal prices with a plain caveat when no market reading exists, and keep a planet the player names. A told planet is keyed by the UID and game server the player gives, so a later collector reading joins the same planet instead of creating a second one. It carries no reading date or profile. A name-only planet was not chosen because nothing could join it to a later reading. The [source coverage](source-coverage.md) table states the current limits, including the region mapping and personal backups.
+
 ### Give Planet Journal a face
 
 The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.

@@ -30,7 +30,7 @@ from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gath
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
-from . import before_reset, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, saved_tasks, transfer
+from . import before_reset, starting, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, saved_tasks, transfer
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -292,6 +292,9 @@ class CommunityJournal:
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_saved_task_boards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 payload text NOT NULL, PRIMARY KEY (issuer,player,uid,server))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_told_planets (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL, name text,
+                told_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server))""")
 
     @staticmethod
     async def _read_task_board(conn, key) -> saved_tasks.SavedBoard | None:
@@ -742,9 +745,10 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_saved_task_boards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_told_planets WHERE issuer=%s AND player=%s
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 13)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 14)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1067,6 +1071,27 @@ class CommunityJournal:
                 (self.settings.issuer, player))
             return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
 
+    async def told_planets(self, player: str) -> list:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT uid, server, name FROM petit_told_planets
+                WHERE issuer=%s AND player=%s ORDER BY uid, server""", (self.settings.issuer, player))
+            return await result.fetchall()
+
+    async def tell_planet(self, player: str, uid: str, server: str, name: str | None) -> dict:
+        """Remember a planet the player named. Telling it again corrects the name."""
+        async with self.connect() as conn:
+            result = await conn.execute("""INSERT INTO petit_told_planets VALUES (%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (issuer,player,uid,server) DO UPDATE SET name=excluded.name
+                RETURNING (xmax = 0) AS inserted""", (self.settings.issuer, player, uid, server, name, datetime.now(UTC)))
+            row = await result.fetchone()
+        return {"status": "remembered" if row["inserted"] else "updated"}
+
+    async def forget_told_planet(self, player: str, uid: str, server: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_told_planets WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""",
+                                        (self.settings.issuer, player, uid, server))
+        return {"uid": uid, "server": server, "removed": bool(result.rowcount)}
+
     async def tree_level(self, player: str, uid: str, server: str) -> dict:
         async with self.connect() as conn:
             result = await conn.execute("""SELECT observed_at, reported_source, facts->'profile'->'tree_level' AS level
@@ -1317,6 +1342,10 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             if rows := await task_boards.fetchall():
                 data["saved_task_boards"] = [json.loads(row["payload"]) for row in rows]
+            told = await conn.execute("""SELECT uid,server,name FROM petit_told_planets
+                WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
+            if rows := await told.fetchall():
+                data["told_planets"] = rows
             rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             data["neighbor_rosters"] = await rosters.fetchall()
@@ -1363,6 +1392,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_neighbor_reports WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_crop_field_reports WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_saved_task_boards WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_told_planets WHERE issuer=%s AND player=%s", owner)
             # Clearing the reviewed workspace must not revive a withheld page on a delayed save.
             await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                 SELECT issuer,player,scope,entry_id FROM petit_journal_pages
@@ -1873,24 +1903,38 @@ def application(settings: CommunitySettings, keys=None):
                                        category=category, meal_effect=meal_effect)
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-    async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+    async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
+                                      chef_level: recipes.ChefLevel | None = None,
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                       ingredient_id: recipes.IngredientId | None = None,
                                       category: recipes.DishCategory | None = None,
-                                      learned_only: bool = False, meal_effect: Name | None = None) -> dict[str, Any]:
+                                      learned_only: bool = False, meal_effect: Name | None = None,
+                                      said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
+        When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
+        a planet, and are not saved. Omit uid and server when no planet is known.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
         use plan_crafting_session to check them together against one bag."""
+        if (uid is None) != (server is None):
+            raise ValueError("Give both uid and server for a planet, or neither.")
+        if uid is None and said_counts is None:
+            raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
         player = player_subject()
-        states = await journal.recipe_planning_evidence(player, uid, server)
-        records = await journal.ingredient_counts(player, uid, server)
-        return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                       category=category, reports=await journal.gift_reports(player, uid, server),
-                                       learned_only=learned_only, meal_effect=meal_effect)
+        states = await journal.recipe_planning_evidence(player, uid, server) if uid else {}
+        records = await journal.ingredient_counts(player, uid, server) if uid else None
+        reports = await journal.gift_reports(player, uid, server) if uid else None
+
+        async def page(states, records, uid, server):
+            return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
+                                           ingredient_id, category=category, reports=reports,
+                                           learned_only=learned_only, meal_effect=meal_effect)
+        if said_counts is not None:
+            return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)
+        return await page(states, records, uid, server)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
@@ -1938,13 +1982,15 @@ def application(settings: CommunitySettings, keys=None):
             result["journal"] = await journal.record_bag_counts(player, uid, server, result["counts"], stamp, source)
         return result
 
-    @app.tool(annotations=READ_LOCAL)
-    async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None) -> dict[str, Any]:
-        """Read dated bag counts for your planet. Pass exact catalogue item IDs for a recipe or gift to check missing counts."""
+    @app.tool(annotations=READ_SOURCE)
+    async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None,
+                                     language: Language = "eng") -> dict[str, Any]:
+        """Read dated bag counts for your planet, with public item names. Pass exact catalogue item IDs for a recipe or
+        gift to check missing counts."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_reports(player, uid, server)
-        return bag_observation(uid, server, records, item_ids, reports=gifts)
+        return await bag_names.label_counts(bag_observation(uid, server, records, item_ids, reports=gifts), language)
 
     @app.tool(annotations=READ_SOURCE)
     async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
@@ -2347,11 +2393,22 @@ def application(settings: CommunitySettings, keys=None):
             raise PermissionError("The signed-in workspace changed.")
         return await journal.share_board(player, board)
 
-    @app.tool(annotations=READ_LOCAL)
-    async def plan_harvest_sale(label: ShopLabel, harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_harvest_sale(harvest: Harvest, label: ShopLabel | None = None, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                 target_dough: DoughTarget | None = None,
-                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
-        """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only."""
+                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
+                                language: Language = "eng") -> dict:
+        """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only.
+        Name each stack by in-game name or catalogue ID. Without a shared shop label or live prices, normal_prices ranks
+        the stacks by the catalogue's normal sell price. Say that today's shop or a buyer may pay differently."""
+        if label is None:
+            return {"status": "no_shared_shop", "normal_prices": await starting.harvest_guide(harvest, language)}
+        result = await shared_harvest_sale(label, harvest, limit, target_dough, home_only, skip_buyer_codes)
+        if result.get("status") in starting.NO_LIVE_PRICES | {"no_shared_board"}:
+            result["normal_prices"] = await starting.harvest_guide(harvest, language)
+        return result
+
+    async def shared_harvest_sale(label, harvest, limit, target_dough, home_only, skip_buyer_codes):
         if home_only:
             shop, listings, issue = await sale_readings(player_subject(), label, True)
             if issue:
@@ -2440,7 +2497,7 @@ def application(settings: CommunitySettings, keys=None):
         return result
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
+    async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel | None = None, keep: BagCounts | None = None,
                                          language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                          crafts_by_recipe: recipes.CraftingList | None = None,
                                          target_dough: DoughTarget | None = None,
@@ -2449,12 +2506,26 @@ def application(settings: CommunitySettings, keys=None):
         Use home_only or skip_buyer_codes for this sale only.
         Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed.
         keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
-        If the buyer comparison needs a refresh, use home_estimate for the current home bids only."""
+        If the buyer comparison needs a refresh, use home_estimate for the current home bids only.
+        Without a shared shop label or live prices, normal_prices ranks the surplus by the catalogue's normal sell price
+        and suggests what to keep for learned dishes and recipes linked to open goals. Say that today's shop or a buyer
+        may pay differently."""
         player = player_subject()
+        role = {"uid": uid, "server": server}
         records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
-        result = await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language,
-                                 limit, gift_times=await journal.gift_reports(player, uid, server), target_dough=target_dough,
-                                 travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
+        gift_times = await journal.gift_reports(player, uid, server)
+        travel = SaleTravel(home_only, frozenset(skip_buyer_codes or ()))
+        if label is None:
+            result = await planet_bag_sale(records, role, {}, {}, keep, crafts_by_recipe, language, limit,
+                                           gift_times=gift_times, target_dough=target_dough, travel=travel)
+        else:
+            result = await price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit,
+                                     gift_times=gift_times, target_dough=target_dough, travel=travel)
+        if result.get("status") in starting.NO_LIVE_PRICES:
+            reasons = await starting.keep_reasons(records, await journal.recipe_planning_evidence(player, uid, server),
+                                                  await journal.list(player), language)
+            result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"]),
+                                       **{key: value for key, value in reasons.items() if key != "keep"}}
         if future_counts:
             result["future_counts"] = future_counts
         return result
@@ -2588,8 +2659,26 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_planets() -> dict:
-        """List planets with readings you have shared in this workspace."""
-        return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
+        """List planets with readings you have shared in this workspace and planets you named, marked as told by the
+        player. With none yet, keep answering from the conversation."""
+        player = player_subject()
+        return {"source": "player-shared collector readings and planets the player named",
+                **starting.planet_list(await journal.planets(player), await journal.told_planets(player))}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def remember_my_planet(planet: starting.ToldPlanet) -> dict:
+        """Only when the player asks you to keep things: remember the planet they name in this workspace, with the UID
+        and game server shown in game and an optional planet name. It joins the planet list as told by the player,
+        without a reading date. Then save counts, levels or gifts for it with the usual record tools.
+        Telling it again corrects the name. A later shared reading for the same UID and server stays the same planet."""
+        role = {"uid": planet.uid, "server": planet.server}
+        saved = await journal.tell_planet(player_subject(write=True), **role, name=planet.name)
+        return {**saved, "planet": starting.told_row(**role, name=planet.name)}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_told_planet(uid: PlanetUid, server: Region) -> dict:
+        """Forget a planet the player named in this workspace, for example a mistyped UID. Saved counts and readings stay."""
+        return await journal.forget_told_planet(player_subject(write=True), uid, server)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus | None = None) -> dict:
@@ -2727,6 +2816,7 @@ def application(settings: CommunitySettings, keys=None):
                                     gift_clock: before_reset.ClockReport | None = None,
                                     use_saved_checklist: bool = True) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
+        Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
         The selected planet's saved board supplies tasks when checklist is omitted. Set use_saved_checklist=false to skip it.
@@ -2877,8 +2967,7 @@ def application(settings: CommunitySettings, keys=None):
         target = target_dough or seed_shopping.funding_gap(shopping)
         if harvest is not None:
             if shop_label is not None:
-                sale = await plan_harvest_sale(shop_label, harvest, 1, target_dough=target,
-                                               home_only=home_only, skip_buyer_codes=skip_buyer_codes)
+                sale = await shared_harvest_sale(shop_label, harvest, 1, target, home_only, skip_buyer_codes)
             suggestions = include_harvest(suggestions, sale)
         elif pricing_bag:
             if len(roles) != 1:

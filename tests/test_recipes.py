@@ -52,7 +52,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 _, discoveries = await server.mcp.call_tool("plan_dish_discoveries", role)
                 self.assertEqual(len(discoveries["dishes"]), 1)
                 self.assertNotEqual(discoveries["dishes"][0]["recipe_id"], learned_id)
-                scopes.append([request for request in requests if request[0] == "/v1/entities"])
+                scopes.append([request for request in requests if request[0] == "/v1/entities"
+                               and request[1]["ids"].startswith("recipe.")])
         expected = ("/v1/entities", {"ids": "recipe.1,recipe.2", "langs": "eng"})
         self.assertEqual(scopes, [[expected, expected], [expected, expected]])
 

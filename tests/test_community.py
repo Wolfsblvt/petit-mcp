@@ -702,6 +702,52 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer("export_workspace_data"))["counts"]["private_journal_pages"], 1)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_a_named_planet_stays_in_its_own_workspace_and_selling_works_without_a_shop(self):
+        await CommunityJournal(self.settings).prepare()
+        alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
+        role = {"uid": "100000042", "server": "os_euro"}
+        items = {"forage.1": {"id": "forage.1", "name": "Wheat", "sellPrice": {"value": 12}},
+                 "forage.2": {"id": "forage.2", "name": "Potato", "sellPrice": {"value": 24}}}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        def catalogue_fixture(path, **params):
+            if path == "/entities":
+                return {"status": "ok", "source": "fixture", "data": [items[key] for key in params["ids"].split(",") if key in items]}
+            return {"status": "not_found"}
+
+        async with self.running():
+            empty = await answer(alice, "list_planets")
+            self.assertEqual((empty["status"], empty["roles"]), ("no_planet_yet", []))
+            saved = await answer(alice, "remember_my_planet", {"planet": {"uid": role["uid"], "game_server": "europe",
+                                                                          "name": "Quiet Landing"}})
+            self.assertEqual(saved["status"], "remembered")
+            told, = (await answer(alice, "list_planets"))["roles"]
+            self.assertEqual(told, {**role, "name": "Quiet Landing", "source": "told by the player", "readings": "none yet"})
+            self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
+            self.assertFalse((await answer(bob, "forget_told_planet", role))["removed"])
+            self.assertEqual(len((await answer(alice, "list_planets"))["roles"]), 1)
+            await answer(alice, "record_bag_counts", {**role, "counts": {"forage.1": 3, "forage.2": 2}})
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue_fixture):
+                sale = await answer(alice, "plan_recorded_harvest_sale", role)
+                named = await answer(alice, "plan_harvest_sale", {"harvest": [{"crop": "forage.2", "quantity": 1}]})
+            self.assertEqual(sale["status"], "needs_fresh_prices")
+            self.assertEqual([row["item_id"] for row in sale["normal_prices"]["stacks"]], ["forage.2", "forage.1"])
+            self.assertIn("may pay differently", sale["normal_prices"]["caveat"])
+            self.assertEqual(named["normal_prices"]["stacks"][0]["normal_value_of_sell"], 24)
+            review = await answer(alice, "export_workspace_data")
+            self.assertEqual(review["counts"]["told_planets"], 1)
+            self.assertNotIn("told_planets", (await answer(bob, "export_workspace_data"))["counts"])
+            workspace = (await answer(alice, "get_workspace"))["workspace_id"]
+            cleared = await answer(alice, "clear_workspace_data", {"expected_workspace": workspace,
+                                                                   "reviewed_revision": review["revision"]})
+            self.assertEqual(cleared["status"], "cleared_reviewed_data")
+            self.assertEqual((await answer(alice, "list_planets"))["status"], "no_planet_yet")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_private_page_recovery_requires_distinct_owner_grant(self):
         from test_journal_pages import PNG
 
