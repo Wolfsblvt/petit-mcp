@@ -33,7 +33,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, known_planets, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -244,12 +244,15 @@ def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDat
 
 @mcp.tool(annotations=READ_SOURCE)
 async def list_planets() -> dict:
-    """Discover Petit Planet roles bound to this installation's HoYoLAB connection."""
-    client = account.connected_client()
+    """List every planet with a HoYoLAB connection, a reading or a saved record, such as a bag count or journal page.
+    source=player_records has no reading. Its saved records still answer questions about that planet."""
+    book, client = journal(), account.connected_client()
     if client:
-        return await account.roles(client)
-    roles = journal().saved_roles()
-    return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
+        found = await account.roles(client)
+        return {**found, "roles": known_planets(found["roles"], book.planning_roles())}
+    observed = book.saved_roles()
+    roles = known_planets(observed, book.planning_roles())
+    return {"status": "observed_roles" if observed else "player_records" if roles else "not_connected", "roles": roles}
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})

@@ -44,7 +44,7 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, known_planets, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
@@ -742,9 +742,11 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_saved_task_boards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
+                UNION ALL SELECT split_part(scope,'/',2),split_part(scope,'/',1),NULL FROM petit_journal_pages
+                WHERE issuer=%s AND player=%s AND recall AND scope LIKE '%%/%%'
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 13)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 14)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -2593,8 +2595,11 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_planets() -> dict:
-        """List planets with readings you have shared in this workspace."""
-        return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
+        """List every planet with a shared reading or a saved record, such as a bag count, recipe, gift or journal page.
+        source=player_records has no collector reading. Its saved records still answer questions about that planet."""
+        player = player_subject()
+        return {"source": "player-shared readings and saved player records",
+                "roles": known_planets(await journal.planets(player), await journal.planning_roles(player))}
 
     @app.tool(annotations=READ_LOCAL)
     async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus | None = None) -> dict:

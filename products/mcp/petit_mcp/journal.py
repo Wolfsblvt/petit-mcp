@@ -748,6 +748,9 @@ class Journal:
                 UNION SELECT uid,server FROM crop_field_reports
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
+                UNION SELECT substr(scope,instr(scope,'/')+1),substr(scope,1,instr(scope,'/')-1) FROM (
+                    SELECT scope FROM saved_task_boards UNION SELECT scope FROM journal_pages WHERE recall=1)
+                    WHERE instr(scope,'/')>0
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups
                 ORDER BY uid,server""")]
 

@@ -1045,6 +1045,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(reader, "list_recipe_book", {**role, "mark": "learned"}))["entries"], [])
                 self.assertEqual((await answer(bob, "list_recipe_book", role))["entries"][0]["mark"], "learned")
                 self.assertEqual((await answer(player, "list_recipe_book", {**role, "server": "other"}))["entries"], [])
+                known = {**role, "last_seen": None, "source": "player_records"}
+                self.assertEqual((await answer(reader, "list_planets"))["roles"], [known])
                 self.assertTrue((await self.call(reader, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"}))["isError"])
                 self.assertEqual((await answer(player, "clear_workspace_data", {"expected_workspace": before["workspace_id"],
                     "reviewed_revision": before["revision"]}))["status"], "workspace_changed")
