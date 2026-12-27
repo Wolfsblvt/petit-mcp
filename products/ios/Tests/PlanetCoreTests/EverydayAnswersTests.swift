@@ -27,7 +27,10 @@ final class EverydayAnswersTests: XCTestCase {
         var plan = try await journal.read(scope)
         XCTAssertEqual(plan.visits.map(\.note), ["Asked about the blue kettle."])
 
-        _ = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Vale","visited":true}"#)
+        let vale = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Vale","visited":true}"#)
+        XCTAssertEqual(vale, "Visit recorded for Vale today.")
+        plan = try await journal.read(scope)
+        XCTAssertEqual(Set(plan.visits.map(\.name)), ["Heyu", "Vale"], vale)
         let listed = try await tools.perform("list_neighbor_visits", argumentsJSON: "{}")
         XCTAssertTrue(listed.hasPrefix("Your visit journal · player reports on this device"), listed)
         XCTAssertTrue(listed.contains("Heyu · ") && listed.contains(" · Your note: Asked about the blue kettle."), listed)
