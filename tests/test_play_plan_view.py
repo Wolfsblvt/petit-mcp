@@ -8,12 +8,14 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from petit_mcp import daily_tasks, farming, gathering, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall, visits
 from petit_mcp.harvest import HarvestStack
+from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
 from petit_mcp.server import (find_goals_by_ingredient, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
@@ -3034,7 +3036,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await page.wait_for_function("requests.length === 1")
                     call = await page.evaluate("requests[0]")
                     assert call["params"] == {"name": "plan_snowfall_keepsake", "arguments": {
-                        **keepsake, "neighbor": "neighbor.7", "available_archiboos": 3, "has_travel_pass": True}}
+                        **keepsake, "neighbor": "neighbor.7", "available_archiboos": 3, "has_travel_pass": True}}, call["params"]
                     await deliver(id=call["id"], result={"structuredContent": {"status": "rate_limited"}})
                     await frame.get_by_text("Couldn’t open that Keepsake budget.", exact=False).wait_for()
                     assert await frame.get_by_label("Archiboos on hand").input_value() == "3"
@@ -3103,6 +3105,65 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**partial, "pass_period": "ended"}})
                     await frame.get_by_text("Redemption closed", exact=False).wait_for()
                     assert not await frame.locator("#task-search").is_visible()
+
+                    # Preserve the linked report when rerunning it, then detach when testing a new balance.
+                    snow_planet = {"uid": "42", "server": "garden"}
+                    snow_id = uuid4()
+                    snow_report = {"type": "snowfall", "neighbor": "Heyu", "source": "screenshot",
+                                   "observed_at": dated_report.observed_at.isoformat(), "completed_stage": 0,
+                                   "remaining_for_next_stage": 5, "available_archiboos": 2, "has_travel_pass": False}
+                    stored = await client.call_tool("record_neighbor_report", {
+                        **snow_planet, "report_id": str(snow_id), "report": snow_report})
+                    assert not stored.isError, stored.content
+                    snow_args = {"planet": snow_planet, "saved_report_id": str(snow_id), "reward": "Snow pear"}
+                    heyu = {**stage, "neighbor": [{"name": {"eng": "Heyu"}, "ref": "neighbor.8"}],
+                            "track": {"eng": "Free"}, "cost": 6, "reward": [{"name": {"eng": "Snow pear"}}]}
+                    heyu_table = {"sections": [{"id": "neighbor-keepsakes", "rows": [heyu]}]}
+                    with patch.dict("os.environ", {"PETIT_STATE_DIR": state}), patch(
+                            "petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": heyu_table}), patch(
+                            "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+                        clock.now.return_value = simulation_time
+                        saved_snow = await plan_snowfall_keepsake(reward="Snow pear", saved_report_id=snow_id, planet=PlanetRole(**snow_planet))
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": snow_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": saved_snow})
+                    await frame.get_by_text("Saved screenshot report", exact=False).wait_for()
+                    await frame.get_by_text("Update your estimate").click()
+                    await recalculate.click()
+                    await page.wait_for_function("requests.length === 1")
+                    saved_call = await page.evaluate("requests.shift()")
+                    assert saved_call["params"] == {"name": "plan_snowfall_keepsake",
+                        "arguments": {**snow_args, "neighbor": "Heyu"}}, saved_call["params"]
+                    await deliver(id=saved_call["id"], result={"structuredContent": saved_snow})
+                    await page.wait_for_function("requests[0]?.method === 'ui/update-model-context'")
+                    await page.evaluate("requests.length = 0")
+                    await frame.get_by_label("Archiboos on hand").fill("3")
+                    await recalculate.click()
+                    await page.wait_for_function("requests.length === 1")
+                    override = await page.evaluate("requests.shift()")
+                    edited_args = {**snow_args, "saved_report_id": None, "neighbor": "neighbor.8", "available_archiboos": 3,
+                                   "completed_stage": 0, "remaining_for_next_stage": 5, "has_travel_pass": False}
+                    assert override["params"] == {"name": "plan_snowfall_keepsake", "arguments": edited_args}, override["params"]
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": heyu_table}), patch(
+                            "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+                        clock.now.return_value = simulation_time
+                        edited = await plan_snowfall_keepsake(**{**edited_args, "planet": PlanetRole(**snow_planet)})
+                    await deliver(id=override["id"], result={"structuredContent": edited})
+                    await frame.get_by_text("2 more Archiboos to earn.", exact=True).wait_for()
+                    await frame.locator("#saved-progress").wait_for(state="hidden")
+                    reopened = await client.call_tool("list_neighbor_reports", {**snow_planet, "report_id": str(snow_id)})
+                    assert not reopened.isError, reopened.content
+                    assert json.loads(reopened.content[0].text)["reports"] == [saved_snow["saved_report"]]
+
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": snow_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **neighbors, "saved_report": saved_snow["saved_report"]}})
+                    await frame.get_by_role("button", name="Gale").click()
+                    await page.wait_for_function("requests.some(request => request.method === 'tools/call')")
+                    picked = await page.evaluate("requests.find(request => request.method === 'tools/call')")
+                    assert picked["params"]["arguments"] == {**snow_args, "neighbor": "neighbor.7", "saved_report_id": None,
+                        "completed_stage": None, "remaining_for_next_stage": None}, picked["params"]
 
                     save_visits(state)
                     catches = {f"fish.{i:02}": f"River fish {i:02}" for i in range(27)}

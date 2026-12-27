@@ -69,6 +69,11 @@
     function rewardKey(match) {
       return JSON.stringify([match.neighbor.ref, match.stage, match.track, rewardTitle(match)]);
     }
+    function manualProgress(neighbor, fields) {
+      const args = {neighbor, ...fields};
+      if (toolArguments?.saved_report_id) args.saved_report_id = null;
+      return args;
+    }
     let updateEstimate;
     function editProgress(match, report, savedReport) {
       const progress = byId("progress");
@@ -100,7 +105,7 @@
         fields.has_travel_pass = pass ? pass === "yes" : null;
         const stillSaved = savedReport && Object.entries(fields).every(([key, value]) => value === (report[key] ?? null));
         const args = stillSaved ? {neighbor: savedReport.report.neighbor}
-          : {neighbor: match.neighbor.ref, saved_report_id: null, ...fields};
+          : manualProgress(match.neighbor.ref, fields);
         if (checklist) args.checklist = checklist;
         choose(match.neighbor.name, args);
       };
@@ -154,7 +159,7 @@
           for (const id of ["season", "estimate", "footprints"]) byId(id).replaceChildren();
           showChoices("neighbor", plan.neighbors.map(item => item.name), null, 1, name => {
             const neighbor = plan.neighbors.find(item => item.name === name);
-            choose(name, {neighbor: neighbor.ref, completed_stage: null, remaining_for_next_stage: null});
+            choose(name, manualProgress(neighbor.ref, {completed_stage: null, remaining_for_next_stage: null}));
           });
           activeReward = null;
           byId("status").hidden = true;
