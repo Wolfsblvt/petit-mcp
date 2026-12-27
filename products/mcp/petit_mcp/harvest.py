@@ -188,6 +188,8 @@ def recipe_check(crafting: dict) -> tuple[str, str]:
     if slug := crafting.get("failed_recipe"):
         return (f"Check the recipe for {slug} before selling.",
                 "The catalogue could not supply this recipe. Its ingredients have not been set aside.")
+    if checks := crafting["stock_comparison"].get("recount_before_cooking"):
+        return checks[0]["action"], "A reported gift may have used ingredients reserved for these recipes."
     for recipe in crafting["recipes"]:
         title = recipe.get("name") or recipe["slug"]
         if not recipe["requirements"]:
@@ -460,22 +462,33 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
                           gift_times: visits.GiftTimes, gift_plan: dict | None = None, target_dough: int | None = None,
-                          travel: SaleTravel = SaleTravel()) -> dict:
+                          travel: SaleTravel = SaleTravel(), stock_as_of: datetime | None = None,
+                          gift_reserves: dict[str, int] | None = None) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
     dishes = []
     packing = (gift_plan or {}).get("packing_list", [])
-    gifts = {gift["id"]: gift["pack_quantity"] for gift in packing}
+    gifts = gift_reserves or {gift["id"]: gift["pack_quantity"] for gift in packing}
     if gifts:
-        context["round_reserve" if "gift_stops" in gift_plan else "birthday_reserve"] = packing
+        if gift_reserves:
+            context["gift_reserve"] = gift_reserves
+        else:
+            context["round_reserve" if "gift_stops" in gift_plan else "birthday_reserve"] = packing
         for item, amount in gifts.items():
             reserves[item] = max(reserves.get(item, 0), amount)
+    if stock_as_of is not None:
+        future = [row for row in records if datetime.fromisoformat(row["observed_at"]) > stock_as_of]
+        if future:
+            context["future_counts"] = future
+            future_ids = {row["item_id"] for row in future}
+            records = [row for row in records if row["item_id"] not in future_ids]
+    reports = visits.GiftReports.for_times(gift_times)
     if crafts_by_recipe:
         crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,
-                                               set_aside=gifts, reports=visits.GiftReports.for_times(gift_times))
+                                               set_aside=gifts, reports=reports)
         stock = crafting.get("stock_comparison", {})
-        if stock.get("status") != "covered_by_recorded_counts":
+        if stock.get("status") != "covered_by_recorded_counts" or (stock_as_of is not None and stock.get("recount_before_cooking")):
             return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
                     "source": "player-recorded bag and Miracle Parade recipes"}
         dishes = crafting["recipes"]
@@ -488,14 +501,16 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
     if reserves:
         context["keep_breakdown"] = keep_breakdown(records, reserves, keep or {}, dishes, gifts, gift_plan or {})
-    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel)
+    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel,
+                                 confirmed_reports=reports if stock_as_of is not None else None)
     if result.get("sale") and (check := gift_recount(result["stacks"], gift_times)):
         context["recount_before_sale"] = check
     return {**result, **context}
 
 
 async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int, *,
-                        target_dough: int | None = None, travel: SaleTravel = SaleTravel()) -> dict:
+                        target_dough: int | None = None, travel: SaleTravel = SaleTravel(),
+                        confirmed_reports: visits.GiftReports | None = None) -> dict:
     """Match recorded quantities to the exact published harvest grade before pricing the surplus."""
     candidates = []
     for record in records:
@@ -537,6 +552,9 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
             continue
         row.update(name=variants[0]["name"], grade=variants[0]["grade"])
         if quantity == 0:
+            continue
+        if confirmed_reports is not None and (gift := confirmed_reports.after_count(identity, row["name"], row["observed_at"])):
+            row.update(status="recount_needed", gift_after_count=gift)
             continue
         quote = crop_quotes(shop, board, item_id, travel)
         home = quote.get("home_unit_bid")

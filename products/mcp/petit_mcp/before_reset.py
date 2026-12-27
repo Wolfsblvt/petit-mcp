@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StrictBool, field_validator
 
 from . import catalogue, daily_tasks, snowfall
-from .harvest import HarvestStack, harvest_sale, harvest_suggestion
+from .harvest import HarvestStack, harvest_sale, harvest_suggestion, include_recorded_harvest
 from .ingredients import BagSource, ItemCount
 from .market import SaleTravel, period, unix_seconds
 
@@ -163,44 +163,79 @@ def snow_opportunity(report: SnowReport, clock: VisitClock) -> tuple[dict, str |
     )
 
 
+def without_snowfall_rewards(task: dict) -> dict:
+    """Keep the matched task and omit rewards from the inactive season."""
+    return {key: value for key, value in task.items() if key not in {"snowfall_archiboos", "listed_rewards"}}
+
+
 async def footprints_opportunity(checklist: daily_tasks.Checklist, clock: VisitClock, language: str) -> dict:
-    """Count potential seasonal Archiboos only from checked, open Footprints."""
-    if not snowfall.START <= clock.now < snowfall.END:
-        return {"status": "season_inactive", "official_notice": snowfall.NOTICE}
+    """Keep the open daily tasks useful and count Archiboos only during Snowfall."""
+    boards = {"footprints", "footprints-starter"}
+    season_active = snowfall.START <= clock.now < snowfall.END
     report = await daily_tasks.plan(checklist, language, now=clock.now, game_day_start=clock.day_start)
-    activities = [{"action": group["action"], "tasks": tasks}
-                  for group in report.get("activities", [])
-                  if (tasks := [task for task in group["tasks"] if task.get("snowfall_archiboos")])]
+    activities = []
+    for group in report.get("activities", []):
+        tasks = [task for task in group["tasks"] if task["board"] in boards]
+        if not season_active:
+            tasks = [without_snowfall_rewards(task) for task in tasks]
+        if tasks:
+            activities.append({"action": tasks[0]["action"], "tasks": tasks})
     # A dated checklist needs a game-day boundary to establish it still belongs to this reset.
     clock_needed = clock.day_start is None and (
         checklist.source == "screenshot" or checklist.observed_at is not None
-        or any(task.confirmed_at is not None for task in checklist.tasks)
+        or any(task.confirmed_at is not None for task in checklist.tasks if task.board in boards)
     )
-    return {"status": "check_game_day" if clock_needed else report["status"],
-            "official_notice": snowfall.NOTICE, "checklist_observation": report["checklist_observation"],
-            "activities": [] if clock_needed else activities,
-            "potential_archiboos": (sum(task["snowfall_archiboos"] for group in activities for task in group["tasks"])
-                                    if not clock_needed and report["status"] == "ok" else None),
-            "unresolved": report.get("unresolved", [])}
+    unresolved = [row for row in report.get("unresolved", []) if row["board"] in boards]
+    answer = {"status": "check_game_day" if clock_needed else report["status"],
+              "checklist_observation": report["checklist_observation"],
+              "activities": [] if clock_needed else activities, "unresolved": unresolved}
+    if season_active:
+        answer.update(official_notice=snowfall.NOTICE,
+                      potential_archiboos=(sum(task.get("snowfall_archiboos", 0) for group in activities for task in group["tasks"])
+                                          if not clock_needed and report["status"] == "ok" else None))
+    else:
+        answer["unresolved"] = [{**row, "choices": [without_snowfall_rewards(choice) for choice in row["choices"]]}
+                                for row in unresolved]
+    return answer
+
+
+def market_travel(shop: dict, board: dict, *, home_only: bool) -> tuple[SaleTravel, str | None]:
+    """Choose whether a saved crop board has enough current evidence to support away bids."""
+    paired = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
+    expires = period(board, "entries").get("period_expired")
+    travel = SaleTravel(home_only=home_only or not paired or expires is not False)
+    limitation = None
+    if travel.home_only and not home_only:
+        limitation = "board_expired" if expires else "board_expiry_unknown" if paired else "paired_board_needed"
+    return travel, limitation
 
 
 def market_comparison(harvest: list[HarvestStack], shop: dict, board: dict, *, home_only: bool) -> dict:
     """Use the existing harvest comparison. Away bids need an explicit, still-current board expiry."""
-    paired = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
-    expires = period(board, "entries").get("period_expired")
-    travel = SaleTravel(home_only=home_only or not paired or expires is not False)
+    travel, limitation = market_travel(shop, board, home_only=home_only)
     comparison = harvest_sale(shop, board, harvest, 1, travel=travel)
-    if travel.home_only and not home_only:
-        comparison["buyer_comparison_status"] = ("board_expired" if expires else
-                                                 "board_expiry_unknown" if paired else "paired_board_needed")
-    return comparison
+    return {**comparison, "buyer_comparison_status": limitation} if limitation else comparison
+
+
+def recorded_market(bag: dict, limitation: str | None) -> dict:
+    """Keep bag checks visible when the deadline order has no usable sale quote."""
+    quote = bag.get("home_estimate") or bag.get("sale")
+    if quote:
+        return {**quote, "buyer_comparison_status": limitation} if limitation else quote
+    advice, = include_recorded_harvest([], bag)
+    future_harvest = any(row["quantity"] > 0 and row["item_id"].startswith(("crop.", "forage."))
+                         for row in bag.get("future_counts", []))
+    recount = any(row["status"] == "recount_needed" for row in bag.get("stacks", []))
+    if bag["status"] != "check_recipe_before_sale" and (future_harvest or recount):
+        return {"status": "needs_bag_recount", "action": "Recheck the current crop counts before choosing a sale."}
+    return {"status": bag["status"], "action": advice["action"]}
 
 
 def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, datetime | None]:
     """Name usable proceeds only while the matching quote has a current deadline."""
     if comparison["status"] != "compared":
         warnings = comparison.get("refresh_warnings", {}).get("market", {})
-        step = warnings.get("action") or harvest_suggestion(comparison)["action"]
+        step = comparison.get("action") or warnings.get("action") or harvest_suggestion(comparison)["action"]
         return comparison, step, None
     unix_deadline = unix_seconds(comparison.get("period_ends_unix"))
     try:
@@ -243,13 +278,17 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
         if step:
             actions.append(("snowmen", step, clock.reset))
     if footprints is not None:
-        answer["snowfall_footprints"] = footprints
-        if footprints["status"] != "season_inactive":
-            end = min(clock.reset or snowfall.END, snowfall.END)
-            if footprints.get("activities"):
-                actions.append(("footprints", f"Do this open Footprint first: {footprints['activities'][0]['action']}", end))
-            elif footprints["status"] != "ok" or footprints["unresolved"]:
-                actions.append(("footprints", "Recheck the open seasonal Footprints and their rewards in game.", end))
+        seasonal = "potential_archiboos" in footprints
+        answer["snowfall_footprints"] = footprints if seasonal else {"status": "season_inactive", "official_notice": snowfall.NOTICE}
+        if not seasonal:
+            answer["daily_footprints"] = footprints
+        season_end = min(clock.reset or snowfall.END, snowfall.END) if seasonal else clock.reset
+        if footprints["activities"]:
+            activity = footprints["activities"][0]
+            end = season_end if any(task.get("snowfall_archiboos") for task in activity["tasks"]) else clock.reset
+            actions.append(("footprints", f"Do this open Footprint first: {activity['action']}", end))
+        elif footprints["status"] != "ok" or footprints["unresolved"]:
+            actions.append(("footprints", "Recheck the open Footprints and their rewards in game.", season_end))
     if comparison is not None:
         answer["harvest_bid"], step, expires = trade_opportunity(comparison, clock)
         actions.append(("market", step, expires))

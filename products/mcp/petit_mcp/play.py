@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
+from . import before_reset, catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
 from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
@@ -23,7 +23,7 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
+                     list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_before_reset, plan_crafting_session, plan_creature_outing,
                      plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
@@ -697,6 +697,63 @@ def show_bag(role: dict) -> None:
         print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
     if not rows:
         print("No bag counts recorded for this planet.")
+
+
+def reset_plan_lines(result: dict) -> list[str]:
+    """Render the ordered, dated choices for the terminal using the same plan the assistant receives."""
+    reset = result["reset"]["next_local"] or "time unknown"
+    lines = [f"Before reset | {result['as_of_local']}", f"Game reset | {reset}"]
+    if update := result.get("next_listed_price_update_local"):
+        lines.append(f"Listed Greenmarket update | {update}")
+    if quote := result.get("harvest_bid", {}).get("quote_expires_local"):
+        lines.append(f"Saved bid expires | {quote}")
+    if rotation := result["featured_crop_rotation"].get("current_rotation"):
+        featured = ", ".join(plain(crop) for crop in rotation["featured_crops"])
+        lines.append(f"Featured crops | {featured}")
+    if saved_board := result.get("saved_board"):
+        lines.append(f"Saved Footprints board | saved {saved_board['saved_at']}")
+    if recorded := result.get("recorded_harvest"):
+        role = recorded["role"]
+        lines.append(f"Recorded bag | {role['uid']} · {role['server']}")
+        for item, reservation in recorded.get("keep_breakdown", {}).items():
+            lines.append(f"Keep {reservation['keep_quantity']} × {plain(item)} | {plain(reservation['summary'])}")
+        for row in recorded.get("stacks", []):
+            if row["status"] == "priced":
+                lines.append(f"Available {row['available_to_sell']} × {plain(row['name'] or row['item_id'])}"
+                             f" | counted {row['observed_at']}")
+        uncertain = recorded.get("future_counts", []) + [
+            row for row in recorded.get("stacks", []) if row["status"] == "recount_needed"]
+        for row in uncertain:
+            lines.append(f"Recount {plain(row.get('name') or row['item_id'])} | last count {row['observed_at']}")
+    lines.append("")
+    for action in result["actions"]:
+        prefix = action["deadline_local"] or "Check"
+        lines.append(f"{prefix} | {plain(action['action'])}")
+    return lines
+
+
+def run_before_reset(args, parser) -> None:
+    """Plan a before-reset visit from an exact planet and explicitly reported clock or snow."""
+    try:
+        role = selected_role(args, parser)
+        clock = before_reset.ClockReport(game_server=args.game_server, next_reset_at=args.next_reset_at,
+                                         local_timezone=args.local_timezone, game_date=args.game_date)
+        facts = {"snow_on_ground": args.snow_on_ground, "building_unlocked": args.snow_unlocked,
+                 "built_this_game_day": args.snow_built, "free_placements": args.free_placements,
+                 "snowmen_placed": args.snowmen_placed}
+        snow = before_reset.SnowReport(**facts) if any(value is not None for value in facts.values()) else None
+        reservations = {}
+        for key, pairs in (("keep", args.reset_keep), ("gift_reserves", args.reset_gifts)):
+            if pairs:
+                counts = {item: int(quantity) for item, quantity in pairs}
+                if len(counts) != len(pairs):
+                    parser.error(f"Supply one quantity per item for {key.replace('_', ' ')}.")
+                reservations[key] = TypeAdapter(BagCounts).validate_python(counts)
+        result = asyncio.run(validate_call(plan_before_reset)(clock=clock, minutes=args.minutes, snow=snow,
+            planet=role, home_only=args.home_only, **reservations))
+    except ValueError as error:
+        parser.error(str(error))
+    print("\n".join(reset_plan_lines(result)))
 
 
 def show_crop_field(role: dict, report_id: str | None, language: str) -> None:
@@ -3222,6 +3279,21 @@ def main(argv=None):
     fields = commands.add_parser("fields", help="List or reopen confirmed Crown beds")
     fields.add_argument("report_id", nargs="?", help="Exact field report UUID")
     fields.add_argument("--language", default="eng", help="Language for the crop-care reference")
+    reset = commands.add_parser("before-reset", help="Order this planet’s saved work and market choices by deadline")
+    reset.add_argument("--game-server", choices=get_args(before_reset.GameServer))
+    reset.add_argument("--next-reset-at", type=datetime.fromisoformat, help="Reported reset time with UTC offset")
+    reset.add_argument("--local-timezone", default="UTC", help="IANA zone for displaying deadlines")
+    reset.add_argument("--game-date", type=date.fromisoformat, help="Date shown in game when the server is unknown")
+    reset.add_argument("--snow-on-ground", action=argparse.BooleanOptionalAction, default=None)
+    reset.add_argument("--snow-unlocked", action=argparse.BooleanOptionalAction, default=None)
+    reset.add_argument("--snow-built", type=int, help="Snowmen built this game day")
+    placement = reset.add_mutually_exclusive_group()
+    placement.add_argument("--free-placements", type=int)
+    placement.add_argument("--snowmen-placed", type=int)
+    reset.add_argument("--keep", dest="reset_keep", nargs=2, action="append", metavar=("ITEM_ID", "QUANTITY"),
+                       help="Keep a minimum total from this bag")
+    reset.add_argument("--gift-reserve", dest="reset_gifts", nargs=2, action="append", metavar=("ITEM_ID", "QUANTITY"),
+                       help="Reserve a confirmed gift in addition to recipe ingredients")
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
     listing = actions.add_parser("list", help="Show saved goals, including finished ones")
@@ -3306,6 +3378,11 @@ def main(argv=None):
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.choose_planet and not args.sample:
         choose_planet_for_session(args)
+    if args.command == "before-reset":
+        if any(value is not None for value in (args.reward, args.sell, args.birthdays_on, args.visits_since)):
+            reset.error("Use this command with the selected planet and the before-reset options.")
+        run_before_reset(args, reset)
+        return
     if args.command in {"bag", "visit", "recipe", "changes", "dates", "fields"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")

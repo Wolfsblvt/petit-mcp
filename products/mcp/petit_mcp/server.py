@@ -60,7 +60,8 @@ instructions = (
     "Check the in-game Memo and item compatibility; don't infer that outfit suggestions or dyeing count as daily gifts. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
-    "For what to do before reset, use plan_before_reset. Confirm the game server and local time zone, or pass the reported reset time. "
+    "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag. "
+    "Confirm the game server and local time zone, or pass the reported reset time. Include any confirmed gift reserves. "
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
@@ -1703,20 +1704,64 @@ def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_before_reset(clock: before_reset.ClockReport, minutes: Minutes | None = None,
+async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                             snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                             harvest: Harvest | None = None, home_only: bool = False,
-                            language: Language = "eng") -> dict[str, Any]:
+                            language: Language = "eng", *, planet: PlanetRole | None = None, use_saved_plan: bool = True,
+                            keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
     """Choose what to do before the next game-day reset. Give the game server or a reported reset time with offset.
-    Use an IANA local time zone for deadlines (default UTC). Supply only known snowman counts, checked Footprints
-    and quantities actually available to sell. Prices come from the saved Starmigo display when a harvest is supplied."""
-    comparison = None
+    An exact planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
+    Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact item ID. Use keep to set
+    total minimums. Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
+    clock = clock or before_reset.ClockReport()
+    book = journal() if planet is not None and use_saved_plan else None
+    if (keep or gift_reserves) and (book is None or harvest is not None):
+        raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
+    comparison, bag, saved_board = None, None, None
+    if checklist is None and book is not None:
+        saved_board = saved_tasks.read(book, planet)
+        if saved_board is not None:
+            checklist = saved_board.for_plan()
     if harvest is not None:
         shop = get_market_observation("shop")
         board = {} if home_only else get_market_observation("crop_list")
         comparison = with_market_warning(before_reset.market_comparison(harvest, shop, board, home_only=home_only),
                                          shop, board)
-    return await before_reset.plan(clock, minutes, snow, checklist, comparison, language)
+    if book is not None:
+        now = datetime.now(UTC)
+        if minutes is None:
+            minutes = book.play_preferences().get("default_minutes")
+        if harvest is None:
+            bag, comparison = await _before_reset_bag(book, planet, keep, gift_reserves, home_only, language, now)
+    else:
+        now = None
+    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now)
+    if saved_board is not None:
+        result["saved_board"] = {"planet": planet.model_dump(), "saved_at": saved_board.saved_at.isoformat(),
+                                 "revision": str(saved_board.revision)}
+    if bag is not None:
+        result["recorded_harvest"] = bag
+    return result
+
+
+async def _before_reset_bag(book: Journal, planet: PlanetRole, keep: BagCounts | None,
+                            gift_reserves: BagCounts | None, home_only: bool, language: str, now: datetime) -> tuple[dict, dict]:
+    role = planet.model_dump()
+    records = book.ingredient_counts(**role)
+    goals = goals_for_planet(book.list_goals(), planet.uid, planet.server, [role])
+    linked = {goal["id"]: goal["crafts"] for goal in goals if goal.get("crafts")}
+    try:
+        batches, choices = visit_crafts(goals, [], None, linked, list(linked))
+    except ConflictingHarvest as conflict:
+        check = {"status": "review_recipe_reserves", "action": str(conflict)}
+        return {**check, "role": role}, check
+    shop = get_market_observation("shop")
+    board = {} if home_only else get_market_observation("crop_list")
+    travel, limitation = before_reset.market_travel(shop, board, home_only=home_only)
+    bag = await planet_bag_sale(records, role, shop, board, keep, batches, language, 1, travel=travel,
+                               gift_times=book.gift_reports(**role), stock_as_of=now, gift_reserves=gift_reserves)
+    include_visit_crafts(bag, choices, None)
+    return bag, with_market_warning(before_reset.recorded_market(bag, limitation), shop, board)
 
 
 @mcp.tool(annotations=READ_SOURCE)

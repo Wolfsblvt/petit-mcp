@@ -2,10 +2,12 @@
 
 import unittest
 from datetime import UTC, datetime, timedelta
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from petit_mcp import before_reset, daily_tasks, server
+from petit_mcp import before_reset, daily_tasks, saved_tasks, server
 from petit_mcp.harvest import HarvestStack
+from petit_mcp.planning import PlayPreferences
 
 
 NOW = datetime(2026, 12, 27, 4, 50, tzinfo=UTC)
@@ -27,6 +29,78 @@ def public_reference(path, **_):
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_plan_uses_selected_planet_and_prices_only_counted_surplus(self):
+        role = {"uid": "42", "server": "garden"}
+        other = {**role, "uid": "43"}
+        counted = NOW - timedelta(minutes=5)
+        crops = [(8, "Potato"), (9, "Rice"), (10, "Wheat"), (11, "Corn")]
+        shop = {"visit": "fixture", "observed_at": counted.isoformat(), "crop_period_expired": False,
+                "facts": {"crops": [{"id": item, "name": name, "unit_price": 5} for item, name in crops],
+                          "crop_refresh_end_unix": int((NOW + timedelta(minutes=8)).timestamp())}}
+        grades = {"sections": [{"rows": [{"item": [{"ref": f"crop.{item}", "name": {"eng": name}}]}
+                                       for item, name in crops]}]}
+        recipe = {"status": "ok", "requirements": [{"label": "Potato", "quantity": 2,
+                                                    "alternatives": [{"id": "crop.8"}]}]}
+
+        def public_data(path, **params):
+            if path == "/datasets/crop-grades":
+                return {"status": "ok", "data": grades}
+            return public_reference(path, **params)
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                patch("petit_mcp.recipes.plan", return_value=recipe), \
+                patch("petit_mcp.server.datetime", wraps=datetime) as planner_clock, \
+                patch("petit_mcp.market.datetime", wraps=datetime) as market_clock, \
+                patch.object(server, "get_market_observation", return_value=shop):
+            planner_clock.now.return_value = market_clock.now.return_value = NOW
+            book = server.journal()
+            book.update_preferences(PlayPreferences(default_minutes=15))
+            for planet, title in ((role, "Open catch"), (other, "Claimed")):
+                saved_tasks.save(book, server.PlanetRole(**planet), daily_tasks.Checklist(
+                    source="screenshot", observed_at=counted,
+                    tasks=[{"board": "footprints", "title": title, "done": False}]), None)
+            book.record_bag_counts(**role, counts={"crop.8": 6, "crop.9": 5}, observed_at=counted)
+            book.record_bag_counts(**role, counts={"crop.10": 4}, observed_at=NOW + timedelta(minutes=1))
+            book.record_bag_counts(**other, counts={"crop.11": 20}, observed_at=counted)
+            book.save_goal("stew", "Make stew", 2, None, False, crafts={"stew": 1})
+            book.save_goal("bread", "Make bread", 3, None, True, crafts={"bread": 2})
+            server.record_neighbor_visit(**role, name="Rose", visited_at=counted + timedelta(minutes=1), gift="Rice")
+            request = {"planet": role, "clock": {"game_server": "europe"}, "home_only": True}
+            _, answer = await server.mcp.call_tool("plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
+            _, explicit = await server.mcp.call_tool("plan_before_reset", {
+                **request, "harvest": [{"crop": "11", "quantity": 2}],
+                "checklist": {"source": "player_report", "observed_at": counted.isoformat(), "tasks": []},
+            })
+
+        self.assertEqual(answer["minutes_available"], 15)
+        self.assertEqual(answer["saved_board"]["planet"], role)
+        self.assertEqual(answer["snowfall_footprints"]["potential_archiboos"], 1)
+        self.assertIn("Catch a fish", answer["actions"][1]["action"])
+        bag = answer["recorded_harvest"]
+        self.assertEqual(bag["recipe_reserve"]["crafts_by_recipe"], {"stew": 1})
+        self.assertEqual(bag["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
+        self.assertEqual({row["item_id"]: row["status"] for row in bag["stacks"]},
+                         {"crop.8": "priced", "crop.9": "recount_needed"})
+        self.assertEqual([row["item_id"] for row in bag["future_counts"]], ["crop.10"])
+        self.assertEqual(answer["harvest_bid"]["home"]["total_proceeds"], 15)
+        self.assertEqual(answer["actions"][0]["kind"], "market")
+        self.assertEqual(explicit["harvest_bid"]["home"]["total_proceeds"], 10)
+        self.assertNotIn("recorded_harvest", explicit)
+        self.assertNotIn("saved_board", explicit)
+
+    async def test_open_daily_footprints_remain_useful_after_snowfall(self):
+        now = datetime(2027, 2, 22, 4, 50, tzinfo=UTC)
+        checklist = daily_tasks.Checklist(source="screenshot", observed_at=now,
+            tasks=[{"board": "footprints", "title": "Open catch", "done": False}])
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            answer = await before_reset.plan(before_reset.ClockReport(game_server="europe"),
+                                             15, None, checklist, None, "eng", now=now)
+        self.assertEqual(answer["snowfall_footprints"]["status"], "season_inactive")
+        self.assertNotIn("Snowspring Archiboo", str(answer["daily_footprints"]))
+        self.assertEqual(answer["actions"][0]["kind"], "footprints")
+        self.assertEqual(answer["actions"][0]["deadline_local"], answer["reset"]["next_local"])
+
     async def test_mcp_combines_deadlines_and_only_current_reported_rewards(self):
         display = {"visit": "fixture", "observed_at": (NOW - timedelta(minutes=5)).isoformat()}
         shop = {**display, "crop_period_expired": False, "facts": {
