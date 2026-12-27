@@ -45,6 +45,31 @@ enum PlayGoalTools {
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
+    static let delete = Tool(name: "delete_play_goal", title: "Delete a saved goal",
+        description: "Only when the player asks to delete one named goal, remove it from this play plan. Give its goal_id from list_play_goals and its exact title so the right goal goes. Deleting cannot be undone from chat: the reply repeats everything the goal held so it can be saved again. To keep a goal but stop planning it, use change_play_goal with action pause. Journal pages, bag counts and other goals stay.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["goal_id", "title"], "properties": [
+            "goal_id": ["type": "string", "format": "uuid"], "title": ["type": "string", "minLength": 1]]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        guard Set(arguments.keys) == ["goal_id", "title"], case .string(let raw) = arguments["goal_id"],
+              let id = UUID(uuidString: raw), case .string(let typed) = arguments["title"] else {
+            throw MCPError.invalidParams("Give the goal's ID from list_play_goals and its exact title.")
+        }
+        guard let goal = try await journal.read(scope).goals.first(where: { $0.id == id }) else {
+            return "No goal with that ID is in this plan, so nothing was deleted. It may already be gone."
+        }
+        let named = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard goal.title.caseInsensitiveCompare(named) == .orderedSame else {
+            throw MCPError.invalidParams("That ID belongs to “\(goal.title)”, not “\(named)”. Nothing was deleted. Confirm which goal the player means.")
+        }
+        _ = try await journal.delete(id, in: scope)
+        return ["Deleted “\(goal.title)” from this play plan. This can’t be undone from chat.",
+                "It held:", describe(goal),
+                "Journal pages, bag counts and other goals are unchanged. To bring it back, save it again with change_play_goal using these details."]
+            .joined(separator: "\n")
+    }
+
     static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
         var fields = arguments
         let screenshot = fields.removeValue(forKey: "screenshot")

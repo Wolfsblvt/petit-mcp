@@ -51,6 +51,45 @@ enum FarmingLookup {
         return (lines + [CropTable.source.absoluteString]).joined(separator: "\n")
     }
 
+    static let compareBids = Tool(name: "compare_crop_bids", title: "Which bid pays more?",
+        description: "Compare two bids the player supplies for the same crop, quality, unit, period and currency: the home shop's unit bid and a visiting buyer's. Only multiplies the numbers given. Travel, availability and freshness need separate observations. Reads no saved data and saves nothing.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "required": ["crop", "quantity", "currency", "home_unit_bid", "visiting_unit_bid"],
+                      "properties": ["crop": ["type": "string", "minLength": 1, "maxLength": 100],
+                                     "quantity": ["type": "integer", "minimum": 1],
+                                     "currency": ["type": "string", "minLength": 1, "maxLength": 40],
+                                     "home_unit_bid": ["type": "integer", "minimum": 0],
+                                     "visiting_unit_bid": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    static func compareBidsReport(_ args: [String: Value]) throws -> String {
+        let fields: Set<String> = ["crop", "quantity", "currency", "home_unit_bid", "visiting_unit_bid"]
+        guard Set(args.keys) == fields,
+              case .string(let rawCrop) = args["crop"], case .string(let rawCurrency) = args["currency"],
+              case .int(let quantity) = args["quantity"], quantity >= 1,
+              case .int(let home) = args["home_unit_bid"], home >= 0,
+              case .int(let visiting) = args["visiting_unit_bid"], visiting >= 0 else {
+            throw MCPError.invalidParams("Give the crop, quantity, currency and both unit bids as whole numbers.")
+        }
+        let crop = rawCrop.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currency = rawCurrency.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !crop.isEmpty, !currency.isEmpty else { throw MCPError.invalidParams("Name the crop and the currency.") }
+        let (homeTotal, homeOverflow) = quantity.multipliedReportingOverflow(by: home)
+        let (visitingTotal, visitingOverflow) = quantity.multipliedReportingOverflow(by: visiting)
+        guard !homeOverflow, !visitingOverflow else { throw MCPError.invalidParams("The total is too large. Check the quantity and bids.") }
+        let (difference, differenceOverflow) = visitingTotal.subtractingReportingOverflow(homeTotal)
+        guard !differenceOverflow else { throw MCPError.invalidParams("The total is too large. Check the quantity and bids.") }
+        let verdict = difference == 0 ? "The two bids pay the same."
+            : difference > 0 ? "Selling to the visiting buyer pays \(difference) \(currency) more."
+            : "Selling at the home shop pays \(-difference) \(currency) more."
+        return ["\(quantity) × \(crop) · supplied bids in \(currency)",
+                "Home shop · \(home) each · \(homeTotal) \(currency)",
+                "Visiting buyer · \(visiting) each · \(visitingTotal) \(currency)",
+                verdict,
+                "Calculated from the two supplied bids. Travel availability and freshness need separate observations."]
+            .joined(separator: "\n")
+    }
+
     static let planting = Tool(name: "plan_seed_planting", title: "Which seeds do I still need to buy?",
         description: "Plan seed purchases for planting targets. Give targets by English crop or seed name and seed_counts keyed by the same names, from stacks the player actually counted. Use 0 when they counted none and leave out a stack they did not check. The estimate prices only the known shortages at Miracle Parade reference prices. A one-trip budget overrides the selected planet’s last Dough count. Saves nothing and makes no live stock check.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["targets", "seed_counts"], "properties": [
