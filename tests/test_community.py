@@ -186,6 +186,20 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restarted["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
         self.assertTrue(restarted["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
 
+    async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
+        routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+                  "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
+                  "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page"}
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
+            async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    initialized = await session.initialize()
+                    offered = {entry.name for entry in (await session.list_tools()).tools}
+        opening = (initialized.instructions or "")[:2000]
+        self.assertEqual({name for name in routes if name not in opening}, set())
+        self.assertEqual(routes - offered, set())
+
     async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
         tool = "get_neighbor_wardrobe_guide"
         reader = self.token(str(uuid4()), READ)
@@ -195,12 +209,6 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 async with ClientSession(read, write) as session:
                     initialized = await session.initialize()
                     self.assertIn(tool, initialized.instructions or "")
-                    offered = {entry.name for entry in (await session.list_tools()).tools}
-                    routes = {name for name in ("list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
-                                                "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale")
-                              if name in (initialized.instructions or "")[:2000]}
-                    self.assertEqual(len(routes), 8)
-                    self.assertLessEqual(routes, offered)
                     topics = ("clothing_gifts", "outfit_suggestions", "dye")
                     for topic, uses_daily_gift in zip(topics, (True, False, False), strict=True):
                         with self.subTest(topic=topic):

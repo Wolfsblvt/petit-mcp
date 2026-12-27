@@ -61,6 +61,8 @@ PLAYER_QUESTIONS = (
     "what to do before reset, plan_before_reset; "
     "selling recorded crops, plan_recorded_harvest_sale; "
     "conversations before reset, plan_neighbor_chats. "
+    "When the player asks you to keep something they tell you, use record_cooking_report for a new Chef Level, XP or proficiency, "
+    "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, and remember_journal_page for a moment. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
 )
