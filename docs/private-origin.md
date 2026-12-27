@@ -28,6 +28,12 @@ Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest
 
 Starting an outing saves nothing. To keep a memory afterwards, the assistant passes the outing’s place to `remember_journal_page`. Pages on this server can carry a `place`, which search matches, full backups preserve and phone packets carry into the journal on the phone.
 
+## Revisit a place
+
+Ask “How has my river bench changed?” `revisit_journal_place` lists the corners of the planet the player has named, or tells one corner’s story from its oldest page to its newest. With pictures on two pages it names the first and the latest, so the assistant can open both and compare what is visible. Open goals that mention the place come along. A correction replaces the words it corrects. Private pages are left out and not counted.
+
+## Share an invitation
+
 `make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.
 
 `make_traveling_recipe` starts a **Pass the Bowl** card, and `pass_traveling_recipe` opens one a friend sent and can change a single ingredient. Both use the phone’s recipe file, so either side can continue the chain. Every version must differ from the one before it by exactly one ingredient. `open_traveling_recipe_attachment` opens the file from ChatGPT under the same limits as an invitation. The cards hold only the words chosen for the exchange. They never touch the saved bag, recipe book or journal.
