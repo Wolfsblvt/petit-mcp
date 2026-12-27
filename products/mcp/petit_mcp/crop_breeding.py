@@ -171,6 +171,13 @@ async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownG
     crowns = [{"tile": position, "grade": grade} for position, grade in sorted(ripe.items())
               if grade in {"dreamcrown", "radiant_crown"}]
     stock = report.seeds_on_hand
+    if replanting is not None:
+        if stock is None:
+            replanting["move_after"] = "Check how many seeds you have before moving either parent."
+        elif stock == 0:
+            replanting["move_after"] = "Get more seeds for this crop before moving either parent."
+        else:
+            replanting["move_after"] = "Prepare the suggested bed with whole plants. Check that both are ripe before sowing."
     suggested_sow_tiles = planting_tiles if replanting is None else replanting["candidate_sow_tiles"]
     return {
         "crop": crop,
@@ -301,7 +308,7 @@ def _next_step(opportunities, replanting, check_tiles, parents, report, skill_st
     if check_tiles:
         return "Check the marked tiles near the existing pair before moving either parent."
     if replanting:
-        return "Prepare the suggested bed with whole plants. Check that both are ripe and that you have seeds before sowing."
+        return replanting["move_after"]
     missing = [grade for grade in PARENTS if not parents[grade] and not getattr(report.dug_up_plants, grade)]
     if missing:
         return "Check for whole " + " and ".join(missing) + " plants. Grow Plump crops beside the same crop and Strange crops among different crops."

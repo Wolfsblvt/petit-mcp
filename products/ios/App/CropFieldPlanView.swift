@@ -492,11 +492,14 @@ struct CropFieldPlanView: View {
             for tile in layout.harvests where actions[tile] == nil { actions[tile] = ["Harvest"] }
             for tile in layout.crowns { actions[tile, default: []].append("Keep Crown") }
             if let replanting = layout.replanting {
+                let ready = layout.hasReportedSeedsForSowing
                 for move in replanting.moves {
-                    if let origin = move.fromTile { actions[origin] = ["Move whole plant"] }
-                    actions[move.parent.tile, default: []].append("Move parent here")
+                    if let origin = move.fromTile, ready { actions[origin] = ["Move whole plant"] }
+                    actions[move.parent.tile, default: []].append(ready ? "Move parent here" : "Possible parent position")
                 }
-                for tile in replanting.sowAfterReplanting { actions[tile, default: []].append("Sow after moving parents") }
+                for tile in replanting.sowAfterReplanting {
+                    actions[tile, default: []].append(ready ? "Sow after moving parents" : "Possible sowing plot")
+                }
             }
         }
     }

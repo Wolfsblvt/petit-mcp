@@ -76,6 +76,37 @@ final class CropFieldReportTests: XCTestCase {
         XCTAssertTrue(answer.contains("row 0, column 0 / row 0, column 1 / row 2, column 0 / row 2, column 1"), answer)
     }
 
+    func testNativeCrownBedKeepsThePlacementConditionalUntilSeedsAreReported() async throws {
+        typealias Tile = CropFieldReport.Tile
+        let destination = CropFieldReport.Position(row: 0, column: 1)
+        let standing = CropFieldReport.Position(row: 5, column: 5)
+        let tiles: [Tile] = [
+            .init(position: .init(row: 0, column: 0), state: .ripe, crop: "Sunbean", grade: .plump),
+            .init(position: destination, state: .empty), .init(position: .init(row: 1, column: 0), state: .empty),
+            .init(position: .init(row: 1, column: 1), state: .empty),
+            .init(position: standing, state: .ripe, crop: "Sunbean", grade: .strange),
+        ]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureGuides.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let cases: [(count: Int?, cue: String)] = [(nil, "Check how many seeds"), (0, "Get more seeds"), (1, "Move the whole")]
+        for (count, cue) in cases {
+            let report = CropFieldReport(tiles: tiles, source: .playerReport, farmingSkill: 7, seedsOnHand: count)
+            let plan = try report.plan(crop: "Sunbean")
+            let move = try XCTUnwrap(plan.replanting?.moves.first)
+            XCTAssertEqual(move.fromTile, standing)
+            XCTAssertEqual(move.parent.tile, destination)
+            XCTAssertEqual(plan.replanting?.sowAfterReplanting.count, 2)
+            XCTAssertEqual(plan.seedBudget, count)
+
+            let field = try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(report))
+            let answer = try await CropBreedingLookup.run(CropBreedingLookup.tool.name,
+                ["crop": .string("Sunbean"), "field": field], reader: reader, journal: PlayGoalJournal(), scope: .personal)
+            XCTAssertTrue(answer.contains(cue), answer)
+            XCTAssertEqual(answer.split(separator: "\n").contains { $0.hasPrefix("Move the whole") }, count == 1, answer)
+        }
+    }
+
     func testSavedLayoutReopensWithItsExactEvidenceAndSurvivesNativeBackup() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

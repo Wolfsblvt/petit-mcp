@@ -786,16 +786,25 @@ def show_crop_field(role: dict, report_id: str | None, language: str) -> None:
     for crown in result["ripe_crown_crops"]:
         row, column = crown["tile"]
         print(f"Ripe {crown['grade'].replace('_', ' ').title()} | row {row}, column {column}")
+    budget = result["seed_budget"]
+    covered = budget["covered_by_reported_seeds"]
     if move := result["replanting_option"]:
+        if move["move_after"] != result["next_step"]:
+            print(move["move_after"])
+        has_seeds = covered is not None and covered > 0
+        move_label = "Move" if has_seeds else "Possible move"
+        sow_label = "Sow after checking both parents" if has_seeds else "Possible sowing plot"
         for plant in move["place_whole_plants"]:
             row, column = plant["to"]
             origin = "a dug-up whole plant"
             if plant["from"] == "standing":
                 previous_row, previous_column = plant["from_tile"]
                 origin = f"the whole plant at row {previous_row}, column {previous_column}"
-            print(f"Move {plant['grade']} | {origin} to row {row}, column {column}")
+            print(f"{move_label} {plant['grade']} | {origin} to row {row}, column {column}")
         for row, column in move["candidate_sow_tiles"]:
-            print(f"Sow after checking both parents | row {row}, column {column}")
+            print(f"{sow_label} | row {row}, column {column}")
+    if covered is not None and budget["candidate_spaces"]:
+        print(f"Reported seeds cover {covered} of {budget['candidate_spaces']} empty candidate plots.")
     for step in result["care_reference"]["care_now"]:
         print("From the saved field conditions | " + plain(step["action"]))
 

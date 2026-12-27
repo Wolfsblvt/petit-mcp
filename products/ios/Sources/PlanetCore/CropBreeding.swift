@@ -151,6 +151,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
         public let harvests: [Position]
         public let crowns: [Position]
         public let seedBudget: Int?
+        public var hasReportedSeedsForSowing: Bool { (seedBudget ?? 0) > 0 }
         public let gradesToFind: [Parent.Grade]
     }
 
@@ -331,11 +332,15 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
             if plan.candidates.isEmpty { lines.append("Check those squares before moving either parent.") }
         }
         if let replant = plan.replanting {
+            if seedsOnHand == nil { lines.append("Check how many seeds you have before moving either parent.") }
+            else if seedsOnHand == 0 { lines.append("Get more seeds for this crop before moving either parent.") }
+            let moveAction = plan.hasReportedSeedsForSowing ? "Move" : "When you have seeds, move"
             lines += replant.moves.map { move in
                 let from = move.fromTile.map { "from \($0.label)" } ?? "from the dug-up plants"
-                return "Move the whole \(move.parent.grade.rawValue) plant \(from) to \(move.parent.tile.label)."
+                return "\(moveAction) the whole \(move.parent.grade.rawValue) plant \(from) to \(move.parent.tile.label)."
             }
-            lines.append("Once both parents stand ripe, choose where to sow · " + replant.sowAfterReplanting.map(\.label).joined(separator: " / "))
+            let sowAction = plan.hasReportedSeedsForSowing ? "Once both parents stand ripe, choose where to sow" : "Possible sowing plots"
+            lines.append(sowAction + " · " + replant.sowAfterReplanting.map(\.label).joined(separator: " / "))
         } else if plan.candidates.isEmpty && plan.checkTiles.isEmpty {
             let missing = plan.gradesToFind.map { $0.rawValue.capitalized }.joined(separator: " and ")
             if !missing.isEmpty { lines.append("Check for whole \(missing) plants. Grow Plump crops among the same crop and Strange crops among different crops.") }

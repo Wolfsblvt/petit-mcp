@@ -149,6 +149,29 @@ class CropBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(uncertain["replanting_option"]["candidate_sow_tiles"], [[2, 0], [2, 1]])
         self.assertEqual(len(uncertain["replanting_option"]["shared_squares"]), 1)
 
+    async def test_seed_count_changes_the_next_step_without_hiding_replanting(self):
+        field = {"farming_skill": 7, "tiles": [tile(0, 0, "ripe", "Wheat", "plump"), tile(0, 1, "empty"),
+                  tile(1, 0, "empty"), tile(1, 1, "empty"), tile(5, 5, "ripe", "Wheat", "strange")]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=reference):
+            _, unknown = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": field})
+            _, empty = await server.mcp.call_tool("plan_crop_breeding", {
+                "crop": "Wheat", "field": {**field, "seeds_on_hand": 0},
+            })
+            _, stocked = await server.mcp.call_tool("plan_crop_breeding", {
+                "crop": "Wheat", "field": {**field, "seeds_on_hand": 1},
+            })
+
+        self.assertIn("Check how many seeds", unknown["next_step"])
+        self.assertIn("Get more seeds", empty["next_step"])
+        self.assertIn("Prepare the suggested bed", stocked["next_step"])
+        for result, budget in [(unknown, None), (empty, 0), (stocked, 1)]:
+            self.assertEqual(result["replanting_option"]["place_whole_plants"], [
+                {"grade": "strange", "from": "standing", "from_tile": [5, 5], "to": [0, 1]},
+            ])
+            self.assertEqual(result["replanting_option"]["candidate_sow_tiles"], [[1, 0], [1, 1]])
+            self.assertEqual(result["seed_budget"], {"candidate_spaces": 2, "covered_by_reported_seeds": budget})
+            self.assertEqual(result["replanting_option"]["move_after"], result["next_step"])
+
     async def test_sparse_and_mixed_crop_reports_keep_unseen_tiles_unknown(self):
         field = crop_breeding.FieldReport(source="screenshot", tiles=[
             tile(0, 0, "ripe", "Wheat", "plump"), tile(0, 1, "ripe", "Wheat", "strange"), tile(1, 0, "empty"),
