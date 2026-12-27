@@ -4,7 +4,7 @@ This follows the phone's JournalOuting so the same journal suggests the same ide
 An outing never reads prices, bag counts or live game conditions, so it cannot turn into farming.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal, NotRequired, TypedDict
 
 from .planning import bookmark_fields
@@ -94,13 +94,20 @@ def _general(hint: str, opening: str, optional_step: str | None, short: bool) ->
     return {"hint": hint, "opening": opening, "optional_step": None if short else optional_step, "reason": None}
 
 
-def suggest(mood: Mood, minutes: int, pages: list[dict], goals: list[dict], reroll: int = 0) -> Outing:
-    """Rotate through distinct invitations for the same mood without changing the journal."""
+def _from_day(items: list, day: int) -> list:
+    start = day % len(items) if items else 0
+    return items[start:] + items[:start]
+
+
+def suggest(mood: Mood, minutes: int, pages: list[dict], goals: list[dict], reroll: int = 0, day: int = 0) -> Outing:
+    """Rotate through distinct invitations for the same mood without changing the journal.
+
+    The day chooses where to start. A remembered place or clue still comes before a general idea."""
     turn = max(0, reroll)
-    choice = ROTATION[turn % len(ROTATION)] if mood == "surprise" else mood
+    choice = ROTATION[(turn + day) % len(ROTATION)] if mood == "surprise" else mood
     round_ = turn // len(ROTATION) if mood == "surprise" else turn
-    places = unique_places(pages)
-    clues = saved_clues(goals)
+    places = _from_day(unique_places(pages), day)
+    clues = _from_day(saved_clues(goals), day)
     short = minutes <= SHORT_OUTING_MINUTES
 
     if choice in ("unwind", "wander"):
@@ -112,7 +119,7 @@ def suggest(mood: Mood, minutes: int, pages: list[dict], goals: list[dict], rero
                     "opening": f"{verb} {page['place'] or page['title']} and stop for a look.",
                     "optional_step": None if short else "Find a different angle. Take a picture only if you feel like keeping it.",
                     "reason": _remembered_reason(page), "page": _page_source(page)}
-        if round_ % 2 == 0:
+        if (round_ + day) % 2 == 0:
             return _general("Follow a sound that makes you curious.",
                             "Wander until the sound changes. See if you can find where it starts.",
                             "Leave yourself a word or a picture so you could find the spot again.", short)
@@ -129,7 +136,7 @@ def suggest(mood: Mood, minutes: int, pages: list[dict], goals: list[dict], rero
                     "reason": "Your saved clue · " + goal["sighting_label"],
                     "clue": {"goal_id": goal["id"], "title": goal["title"], "sighting": goal["sighting"],
                              "sighting_label": goal["sighting_label"]}}
-        if round_ % 2 == 0:
+        if (round_ + day) % 2 == 0:
             return _general("See what’s moving near a place you tend to pass.",
                             "Stop at the edge of water or a patch of grass and watch for movement.",
                             "Give anything unfamiliar a nickname before checking the creature guide.", short)
@@ -144,14 +151,14 @@ def suggest(mood: Mood, minutes: int, pages: list[dict], goals: list[dict], rero
                     "opening": f"Revisit {page['place'] or page['title']}. Imagine one small change you could make there.",
                     "optional_step": None if short else "Try moving something you already own, or keep the idea for next time.",
                     "reason": _remembered_reason(page), "page": _page_source(page)}
-        if round_ % 2 == 0:
+        if (round_ + day) % 2 == 0:
             return _general("Make a place somebody might want to pause.",
                             "Find a spot for a favorite object you already own. Try it from two angles.",
                             "Keep the version you’d want to pass on a walk.", short)
         return _general("Design a corner around one color.",
                         "Find one object in a color you like and try it somewhere unexpected.",
                         "Take a picture before you decide whether to move it back.", short)
-    if round_ % 2 == 0:
+    if (round_ + day) % 2 == 0:
         return _general("Make a little time for somebody who’s around.",
                         "Say hello to a Neighbor you happen to see. Notice what they’re up to.",
                         "If they’re busy, leave the visit for later and enjoy the walk back.", short)
@@ -160,10 +167,15 @@ def suggest(mood: Mood, minutes: int, pages: list[dict], goals: list[dict], rero
                     "Take a picture you could send with the invitation.", short)
 
 
+def today() -> int:
+    """Count whole days, so two evenings start with different ideas."""
+    return datetime.now(UTC).date().toordinal()
+
+
 def reply(mood: Mood, minutes: int, reroll: int, pages: list[dict], goals: list[dict], *,
           reveal: bool, journal_scope: str) -> dict:
     """A hint by default. The idea and the page or clue behind it only when the player asks."""
-    outing = suggest(mood, minutes, pages, goals, reroll)
+    outing = suggest(mood, minutes, pages, goals, reroll, today())
     answer = {"mood": mood, "minutes": minutes, "reroll": reroll, "next_reroll": reroll + 1,
               "scope": journal_scope, "hint": outing["hint"], "revealed": reveal, "coverage": COVERAGE}
     if not reveal:

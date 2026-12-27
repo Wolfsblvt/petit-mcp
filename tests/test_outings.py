@@ -35,10 +35,18 @@ class SharedOutings(unittest.TestCase):
         rows = fixture_rows(fixture)
         for case in fixture["cases"]:
             with self.subTest(case=case):
-                outing = outings.suggest(case["mood"], case["minutes"], rows, [], case["reroll"])
+                outing = outings.suggest(case["mood"], case["minutes"], rows, [], case["reroll"], case.get("day", 0))
                 self.assertEqual([outing["hint"], outing["opening"], outing["optional_step"], outing["reason"]],
                                  [case["hint"], case["opening"], case["optional_step"], case["reason"]])
                 self.assertEqual(outing["page"]["title"] if "page" in outing else None, case["page_title"])
+
+    def test_two_evenings_start_differently_and_a_remembered_place_still_comes_first(self):
+        rows = fixture_rows(json.loads((FIXTURES / "journal-outings.json").read_text()))
+        for mood in MOODS:
+            first = [outings.suggest(mood, 15, [], [], day=day)["hint"] for day in (739977, 739978)]
+            self.assertNotEqual(*first, mood)
+        for day in range(4):
+            self.assertIn("page", outings.suggest("unwind", 15, rows, [], day=day))
 
     def test_a_later_page_without_words_keeps_the_reason_and_a_correction_replaces_it(self):
         bench = {"entry_id": "a", "title": "First sunset", "place": "River bench", "player_text": "I moved the bench for the view.",

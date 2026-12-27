@@ -18,6 +18,7 @@ final class JournalOutingParityTests: XCTestCase {
             let mood: String
             let minutes: Int
             let reroll: Int
+            let day: Int?
             let hint: String
             let opening: String
             let optional_step: String?
@@ -48,8 +49,8 @@ final class JournalOutingParityTests: XCTestCase {
         for expected in shared.cases {
             let mood = try XCTUnwrap(JournalOuting.Mood(rawValue: expected.mood))
             let outing = JournalOuting.suggest(mood: mood, minutes: expected.minutes, pages: pages, plan: nil,
-                                               reroll: expected.reroll)
-            let label = "\(expected.mood) \(expected.minutes) \(expected.reroll)"
+                                               reroll: expected.reroll, day: expected.day ?? 0)
+            let label = "\(expected.mood) \(expected.minutes) \(expected.reroll) \(expected.day ?? 0)"
             XCTAssertEqual(outing.hint, expected.hint, label)
             XCTAssertEqual(outing.opening, expected.opening, label)
             XCTAssertEqual(outing.optionalStep, expected.optional_step, label)

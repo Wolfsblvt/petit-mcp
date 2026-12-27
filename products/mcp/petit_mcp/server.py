@@ -61,7 +61,7 @@ PLAYER_QUESTIONS = (
     "what to do before reset, plan_before_reset; "
     "selling recorded crops, plan_recorded_harvest_sale; "
     "conversations before reset, plan_neighbor_chats; "
-    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing, hint first. "
+    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, so it can draw on its journal, hint first. "
     "When the player asks you to keep something they tell you, use record_cooking_report for a new Chef Level, XP or proficiency, "
     "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, and remember_journal_page for a moment. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
@@ -259,7 +259,8 @@ def suggest_journal_outing(mood: outings.Mood = "surprise", minutes: Minutes = 1
                            reroll: Annotated[int, Field(ge=0)] = 0, reveal_outing: StrictBool = False,
                            planet: PlanetRole | None = None) -> dict[str, Any]:
     """Take me somewhere. Suggest a small outing for the player's mood and minutes from this journal's recallable
-    places and open goals with a saved creature clue. Omit planet for the personal journal. An empty journal works too.
+    places and open goals with a saved creature clue. Pass the player's planet for pages kept under it.
+    Omit planet for the personal journal. An empty journal works too. The first idea changes each day.
     Return only the hint first. Set reveal_outing only when the player asks what to do or where to go, then show the
     opening with the page or clue behind it. Pass next_reroll to try another idea with the same mood and time.
     Starting saves nothing. Afterwards, only on request, keep a memory with remember_journal_page and keep_memory.place.
