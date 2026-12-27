@@ -30,7 +30,7 @@ from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gath
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
-from . import before_reset, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, saved_tasks, transfer
+from . import before_reset, community_pages, cooking_progress, crop_breeding, ingredient_groups, museum, neighbor_reports, pages, recipe_book, saved_tasks, transfer
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -2121,10 +2121,12 @@ def application(settings: CommunitySettings, keys=None):
         Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
         Set find_stops for missing ingredient locations."""
         player = player_subject()
-        recipe = await recipes.plan(slug, crafts, language)
+        saved_counts = await journal.ingredient_counts(player, uid, server)
+        recipe = await recipes.plan(slug, crafts, language, listed=ingredient_groups.holding(
+            {row["item_id"] for row in saved_counts} | set(counts_for_this_check or ()) | set(set_aside or ())))
         if recipe["status"] != "ok":
             return recipe
-        plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts,
+        plan = plan_from_records(recipe, uid, server, saved_counts, batch_size=crafts,
                                  reports=await journal.gift_reports(player, uid, server),
                                  counts_for_this_check=counts_for_this_check, set_aside=set_aside)
         if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):

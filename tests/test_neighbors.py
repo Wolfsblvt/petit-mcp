@@ -1305,7 +1305,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         states = dict.fromkeys(refs, "discovered")
         cards = {entry["slug"]: entry["id"] for entry in refs.values()}
 
-        def cooking_card(slug, _, __, *, dish_only):
+        def cooking_card(slug, _, __, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             return {"status": "ok", "recipe_id": cards[slug], "requirements": [slots[slug]],
                     "station": "Oven" if slug == "barley-bun" else "Cooking Pot"}

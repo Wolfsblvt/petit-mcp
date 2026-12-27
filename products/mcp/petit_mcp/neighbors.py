@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from . import catalogue, cooking_progress, recipe_book, recipes, reference_tables, sample, visits
+from . import catalogue, cooking_progress, ingredient_groups, recipe_book, recipes, reference_tables, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock, reserve_checks
 
@@ -977,7 +977,7 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
     if learned:
         for item in sorted(learned):
             slug = descriptions.get(item, {}).get("slug")
-            detail = await recipes.plan_dish_card(item, slug, language)
+            detail = await recipes.plan_dish_card(item, slug, language, listed=ingredient_groups.holding(bag))
             details[item] = detail
             for slot in detail.get("requirements", []):
                 for ingredient in slot["alternatives"]:

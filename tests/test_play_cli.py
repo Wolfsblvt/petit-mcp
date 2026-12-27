@@ -199,7 +199,7 @@ class TerminalPlan(unittest.TestCase):
                 return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
             return {"status": "ok", "data": [{"id": "crop.1", "kind": "crop", "name": "Sweet Pear"}]}
 
-        def recipe(slug, crafts, language, *, dish_only=False):
+        def recipe(slug, crafts, language, *, dish_only=False, listed=None):
             recipe_id = slug.replace("soup-", "recipe.")
             if slug == "soup-3":
                 return {"status": "ok", "recipe_id": recipe_id, "name": slug, "requirements": [
@@ -295,7 +295,7 @@ class TerminalPlan(unittest.TestCase):
             {"name": "Pear Tart", "slug": "pear-tart", "chef_level": 1, "cookware": "Oven",
              "stock_status": "covered_by_recorded_counts"}]}
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": slug, "crafts": crafts, "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
@@ -365,7 +365,8 @@ class TerminalPlan(unittest.TestCase):
         commands = ["kitchen", "uses pear", "options 1", "clear recipes", "1", "check 1", "uses pear", "stops 1", "", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", return_value=recipe) as lookup:
             output = self.run_plan(*role, "--interactive")
-        lookup.assert_awaited_once_with("pie", 1, "eng")
+        lookup.assert_awaited_once()
+        self.assertEqual(lookup.await_args.args, ("pie", 1, "eng"))
         self.assertIn("1. Picnic · 2 × Pie · 4 × Fruit · 2 matching options", output)
         self.assertIn("Prize Pear [crop.2]", output)
         self.assertIn("That goal changed.", output)
@@ -378,7 +379,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "picnic", "Picnic by the pond", "--craft", "pie", "1", "--craft", "jam", "2")
         pear = {"id": "crop.1", "name": "Pear"}
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": slug.title(), "crafts": crafts, "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [pear]}]}
 
@@ -410,7 +411,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "trip", "Field trip", "--craft", "pie", "2")
         self.run_plan("goal", "set", "park", "Picnic", "--craft", "pie", "1")
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": "Pie", "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
@@ -427,7 +428,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
         self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10", "--craft", "pie", "3")
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": "Pie", "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
@@ -473,7 +474,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
         self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10", "--craft", "pie", "2")
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": slug, "crafts": crafts, "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
@@ -504,7 +505,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
         self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10")
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": slug, "crafts": crafts, "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
@@ -534,7 +535,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "bake", "Breakfast", "--estimate", "10", "--priority", "5", "--craft", "pie", "1")
         self.run_plan("goal", "set", "later", "Tomorrow", "--estimate", "20", "--priority", "1", "--craft", "jam", "1")
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": slug, "crafts": crafts, "requirements": [
                 {"label": "Pear", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
@@ -982,7 +983,7 @@ class TerminalPlan(unittest.TestCase):
 
     def test_cook_before_selling_prices_only_surplus_and_explains_a_shortage(self):
         self.run_plan("--uid", "42", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": "Pear Tart", "crafts": crafts, "requirements": [
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
         lookup = {"status": "ok", "matched": {"Pear Tart": {"slug": "pear-tart"}}, "unresolved": []}
@@ -1016,7 +1017,7 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "5")
         self.run_plan(*role, "bag", "record", "--id", "forage.2", "8")
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": "Tart", "crafts": crafts, "requirements": [
                 {"label": "Fruit", "quantity": crafts, "alternatives": [{"id": "forage.2"}]},
                 {"label": "Fruit", "quantity": crafts * 2, "alternatives": [{"id": "crop.1"}]}]}

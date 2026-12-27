@@ -495,7 +495,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
     async def test_gather_for_shared_slots_without_double_counting_the_bag_or_substitutes(self):
         requests = []
         pear, berry, salt = "crop.1", "forage.2", "item.3"
-        def recipes(slug, crafts, language):
+        def recipes(slug, crafts, language, **_):
             options = [pear, berry] if slug == "tart" else [pear]
             return {"status": "ok", "name": slug, "requirements": [
                 {"label": "Fruit", "quantity": 2, "alternatives": [{"id": key} for key in options]},
