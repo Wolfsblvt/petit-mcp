@@ -12,7 +12,7 @@ from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
 from petit_mcp.journal import Journal
 from petit_mcp.neighbor_reports import Chat, Entry, Request, Snowfall
-from petit_mcp.visits import DayGift, GiftReports
+from petit_mcp.visits import DayGift
 
 
 ROLE = {"uid": "123", "server": "fixture"}
@@ -141,7 +141,7 @@ def verify(directory: Path) -> None:
     expected_counts = prior["ingredient_counts"] + [row for row in source["ingredient_counts"] if row["item_id"] != "material.99"]
     assert restored["ingredient_counts"] == expected_counts, restored["ingredient_counts"]
     source_book = Journal(directory / "python-state" / "companion.sqlite3")
-    reports = GiftReports(source_book.gift_times(**ROLE))
+    reports = source_book.gift_reports(**ROLE)
     assert reports.after_count("material.99", None, STAMP)
     assert not reports.after_count("forage.11", None, STAMP)
     evidence = Journal(directory / "native-restored" / "companion.sqlite3").recipe_planning_evidence(**ROLE)
