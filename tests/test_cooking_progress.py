@@ -37,7 +37,7 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
             {"id": "proficiency", "rows": [{"level": 1, "from": 0}, {"level": 2, "from": 10}, {"level": 3, "from": 50}]},
             {"id": "dishes", "rows": [{"chef": 7 if i == 4 else 1, "category": "Simple", "cookware": "Cooking Pot",
                                        "dish": [{"ref": item["id"], "name": item["name"]}]} for i, item in enumerate(entries, 1)]}]}
-    elif path in ("/entities", "/search-index"):
+    elif path in ("/entities", "/recipe", "/search-index"):
         data = entries
     elif path == "/forage":
         data = [{"id": "forage.1", "kind": "forage", "name": "Sample Grain", "slug": "sample-grain"}]
@@ -49,7 +49,7 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
                 {"id": "forage.1", "name": "Sample Grain", "sellPrice": 12}]}]}]}}
     elif path == "/datasets/quests":
         data = {"sections": [{"id": "neighbor-memos", "rows": [{"memo": "A Bowl of Congee", "description": "Prepare Sample Congee."}]}]}
-    elif path in ("/forage", "/neighbor"):
+    elif path == "/neighbor":
         data = []
     else:
         raise AssertionError(f"Unexpected public fixture request: {path}")
