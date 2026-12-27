@@ -622,6 +622,12 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         return {"status": "reference_unavailable", "memo": quest}
     clue = catalogue.name_key(dish_clue)
     ingredient = catalogue.name_key(ingredient_clue)
+    # "Something with mushrooms" names no dish, so the ingredient is the only clue to a title.
+    def titled(text):
+        return any(text in catalogue.name_key(row.get(field)) for row in ref["data"] if row.get("kind") == "recipe"
+                   for field in ("name", "alt"))
+    if ingredient and ingredient != clue and ingredient in clue and not titled(clue) and titled(ingredient):
+        clue = ingredient
     grade = catalogue.name_key(ingredient_grade)
     memo_clues = memos.recipe_clues(quest or {})
     choices = []

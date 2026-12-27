@@ -163,6 +163,8 @@ def bag_category_evidence(records, reports, corpus, language, hints, source_hint
 def neighbor_profile(entry: dict, language: str) -> dict:
     """Project public encounter and profile facts from the already-fetched entry."""
     profile = {}
+    if isinstance(about := catalogue.localized(entry.get("description"), language), str):
+        profile["about"] = about
     galaxy = entry.get("galaxy")
     if isinstance(galaxy, dict) and isinstance(galaxy.get("value"), str):
         profile["galaxy"] = galaxy["value"]
@@ -194,9 +196,29 @@ async def gift_names(refs: list[dict], language: str, *, practice: bool) -> dict
     return await catalogue.describe_items(refs, language)
 
 
+async def named_entry(said: str, language: str) -> tuple[str, dict]:
+    """Read one public entry by its slug, or by the name a player uses in their language or English."""
+    slug = catalogue.name_key(said)
+    result = await catalogue.detail("neighbor", slug, language) if catalogue.SEGMENT.fullmatch(slug) else {"status": "not_found"}
+    if result["status"] != "not_found":
+        return slug, result
+    reference, by_name, _ = await neighbor_index(language)
+    if reference["status"] != "ok":
+        return slug, reference
+    slugs = {entry.get("slug") for entry, _ in by_name.get(slug, [])}
+    if len(slugs) == 1 and (known := slugs.pop()):
+        return known, await catalogue.detail("neighbor", known, language)
+    names = {catalogue.localized(entry.get("name"), language) for rows in by_name.values() for entry, _ in rows}
+    return slug, {"status": "not_found", "source": catalogue.SOURCE, "listed_neighbors": sorted(names - {None}),
+                  "coverage": "No listed Neighbor has this name. Ask the player which one they mean."}
+
+
 async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     practice = sample.sample_active.get() and slug.startswith("sample-")
-    result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
+    if practice:
+        result = sample.resident_guide(slug)
+    else:
+        slug, result = await named_entry(slug, language)
     if result["status"] != "ok":
         if not practice and result["status"] in {"source_unavailable", "rate_limited"} and (hints := category_hints(slug)):
             return {**result, "category_hints": hints,
