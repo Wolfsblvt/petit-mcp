@@ -242,15 +242,17 @@ extension RecipeGuide {
             lines.append("After leveling: " + future.prefix(5).map { "\($0.title) (\($0.dish.conditions))" }.joined(separator: ", "))
         }
 
+        let discoveryLeads = try await pantryLeads(in: plan, reserving: reserving, dishes: discoveries.map(\.dish))
         func rankedDishes(_ dishes: [DishGuide.Dish], proficiency: Bool) -> [DishGuide.Dish] {
             var seen = Set<String>()
             let unique = dishes.filter { seen.insert($0.id).inserted }
             return unique.sorted { a, b in
-                func rank(_ dish: DishGuide.Dish) -> (Int, Int, Int, Double, String) {
+                func rank(_ dish: DishGuide.Dish) -> (Int, Int, Int, Int, Double, String) {
                     let percent = readings.fact { $0.dishes?[dish.id]?.proficiencyPercent }?.value ?? 0
                     let later = needsCookwareCheck(dish.cookware) || !readings.dailyLimit(dish.id).canTry ||
                         (proficiency && qualifying.contains(dish.id))
-                    return (later ? 1 : 0, dish.cookingCategory == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
+                    let leads = proficiency ? 0 : discoveryLeads[dish.id, default: 0]
+                    return (later ? 1 : 0, -leads, dish.cookingCategory == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
                             dish.listedMinSellPrice ?? .infinity, dish.id)
                 }
                 return rank(a) < rank(b)

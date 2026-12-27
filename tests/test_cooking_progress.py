@@ -240,6 +240,39 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({row["recipe_id"] for row in rotation["actions"]}, {"recipe.1", "recipe.2", "recipe.3"})
             self.assertEqual(rotation["allocated_counts"], {"forage.1": 4})
 
+    async def test_harvest_and_forage_leads_find_a_dish_before_paging(self):
+        async def harvest_catalogue(path, **params):
+            if path == "/crop":
+                return {"status": "ok", "data": [{"id": "crop.1", "cooksInto": [{"id": "recipe.12"}]}]}
+            if path == "/entities" and params["ids"] == "forage.1":
+                return {"status": "ok", "data": [{"id": "forage.1", "cooksInto": PAGED_ENTRIES}]}
+            if path == "/recipe":
+                return {"status": "ok", "data": PAGED_ENTRIES}
+            result = await paged_catalogue(path, **params)
+            if path.startswith("/recipe/"):
+                fruit = "crop.1" if path == "/recipe/dish-12" else "crop.2"
+                result["data"]["dish"]["slots"].append({"label": "Fruit", "qty": 1, "options": [
+                    {"fits": [{"id": fruit, "name": "Sample Fruit"}]}]})
+            return result
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=harvest_catalogue):
+            await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
+            await server.mcp.call_tool("record_bag_counts", {
+                **ROLE, "counts": {"crop.1": 2, "forage.1": 2}, "observed_at": STAMP})
+            args = {**ROLE, "set_aside": {"crop.1": 1, "forage.1": 1}}
+            _, plan = await server.mcp.call_tool("plan_cooking_progress", args)
+            self.assertEqual({row["item_id"] for row in plan["pantry_reference"]}, {"crop.1", "forage.1"})
+            rotation = plan["rotations"]["discovery_first"]
+            self.assertEqual([row["recipe_id"] for row in rotation["actions"]], ["recipe.12"])
+            self.assertEqual(rotation["allocated_counts"], {"crop.1": 1, "forage.1": 1})
+            _, reserved = await server.mcp.call_tool("plan_cooking_progress", {
+                **ROLE, "set_aside": {"crop.1": 2, "forage.1": 1}})
+            self.assertEqual([row["item_id"] for row in reserved["pantry_reference"]], ["forage.1"])
+            self.assertNotIn("crop.1", reserved["rotations"]["discovery_first"]["allocated_counts"])
+            self.assertEqual({row["item_id"]: row["quantity"] for row in server.list_ingredient_counts(**ROLE)["counts"]},
+                             {"crop.1": 2, "forage.1": 2})
+
     async def test_future_pantry_count_waits_for_the_observation_across_cooking_tools(self):
         now = datetime.now(UTC).replace(microsecond=0)
         later = now + timedelta(seconds=90)

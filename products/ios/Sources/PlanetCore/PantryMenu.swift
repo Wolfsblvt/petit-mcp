@@ -298,6 +298,10 @@ private extension CookingTable {
 extension RecipeGuide {
     /// Search this public list locally so typing and bag quantities stay on the phone.
     public func cookingIngredients() async throws -> [CookingIngredient] {
+        try await cookingIngredients(list: "forage")
+    }
+
+    private func cookingIngredients(list: String) async throws -> [CookingIngredient] {
         struct Entry: Decodable, Sendable {
             let id: String
             let name: CookingTable.Text?
@@ -305,7 +309,7 @@ extension RecipeGuide {
             let cooksInto: [Link]?
             struct Link: Decodable, Sendable { let id: String? }
         }
-        let items = try await reader.read([Entry].self, path: "forage", route: "forage-list", params: [])
+        let items = try await reader.read([Entry].self, path: list, route: list + "-list", params: [])
         var seen = Set<String>()
         let choices = items.compactMap { item -> CookingIngredient? in
             guard let name = item.name?.eng?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -316,6 +320,36 @@ extension RecipeGuide {
         }
         guard !choices.isEmpty else { throw Failure.unavailable }
         return choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Use public links to choose cards to check. Only the exact recipe slots can cover a cook.
+    func pantryLeads(in plan: PlayGoals, reserving: [String: Int], dishes: [DishGuide.Dish]) async throws -> [String: Int] {
+        var latest: [String: BagCrop] = [:]
+        for stack in plan.recordedIngredients + plan.cropBag {
+            let id = stack.catalogueItemID ?? stack.itemID
+            guard id.hasPrefix("crop.") || id.hasPrefix("forage.") else { continue }
+            if let previous = latest[id], previous.observedAt > stack.observedAt { continue }
+            latest[id] = stack
+        }
+        let available = latest.compactMap { id, stack -> (id: String, quantity: Int)? in
+            let reserved = reserving[id] ?? 0
+            guard stack.quantity > reserved, !plan.needsRecount(stack, ingredientID: id) else { return nil }
+            return (id, stack.quantity - reserved)
+        }
+        let plentiful = available.sorted { (-$0.quantity, $0.id) < (-$1.quantity, $1.id) }.prefix(3).map(\.id)
+        var leads: [String: Int] = [:]
+        for list in ["crop", "forage"] where plentiful.contains(where: { $0.hasPrefix(list + ".") }) {
+            guard let items = try? await cookingIngredients(list: list) else {
+                try Task.checkCancellation()
+                continue
+            }
+            for item in items where plentiful.contains(item.id) {
+                for dish in dishes where item.lead(dish) != nil {
+                    leads[dish.id, default: 0] += 1
+                }
+            }
+        }
+        return leads
     }
 
     /// Read the catalogue once for the list. Only a selected recipe needs ingredient details.

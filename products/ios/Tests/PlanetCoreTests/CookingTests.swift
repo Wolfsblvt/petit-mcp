@@ -106,10 +106,12 @@ private final class QuestCookingCatalogueFixture: CookingCatalogueFixture, @unch
 }
 
 private final class PagedCookingCatalogueFixture: CookingCatalogueFixture, @unchecked Sendable {
-    private let dishes = (1...10).map { (id: "recipe.20\($0)", slug: "sample-\($0)", name: "Sample dish \($0)") }
+    private let dishes = (1...10).map { (id: "recipe.\(200 + $0)", slug: "sample-\($0)", name: "Sample dish \($0)") }
 
     override func startLoading() {
         switch request.url?.path {
+        case "/v1/crop":
+            reply(#"[{"id":"crop.1","name":{"eng":"Sample Fruit"},"cooksInto":[{"id":"recipe.210"}]}]"#)
         case "/v1/datasets/cooking":
             let rows = dishes.map { dish in
                 #"{"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"\#(dish.id)","name":{"eng":"\#(dish.name)"}}]}"#
@@ -124,10 +126,11 @@ private final class PagedCookingCatalogueFixture: CookingCatalogueFixture, @unch
                 super.startLoading()
                 return
             }
+            let ingredient = dish.id == "recipe.210" ? "crop.1" : "material.101"
             reply(#"""
             {"id":"\#(dish.id)","slug":"\#(dish.slug)","name":{"eng":"\#(dish.name)"},
              "dish":{"source":{"type":"chef"},"slots":[{"label":{"eng":"Grain"},"qty":1,
-              "options":[{"fits":[{"id":"material.101","name":{"eng":"Oats"}}]}]}]}}
+              "options":[{"fits":[{"id":"\#(ingredient)","name":{"eng":"Ingredient"}}]}]}]}}
             """#)
         }
     }
@@ -515,6 +518,30 @@ final class CookingTests: XCTestCase {
         XCTAssertTrue(after.cookingReports.isEmpty)
     }
 
+    func testNativeCookingLooksForHarvestedIngredientsBeforePaging() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PagedCookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"\#(date)","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"crop.1","quantity":2,"observed_at":"\#(date)"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        _ = try await journal.restore(preview.plan)
+        let report = try CookingReport.decodeReport(["report_id": "chef", "observed_at": date, "chef_level": 6])
+        _ = try await journal.recordCooking(report, in: scope)
+        let plan = try await journal.read(scope)
+        let one = try await guide.cookingProgress(in: plan, gameDay: nil, target: 8, reserving: ["crop.1": 1])
+        let none = try await guide.cookingProgress(in: plan, gameDay: nil, target: 8, reserving: ["crop.1": 2])
+        XCTAssertTrue(one.contains("Discovery first\n1 × Sample dish 10"), one)
+        XCTAssertFalse(none.contains("Sample dish 10 [recipe.210]"), none)
+        XCTAssertTrue(none.contains("No cook in this shortlist is covered"), none)
+    }
+
     func testNativeCookingGuidePagesKeepTheTargetDayAndReserves() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PagedCookingCatalogueFixture.self]
@@ -551,7 +578,7 @@ final class CookingTests: XCTestCase {
         ])
         _ = try await journal.recordCooking(report, in: scope)
         let recipes = (1...10).map { number in
-            RecipeBookEntry(uid: role.uid, server: role.server, recipeID: "recipe.20\(number)",
+            RecipeBookEntry(uid: role.uid, server: role.server, recipeID: "recipe.\(200 + number)",
                             name: "Sample dish \(number)", mark: .learned, observedAt: observedAt)
         }
         _ = try await journal.recordRecipeBook(recipes, in: scope)
@@ -594,7 +621,7 @@ final class CookingTests: XCTestCase {
         ])
         _ = try await journal.recordCooking(report, in: scope)
         let recipes = (1...10).map { number in
-            RecipeBookEntry(uid: role.uid, server: role.server, recipeID: "recipe.20\(number)",
+            RecipeBookEntry(uid: role.uid, server: role.server, recipeID: "recipe.\(200 + number)",
                             name: "Sample dish \(number)", mark: .learned, observedAt: observedAt)
         }
         _ = try await journal.recordRecipeBook(recipes, in: scope)

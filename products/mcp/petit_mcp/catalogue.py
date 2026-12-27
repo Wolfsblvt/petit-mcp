@@ -339,10 +339,14 @@ def item_summary(item: dict, language: str) -> dict:
 
 async def cooking_uses(item_id: str, language: str) -> dict:
     """Combine explicit cooking links with exact ingredient labels. A label alone cannot confirm a grade."""
-    if not re.fullmatch(r"forage\.[0-9]{1,24}", item_id):
+    if not re.fullmatch(r"(?:crop|forage)\.[0-9]{1,24}", item_id):
         raise ValueError("Choose a public ingredient ID such as forage.30215.")
     langs = "eng" if language == "eng" else f"{language},eng"
-    result = await fetch("/entities", ids=item_id, langs=langs)
+    # Match the player's harvested grade locally against the public crop list.
+    if item_id.startswith("crop."):
+        result = await fetch("/crop", langs=langs)
+    else:
+        result = await fetch("/entities", ids=item_id, langs=langs)
     if result["status"] != "ok":
         return result
     rows = result.pop("data")

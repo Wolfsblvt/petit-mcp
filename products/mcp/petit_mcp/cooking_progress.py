@@ -295,8 +295,9 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     # Public backlinks give an inexpensive shortlist from plentiful counted stacks. Exact slots still decide fit.
     pantry_priority = {}
     pantry_reference = []
-    plentiful = sorted((key for key, quantity in counts.items() if quantity > 0 and re.fullmatch(r"forage\.[0-9]{1,24}", key)),
-                       key=counts.get, reverse=True)[:3]
+    plentiful = sorted((key for key, quantity in counts.items()
+                        if quantity > 0 and re.fullmatch(r"(?:crop|forage)\.[0-9]{1,24}", key)),
+                       key=lambda key: (-counts[key], key))[:3]
     for key in plentiful:
         links = await catalogue.cooking_uses(key, language)
         pantry_reference.append({"item_id": key, "status": links.get("status"), "source": links.get("source")})
