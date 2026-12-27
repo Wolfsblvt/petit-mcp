@@ -361,6 +361,48 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(craft["id"], [match["recipe_id"] for match in nearby["matches"]])
         self.assertEqual(craft_plan["requirements"][0]["quantity"], 1)
 
+    async def test_quest_slot_clues_rank_fuzzy_dishes_and_preserve_name_evidence(self):
+        dreamy = {"id": "recipe.20", "kind": "recipe", "slug": "dish-20", "name": "Dreamy Sample Congee"}
+
+        async def catalogue_with_graded_dish(path, **params):
+            result = await public_fixture(path, entries=[*ENTRIES, dreamy], **params)
+            if path == "/recipe/dish-20":
+                result["data"]["dish"]["slots"] = [
+                    {"label": "Grain (Stellar)", "grade": "stellar", "qty": 1,
+                     "options": [{"fits": [{"id": "forage.2", "name": "Golden Grain"}]}]},
+                    {"label": "Meat", "qty": 1, "options": [{"fits": [{"id": "forage.3", "name": "Meat"}]}]},
+                ]
+            return result
+
+        async def quest(dish_clue="Sample Conge", **clues):
+            _, answer = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": dish_clue, **clues})
+            return answer["matches"]
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=catalogue_with_graded_dish):
+            (plain, *_) = await quest()
+            self.assertEqual(plain["recipe_id"], "recipe.3")
+            (by_name, *_) = await quest(ingredient_clue="Golden Grain")
+            self.assertEqual(by_name["recipe_id"], dreamy["id"])
+
+            (by_grade, *_) = await quest(ingredient_clue="Grain", ingredient_grade="stellar")
+            self.assertEqual(by_grade["recipe_id"], dreamy["id"])
+            self.assertFalse(by_grade["exact_name"])
+            self.assertEqual([slot["grade"] for slot in by_grade["recipe"]["ingredient_clue_matches"]], ["stellar"])
+
+            grade_only = await quest(ingredient_grade="stellar")
+            self.assertEqual(grade_only[0]["recipe_id"], dreamy["id"])
+            different_slots = await quest(ingredient_clue="Meat", ingredient_grade="stellar")
+            self.assertFalse(any(row["recipe"].get("ingredient_clue_matches") for row in different_slots))
+
+            (exact, *_) = await quest("Sample Congee", ingredient_grade="stellar")
+            self.assertEqual(exact["recipe_id"], "recipe.3")
+            self.assertTrue(exact["exact_name"])
+            self.assertEqual(exact["recipe"]["ingredient_clue_matches"], [])
+            (memo, *_) = await quest(memo_query="A Bowl of Congee", ingredient_grade="stellar")
+            self.assertEqual(memo["recipe_id"], "recipe.3")
+            self.assertTrue(memo["named_in_memo"])
+
 
 if __name__ == "__main__":
     fixture = paged_catalogue if "--paged" in sys.argv else public_fixture

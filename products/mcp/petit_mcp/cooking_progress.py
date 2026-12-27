@@ -372,13 +372,15 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
 async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: str, states: dict,
                      records: list[dict], language: str, set_aside: dict | None, gift_reports=None,
                      ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
-                     cookware: dict | None = None) -> dict:
+                     cookware: dict | None = None, ingredient_grade: str | None = None) -> dict:
     """Resolve public names locally. A near match remains a candidate, even if affordable."""
     ref = await catalogue.fetch("/search-index", lang=language)
     quest = await memos.plan(memo_query, None, language, 10, 0) if memo_query else None
     if ref.get("status") != "ok" or not isinstance(ref.get("data"), list):
         return {"status": "reference_unavailable", "memo": quest}
     clue = catalogue.name_key(dish_clue)
+    ingredient = catalogue.name_key(ingredient_clue)
+    grade = catalogue.name_key(ingredient_grade)
     memo_descriptions = [catalogue.name_key(row.get("description")) for row in (quest or {}).get("entries", [])
                          if row.get("kind") == "memo"]
     choices = []
@@ -436,13 +438,20 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
                     "listed_raw_sell_value": cost, "difference_before_other_costs": order_reward_dough - cost if cost is not None else None,
                     **({"conflicting_price_items": conflicting_prices} if conflicting_prices else {}),
                     "coverage": "Compare published raw sell value of the allocated stacks with the reported reward. Availability, replacement cost, actual grade and other rewards remain separate."}
-            if ingredient_clue:
-                key = catalogue.name_key(ingredient_clue)
-                detail["ingredient_clue_matches"] = [slot for slot in detail["requirements"] if key in catalogue.name_key(slot["label"])
-                    or any(key in catalogue.name_key(option.get("name")) for option in slot["alternatives"])]
+            if ingredient or grade:
+                detail["ingredient_clue_matches"] = [
+                    slot for slot in detail["requirements"]
+                    if (not grade or grade == catalogue.name_key(slot.get("grade")))
+                    and (not ingredient or ingredient in catalogue.name_key(slot["label"])
+                         or any(ingredient in catalogue.name_key(option.get("name")) for option in slot["alternatives"]))
+                ]
         results.append({"name": item["name"], "recipe_id": item["id"], "slug": item["slug"],
                         "exact_name": exact, "named_in_memo": named, "learned_evidence": states.get(item["id"], "unrecorded"),
                         "recipe": detail})
+    if ingredient or grade:
+        # A slot clue can break a tie in name evidence, but it does not confirm the requested dish.
+        results.sort(key=lambda row: (row["exact_name"], row["named_in_memo"],
+                                      bool(row["recipe"].get("ingredient_clue_matches"))), reverse=True)
     if results:
         # The catalogue's named teacher labels are useful even when the dish source is just "Secret recipe".
         dishes = [row for row in results if row["recipe"].get("status") == "ok"]

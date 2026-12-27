@@ -83,7 +83,7 @@ instructions = (
     "For Chef Level, Banquets, proficiency caps or what to cook next, use plan_cooking_progress with the selected planet. Give the confirmed server or reported reset in clock, or a confirmed saved game-day label. "
     "For Simple or Signature cookbook screenshots, transcribe visible level, XP, numeric proficiency and daily-cap indicators separately from learned marks, resolving names with compare_recipe_book. "
     "On request save the dated cooking report via record_cooking_report and marks via record_recipe_book; never guess unreadable values or reset dates. "
-    "For a confusing quest dish or order use resolve_quest_dish with the dish clue, Memo title, ingredient clue and reserved counts. "
+    "For a confusing quest dish or order use resolve_quest_dish with the dish clue, Memo title, ingredient name or grade and reserved counts. "
     "For donation screenshots or typed marks, use plan_museum_donations with the selected planet and observation time. "
     "Save confirmed rows on request with record_museum_donations, and use plan_saved_museum_donations in later conversations. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
@@ -1066,14 +1066,18 @@ async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name |
 @mcp.tool(annotations=READ_SOURCE)
 async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
                              ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
-                             language: Language = "eng", order_reward_dough: ItemCount | None = None) -> dict[str, Any]:
+                             language: Language = "eng", order_reward_dough: ItemCount | None = None,
+                             ingredient_grade: Name | None = None) -> dict[str, Any]:
     """Compare confusing recipe names against exact catalogue slots and the named quest. Reserve ingredients by ID.
+    Use ingredient_clue for a visible ingredient and ingredient_grade for a slot grade such as stellar.
+    A matching slot helps order the shortlisted dishes while preserving exact title and Memo evidence.
     If clue_conflict is present, ask the player to check the current objective before choosing a dish.
     A near match remains a candidate. This lookup never records a learned recipe."""
     book = journal()
     return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server, book.recipe_planning_evidence(uid, server),
         book.ingredient_counts(uid, server), language, set_aside, book.gift_reports(uid, server), ingredient_clue, order_reward_dough,
-        cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
+        cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"],
+        ingredient_grade=ingredient_grade)
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
