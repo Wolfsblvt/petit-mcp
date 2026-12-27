@@ -7,11 +7,11 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from . import catalogue, gathering, harvest, memos, recipe_book, recipes
+from . import bag_names, catalogue, gathering, harvest, memos, recipe_book, recipes, visits
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
-                          compare_stock, largest_batch, plan_from_records, reserve_checks)
+                          compare_stock, largest_batch, plan_from_records, reserve_checks, with_bag_members)
 
 ReportId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 Percent = Annotated[int, Field(ge=0, le=100, strict=True)]
@@ -117,6 +117,22 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
                                "Other timed cap readings remain historical.")}
 
 
+def chef_level_evidence(supplied: int | None, reports: list[dict]) -> dict | None:
+    """Prefer a level given in the question, then the latest saved report, and name where it came from."""
+    if supplied is not None:
+        return {"level": supplied, "source": "player_supplied"}
+    fact = report_view(reports, None)["facts"].get("chef_level")
+    if fact is None:
+        return None
+    if fact["value"] is None:
+        return {"level": None, "source": "conflicting_saved_reports", "observed_at": fact["observed_at"],
+                "report_ids": fact.get("conflicting_reports", [fact["report_id"]]),
+                "action": "Saved cooking reports from the same moment give different Chef Levels. Check the level in game."}
+    return {"level": fact["value"], "source": "saved_cooking_report", "report_id": fact["report_id"],
+            "observed_at": fact["observed_at"], "reported_as": fact["source"],
+            "coverage": "The level you saved at that time. Raise it in game or give a newer level if it has changed."}
+
+
 def _observe(facts: dict, field: str, reading, stamp: dict) -> None:
     prior = facts.get(field)
     if prior and datetime.fromisoformat(prior["observed_at"]) == datetime.fromisoformat(stamp["observed_at"]):
@@ -155,6 +171,77 @@ async def visit_dish(role: dict, language: str, states: dict, records: list[dict
     if cooking.get("future_reports"):
         result["future_reports"] = cooking["future_reports"]
     return result
+
+
+FOOTPRINT_DISH_CANDIDATES = 24
+
+
+async def footprint_dish(role: dict, states: dict, cooking_reports: list[dict], records: list[dict], gift_reports,
+                         bag: dict | None, clock: VisitClock, language: str) -> dict:
+    """Name a learned dish for an open cooking Footprint from the stock left after gifts, goals and reserves."""
+    if bag is not None and "stacks" not in bag and bag.get("status") in {"check_recipe_before_sale", "review_recipe_reserves"}:
+        return {"status": "check_recipe_reserves",
+                "action": "Check the ingredients for your planned recipes before choosing a dish for the Footprint."}
+    learned = {key for key, state in states.items() if recipe_book.state_of(state) == "discovered"}
+    if not learned:
+        return {"status": "needs_learned_recipes",
+                "action": "Cook any dish you know in game. Saving your recipe book lets the plan pick one from your bag."}
+    records, _ = bag_counts_at(records, clock.now)
+    if not any(row["quantity"] > 0 for row in records):
+        return {"status": "needs_bag_counts", "action": "Cook any dish you know in game, or count your bag so the plan can pick one."}
+    records, names = await bag_names.labelled(records, language)
+    set_aside = {item: row["keep_quantity"] for item, row in ((bag or {}).get("keep_breakdown") or {}).items() if row.get("keep_quantity")}
+    view = report_view(cooking_reports, None, clock)
+    capped = {key for key, dish in view["dishes"].items()
+              if value(dish, "daily_cap_reached") is True or value(dish, "remaining_today") == 0}
+    level = value(view["facts"], "chef_level")
+    reports = visits.GiftReports.for_times(gift_reports)
+    best = None
+    for group, is_capped in ((learned - capped, False), (learned & capped, True)):
+        if not group:
+            continue
+        page = await recipes.discoveries(states, level, None, language, FOOTPRINT_DISH_CANDIDATES, 0, include_discovered=True,
+                                         recipe_ids=group, prefer_low_cost=True)
+        if page["status"] != "ok":
+            return {"status": page["status"], "action": "The recipe list could not be read. Cook any dish you know in game."}
+        candidates = [row for row in page["dishes"]
+                      if cookware_check(row.get("cookware"), view["cookware"].get(catalogue.name_key(row.get("cookware")))) is None]
+        if not candidates:
+            continue
+        ranked = await recipes.compare_dishes(candidates, records, role["uid"], role["server"], language, first_covered=True,
+                                              reports=reports, set_aside=set_aside)
+        chosen = ranked[0]
+        if chosen["stock_status"] in {"covered_by_recorded_counts", "check_ingredient_grades", "check_recent_gifts"}:
+            best = (chosen, is_capped)
+            break
+        best = best or (chosen, is_capped)
+    if best is None:
+        return {"status": "check_cookware", "action": "Every learned dish needs an appliance a report shows locked or uncertain. Check your cookware."}
+    dish, is_capped = best
+    name = dish.get("name") or dish["recipe_id"]
+    used = ", ".join(f"{row.get('name') or row['item_id']} ×{sum(slot['use'].get(row['item_id'], 0) for slot in dish['slots'])}"
+                     for row in dish.get("counts_used", []) if any(row["item_id"] in slot["use"] for slot in dish["slots"]))
+    covered = dish["stock_status"] in {"covered_by_recorded_counts", "check_ingredient_grades"}
+    if covered and not is_capped:
+        status, action = "dish_named", f"Cook {name}. It is learned, and your counted bag covers it ({used})"
+        action += " after the stock set aside for gifts, goals and minimums." if set_aside else "."
+        if dish["stock_status"] == "check_ingredient_grades":
+            action += " Check the ingredient grades first."
+    elif covered:
+        status = "daily_cap_reported"
+        action = (f"{name} is covered by your bag, but today's cooking report shows its daily cap. "
+                  "Check in game whether cooking it still counts, or cook a different dish you know.")
+    elif dish["stock_status"] == "check_recent_gifts":
+        recount = "; ".join(row["action"] for row in dish.get("recount_before_cooking", []))
+        status, action = "recount_first", f"{name} could work. {recount}"
+    else:
+        status = "no_covered_dish"
+        action = ("No learned dish is covered by your counted bag after the stock set aside for gifts, goals and minimums. "
+                  "Count the stacks you have, or cook any dish you know in game.")
+    return {"status": status, "action": action, "dish": dish, **({"set_aside": set_aside} if set_aside else {}),
+            **({"bag_names": names} if names else {}),
+            "coverage": "Learned dishes from your saved recipe book, compared with dated counts left after protected stock. "
+                        "Today's caps come from cooking reports made since the last reset. Check counts and cookware in game."}
 
 
 def proficiency_level(dish: dict, tiers: list[dict]) -> int | None:
@@ -265,6 +352,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                       previous_game_day_start: datetime | None = None) -> dict:
     now = datetime.now(UTC)
     records, future_counts = bag_counts_at(records, now)
+    records, names = await bag_names.labelled(records, language)
     visit_clock = None
     day_start = None
     if clock is not None:
@@ -309,6 +397,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         output["future_recipe_marks"] = future_marks
     if future_counts:
         output["future_counts"] = future_counts
+    if names:
+        output["bag_names"] = names
     if visit_clock is not None and clock is not None:
         output["cooking_reset"] = visit_clock.reset_evidence(clock)
     if page_restarted:
@@ -355,7 +445,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         station = detail.get("station") or candidate.get("cookware")
         cookware = view["cookware"].get(catalogue.name_key(station))
         blocked = cookware is not None and cookware["value"] != "available"
-        requirements = detail.get("requirements", [])
+        requirements = with_bag_members(detail.get("requirements", []), records)
         action = "discover" if not known else "raise_proficiency" if key not in qualified else "cook_for_other_goals"
         if action == "cook_for_other_goals" and not conflicting_ids:
             when = "optional"
@@ -376,7 +466,9 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                 "report_ids": conflicting_ids,
                 "action": "Reports disagree about today's limit. Check the dish in game before cooking it.",
             }
-    named_items = {item["id"]: item.get("name") for row in candidates for slot in row["requirements"] for item in slot["alternatives"]}
+    named_items = {row["item_id"]: row["name"] for row in records if row.get("name")}
+    named_items.update({item["id"]: item.get("name") for row in candidates for slot in row["requirements"]
+                        for item in slot["alternatives"] if item.get("name")})
     recount = []
     if gift_reports:
         if checks := reserve_checks(records, set_aside, gift_reports, named_items):
@@ -423,9 +515,11 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
 async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: str, states: dict,
                      records: list[dict], language: str, set_aside: dict | None, gift_reports=None,
                      ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
-                     cookware: dict | None = None, ingredient_grade: str | None = None) -> dict:
+                     cookware: dict | None = None, ingredient_grade: str | None = None,
+                     chef_evidence: dict | None = None) -> dict:
     """Resolve public names locally. A near match remains a candidate, even if affordable."""
     records, future_counts = bag_counts_at(records, datetime.now(UTC))
+    records, names = await bag_names.labelled(records, language)
     ref = await catalogue.fetch("/search-index", lang=language)
     quest = await memos.plan(memo_query, None, language, 10, 0) if memo_query else None
     if ref.get("status") != "ok" or not isinstance(ref.get("data"), list):
@@ -470,6 +564,10 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
             check = cookware_check(station, cookware_evidence)
             if check:
                 detail["cookware_action"] = check + " The pantry and reward figures are estimates for after that check."
+            source = detail.get("recipe_source")
+            required = source.get("chefLevel") if isinstance(source, dict) and source.get("type") == "chef" else None
+            if level_check := recipes.chef_level_check(required if type(required) is int else None, chef_evidence):
+                detail["chef_level_check"] = level_check
             stock = detail["stock_comparison"]
             if order_reward_dough is not None:
                 prices = {}
@@ -515,11 +613,13 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         for row in results:
             if row["exact_name"] or row["named_in_memo"]:
                 await gathering.include_recipe_stops(row["recipe"], language)
-    names = {used["item_id"]: used["name"] for row in results
-             for used in row["recipe"].get("stock_comparison", {}).get("records_used", []) if used.get("name")}
-    checks = reserve_checks(records, set_aside, gift_reports, names)
+    used_names = {used["item_id"]: used["name"] for row in results
+                  for used in row["recipe"].get("stock_comparison", {}).get("records_used", []) if used.get("name")}
+    checks = reserve_checks(records, set_aside, gift_reports, used_names)
     return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
             **({"reserve_checks": checks} if checks else {}),
+            **({"chef_level_evidence": chef_evidence} if chef_evidence else {}),
+            **({"bag_names": names} if names else {}),
             **({"future_counts": future_counts} if future_counts else {}),
             "teacher_reference": teachers, "cooking_teacher_reference": table,
             "total_candidates": len(choices), "coverage": "Confirm the exact quest objective and recipe card. A name match or guessed ingredient never records a learned recipe. A grade slot still needs in-game confirmation. Compare the order reward separately before spending reserved ingredients."}

@@ -1106,17 +1106,20 @@ async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name |
 async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
                              ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
                              language: Language = "eng", order_reward_dough: ItemCount | None = None,
-                             ingredient_grade: Name | None = None) -> dict[str, Any]:
+                             ingredient_grade: Name | None = None,
+                             chef_level: recipes.ChefLevel | None = None) -> dict[str, Any]:
     """Compare confusing recipe names against exact catalogue slots and the named quest. Reserve ingredients by ID.
     Use ingredient_clue for a visible ingredient and ingredient_grade for a slot grade such as stellar.
     A matching slot helps order the shortlisted dishes while preserving exact title and Memo evidence.
     If clue_conflict is present, ask the player to check the current objective before choosing a dish.
-    A near match remains a candidate. This lookup never records a learned recipe."""
+    Give chef_level only when the player states it; otherwise chef_level_check uses the saved level named in
+    chef_level_evidence. A near match remains a candidate. This lookup never records a learned recipe."""
     book = journal()
+    cooking_reports = book.cooking_reports(uid, server)
     return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server, book.recipe_planning_evidence(uid, server),
         book.ingredient_counts(uid, server), language, set_aside, book.gift_reports(uid, server), ingredient_clue, order_reward_dough,
-        cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"],
-        ingredient_grade=ingredient_grade)
+        cookware=cooking_progress.report_view(cooking_reports, None)["cookware"],
+        ingredient_grade=ingredient_grade, chef_evidence=cooking_progress.chef_level_evidence(chef_level, cooking_reports))
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -1129,10 +1132,13 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
     """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
     by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
     An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
-    Check ingredient labels against plan_recipe before assuming a grade fits."""
-    states = journal().recipe_planning_evidence(uid, server)
+    Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
+    compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report."""
+    book = journal()
+    states = book.recipe_planning_evidence(uid, server)
     return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, meal_effect=meal_effect)
+                                   category=category, meal_effect=meal_effect,
+                                   chef_evidence=cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server)))
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -1147,12 +1153,14 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
-    use plan_crafting_session to check them together against one bag."""
+    use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
+    otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
     book = journal()
     return await recipes.dish_page(book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server),
                                    uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, reports=book.gift_reports(uid, server),
-                                   learned_only=learned_only, meal_effect=meal_effect)
+                                   learned_only=learned_only, meal_effect=meal_effect,
+                                   chef_evidence=cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server)))
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1864,8 +1872,13 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                                        book.gifted_neighbors_since(**role, since=day_start, at=now))
     else:
         now = None
+    kitchen = None
+    if book is not None:
+        role = planet.model_dump()
+        kitchen = {"role": role, "states": book.recipe_planning_evidence(**role), "cooking_reports": book.cooking_reports(**role),
+                   "records": book.ingredient_counts(**role), "gift_reports": book.gift_reports(**role)}
     result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
-                                     neighbor_route=route)
+                                     neighbor_route=route, kitchen=kitchen)
     if saved_board is not None:
         result["saved_board"] = saved_board.reference()
     return result

@@ -21,9 +21,10 @@ The Python application serves a single player's journal over stdio or authentica
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
 | `saved_tasks.py` | Keep a dated personal or planet-specific board in SQLite. Revision checks protect counter edits and full replacements, while the reading-only transfer leaves these reports private |
 | `snowfall.py` | Budget Snowspring Archiboos for a Keepsake and use reported Starsea encounters and Bond levels to plan a seasonal invitation |
-| `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available |
+| `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available. A named stack can fill an ungraded slot for a class it counts as |
+| `bag_names.py` | Name dated stacks and list their ingredient classes from whole public tables on the companion's host, and match transcribed stack labels. Plans continue with catalogue IDs when a table is down |
 | `vignettes.py` and `gathering.py` | Compare the public Vignette directory locally against a planet's dated bag and supplied observations, then resolve acquisition and crafting for a selected setup using the same count comparison |
-| `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list |
+| `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list. A stop without a packed gift can suggest a learned dish that fits a documented like, without reserving its ingredients |
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
 | `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |

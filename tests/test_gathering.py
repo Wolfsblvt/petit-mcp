@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from petit_mcp import gathering, server
+from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
@@ -195,7 +196,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         ]
 
         def fetch(path, **params):
-            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index}
+            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index, **dict.fromkeys(INGREDIENT_TABLE_PATHS, [])}
             return {"status": "ok", "source": "fixture", "data": payload[path]}
 
         def detail(kind, slug, language):
@@ -501,7 +502,9 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                 {"label": "Fruit", "quantity": 2, "alternatives": [{"id": key} for key in options]},
                 {"label": "Salt", "quantity": 1, "alternatives": [{"id": salt}]}]}
 
-        def public(path, ids, langs):
+        def public(path, ids=None, langs=None):
+            if path in INGREDIENT_TABLE_PATHS:
+                return {"status": "ok", "data": []}
             requests.append(ids)
             orchard, pond = {"id": "planetoid.orchard"}, {"id": "planetoid.pond"}
             if ids == "crop.1,forage.2":

@@ -21,6 +21,8 @@ class TerminalPlan(unittest.TestCase):
     def setUp(self):
         state = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, {"PETIT_STATE_DIR": state}))
+        # Kitchen plans name stacks from the public tables. Keep that offline unless a test serves them.
+        self.enterContext(patch("petit_mcp.bag_names.ingredient_reference", AsyncMock(return_value={"status": "ok", "items": {}})))
 
     def run_plan(self, *args):
         with redirect_stdout(StringIO()) as output:

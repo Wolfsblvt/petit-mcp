@@ -140,16 +140,35 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
     return result
 
 
+def with_bag_members(requirements: list[dict], records: list[dict]) -> list[dict]:
+    """Let a named stack fill a slot for a class it counts as, such as Strawberry for Fruit."""
+    members = [row for row in records if row.get("counts_as")]
+    if not members:
+        return requirements
+    expanded = []
+    for slot in requirements:
+        classes = set(slot.get("ingredient_classes") or ())
+        listed = {item.get("id") for item in slot["alternatives"]}
+        extra = [{"id": row["item_id"], "name": row.get("name"), "match": "ingredient_class"} for row in members
+                 if row["item_id"] not in listed and classes.intersection(row["counts_as"])]
+        expanded.append({**slot, "alternatives": [*slot["alternatives"], *extra]} if extra else slot)
+    return expanded
+
+
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
                       set_aside: dict[str, int] | None = None, batch_size: int | None = None,
                       reports: "GiftReports | None" = None, counts_for_this_check: dict[str, int] | None = None) -> dict:
     """Compare relevant dated records and optional one-off counts without saving them."""
-    slots = recipe["requirements"]
+    slots = with_bag_members(recipe["requirements"], records)
+    recipe = {**recipe, "requirements": slots}
     relevant = {}
     for slot in slots:
         for item in slot["alternatives"]:
             item_id = item["id"]
             relevant[item_id] = item.get("name") or relevant.get(item_id)
+    for row in records:
+        if row["item_id"] in relevant and not relevant[row["item_id"]] and row.get("name"):
+            relevant[row["item_id"]] = row["name"]
     # A count supplied for this answer replaces the saved observation, even if it is zero.
     saved = [row for row in records if row["item_id"] in relevant and row["item_id"] not in (counts_for_this_check or {})]
     current, future_counts = bag_counts_at(saved, datetime.now(UTC))

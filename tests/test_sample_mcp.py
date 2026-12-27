@@ -44,6 +44,8 @@ from petit_mcp import sample, stdio
 async def fetch(path, **params):
     if path == "/neighbor":
         return sample.resident_guide()
+    if path in ("/crop", "/forage", "/item", "/critter"):
+        return {"status": "ok", "data": []}
     raise AssertionError(path)
 
 async def detail(kind, slug, language):

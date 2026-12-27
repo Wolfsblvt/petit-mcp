@@ -8,6 +8,7 @@ from unittest.mock import patch
 import httpx
 
 from petit_mcp import catalogue, recipes, server, visits
+from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
@@ -24,6 +25,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=table)
             if request.url.path == "/v1/entities":
                 return httpx.Response(200, json=entries)
+            if request.url.path in {"/v1" + path for path in INGREDIENT_TABLE_PATHS}:
+                return httpx.Response(200, json=[])
             self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
             slug = request.url.path.rsplit("/", 1)[-1]
             card = next(row for row in entries if row["slug"] == slug)

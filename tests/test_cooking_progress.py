@@ -13,6 +13,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from petit_mcp import catalogue, cooking_progress, server
+from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 from petit_mcp.journal import Journal
 from petit_mcp.transfer import export_player, restore_player
 
@@ -47,7 +48,7 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
                 {"id": "forage.1", "name": "Sample Grain", "sellPrice": 12}]}]}]}}
     elif path == "/datasets/quests":
         data = {"sections": [{"id": "neighbor-memos", "rows": [{"memo": "A Bowl of Congee", "description": "Prepare Sample Congee."}]}]}
-    elif path == "/neighbor":
+    elif path in ("/neighbor", *INGREDIENT_TABLE_PATHS):
         data = []
     else:
         raise AssertionError(f"Unexpected public fixture request: {path}")
