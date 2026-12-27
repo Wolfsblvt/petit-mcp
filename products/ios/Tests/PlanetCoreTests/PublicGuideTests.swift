@@ -727,6 +727,26 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testSnowfallToolReopensASavedKeepsakeReportInANewSession() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let id = UUID().uuidString
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let saved = try await catalogue.perform("record_snowfall_report", argumentsJSON:
+            #"{"report":{"report_id":"\#(id)","neighbor":"Heyu","source":"screenshot","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"has_travel_pass":false}}"#)
+        XCTAssertTrue(saved.contains(id))
+        await session.close()
+
+        let returning = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await returning.catalogue()
+        let answer = try await tools.perform("plan_snowfall_keepsake", argumentsJSON: #"{"reward":"sail","saved_report_id":"\#(id)"}"#)
+        XCTAssertTrue(answer.contains("Screenshot"))
+        XCTAssertTrue(answer.contains("Frost sail"))
+        XCTAssertTrue(answer.contains("7 more Archiboos to earn.") || answer.contains("gap of 7 Archiboos"), answer)
+        await returning.close()
+    }
+
     func testNearestRewardUsesReportedSubgroupsAndIndependentScore() async throws {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         let cards = [

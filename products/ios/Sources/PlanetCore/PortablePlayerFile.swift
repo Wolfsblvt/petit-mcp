@@ -251,6 +251,9 @@ extension PlayGoalJournal {
         var omitted = ["Goals, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
                        "Journal take-back decisions stay in their original backups.",
                        "The desktop companion stores observation times to microsecond precision."]
+        if !plan.snowfallReports.isEmpty {
+            omitted.append("\(plan.snowfallReports.count) Snowfall reports stay in the native play plan. Use Export this plan to Files.")
+        }
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {

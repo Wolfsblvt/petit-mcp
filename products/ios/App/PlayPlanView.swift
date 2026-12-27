@@ -415,7 +415,7 @@ struct PlayPlanFiles: View {
                     }
                     JournalImportButton(title: "Import a plan from Files", select: readPlan)
                 } footer: {
-                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
+                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server and saved Snowfall reports. Choose a private location in Files.")
                 }
                 if scope.role != nil {
                     Section {
@@ -518,6 +518,7 @@ struct PlayPlanFiles: View {
     private func summary(_ plan: PlayGoals) -> String {
         "\(plan.goals.count) goals · \(plan.personalSteps.count) personal steps · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
             + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
+            + (plan.snowfallReports.isEmpty ? "" : " · \(plan.snowfallReports.count) Snowfall reports")
     }
 }
 

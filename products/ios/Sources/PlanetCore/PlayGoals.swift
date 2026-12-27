@@ -426,6 +426,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var giftReports: [ReportedGift] { reportedGifts ?? [] }
     fileprivate var savedCookingReports: [CookingReport]?
     public var cookingReports: [CookingReport] { savedCookingReports ?? [] }
+    fileprivate var savedSnowfallReports: [SnowfallReport]?
+    public var snowfallReports: [SnowfallReport] { savedSnowfallReports ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
@@ -993,6 +995,34 @@ public actor PlayGoalJournal {
         let remaining = current.filter { $0.reportID != id }
         guard remaining.count != current.count else { return false }
         _ = try update(scope) { $0.savedCookingReports = remaining.isEmpty ? nil : remaining }
+        return true
+    }
+
+    /// Keep a confirmed report in its planet. A retry of the same observation is idempotent.
+    public func saveSnowfall(_ report: SnowfallReport, replacing previous: SnowfallReport? = nil,
+                             in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, report.valid, report.instant.map({ $0 <= now }) != false,
+              previous.map({ $0.id == report.id && $0.neighbor == report.neighbor }) != false else {
+            throw SnowfallReportError.invalidReport
+        }
+        var reports = try read(scope).snowfallReports
+        let index = reports.firstIndex { $0.id == report.id }
+        let current = index.map { reports[$0] }
+        if current == report { return }
+        guard current == previous else { throw SnowfallReportError.changedReport }
+        if let index { reports[index] = report }
+        else { reports.append(report) }
+        _ = try update(scope) { $0.savedSnowfallReports = reports }
+    }
+
+    /// Remove only the reviewed report from the selected planet.
+    public func forgetSnowfall(_ report: SnowfallReport, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil else { throw SnowfallReportError.invalidReport }
+        var reports = try read(scope).snowfallReports
+        guard let index = reports.firstIndex(where: { $0.id == report.id }) else { return false }
+        guard reports[index] == report else { throw SnowfallReportError.changedReport }
+        reports.remove(at: index)
+        _ = try update(scope) { $0.savedSnowfallReports = reports.isEmpty ? nil : reports }
         return true
     }
 

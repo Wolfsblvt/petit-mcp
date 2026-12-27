@@ -38,6 +38,8 @@ public enum SproutVoice {
             ("plan_starsea_voyage", "For Starsea departures and voyage choices use plan_starsea_voyage. Transcribe the actual departure or chart report, using only confirmed dockable islets and selectable crew. Use plan_snowfall_invitation separately for seasonal move-in progress."),
             ("plan_snowfall_invitation", "For a seasonal move-in use plan_snowfall_invitation. Keep Starsea encounters separate from visits and use observed_at only for a known report time."),
             ("plan_snowfall_keepsake", "For a Snowfall Keepsake use plan_snowfall_keepsake. Include reported Travel Pass access if known. Give the stage budget, access requirement and current redemption window separately."),
+            ("list_snowfall_reports", "For saved Snowfall progress read list_snowfall_reports on this planet. Reuse an exact saved_report_id in the invitation or Keepsake planner when the player wants that report. Keep earlier progress separate from current counts."),
+            ("record_snowfall_report", "Save Snowfall progress with record_snowfall_report only when the player asks. Reuse the report UUID on retry, choose the actual source and leave an unknown observation time unknown."),
         ]
         return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
     }

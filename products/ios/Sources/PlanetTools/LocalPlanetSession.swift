@@ -676,7 +676,8 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
-        let sharedTools = guides + accountTools + memoryTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
+        let snowfallJournalTools = scope.role == nil ? [] : SnowfallLookup.journalTools
+        let sharedTools = guides + accountTools + memoryTools + snowfallJournalTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates]
         let canReadShop = homeShop != nil || shopJournal != nil
@@ -841,7 +842,8 @@ public struct LocalPlanetSession: Sendable {
                                                              journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if request.name == SnowfallLookup.keepsake.name || request.name == SnowfallLookup.invitation.name {
+            if request.name == SnowfallLookup.keepsake.name || request.name == SnowfallLookup.invitation.name ||
+                SnowfallLookup.journalTools.contains(where: { $0.name == request.name }) {
                 let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
                                                            journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])

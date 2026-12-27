@@ -3659,7 +3659,7 @@ struct JournalAnswerLinks: View {
         if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette", "save_vignette_goal"]) {
             NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }
         }
-        if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake"]) {
+        if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake", "list_snowfall_reports", "record_snowfall_report"]) {
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: goals, scope: scope, sample: sample)
             }

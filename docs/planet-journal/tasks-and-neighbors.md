@@ -42,7 +42,13 @@ Open **Season of Snowfall** to look up a Neighbor Keepsake or check a move-in in
 
 To see whether today’s tasks could cover the gap, start in **Daily tasks**. Add the open Footprints you see, tap **Selected**, then **Compare Snowfall Keepsakes**. Choose a reward and enter your progress and balance. During the season the estimate shows how much you need now and what would remain if you collected the listed rewards. The on-phone tool `plan_snowfall_keepsake` accepts the same `open` list as `plan_daily_tasks`. A shared objective on a Mingle board adds no Archiboos.
 
-Report Starsea encounters and Bond level for one Neighbor. Turn on **Use a dated report** when the counts come from a known earlier time. A report showing two encounters and Bond Level 2 before the season ended can help you check the move-in invitation afterward. The invitation rules work offline. Sprout can use `plan_snowfall_keepsake` and `plan_snowfall_invitation` for the same checks, including known dates from on-device picture chat. Only a saved goal and its editable note persist. For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7. [Official Snowfall rules](https://planet.hoyoverse.com/en-us/news/168255)
+Report Starsea encounters and Bond level for one Neighbor. Turn on **Use a dated report** when the counts come from a known earlier time. A report showing two encounters and Bond Level 2 before the season ended can help you check the move-in invitation afterward. The invitation rules work offline. Sprout can check the same eligibility, including known dates from on-device picture chat. [Official Snowfall rules](https://planet.hoyoverse.com/en-us/news/168255)
+
+Open the guide from your planet to save a report. Confirm the progress you saw, choose **Player report** or **Screenshot**, and enter the observation time if you know it. Tap **Save progress report**. Next time, open **Saved reports** on that Neighbor’s Keepsake or invitation check. **Reports by Neighbor** also opens Keepsake progress when the reward table is unavailable. Update a correction in place, start a new report for a later observation, or forget the opened report. Recheck older balances and pass access in game. An unknown observation time leaves past invitation eligibility unknown.
+
+Ask Sprout to save the confirmed facts or to use one of that planet’s saved reports. The native play-plan export in Files includes these reports. The desktop transfer preview lists them among the records that stay on the phone.
+
+For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7.
 
 ## Plan a Neighbor visit
 
