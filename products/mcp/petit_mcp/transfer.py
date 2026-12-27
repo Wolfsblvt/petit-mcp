@@ -332,7 +332,7 @@ def restore_player(source: Path, directory: Path) -> dict:
     if version < 25 and "neighbor_reports" in backup:
         raise ValueError("Neighbor reports require a version 25 player backup.")
     if version < 27 and "crop_field_reports" in backup:
-        raise ValueError("Crown bed reports require a version 27 player backup.")
+        raise ValueError("Crown bed reports require a version 27 or 28 player backup.")
     goals, observations, markets = (backup[k] for k in ("goals", "observations", "markets"))
     watches = backup["crop_watches"] if version >= 2 else []
     ingredients = backup["ingredient_counts"] if version >= 3 else []
@@ -493,7 +493,7 @@ def import_neighbor_reports(source: Path, directory: Path, role: tuple[str, str]
     planet = PlanetRole(uid=role[0], server=role[1])
     backup = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS[24:]:
-        raise ValueError("Choose a version 25 through 27 player backup with Neighbor reports.")
+        raise ValueError("Choose a version 25 through 28 player backup with Neighbor reports.")
     entries = portable_neighbor_reports(backup)
     selected = [entry for entry in entries if (entry.uid, entry.server) == (planet.uid, planet.server)]
     if len({entry.key() for entry in selected}) != len(selected):
@@ -520,8 +520,8 @@ def import_crop_field_reports(source: Path, directory: Path, role: tuple[str, st
     """Copy the selected planet's field reports without replacing any conflicting saved evidence."""
     planet = PlanetRole(uid=role[0], server=role[1])
     backup = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(backup, dict) or backup.get("format") != "petit-player-v27":
-        raise ValueError("Choose a version 27 player backup with Crown bed reports.")
+    if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS[26:]:
+        raise ValueError("Choose a version 27 or 28 player backup with Crown bed reports.")
     reports = portable_crop_fields(backup)
     selected = [entry for entry in reports if (entry.uid, entry.server) == (planet.uid, planet.server)]
     results = Journal(directory / "companion.sqlite3").save_crop_fields(selected)
