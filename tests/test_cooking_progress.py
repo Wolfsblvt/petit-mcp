@@ -49,7 +49,7 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
                 {"id": "forage.1", "name": "Sample Grain", "sellPrice": 12}]}]}]}}
     elif path == "/datasets/quests":
         data = {"sections": [{"id": "neighbor-memos", "rows": [{"memo": "A Bowl of Congee", "description": "Prepare Sample Congee."}]}]}
-    elif path == "/neighbor":
+    elif path in ("/forage", "/neighbor"):
         data = []
     else:
         raise AssertionError(f"Unexpected public fixture request: {path}")
@@ -322,7 +322,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         async def harvest_catalogue(path, **params):
             if path == "/crop":
                 return {"status": "ok", "data": [{"id": "crop.1", "cooksInto": [{"id": "recipe.12"}]}]}
-            if path == "/entities" and params["ids"] == "forage.1":
+            if path == "/forage":
                 return {"status": "ok", "data": [{"id": "forage.1", "cooksInto": PAGED_ENTRIES}]}
             if path == "/recipe":
                 return {"status": "ok", "data": PAGED_ENTRIES}
@@ -334,13 +334,15 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             return result
 
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
-                patch.object(catalogue, "fetch", side_effect=harvest_catalogue):
+                patch.object(catalogue, "fetch", side_effect=harvest_catalogue) as lookup:
             await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
             await server.mcp.call_tool("record_bag_counts", {
                 **ROLE, "counts": {"crop.1": 2, "forage.1": 2}, "observed_at": STAMP})
             args = {**ROLE, "set_aside": {"crop.1": 1, "forage.1": 1}}
             _, plan = await server.mcp.call_tool("plan_cooking_progress", args)
             self.assertEqual({row["item_id"] for row in plan["pantry_reference"]}, {"crop.1", "forage.1"})
+            sent = [str(call) for call in lookup.await_args_list]
+            self.assertFalse([call for call in sent if "crop.1" in call or "forage.1" in call])
             rotation = plan["rotations"]["discovery_first"]
             self.assertEqual([row["recipe_id"] for row in rotation["actions"]], ["recipe.12"])
             self.assertEqual(rotation["allocated_counts"], {"crop.1": 1, "forage.1": 1})

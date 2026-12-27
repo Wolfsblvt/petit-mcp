@@ -3075,7 +3075,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(bob, "record_collection_entry", {**dish, "state": "discovered"})
                 try:
                     async def catalogue_read(path, **params):
-                        if path == "/entities" and params.get("ids") == "forage.5":
+                        if path == "/forage":
                             return {"status": "ok", "data": [{"id": "forage.5", "cooksInto": [{"id": "recipe.15"}]}]}
                         if path == "/recipe":
                             return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}
