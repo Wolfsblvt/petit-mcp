@@ -179,6 +179,14 @@ final class CookingTests: XCTestCase {
         XCTAssertTrue(afterReset.contains("Proficiency first\n1 × Oat Broth"), afterReset)
         XCTAssertTrue(afterReset.contains("Today's remaining proficiency capacity is unknown"), afterReset)
         XCTAssertFalse(afterReset.contains("Repeat Chef XP cap today"), afterReset)
+        let countedAt = try XCTUnwrap(PlanetReading.instant(date))
+        try await journal.recordGift(.init(name: "Garden Friend", gift: "Oats",
+                                          timing: .instant(countedAt.addingTimeInterval(60))), in: scope)
+        let staleCount = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
+            #"{"game_day":"Next day","set_aside":{"material.101":2}}"#)
+        XCTAssertTrue(staleCount.contains("Recheck Oats"), staleCount)
+        XCTAssertTrue(staleCount.contains("No cook in this shortlist is covered"), staleCount)
+        XCTAssertFalse(staleCount.contains("Proficiency first\n1 × Oat Broth"), staleCount)
         await resumed.close()
     }
 

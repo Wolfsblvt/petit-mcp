@@ -243,6 +243,7 @@ extension RecipeGuide {
                 if let remaining = capacity.remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }
                 else { lines.append("  Today's remaining proficiency capacity is unknown. Check after each cook.") }
             }
+            if next == .today, packing.canLookUpStops { lines.append("  " + packing.nextAction) }
             if let teacher = detail.neighborTeacher { lines.append("  Recipe teacher: " + teacher) }
             else if let source = detail.sourceType { lines.append("  Listed recipe source: " + source) }
             if let memo = detail.cookwareMemo { lines.append("  Cookware Memo: " + memo) }

@@ -328,14 +328,21 @@ extension RecipePacking {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
         let available: [String: Int]
+        var excludedCookingStacks = Set<String>()
         if cookingReserves != nil || stockDate != nil {
             let reserves = cookingReserves ?? [:]
             let labels = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
-            available = counts.filter { id, row in
+            var usable: [String: Int] = [:]
+            for (id, row) in counts where row.observedAt <= (stockDate ?? .distantFuture) {
                 let name = labels[id]?.first { $0.name != id }?.name
-                return row.observedAt <= (stockDate ?? .distantFuture) && !plan.needsRecount(row, ingredientID: id, ingredientName: name)
-            }.mapValues(\.quantity)
-                .reduce(into: [:]) { $0[$1.key] = max(0, $1.value - (reserves[$1.key] ?? 0)) }
+                let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
+                if plan.needsRecount(row, ingredientID: id, ingredientName: name) {
+                    if cookingReserves != nil, unreserved > 0 { excludedCookingStacks.insert(name ?? row.label) }
+                } else {
+                    usable[id] = unreserved
+                }
+            }
+            available = usable
         } else {
             available = counts.mapValues(\.quantity)
         }
@@ -392,6 +399,7 @@ extension RecipePacking {
             }
         }
         let covered = firstCheck == nil
+        if !covered { recheck.formUnion(excludedCookingStacks) }
         let bundle = gifts.isEmpty ? "these \(orders.count) recipes together" : "all \(groups.count) goals together"
         let target = groups.count == 1 ? groups[0].label : bundle
         let station = orders.count == 1 ? orders[0].recipe.station : nil
