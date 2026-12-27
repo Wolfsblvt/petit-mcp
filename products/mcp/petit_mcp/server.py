@@ -777,7 +777,7 @@ async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDate
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
-    """Save confirmed learned or locked marks for one selected planet at their observation time.
+    """Save learned or locked marks for one planet. Omit observed_at for a recipe the player just learned.
     Use canonical IDs from compare_recipe_book. Never infer marks from omitted or unreadable cards.
     Confirm a contradictory mark at the same time only after checking with the player."""
     return journal().record_recipe_book(entries, confirm_conflicts)
@@ -797,7 +797,7 @@ def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_b
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_museum_donations(entries: museum.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
-    """Save confirmed donated or not_donated marks for one selected planet at their observation time.
+    """Save donated or not_donated marks for one planet. Omit observed_at for a donation the player just made.
     Use canonical IDs from plan_museum_donations. Never infer marks from omitted or unreadable entries.
     Confirm a contradictory mark at the same time only after checking with the player."""
     return journal().record_museum_donations(entries, confirm_conflicts)

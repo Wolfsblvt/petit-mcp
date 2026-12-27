@@ -78,6 +78,18 @@ class MuseumMemory(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await call("forget_museum_donation", {**ROLE, "creature_id": "critter.1"}))["removed"])
             self.assertEqual((await call("list_collection_entries", ROLE))["entries"][0]["state"], "discovered")
 
+    async def test_a_donation_told_now_needs_no_time_but_a_screenshot_does(self):
+        told = {**{key: value for key, value in ENTRY.items() if key != "observed_at"}, "mark": "donated"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            before = datetime.now(UTC)
+            await server.mcp.call_tool("record_museum_donations", {"entries": [{**told, "source": "player_report", "observed_at": None}]})
+            _, saved = await server.mcp.call_tool("list_museum_donations", ROLE)
+            self.assertGreaterEqual(datetime.fromisoformat(saved["entries"][0]["observed_at"]), before)
+            with self.assertRaisesRegex(Exception, "capture time"):
+                await server.mcp.call_tool("record_museum_donations", {"entries": [{**told, "source": "screenshot"}]})
+        with self.assertRaises(ValueError):
+            MuseumDonation.model_validate({**told, "source": "player_report", "observed_at": None})
+
     def test_write_order_future_refusal_and_full_transfer(self):
         entry = MuseumDonation.model_validate(ENTRY)
         with TemporaryDirectory() as temp:
