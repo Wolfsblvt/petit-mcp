@@ -45,7 +45,7 @@ instructions = (
     "Call out sign-in failures only when the latest attempt has no newer saved reading for that source. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
-    "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
+    "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with the confirmed game server or reported reset in clock. Use gifted_since for an explicit round start. "
     "For gifts the player reports having given, use record_neighbor_visit with the actual planet, Neighbor and gift. "
     "If they give only a day such as yesterday, resolve the local date and time zone and use gifted_on with time_zone. "
     "Clarify an unknown date, time zone or planet. Record only gifts the player says they gave. Use list_neighbor_visits to recall prior reports. "
@@ -795,19 +795,22 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
                                    language: Language = "eng", keep_order: bool = False,
                                    lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
                                    keep_in_bag: dict[ItemId, ItemCount] | None = None,
-                                   goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
-    """Pack favorites from your dated bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
-    to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
+                                   goal_ids: list[GoalId] | None = None,
+                                   clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+    """Pack favorites from your dated bag. For Gifts for Neighbors, give the game server or reported reset in clock.
+    Use gifted_since for an explicit gift-round start, or since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first to prioritize low Card levels when gifts are scarce. Prefer varied, plentiful gifts.
     Omit limit to include every named stop. Check whether any dated Card favor level or listed Bond Memo still applies.
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
     the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
     and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
+    gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
     book = journal()
     roster = get_observed_neighbors(uid, server)
     gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
     itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server), roster, candidates, since,
         limit, keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
+    itinerary.update(timing)
     itinerary.update(_card_warnings(roster))
     itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     records, times = book.ingredient_counts(uid, server), book.gift_reports(uid, server)
@@ -1853,7 +1856,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                pack_round_gifts: bool = False,
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                lowest_favor_first: bool = False, use_saved_checklist: bool = True,
-                               gifted_since: AwareDatetime | None = None) -> PrivatePlayPlan:
+                               gifted_since: AwareDatetime | None = None,
+                               gift_clock: before_reset.ClockReport | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
@@ -1869,8 +1873,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
     Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
-    For a gift task, give gifted_since instead of visits_since to skip only gifts reported since that time.
-    Set pack_round_gifts with either start time to set aside gifts before cooking and pricing the recorded bag.
+    For a gift task, give gift_clock for the current game reset or gifted_since for an exact custom round start.
+    Set pack_round_gifts with a round to set aside gifts before cooking and pricing the recorded bag.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -1891,6 +1895,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Give plot for one growing crop. Only report watering and pests actually checked this stage.
     Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour.
     Use creature_outing.query to narrow the wanted list by name or clue before checking conditions."""
+    gifted_since, timing = before_reset.gift_round_timing(gift_clock, gifted_since, visits_since)
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     pricing_bag = pack_round_gifts or keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
@@ -1946,6 +1951,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
         lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
         history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None)
+    if neighbor_round is not None:
+        neighbor_round.update(timing)
     shopping = None
     seed_board = {}
     if seed_order is not None:

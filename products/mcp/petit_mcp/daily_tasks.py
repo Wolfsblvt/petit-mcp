@@ -18,7 +18,8 @@ BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footpr
 NEIGHBOR_TASK_FOLLOW_UP = {
     "give gifts to neighbors": {
         "tool": "plan_neighbor_gift_round",
-        "guidance": "Use the selected planet and the player's day or round start as gifted_since to skip reported gifts. "
+        "guidance": "Use the selected planet and the player's game server or exact reset in clock to skip reported gifts. "
+                    "Use gifted_since for an explicit custom round start. "
                     "Confirm the current counter in game.",
     },
     "chat with neighbors": {

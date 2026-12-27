@@ -87,6 +87,26 @@ class VisitClock:
     def local(self, instant: datetime | None) -> str | None:
         return instant.astimezone(self.local_zone).isoformat() if instant else None
 
+    def reset_evidence(self, report: ClockReport) -> dict:
+        """Describe which reset set the game-day boundary."""
+        return {"game_server": report.game_server, "basis": self.reset_basis, "reference": RESET_GUIDE,
+                "reference_checked_on": REFERENCE_CHECKED_ON, "next_local": self.local(self.reset),
+                "game_day_started_local": self.local(self.day_start), "reported_next_reset_at": report.next_reset_at,
+                "reported_reset_used": self.reset_basis == "player_report" if report.next_reset_at else None}
+
+
+def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None,
+                      visits_since: datetime | None) -> tuple[datetime | None, dict]:
+    """Derive a gift cutoff from the game clock when requested, leaving explicit rounds intact."""
+    if report is None:
+        return gifted_since, {}
+    if gifted_since is not None or visits_since is not None:
+        raise ValueError("Choose a game clock or an explicit round start.")
+    clock = VisitClock.from_report(report, datetime.now(UTC))
+    if clock.day_start is None:
+        raise ValueError("Choose the game server or give the next reset time shown in game with its time zone offset.")
+    return clock.day_start, {"gift_reset": clock.reset_evidence(report)}
+
 
 def next_wall_time(game_now: datetime, hours: tuple[int, ...]) -> datetime:
     """Game servers use fixed UTC offsets. At a boundary, advance to the following slot."""
@@ -285,11 +305,7 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
     actions = []
     answer = {"as_of_local": clock.local(clock.now), "local_timezone": clock_report.local_timezone,
               "minutes_available": minutes,
-              "reset": {"game_server": clock_report.game_server, "basis": clock.reset_basis, "reference": RESET_GUIDE,
-                        "reference_checked_on": REFERENCE_CHECKED_ON,
-                        "next_local": clock.local(clock.reset), "game_day_started_local": clock.local(clock.day_start),
-                        "reported_next_reset_at": clock_report.next_reset_at,
-                        "reported_reset_used": clock.reset_basis == "player_report" if clock_report.next_reset_at else None},
+              "reset": clock.reset_evidence(clock_report),
               "featured_crop_rotation": calendar}
     if clock.server_zone:
         next_refresh = next_wall_time(clock.now.astimezone(clock.server_zone), PRICE_UPDATE_HOURS)

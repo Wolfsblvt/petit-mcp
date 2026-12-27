@@ -263,6 +263,7 @@ struct NeighborGiftRoundView: View {
     let rosterCard: PlanetReading?
     @State private var savedCard: PlanetReading?
     @State private var cardNotice: String?
+    @State private var gameServer: BeforeResetGuide.Server?
     @State private var confirmStart = false
     @State private var startAt = Date.now
     @State private var names = ""
@@ -289,10 +290,14 @@ struct NeighborGiftRoundView: View {
 
     private var namesValid: Bool { candidateNames.count <= 100 && candidateNames.allSatisfy { $0.count <= 300 } }
 
+    private var gameClock: BeforeResetGuide {
+        BeforeResetGuide(now: .now, server: gameServer, localZone: .current, reportedReset: nil)
+    }
+
     private var options: Options? {
         guard namesValid, let counts = PantryReserve.quantities(reserves), !confirmStart || startAt <= .now else { return nil }
         let names = candidateNames
-        return Options(cutoff: confirmStart ? startAt : nil, names: names.isEmpty ? nil : names,
+        return Options(cutoff: confirmStart ? startAt : gameClock.gameDayStart, names: names.isEmpty ? nil : names,
                        lowestFavorFirst: lowestFavorFirst, reserves: counts)
     }
 
@@ -310,12 +315,23 @@ struct NeighborGiftRoundView: View {
             }
             Group {
                 Section("Round options") {
-                    Toggle("I know when this gift round started", isOn: $confirmStart)
+                    Toggle("Use a custom gift round start", isOn: $confirmStart)
                     if confirmStart {
                         DatePicker("Round start (local time)", selection: $startAt, in: ...Date.now)
                     } else {
-                        Text("Confirm the game-day reset or round start to use earlier gift reports.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        Picker("Game server", selection: $gameServer) {
+                            Text("Unknown").tag(nil as BeforeResetGuide.Server?)
+                            ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
+                                Text(server.displayName).tag(Optional(server))
+                            }
+                        }
+                        if let start = gameClock.gameDayStart {
+                            Text("Game day started \(start.formatted()) · published server schedule.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Text("Choose the server or enter a round start to use earlier gift reports.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                     Toggle("Lowest favor first", isOn: $lowestFavorFirst)
                     DisclosureGroup("Choose specific Neighbors") {

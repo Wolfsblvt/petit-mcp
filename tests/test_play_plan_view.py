@@ -1269,9 +1269,19 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     if opened_more:
                         await frame.locator("#rest-title").click()
 
-                    # The gift round excludes a reported gift but keeps a visit without one.
-                    linden = {**report, "name": "Linden"}
+                    # The displayed game reset may cut through the local day.
+                    human_reset = await page.evaluate("""() => {
+                        const next = new Date(Date.now() + 23 * 3600_000);
+                        next.setSeconds(0, 0);
+                        return {stamp: next.toISOString(), local: new Date(next.getTime() - next.getTimezoneOffset() * 60000)
+                            .toISOString().slice(0, 16), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                            since: new Date(next.getTime() - 86400_000).toISOString(),
+                            earlier: new Date(next.getTime() - 86400_001).toISOString()};
+                    }""")
+                    linden = {**planets[0], "visited_at": human_reset["since"], "name": "Linden"}
+                    rue = {**planets[0], "visited_at": human_reset["earlier"], "name": "Rue"}
                     assert not (await client.call_tool("record_neighbor_visit", {**linden, "gift": "Wheat"})).isError
+                    assert not (await client.call_tool("record_neighbor_visit", {**rue, "gift": "Wheat"})).isError
                     await page.evaluate("window.requests=[]")
                     initial_args = {**planets[0], "minutes": 10}
                     gift_task = {"action": "Give gifts to Neighbors",
@@ -1281,19 +1291,39 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "matching_planets": planets[:1], "recommendations": [gift_task]}})
                     gift_button = frame.get_by_role("button", name="Plan gift round")
                     await gift_button.click()
+                    assert await page.evaluate("requests.length") == 0
+                    await frame.get_by_label("Game server").select_option("reported")
+                    await frame.get_by_label("Next reset in local time").fill(human_reset["local"])
+                    assert (await gift_button.bounding_box())["height"] >= 44
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-reset-choice.png"))
+                    await gift_button.click()
                     await page.wait_for_function("requests.length === 1")
                     assert await page.evaluate("requests[0].params.arguments") == {
-                        **initial_args, "visits_since": None, "gifted_since": midnight}
+                        **initial_args, "visits_since": None, "gifted_since": None,
+                        "gift_clock": {"next_reset_at": human_reset["stamp"], "local_timezone": human_reset["timeZone"]}}
                     await answer_visit()
                     await panel.get_by_role("button", name="Check gifts for this round").wait_for()
                     assert await panel.evaluate("e => e.open && document.activeElement === e.querySelector('summary')")
                     assert await panel.get_by_role("button", name="Skip recorded gifts").is_visible()
+                    assert not await panel.get_by_role("button", name="Who’s left today?").is_visible()
+                    assert await panel.get_by_text("the reset you entered", exact=False).is_visible()
                     assert await panel.get_by_text("Rue", exact=True).is_visible()
                     assert await panel.get_by_text("Gifts recorded · Linden", exact=True).is_visible()
+                    await page.wait_for_function("requests.length === 2")
+                    context_out = await page.evaluate("requests[1].params.structuredContent")
+                    assert context_out["gift_clock"] == {"next_reset_at": human_reset["stamp"],
+                                                         "local_timezone": human_reset["timeZone"]}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     if recipe_preview:
                         await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-round.png"))
-                    for visit in (report, linden):
+                    await panel.get_by_role("button", name="Include everyone").click()
+                    await page.wait_for_function("requests.length === 3")
+                    assert await page.evaluate("requests[2].params.arguments.gift_clock") is None
+                    await answer_visit()
+                    assert not await panel.get_by_text("Gifts recorded · Linden", exact=True).is_visible()
+                    for visit in (report, linden, rue):
                         assert not (await client.call_tool("forget_neighbor_visit", visit)).isError
 
                     # Check the literal game date and share the choice without copying roster or gift details.

@@ -4,9 +4,10 @@ import PlanetCore
 
 enum NeighborGiftRoundLookup {
     static let tool = Tool(name: "plan_neighbor_gift_round", title: "What gifts can I bring everyone today?",
-        description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Use the confirmed start of the game day or round with an offset in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. Read the game's current eligibility, counts and task credit before acting.",
+        description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Give the game server or reported reset in clock, or an exact round start in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. Read the game's current eligibility, counts and task credit before acting.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "gifted_since": ["type": "string", "format": "date-time"],
+            "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
             "candidates": ["type": "array", "minItems": 1, "maxItems": 100, "items": ["type": "string", "minLength": 1, "maxLength": 300]],
             "lowest_favor_first": ["type": "boolean"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 100],
@@ -20,15 +21,27 @@ enum NeighborGiftRoundLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static func report(_ arguments: [String: Value], guide: NeighborGuide, card: PlanetReading?,
-                       plan: PlayGoals, recipes: RecipeGuide) async throws -> String {
-        guard arguments.keys.allSatisfy({ ["gifted_since", "candidates", "lowest_favor_first", "limit", "keep_in_bag"].contains($0) }),
+                       plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> String {
+        guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag"].contains($0) }),
               case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
               case .int(let limit) = arguments["limit"] ?? .int(100), (1...100).contains(limit),
               case .object(let reserveCounts) = arguments["keep_in_bag"] ?? .object([:]) else {
             throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
         }
         let cutoff: Date?
-        if let value = arguments["gifted_since"] {
+        var dateEvidence = ""
+        if let value = arguments["clock"] {
+            guard case .object(let fields) = value, arguments["gifted_since"] == nil else {
+                throw MCPError.invalidParams("Choose a game clock or an explicit gift round start.")
+            }
+            let clock = try BeforeResetLookup.clockPlan(fields, at: now)
+            guard let start = clock.gameDayStart else {
+                throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
+            }
+            cutoff = start
+            let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
+            dateEvidence = "Game day started \(clock.local(start)) · \(basis).\n"
+        } else if let value = arguments["gifted_since"] {
             guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp) else {
                 throw MCPError.invalidParams("Give the gift round start with a time zone offset.")
             }
@@ -53,8 +66,9 @@ enum NeighborGiftRoundLookup {
             }
             if count > 0 { reserves[id] = count }
         }
-        return try await guide.giftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
-                                         lowestFavorFirst: lowest, limit: limit, keeping: reserves)
+        let round = try await guide.giftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
+                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves)
+        return dateEvidence + round
     }
 
     private static func trimmedName(_ input: String) -> String? {

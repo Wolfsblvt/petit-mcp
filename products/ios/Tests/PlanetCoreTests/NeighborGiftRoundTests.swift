@@ -223,6 +223,14 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(answer.contains("Bring Pocket Bell"), answer)
         XCTAssertTrue(answer.contains("Surplus-first swap: Dried Pear · 4 usable here · possible repeat"), answer)
         XCTAssertFalse(answer.contains("Recount before using"), answer)
+        let now = Date.now
+        try await journal.recordGift(.init(name: "Apiary", gift: "Pocket Bell", timing: .instant(
+            now.addingTimeInterval(-60 * 60))), in: scope)
+        let reset = now.addingTimeInterval(22 * 60 * 60).ISO8601Format()
+        let current = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"candidates":["Apiary"],"clock":{"next_reset_at":"\#(reset)","local_timezone":"UTC"}}"#)
+        XCTAssertTrue(current.contains("reported reset"), current)
+        XCTAssertTrue(current.contains("Apiary · Gift already reported"), current)
         await local.close()
     }
 

@@ -1661,6 +1661,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             patch("petit_mcp.catalogue.describe_items", return_value={}):
                         result = await answer(session, "plan_neighbor_gift_round", args)
                         limited = await answer(session, "plan_neighbor_gift_round", {**args, "limit": 2})
+                        clock = {"game_server": "europe", "local_timezone": "America/Los_Angeles"}
+                        with patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
+                            planner_time.now.return_value = datetime(2026, 3, 1, 10, 5, tzinfo=UTC)
+                            timed = await answer(session, "plan_neighbor_gift_round", {**role, "clock": clock})
+                            visit = await answer(session, "what_should_i_do_next", {**role, "gift_clock": clock})
+                            ambiguous = await session.call_tool("plan_neighbor_gift_round", {**args, "clock": clock})
+                            self.assertTrue(ambiguous.isError)
 
         self.assertEqual({stop["name"] for stop in result["suggestions"]}, set(names[:-1]))
         self.assertEqual([stop["name"] for stop in result["already_gifted_since"]], [names[-1]])
@@ -1676,6 +1683,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("next_bond", result["suggestions"][1])
         self.assertEqual(len(limited["suggestions"]), 2)
         self.assertEqual(limited["eligible_count"], len(names) - 1)
+        self.assertEqual(timed["gift_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
+        self.assertEqual(datetime.fromisoformat(timed["gifted_since"]), datetime(2026, 3, 1, 5, tzinfo=UTC))
+        self.assertEqual(timed["gift_reset"]["basis"], "published_server_schedule")
+        self.assertEqual(timed["gift_reset"]["game_server"], "europe")
+        self.assertEqual(visit["neighbor_round"]["gift_reset"], timed["gift_reset"])
+        self.assertEqual(visit["neighbor_round"]["reported"], [names[-1]])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_date_only_gifts_follow_the_player_plan_and_workspace_lifecycle(self):

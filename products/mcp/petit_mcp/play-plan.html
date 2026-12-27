@@ -173,14 +173,19 @@
     function roundToday(role) {
       choose("today’s Neighbor round", {...role, ...roundStartArgs(localMidnight().toISOString())}, byId("round"));
     }
-    function roundStartArgs(since, giftsOnly = Boolean(toolArguments?.gifted_since)) {
-      if (giftsOnly) return {visits_since: null, gifted_since: since};
-      return {...(toolArguments?.gifted_since ? {gifted_since: null} : {}), visits_since: since};
+    function roundStartArgs(since, giftsOnly = Boolean(toolArguments?.gifted_since || toolArguments?.gift_clock)) {
+      // Reuse the chosen game clock unless the player enters a custom start.
+      if (giftsOnly && toolArguments?.gift_clock && since && since === roundStart.dataset.start) {
+        return {visits_since: null, gifted_since: null};
+      }
+      const clearClock = toolArguments?.gift_clock ? {gift_clock: null} : {};
+      if (giftsOnly) return {visits_since: null, gifted_since: since, ...clearClock};
+      return {...(toolArguments?.gifted_since ? {gifted_since: null} : {}), visits_since: since, ...clearClock};
     }
     document.getElementById("apply-round").addEventListener("click", () => {
       if (!roundStart.reportValidity()) return;
       // Keep seconds and the original offset when reapplying a round supplied by the assistant.
-      const currentStart = toolArguments.gifted_since ?? toolArguments.visits_since;
+      const currentStart = roundStart.dataset.start;
       const unchanged = currentStart && roundStart.value === roundStart.defaultValue;
       const start = unchanged ? currentStart : new Date(roundStart.value).toISOString();
       choose("your Neighbor round", roundStartArgs(start), byId("round"));
@@ -232,7 +237,7 @@
       return [alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
-    function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since)) {
+    function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since || toolArguments?.gift_clock)) {
       const button = element("button", packed ? "Stop packing round gifts" : "Pack gifts and price surplus", "goal-choice");
       button.type = "button";
       button.onclick = () => choose("your bag", {...role, ...roundStartArgs(since, giftsOnly), pack_round_gifts: !packed});
@@ -253,7 +258,7 @@
       button.addEventListener("click", () => {
         pack.remove();
         feedback.textContent = "Checking gifts…";
-        const cutoff = toolArguments.gifted_since ? {gifted_since: since} : {since};
+        const cutoff = toolArguments.gifted_since || toolArguments.gift_clock ? {gifted_since: since} : {since};
         const args = {...role, candidates: names, ...cutoff, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
         callCardTool("plan_neighbor_gift_round", args, data => {
           for (const hint of list.querySelectorAll(".gift-hint")) hint.remove();
@@ -350,11 +355,12 @@
       const since = toolArguments?.gifted_since ?? plan?.gifted_since ?? toolArguments?.visits_since ?? plan?.since;
       const start = since ? new Date(since) : new Date();
       const today = byId("round-today");
-      today.hidden = !editable || !role;
+      today.hidden = !editable || !role || giftsOnly;
       today.onclick = () => roundToday(role);
       const local = new Date(start.getTime() - start.getTimezoneOffset() * 60000);
       roundStart.defaultValue = Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 16) : "";
       roundStart.value = roundStart.defaultValue;
+      roundStart.dataset.start = since ?? "";
       const summary = panel.querySelector("summary");
       if (!since) summary.textContent = "Plan a Neighbor round";
       else if (giftsOnly) summary.textContent = "Gift round";
@@ -362,6 +368,10 @@
       else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
         summary.textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
+        if (plan.gift_reset) {
+          const basis = plan.gift_reset.basis === "player_report" ? "the reset you entered" : "published server schedule";
+          stops.append(element("p", "Game day started " + seenAt(since) + " · " + basis + ".", "source"));
+        }
         const list = element("ol", "");
         for (const name of plan.remaining) {
           const level = plan.favor_levels?.[name];
@@ -410,9 +420,9 @@
         const date = plan.roster_observed_at ? " · " + new Date(plan.roster_observed_at).toLocaleString() : "";
         stops.append(element("p", "Based on " + plan.candidate_source + date + ". Check who’s here in game.", "source"));
       }
-      byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone +
-        " time. Today starts at local midnight. Pick a different start to skip " +
-        (giftsOnly ? "gifts" : "visits") + " recorded since then, including birthdays. Your assistant receives the start time. Your journal stays unchanged.";
+      byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone + " time. " +
+        (giftsOnly ? "Choose a custom start to check another gift round. " : "Today’s visit round starts at local midnight. ") +
+        "Your assistant receives the start time. Your journal stays unchanged.";
       byId("clear-round").hidden = !since;
     }
     const birthdayDate = document.getElementById("birthday-date");
@@ -420,7 +430,7 @@
       if (!birthdayDate.reportValidity()) return;
       const options = {birthdays_on: birthdayDate.value};
       if (toolArguments?.birthdays_on && toolArguments.birthdays_on !== birthdayDate.value &&
-          (toolArguments.visits_since || toolArguments.gifted_since)) {
+          (toolArguments.visits_since || toolArguments.gifted_since || toolArguments.gift_clock)) {
         Object.assign(options, roundStartArgs(null));
       }
       choose("birthday visits", options);
@@ -471,10 +481,10 @@
       const stops = byId("birthday-stops");
       stops.replaceChildren();
       const names = plan?.suggestions ?? [];
-      if ((toolArguments?.visits_since || toolArguments?.gifted_since) && editable) {
+      if ((toolArguments?.visits_since || toolArguments?.gifted_since || toolArguments?.gift_clock) && editable) {
         const note = toolArguments.birthdays_on ? " Changing the date removes this filter." : "";
-        const activity = toolArguments.gifted_since ? "gifts" : "visits";
-        const since = toolArguments.gifted_since ?? toolArguments.visits_since;
+        const activity = toolArguments.gifted_since || toolArguments.gift_clock ? "gifts" : "visits";
+        const since = toolArguments.gifted_since ?? toolArguments.visits_since ?? roundStart.dataset.start;
         stops.append(element("p", "Skipping " + activity + " recorded since " + since + "." + note, "source"));
       }
       if (names.length) {
@@ -2172,6 +2182,42 @@
       block.append(controls, note, list);
     }
 
+    function startGiftRound(role) {
+      const panel = element("fieldset", "", "gift-round-start");
+      const label = element("label", "Game server");
+      const region = element("select", "");
+      for (const [value, name] of [["", "Choose a server"], ["america", "America"], ["europe", "Europe"],
+        ["asia", "Asia"], ["tw_hk_mo", "TW / HK / MO"], ["heart_of_luca", "Heart of Luca"],
+        ["reported", "Enter the reset shown in game"]]) {
+        const option = element("option", name);
+        option.value = value;
+        region.append(option);
+      }
+      region.required = true;
+      label.append(region);
+      const resetLabel = element("label", "Next reset in local time");
+      const reset = element("input", "");
+      reset.type = "datetime-local";
+      reset.required = true;
+      resetLabel.append(reset);
+      resetLabel.hidden = true;
+      region.onchange = () => { resetLabel.hidden = region.value !== "reported"; };
+      const button = element("button", "Plan gift round", "goal-choice");
+      button.type = "button";
+      button.onclick = () => {
+        if (!region.reportValidity() || (region.value === "reported" && !reset.reportValidity())) return;
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const clock = region.value === "reported" ? {next_reset_at: new Date(reset.value).toISOString()}
+          : {game_server: region.value};
+        choose("your gift round", {...role, visits_since: null, gifted_since: null,
+          gift_clock: {...clock, local_timezone: timeZone}}, byId("round"));
+      };
+      const actions = element("div", "", "options");
+      actions.append(button);
+      panel.append(label, resetLabel, actions, element("p", "Checks gifts recorded since the game reset.", "source"));
+      return panel;
+    }
+
     function recommendation(row, sale, plan, skipped, drafts) {
       const outing = plan.outing_plan;
       const result = element("div", "");
@@ -2183,15 +2229,7 @@
       if (row.follow_up?.tool === "plan_neighbor_gift_round" && !plan.neighbor_round?.gifted_since &&
           hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);
-        if (role) {
-          const button = element("button", "Plan gift round", "goal-choice");
-          button.type = "button";
-          const start = toolArguments.gifted_since ?? toolArguments.visits_since;
-          button.onclick = () => choose("your gift round",
-            {...role, ...roundStartArgs(start ?? localMidnight().toISOString(), true)}, byId("round"));
-          block.append(button, element("p", start ? "Skips gifts recorded since your round started."
-            : "Skips gifts recorded since local midnight.", "source"));
-        }
+        if (role) block.append(startGiftRound(role));
       }
       if (row.neighbor && !plan.neighbor_round && hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);

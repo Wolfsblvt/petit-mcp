@@ -1346,6 +1346,7 @@ def application(settings: CommunitySettings, keys=None):
         instructions=("Begin a play session with what_should_i_do_next and the player's priorities. "
                       "Resolve the shared planet with list_planets and the dated roster with list_shared_neighbor_rosters. "
                       "For personal gifts use plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking. "
+                      "For today's gift round pass the confirmed game server or reported reset in clock. "
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
                       "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
                       "For cooking use find_dishes_from_my_bag, plan_dish_discoveries or plan_recipe_from_journal. Mention missing or stale player evidence. "
@@ -1513,7 +1514,7 @@ def application(settings: CommunitySettings, keys=None):
             "Use get_event_calendar with the player's game date for published reward and event deadlines. "
             "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
-            "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
+            "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with the confirmed game server or reported reset in clock. Use gifted_since for an explicit round start. "
             "When the player asks to remember a gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
             "If a date overlaps the gift round cutoff, ask the player to check the gift in game. The game shows the task counter. "
             "Use plan_snowfall_keepsake for a seasonal reward, or plan_snowfall_invitation for Starsea encounters and Bond. "
@@ -1622,18 +1623,21 @@ def application(settings: CommunitySettings, keys=None):
                                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] | None = None,
                                        language: Language = "eng", keep_order: bool = False,
                                        lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
-                                       keep_in_bag: BagCounts | None = None, goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
-        """Pack favorites from the recorded bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
-        to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
+                                       keep_in_bag: BagCounts | None = None, goal_ids: list[GoalId] | None = None,
+                                       clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+        """Pack favorites from the recorded bag. For Gifts for Neighbors, give the game server or reported reset in clock.
+        Use gifted_since for an explicit gift-round start, or since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce. Supply keep_in_bag or goal_ids
         to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
+        gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
         latest = await journal.latest_visits(player, uid, server)
         roster = await journal.roster(player, uid, server)
         gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
         itinerary = neighbors.gift_round_itinerary(uid, server, latest, roster, candidates, since, limit,
             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
+        itinerary.update(timing)
         itinerary["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
         records = await journal.ingredient_counts(player, uid, server)
         reports = await journal.gift_reports(player, uid, server)
@@ -2634,6 +2638,7 @@ def application(settings: CommunitySettings, keys=None):
                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                     lowest_favor_first: bool = False,
                                     gifted_since: AwareDatetime | None = None,
+                                    gift_clock: before_reset.ClockReport | None = None,
                                     use_saved_checklist: bool = True) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
@@ -2659,13 +2664,14 @@ def application(settings: CommunitySettings, keys=None):
         recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
         Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
-        For a gift task, give gifted_since instead of visits_since to skip only gifts reported since that time.
-        Set pack_round_gifts with either start time to set aside gifts before cooking and pricing the recorded bag.
+        For a gift task, give gift_clock for the current game reset or gifted_since for an exact custom round start.
+        Set pack_round_gifts with a round to set aside gifts before cooking and pricing the recorded bag.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
         Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour.
         Use creature_outing.query to narrow the wanted list by name or clue before checking conditions."""
         player = player_subject()
+        gifted_since, timing = before_reset.gift_round_timing(gift_clock, gifted_since, visits_since)
         pricing_bag = pack_round_gifts or keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
         if pricing_bag and harvest is not None:
             raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
@@ -2715,6 +2721,8 @@ def application(settings: CommunitySettings, keys=None):
         birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
             roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports, history=gift_history)
+        if neighbor_round is not None:
+            neighbor_round.update(timing)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)

@@ -6,7 +6,7 @@ enum BeforeResetLookup {
     private static let dateTime: Value = ["type": "string", "format": "date-time"]
     private static let source: Value = ["type": "string", "enum": ["player_report", "screenshot"]]
     private static let count: Value = ["type": "integer", "minimum": 0]
-    private static let clockFields: [String: Value] = [
+    static let clockFields: [String: Value] = [
         "game_server": ["type": "string", "enum": .array(BeforeResetGuide.Server.allCases.map { .string($0.rawValue) })],
         "local_timezone": ["type": "string", "description": "IANA name. Uses this device’s time zone when omitted."],
         "next_reset_at": dateTime, "game_date": ["type": "string", "format": "date"],
@@ -39,12 +39,34 @@ enum BeforeResetLookup {
         let quoteEnd: Date?
     }
 
+    /// Read the same game clock for reset planning and gift rounds.
+    static func clockPlan(_ fields: [String: Value], at now: Date) throws -> BeforeResetGuide {
+        guard fields.keys.allSatisfy({ clockFields[$0] != nil }) else {
+            throw MCPError.invalidParams("Choose the game's server, local time zone or reported reset.")
+        }
+        let server: BeforeResetGuide.Server?
+        if let value = fields["game_server"] {
+            guard case .string(let name) = value, let match = BeforeResetGuide.Server(rawValue: name) else {
+                throw MCPError.invalidParams("Choose the player’s game server.")
+            }
+            server = match
+        } else { server = nil }
+        let local: TimeZone
+        if let value = fields["local_timezone"] {
+            guard case .string(let name) = value, let zone = TimeZone(identifier: name) else {
+                throw MCPError.invalidParams("Use a local time zone such as Europe/Berlin.")
+            }
+            local = zone
+        } else { local = .current }
+        return BeforeResetGuide(now: now, server: server, localZone: local,
+                                reportedReset: try time(fields["next_reset_at"], label: "next reset"))
+    }
+
     static func run(_ args: [String: Value], reader: CatalogueReader, shop: HomeShopReading?, playerPlan: PlayGoals? = nil,
                     at now: Date) async throws -> Reply {
         guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
               case .object(let clock) = args["clock"] ?? .object([:]),
-              case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true),
-              clock.keys.allSatisfy({ clockFields[$0] != nil }) else {
+              case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true) else {
             throw MCPError.invalidParams("Choose the game clock, saved plan and reports you want to use.")
         }
         let saved = useSaved ? playerPlan : nil
@@ -52,23 +74,9 @@ enum BeforeResetLookup {
         if !keep.isEmpty && (saved == nil || args["harvest"] != nil) {
             throw MCPError.invalidParams("Use keep for the selected planet’s saved bag, or report only quantities already available to sell.")
         }
-        let server: BeforeResetGuide.Server?
-        if let value = clock["game_server"] {
-            guard case .string(let name) = value, let match = BeforeResetGuide.Server(rawValue: name) else {
-                throw MCPError.invalidParams("Choose the player’s game server.")
-            }
-            server = match
-        } else { server = nil }
-        let local: TimeZone
-        if let value = clock["local_timezone"] {
-            guard case .string(let name) = value, let zone = TimeZone(identifier: name) else {
-                throw MCPError.invalidParams("Use a local time zone such as Europe/Berlin.")
-            }
-            local = zone
-        } else { local = .current }
+        let plan = try clockPlan(clock, at: now)
+        let local = plan.localZone
         let minutes = try LocalPlanetSession.visitMinutes(args["minutes"]) ?? saved?.minutes
-        let reportedReset = try time(clock["next_reset_at"], label: "next reset")
-        let plan = BeforeResetGuide(now: now, server: server, localZone: local, reportedReset: reportedReset)
         var gameDate = plan.gameDate
         if let value = clock["game_date"] {
             guard case .string(let date) = value, NeighborGuide.BirthdayCalendar.gameDate(date) != nil else {
@@ -87,7 +95,7 @@ enum BeforeResetLookup {
             details.append("Next game reset unconfirmed.")
             actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil))
         }
-        if reportedReset != nil && !plan.usedReportedReset {
+        if clock["next_reset_at"] != nil && !plan.usedReportedReset {
             details.append("Check the reported reset again. It falls outside the next game day.")
         }
         if let priceUpdate = plan.nextListedPriceUpdate {
