@@ -294,13 +294,13 @@ class BookRendering(unittest.TestCase):
             shelf.file(alice, other["book_id"])
         self.assertEqual(shelf.file(bob, bobs["book_id"])["status"], "ready")
 
-    def test_both_introductions_lead_to_the_book_within_the_first_4000_characters(self):
+    def test_both_introductions_lead_to_the_book_within_the_first_2000_characters(self):
         from petit_mcp import community
 
         self.assertIs(community.PLAYER_QUESTIONS, server.PLAYER_QUESTIONS)
         for tool in ("make_journal_book", "make_journal_postcard"):
-            self.assertLess(server.instructions.index(tool), 4000)
-        self.assertIn("something I could keep", server.instructions[:4000])
+            self.assertLess(server.instructions.index(tool), 2000)
+        self.assertIn("something I could keep", server.instructions[:2000])
 
     def test_file_names_travel_safely(self):
         self.assertEqual(book.file_name("Our first season"), "Our first season.html")
