@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -26,7 +26,7 @@ from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from petit_mcp.transfer import restore_player
-from petit_mcp.visits import GiftReports
+from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
@@ -1741,8 +1741,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(first["neighbor_round"]["remaining"], ["Vale"])
                 self.assertEqual(first["neighbor_round"]["birthdays"], ["Vale"])
                 self.assertNotIn("Vale", str(await answer(other, "what_should_i_do_next", visit)))
-                counted = datetime.fromisoformat(packed["packing_list"][0]["counted_at"])
-                report = {**role, "name": "Guest", "visited_at": (counted + timedelta(seconds=1)).isoformat()}
+                report = {**role, "name": "Guest", "visited_at": datetime.now(UTC).isoformat()}
+                self.assertGreater(report["visited_at"], packed["packing_list"][0]["counted_at"])
                 await answer(writer, "record_neighbor_visit", {**report, "gift": "forage.1"})
                 after = await answer(reader, "what_should_i_do_next", visit)
                 self.assertIn("Recount forage.1", after["recommendations"][0]["reason"])
@@ -1964,6 +1964,26 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sale["keep_breakdown"]["crop.8"]["gift_recipients"], ["Aster", "Brook"])
         self.assertNotIn("cooking_gift", stale["neighbor_round"]["gift_stops"][1])
         self.assertNotIn("cooking_ingredients_reserved", stale["neighbor_round"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_later_dated_gifts_wait_for_their_time(self):
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        player, role = str(uuid4()), {"uid": "42", "server": "test"}
+        round_start, now = (datetime(2026, 3, 2, hour, tzinfo=UTC) for hour in (8, 12))
+        for name, stamp, gift in (("Aster", now - timedelta(hours=1), "crop.8"), ("Aster", now + timedelta(hours=1), "crop.9"),
+                                  ("Brook", now + timedelta(hours=1), "crop.8")):
+            await journal.record_visit(player, Visit(**role, name=name, visited_at=stamp, gift=gift))
+        await journal.record_day_gift(player, DayGift(**role, name="Cove", gift="crop.8", gifted_on=date(2026, 3, 3), time_zone="UTC"))
+
+        early = await journal.gifted_neighbors_since(player, **role, since=round_start, at=now)
+        self.assertEqual({name: datetime.fromisoformat(at) for name, at in early.items()}, {"aster": now - timedelta(hours=1)})
+        history = await journal.latest_neighbor_gifts(player, **role, at=now)
+        self.assertEqual({name: row["gift"] for name, row in history.items()}, {"aster": "crop.8"})
+        visits = await journal.latest_visits(player, **role, at=now)
+        self.assertEqual([(row["name"], row["gift"]) for row in visits], [("Aster", "crop.8")])
+        arrived = await journal.gifted_neighbors_since(player, **role, since=round_start, at=now + timedelta(days=1))
+        self.assertEqual(set(arrived), {"aster", "brook", "cove"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_date_only_gifts_follow_the_player_plan_and_workspace_lifecycle(self):

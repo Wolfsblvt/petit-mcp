@@ -694,35 +694,40 @@ class Journal:
             db.execute("BEGIN")
             return GiftReports(self._gift_times(db, uid, server), self._day_gifts(db, uid, server))
 
-    def latest_visits(self, uid, server):
+    def latest_visits(self, uid, server, *, at: datetime | None = None):
+        """Return each Neighbor's last visit up to now. A later-dated record waits for its time."""
+        now = utc_instant((at or datetime.now(UTC)).isoformat())
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT name,visited_at,gift,note FROM (
                 SELECT *,ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY visited_at DESC) AS position
-                FROM neighbor_visits WHERE uid=? AND server=?) WHERE position=1""", (uid, server))]
+                FROM neighbor_visits WHERE uid=? AND server=? AND utc_instant(visited_at)<=?) WHERE position=1""",
+                                                      (uid, server, now))]
 
-    def latest_neighbor_gifts(self, uid, server):
+    def latest_neighbor_gifts(self, uid, server, *, at: datetime | None = None):
         """Return the last actual gift per Neighbor, even after a later giftless visit."""
+        at = at or datetime.now(UTC)
         with self.open() as db:
             db.execute("BEGIN")
             exact = {row["name_key"]: {"name": row["name"], "gift": row["gift"], "visited_at": row["visited_at"]}
                      for row in db.execute("""SELECT name_key,name,gift,visited_at FROM (
                     SELECT *, ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY utc_instant(visited_at) DESC) AS position
-                    FROM neighbor_visits WHERE uid=? AND server=? AND TRIM(gift)<>'') WHERE position=1""",
-                                          (uid, server))}
+                    FROM neighbor_visits WHERE uid=? AND server=? AND TRIM(gift)<>'' AND utc_instant(visited_at)<=?)
+                    WHERE position=1""", (uid, server, utc_instant(at.isoformat())))}
             days = self._day_gifts(db, uid, server)
-        return latest_gifts(exact, days)
+        return latest_gifts(exact, days, at)
 
-    def gifted_neighbors_since(self, uid, server, since: datetime) -> dict[str, str | dict]:
-        """Keep a reported gift even when a later visit was just a chat."""
+    def gifted_neighbors_since(self, uid, server, since: datetime, *, at: datetime | None = None) -> dict[str, str | dict]:
+        """Keep a reported gift even when a later visit was just a chat. A later-dated gift waits for its time."""
+        at = at or datetime.now(UTC)
         cutoff = utc_instant(since.isoformat())
         with self.open() as db:
             db.execute("BEGIN")
             rows = db.execute("""SELECT name_key,MAX(utc_instant(visited_at)) FROM neighbor_visits
-                WHERE uid=? AND server=? AND TRIM(gift)<>'' AND utc_instant(visited_at)>=? GROUP BY name_key""",
-                (uid, server, cutoff))
+                WHERE uid=? AND server=? AND TRIM(gift)<>'' AND utc_instant(visited_at) BETWEEN ? AND ? GROUP BY name_key""",
+                (uid, server, cutoff, utc_instant(at.isoformat())))
             exact = dict(rows.fetchall())
             days = self._day_gifts(db, uid, server)
-        return gifts_since(exact, days, since)
+        return gifts_since(exact, days, since, at)
 
     def planning_roles(self):
         with self.open() as db:

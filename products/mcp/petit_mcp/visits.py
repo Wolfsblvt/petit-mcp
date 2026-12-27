@@ -125,11 +125,16 @@ def reported_visit(uid: PlanetUid, server: Region, name: Name, visited_at: datet
     return Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note)
 
 
-def latest_gifts(exact: dict[str, dict], days: list[DayGift]) -> dict[str, dict]:
+def days_begun(days: list[DayGift], at: datetime) -> list[DayGift]:
+    """Leave out gift days that have not started yet, so a later-dated report waits for its day."""
+    return [report for report in days if report.bounds()[0] <= at]
+
+
+def latest_gifts(exact: dict[str, dict], days: list[DayGift], at: datetime) -> dict[str, dict]:
     """Keep every possible last gift when the recorded times overlap."""
     history = exact.copy()
     by_name: dict[str, list[DayGift]] = {}
-    for report in days:
+    for report in days_begun(days, at):
         by_name.setdefault(report.name.casefold(), []).append(report)
     for name_key, reports in by_name.items():
         dated = [(report, *report.bounds()) for report in reports]
@@ -147,10 +152,10 @@ def latest_gifts(exact: dict[str, dict], days: list[DayGift]) -> dict[str, dict]
 GiftCutoffs = dict[str, str | dict]
 
 
-def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime) -> GiftCutoffs:
+def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime, at: datetime) -> GiftCutoffs:
     """Distinguish a definite gift after the cutoff from one on a day that straddles it."""
     result = exact.copy()
-    for report in days:
+    for report in days_begun(days, at):
         key = report.name.casefold()
         if key in exact:
             continue

@@ -854,8 +854,9 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
     Use keep_order for a supplied route or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
     roster = _planning_roster(book, uid, server) if candidates is None or lowest_favor_first else {}
-    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
-    route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
+    now = datetime.now(UTC)
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since, at=now) if gifted_since is not None else None
+    route = visits.plan(book.latest_visits(uid, server, at=now), roster, candidates, since, limit,
                         keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
     route["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     return {**route, **_card_warnings(roster)}
@@ -879,8 +880,9 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
     book = journal()
     roster = _planning_roster(book, uid, server)
-    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
-    itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server), roster, candidates, since,
+    now = datetime.now(UTC)
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since, at=now) if gifted_since is not None else None
+    itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server, at=now), roster, candidates, since,
         limit, keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
     itinerary.update(timing)
     itinerary.update(_card_warnings(roster))
@@ -895,7 +897,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
         return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
                 "gift_status": "goal_requirements_unavailable", "packing_list": []}
     return await neighbors.pack_round(itinerary, records, language, times,
-                                      history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
+                                      history=book.latest_neighbor_gifts(uid, server, at=now), reserves=budget["reserved_counts"],
                                       states=book.recipe_planning_evidence(uid, server),
                                       cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
 
@@ -915,7 +917,8 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     roster = _planning_roster(book, uid, server)
     records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
     result = await neighbors.birthdays(roster, records,
-                                       starting, days, language, book.gift_reports(uid, server), history=book.latest_neighbor_gifts(uid, server))
+                                       starting, days, language, book.gift_reports(uid, server),
+                                       history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)))
     if future_counts:
         result["future_counts"] = future_counts
     return {**result, **_card_warnings(roster)}
@@ -956,7 +959,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
         return {**budget, "status": "goal_requirements_unavailable", "role": {"uid": uid, "server": server}}
     result = await neighbors.gift_from_records(slug, language, records, gift_times,
-                                               history=book.latest_neighbor_gifts(uid, server), reserves=reserves)
+                                               history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)), reserves=reserves)
     result["role"] = {"uid": uid, "server": server}
     if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
         usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
@@ -2060,14 +2063,15 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
     records, future_counts = bag_counts_at(records, datetime.now(UTC))
     roster = book.observed_neighbors(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else {}
-    latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
+    latest = book.latest_visits(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else []
     gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
-    gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
+    gift_reports = (book.gifted_neighbors_since(**roles[0], since=gifted_since, at=datetime.now(UTC))
+                    if len(roles) == 1 and gifted_since else None)
     cooking_reports = book.cooking_reports(**roles[0]) if len(roles) == 1 and pack_round_gifts else []
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
         lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
-        history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
+        history=book.latest_neighbor_gifts(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 and pack_round_gifts else None,
         recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
         cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
     if birthday_plan is not None and future_counts:

@@ -681,33 +681,38 @@ class CommunityJournal:
             exact = {row["gift"]: row["gifted_at"] for row in await result.fetchall()}
             return visits.GiftReports(exact, await self._day_gifts(conn, scope))
 
-    async def latest_visits(self, player, uid, server):
+    async def latest_visits(self, player, uid, server, *, at: datetime | None = None):
+        """Return each Neighbor's last visit up to now. A later-dated record waits for its time."""
         async with self.connect() as conn:
             result = await conn.execute("""SELECT DISTINCT ON(name_key) name,visited_at,gift,note FROM petit_neighbor_visits
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY name_key,visited_at DESC""",
-                (self.settings.issuer, player, uid, server))
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND visited_at<=%s ORDER BY name_key,visited_at DESC""",
+                (self.settings.issuer, player, uid, server, at or datetime.now(UTC)))
             return self.visit_rows(await result.fetchall())
 
-    async def latest_neighbor_gifts(self, player, uid, server) -> dict[str, dict]:
+    async def latest_neighbor_gifts(self, player, uid, server, *, at: datetime | None = None) -> dict[str, dict]:
+        at = at or datetime.now(UTC)
         scope = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute("""SELECT DISTINCT ON(name_key) name,visited_at,gift FROM petit_neighbor_visits
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>''
-                ORDER BY name_key,visited_at DESC""", scope)
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>'' AND visited_at<=%s
+                ORDER BY name_key,visited_at DESC""", (*scope, at))
             exact = {row["name"].casefold(): row for row in self.visit_rows(await result.fetchall())}
-            return visits.latest_gifts(exact, await self._day_gifts(conn, scope))
+            return visits.latest_gifts(exact, await self._day_gifts(conn, scope), at)
 
-    async def gifted_neighbors_since(self, player, uid, server, since: datetime) -> visits.GiftCutoffs:
-        """Keep a reported gift even when a later visit was just a chat."""
+    async def gifted_neighbors_since(self, player, uid, server, since: datetime, *,
+                                     at: datetime | None = None) -> visits.GiftCutoffs:
+        """Keep a reported gift even when a later visit was just a chat. A later-dated gift waits for its time."""
+        at = at or datetime.now(UTC)
         scope = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute("""SELECT name_key,MAX(visited_at) AS gifted_at FROM petit_neighbor_visits
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>'' AND visited_at>=%s GROUP BY name_key""",
-                (*scope, since))
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>'' AND visited_at BETWEEN %s AND %s
+                GROUP BY name_key""",
+                (*scope, since, at))
             exact = {row["name_key"]: row["gifted_at"].isoformat() for row in await result.fetchall()}
-            return visits.gifts_since(exact, await self._day_gifts(conn, scope), since)
+            return visits.gifts_since(exact, await self._day_gifts(conn, scope), since, at)
 
     async def planning_roles(self, player):
         owner = (self.settings.issuer, player)
@@ -1641,9 +1646,10 @@ def application(settings: CommunitySettings, keys=None):
         """Plan from names, a shared roster or journaled Neighbors. Use since to skip visits or gifted_since for gifts.
         Use keep_order for a supplied route or lowest_favor_first to prioritize low shared Card levels, unknown last."""
         player = player_subject()
-        latest = await journal.latest_visits(player, uid, server)
+        now = datetime.now(UTC)
+        latest = await journal.latest_visits(player, uid, server, at=now)
         roster = await journal.roster(player, uid, server) if candidates is None or lowest_favor_first else {}
-        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
+        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since, at=now) if gifted_since is not None else None
         route = visits.plan(latest, roster, candidates, since, limit,
                             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
         route["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
@@ -1663,9 +1669,10 @@ def application(settings: CommunitySettings, keys=None):
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
         gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
-        latest = await journal.latest_visits(player, uid, server)
+        now = datetime.now(UTC)
+        latest = await journal.latest_visits(player, uid, server, at=now)
         roster = await journal.roster(player, uid, server)
-        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
+        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since, at=now) if gifted_since is not None else None
         itinerary = neighbors.gift_round_itinerary(uid, server, latest, roster, candidates, since, limit,
             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
         itinerary.update(timing)
@@ -1681,7 +1688,7 @@ def application(settings: CommunitySettings, keys=None):
             return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
                     "gift_status": "goal_requirements_unavailable", "packing_list": []}
         return await neighbors.pack_round(itinerary, records, language, reports,
-                                          history=await journal.latest_neighbor_gifts(player, uid, server),
+                                          history=await journal.latest_neighbor_gifts(player, uid, server, at=now),
                                           reserves=budget["reserved_counts"],
                                           states=await journal.recipe_planning_evidence(player, uid, server),
                                           cookware=cooking_progress.report_view(
@@ -1704,7 +1711,7 @@ def application(settings: CommunitySettings, keys=None):
         records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
         result = await neighbors.birthdays(roster, records, starting, days, language,
                                            await journal.gift_reports(player, uid, server),
-                                           history=await journal.latest_neighbor_gifts(player, uid, server))
+                                           history=await journal.latest_neighbor_gifts(player, uid, server, at=datetime.now(UTC)))
         if future_counts:
             result["future_counts"] = future_counts
         return result
@@ -2025,7 +2032,7 @@ def application(settings: CommunitySettings, keys=None):
         if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
             return {**budget, "status": "goal_requirements_unavailable", "role": role}
         result = await neighbors.gift_from_records(slug, language, records, reports,
-                                                   history=await journal.latest_neighbor_gifts(player, uid, server), reserves=reserves)
+                                                   history=await journal.latest_neighbor_gifts(player, uid, server, at=datetime.now(UTC)), reserves=reserves)
         if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
             states = await journal.recipe_planning_evidence(player, uid, server)
             usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
@@ -2781,11 +2788,12 @@ def application(settings: CommunitySettings, keys=None):
         if len(roles) == 1:
             role = roles[0]
             roster = await journal.roster(player, role["uid"], role["server"])
-            latest = await journal.latest_visits(player, role["uid"], role["server"])
+            latest = await journal.latest_visits(player, role["uid"], role["server"], at=datetime.now(UTC))
             if gifted_since is not None:
-                gift_reports = await journal.gifted_neighbors_since(player, role["uid"], role["server"], gifted_since)
+                gift_reports = await journal.gifted_neighbors_since(player, role["uid"], role["server"], gifted_since,
+                                                                    at=datetime.now(UTC))
             if pack_round_gifts or birthdays_on is not None:
-                gift_history = await journal.latest_neighbor_gifts(player, role["uid"], role["server"])
+                gift_history = await journal.latest_neighbor_gifts(player, role["uid"], role["server"], at=datetime.now(UTC))
             if pack_round_gifts:
                 recipe_states = await journal.recipe_planning_evidence(player, role["uid"], role["server"])
                 cooking_reports = await journal.cooking_reports(player, role["uid"], role["server"])

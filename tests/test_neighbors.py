@@ -6,6 +6,7 @@ from unittest.mock import call, patch
 
 from petit_mcp import neighbors, recipes, server
 from petit_mcp.journal import Journal
+from petit_mcp.visits import DayGift, Visit
 
 
 class CookingCatalogue:
@@ -673,6 +674,25 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(book.changes(**role, neighbor_roster=True)["favor_level_changes"],
                              [{"name": "Vale", "before": 2, "after": 3}])
 
+    async def test_later_dated_gifts_wait_for_their_time(self):
+        role = {"uid": "42", "server": "test"}
+        round_start, now = (datetime(2026, 3, 2, hour, tzinfo=UTC) for hour in (8, 12))
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "journal.sqlite3")
+            for name, stamp, gift in (("Aster", now - timedelta(hours=1), "crop.8"), ("Aster", now + timedelta(hours=1), "crop.9"),
+                                      ("Brook", now + timedelta(hours=1), "crop.8")):
+                book.record_visit(Visit(**role, name=name, visited_at=stamp, gift=gift))
+            book.record_day_gift(DayGift(**role, name="Cove", gift="crop.8", gifted_on=date(2026, 3, 3), time_zone="UTC"))
+            early = book.gifted_neighbors_since(**role, since=round_start, at=now)
+            history = book.latest_neighbor_gifts(**role, at=now)
+            visits = book.latest_visits(**role, at=now)
+            arrived = book.gifted_neighbors_since(**role, since=round_start, at=now + timedelta(days=1))
+
+        self.assertEqual({name: datetime.fromisoformat(at) for name, at in early.items()}, {"aster": now - timedelta(hours=1)})
+        self.assertEqual({name: row["gift"] for name, row in history.items()}, {"aster": "crop.8"})
+        self.assertEqual([(row["name"], row["gift"]) for row in visits], [("Aster", "crop.8")])
+        self.assertEqual(set(arrived), {"aster", "brook", "cove"})
+
     async def test_play_plan_keeps_cooked_gift_ingredients_out_of_the_sale(self):
         fixture = CookedGiftBudgetCatalogue()
         shop = {"status": "ok", "observed_at": fixture.stamp, "crop_period_expired": False, "facts": fixture.facts}
@@ -1018,6 +1038,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(quiet["birthday_plan"]["unresolved"])
             since = datetime.fromisoformat("2026-12-31T12:00:00+01:00")
             server.record_neighbor_visit("42", "one", "WILLOW", since, gift="Player gift", note="Private note")
+            planner_time.now.return_value = since
             round_plan = await server.what_should_i_do_next(birthdays_on=day, visits_since=since)
             self.assertEqual(round_plan["birthday_plan"]["already_visited"][0]["name"], "Willow")
             self.assertEqual(round_plan["birthday_plan"]["packing_list"], [])
