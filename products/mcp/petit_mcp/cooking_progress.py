@@ -410,16 +410,15 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
     clue = catalogue.name_key(dish_clue)
     ingredient = catalogue.name_key(ingredient_clue)
     grade = catalogue.name_key(ingredient_grade)
-    memo_descriptions = [catalogue.name_key(row.get("description")) for row in (quest or {}).get("entries", [])
-                         if row.get("kind") == "memo"]
+    memo_clues = memos.recipe_clues(quest or {})
     choices = []
     for item in ref["data"]:
         if item.get("kind") != "recipe" or not item.get("slug") or not item.get("name"):
             continue
         aliases = {catalogue.name_key(item.get("name")), catalogue.name_key(item.get("alt"))} - {""}
         exact = clue in aliases
-        named_in_memo = any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", description)
-                            for alias in aliases for description in memo_descriptions)
+        named_in_memo = any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", text)
+                            for alias in aliases for text in memo_clues)
         output = item.get("output")
         if not (exact or named_in_memo) and isinstance(output, dict) and output.get("kind") == "furniture":
             continue

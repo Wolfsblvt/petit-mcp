@@ -14,6 +14,16 @@ def memo_link(feature):
     return key(match[1]) if match else None
 
 
+def recipe_clues(plan: dict) -> list[str]:
+    """Only a Memo and its own text can name a dish. Feature names and people are context."""
+    clues = []
+    for entry in plan.get("entries", []):
+        candidates = [entry] if entry["kind"] == "memo" else entry["required_memo_entries"]
+        for memo in candidates:
+            clues.extend(key(memo[field]) for field in ("title", "instruction", "description") if memo[field])
+    return clues
+
+
 async def plan(query, neighbor, language, limit, offset):
     """Search the public table locally, without disclosing a player's search terms or notes."""
     guide = await catalogue.fetch("/datasets/quests", langs="eng" if language == "eng" else f"{language},eng")

@@ -540,6 +540,33 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                 **ROLE, "dish_clue": "Sample Tea", "set_aside": {"forage.1": 2}, "order_reward_dough": 30})
             self.assertIsNone(short["matches"][0]["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
 
+    async def test_quest_dish_uses_memo_titles_and_explicit_requirements(self):
+        async def catalogue_with_memos(path, **params):
+            if path != "/datasets/quests":
+                return await public_fixture(path, **params)
+            return {"status": "ok", "source": catalogue.SOURCE, "data": {"sections": [
+                {"id": "neighbor-memos", "rows": [
+                    {"memo": "Brew a pot of Sample Tea", "neighbor": [{"name": "Sample Soup"}]},
+                    {"memo": "Dinner Bell", "unlock": "Prepare Sample Congee."}]},
+                {"id": "feature-unlocks", "rows": [
+                    {"feature": "Sample Soup Club", "unlock": 'Finish the memo "Dinner Bell"'}]}]}}
+
+        async def lookup(title, clue="Sample"):
+            _, result = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": clue, "memo_query": title})
+            return result
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=catalogue_with_memos):
+            tea = await lookup("Brew a pot of Sample Tea")
+            self.assertEqual(tea["matches"][0]["name"], "Sample Tea")
+            self.assertEqual([m["name"] for m in tea["matches"] if m["named_in_memo"]], ["Sample Tea"])
+            conflict = await lookup("Brew a pot of Sample Tea", "Sample Soup")
+            self.assertEqual(conflict["clue_conflict"]["memo_matches"], [{"recipe_id": "recipe.2", "name": "Sample Tea"}])
+            for title in ("Dinner Bell", "Sample Soup Club"):
+                result = await lookup(title)
+                self.assertEqual([m["name"] for m in result["matches"] if m["named_in_memo"]], ["Sample Congee"])
+
     async def test_quest_dish_exposes_card_and_allocated_price_disagreement(self):
         async def conflicting_catalogue(path, **params):
             result = await public_fixture(path, **params)
