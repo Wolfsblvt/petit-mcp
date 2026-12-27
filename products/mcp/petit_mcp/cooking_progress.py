@@ -117,6 +117,15 @@ def value(facts: dict, key: str):
     return facts.get(key, {}).get("value")
 
 
+def cookware_check(station: str | None, evidence: dict | None) -> str | None:
+    """Turn an explicit lock or contradictory appliance reports into a next action."""
+    if not station or evidence is None or evidence["value"] == "available":
+        return None
+    if evidence["value"] == "locked":
+        return f"The {station} was reported locked. Unlock it before cooking."
+    return f"Reports disagree about the {station}. Check it in game before cooking."
+
+
 def proficiency_level(dish: dict, tiers: list[dict]) -> int | None:
     tier = value(dish, "proficiency_tier")
     percent = value(dish, "proficiency_percent")
@@ -353,7 +362,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
 
 async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: str, states: dict,
                      records: list[dict], language: str, set_aside: dict | None, gift_reports=None,
-                     ingredient_clue: str | None = None, order_reward_dough: int | None = None) -> dict:
+                     ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
+                     cookware: dict | None = None) -> dict:
     """Resolve public names locally. A near match remains a candidate, even if affordable."""
     ref = await catalogue.fetch("/search-index", lang=language)
     quest = await memos.plan(memo_query, None, language, 10, 0) if memo_query else None
@@ -391,6 +401,13 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
                       "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
         elif detail.get("status") == "ok":
             detail = plan_from_records(detail, uid, server, records, set_aside=set_aside, reports=gift_reports)
+            station = detail.get("station")
+            cookware_evidence = (cookware or {}).get(catalogue.name_key(station))
+            if cookware_evidence is not None:
+                detail["cookware_evidence"] = cookware_evidence
+            check = cookware_check(station, cookware_evidence)
+            if check:
+                detail["cookware_action"] = check + " The pantry and reward figures are estimates for after that check."
             stock = detail["stock_comparison"]
             if order_reward_dough is not None:
                 prices = {}

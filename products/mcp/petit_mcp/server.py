@@ -873,7 +873,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
                 "gift_status": "goal_requirements_unavailable", "packing_list": []}
     return await neighbors.pack_round(itinerary, records, language, times,
                                       history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
-                                      states=book.recipe_planning_evidence(uid, server))
+                                      states=book.recipe_planning_evidence(uid, server),
+                                      cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
 
 
 async def _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids):
@@ -1071,7 +1072,8 @@ async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, me
     A near match remains a candidate. This lookup never records a learned recipe."""
     book = journal()
     return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server, book.recipe_planning_evidence(uid, server),
-        book.ingredient_counts(uid, server), language, set_aside, book.gift_reports(uid, server), ingredient_clue, order_reward_dough)
+        book.ingredient_counts(uid, server), language, set_aside, book.gift_reports(uid, server), ingredient_clue, order_reward_dough,
+        cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -2005,11 +2007,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
     gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
+    cooking_reports = book.cooking_reports(**roles[0]) if len(roles) == 1 and pack_round_gifts else []
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
         lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
         history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
-        recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None)
+        recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
+        cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
     if neighbor_round is not None:
         neighbor_round.update(timing)
         neighbor_round.update(refresh_warnings(book, planet_card=roster.get("observed_at")))

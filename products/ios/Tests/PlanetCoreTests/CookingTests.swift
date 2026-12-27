@@ -210,25 +210,34 @@ final class CookingTests: XCTestCase {
         _ = try await tools.perform("record_cooking_report", argumentsJSON:
             #"{"report":{"report_id":"oven","observed_at":"2026-03-01T10:05:00Z","cookware":["Oven"]}}"#)
         let locked = try await tools.perform("plan_cooking_progress", argumentsJSON: "{}")
+        let lockedQuest = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Broth","order_reward_dough":12,"set_aside":{"material.101":2}}"#)
         _ = try await tools.perform("record_cooking_report", argumentsJSON:
             #"{"report":{"report_id":"pot-available","observed_at":"2026-03-01T10:10:00Z","cookware":["cooking pot"]}}"#)
         let unlocked = try await tools.perform("plan_cooking_progress", argumentsJSON: "{}")
         _ = try await tools.perform("record_cooking_report", argumentsJSON:
             #"{"report":{"report_id":"pot-conflict","observed_at":"2026-03-01T10:10:00Z","locked_cookware":["Cooking Pot"]}}"#)
         let conflict = try await tools.perform("plan_cooking_progress", argumentsJSON: "{}")
+        let conflictingQuest = try await tools.perform("resolve_quest_dish", argumentsJSON: #"{"dish_clue":"Oat Broth"}"#)
         _ = try await tools.perform("record_cooking_report", argumentsJSON:
             #"{"report":{"report_id":"pot-rechecked","observed_at":"2026-03-01T10:15:00Z","cookware":["Cooking Pot"]}}"#)
         let checked = try await tools.perform("plan_cooking_progress", argumentsJSON: "{}")
+        let checkedQuest = try await tools.perform("resolve_quest_dish", argumentsJSON: #"{"dish_clue":"Oat Broth"}"#)
         await local.close()
 
         XCTAssertTrue(locked.contains("Cookware · Cooking Pot: locked"), locked)
         XCTAssertTrue(locked.contains("No cook in this shortlist is covered"), locked)
+        XCTAssertTrue(lockedQuest.contains("Unlock the Cooking Pot before cooking."), lockedQuest)
+        XCTAssertTrue(lockedQuest.contains("Listed raw sell value for allocated ingredients: 6 Dough"), lockedQuest)
         XCTAssertTrue(unlocked.contains("Cookware · Cooking Pot: available"), unlocked)
         XCTAssertTrue(unlocked.contains("Proficiency first\n1 × Oat Broth"), unlocked)
         XCTAssertTrue(conflict.contains("Cookware · Cooking Pot: conflicting reports"), conflict)
         XCTAssertTrue(conflict.contains("pot-available, pot-conflict"), conflict)
         XCTAssertTrue(conflict.contains("No cook in this shortlist is covered"), conflict)
+        XCTAssertTrue(conflictingQuest.contains("Check the Cooking Pot in game before cooking."), conflictingQuest)
         XCTAssertTrue(checked.contains("Proficiency first\n1 × Oat Broth"), checked)
+        XCTAssertFalse(checkedQuest.contains("Unlock the Cooking Pot before cooking."), checkedQuest)
+        XCTAssertFalse(checkedQuest.contains("Check the Cooking Pot in game before cooking."), checkedQuest)
     }
 
     func testCookingReportsKeepTheirScopeAndSurviveNativeAndPortableRestore() async throws {

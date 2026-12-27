@@ -1674,7 +1674,9 @@ def application(settings: CommunitySettings, keys=None):
         return await neighbors.pack_round(itinerary, records, language, reports,
                                           history=await journal.latest_neighbor_gifts(player, uid, server),
                                           reserves=budget["reserved_counts"],
-                                          states=await journal.recipe_planning_evidence(player, uid, server))
+                                          states=await journal.recipe_planning_evidence(player, uid, server),
+                                          cookware=cooking_progress.report_view(
+                                              await journal.cooking_reports(player, uid, server), None)["cookware"])
 
     async def gift_budget(player, uid, server, language, records, reports, keep_in_bag, goal_ids):
         goals = goals_for_planet(await journal.list(player), uid, server, [])
@@ -1747,7 +1749,8 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server,
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),
-            language, set_aside, await journal.gift_reports(player, uid, server), ingredient_clue, order_reward_dough)
+            language, set_aside, await journal.gift_reports(player, uid, server), ingredient_clue, order_reward_dough,
+            cookware=cooking_progress.report_view(await journal.cooking_reports(player, uid, server), None)["cookware"])
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_book.RecipeId) -> dict[str, Any]:
@@ -2742,6 +2745,7 @@ def application(settings: CommunitySettings, keys=None):
         if records and (pricing_bag or birthdays_on is not None):
             gift_times = await journal.gift_reports(player, roles[0]["uid"], roles[0]["server"])
         roster, latest, gift_reports, gift_history, recipe_states = {}, [], None, None, None
+        cooking_reports = []
         if len(roles) == 1:
             role = roles[0]
             roster = await journal.roster(player, role["uid"], role["server"])
@@ -2752,10 +2756,12 @@ def application(settings: CommunitySettings, keys=None):
                 gift_history = await journal.latest_neighbor_gifts(player, role["uid"], role["server"])
             if pack_round_gifts:
                 recipe_states = await journal.recipe_planning_evidence(player, role["uid"], role["server"])
+                cooking_reports = await journal.cooking_reports(player, role["uid"], role["server"])
         birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
             roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
-            history=gift_history, recipe_states=recipe_states)
+            history=gift_history, recipe_states=recipe_states,
+            cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
         if neighbor_round is not None:
             neighbor_round.update(timing)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []

@@ -5,6 +5,7 @@ extension RecipeGuide {
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, reward: Int?,
                           in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
         var lines: [String] = []
+        let cookware = CookingReadings(plan.cookingReports).cookware
         var memoText: [String] = []
         if let memoQuery {
             if let guide = try? await MemoGuide.load(using: reader) {
@@ -70,6 +71,9 @@ extension RecipeGuide {
             if let teacher = detail.neighborTeacher { lines.append("Recipe teacher: " + teacher) }
             else if let source = detail.sourceType { lines.append("Listed recipe source: " + source) }
             if let cookwareMemo = detail.cookwareMemo { lines.append("Cookware Memo: " + cookwareMemo) }
+            if let check = CookingReadings.cookwareCheck(for: saved.station, in: cookware) {
+                lines.append(check + " The pantry and reward figures below are estimates for after that check.")
+            }
             if let ingredientClue {
                 let ingredient = Self.questKey(ingredientClue)
                 let slots = saved.requirements?.filter {

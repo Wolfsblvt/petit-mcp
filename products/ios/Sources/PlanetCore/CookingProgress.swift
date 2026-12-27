@@ -23,12 +23,12 @@ struct CookingMilestone: Sendable {
     }
 }
 
-private struct CookingReadings {
+struct CookingReadings {
     let dated: [(report: CookingReport, date: Date)]
     let today: [(report: CookingReport, date: Date)]
     let historical: [(report: CookingReport, date: Date)]
 
-    init(_ reports: [CookingReport], gameDay: String?, clock: BeforeResetGuide?) {
+    init(_ reports: [CookingReport], gameDay: String? = nil, clock: BeforeResetGuide? = nil) {
         dated = reports.compactMap { report in report.instant.map { (report, $0) } }
         func isCurrent(_ row: (report: CookingReport, date: Date)) -> Bool {
             if let clock { return clock.isCurrentReport(row.date) }
@@ -77,6 +77,12 @@ private struct CookingReadings {
                 }
             }
         }
+    }
+
+    static func cookwareCheck(for station: String?, in evidence: [String: Fact<CookwareStatus>]) -> String? {
+        guard let station, let fact = evidence[station.lowercased()], fact.value != .available else { return nil }
+        let action = fact.value == .locked ? "Unlock the \(station) before cooking." : "Check the \(station) in game before cooking."
+        return action + " " + fact.line("Cookware")
     }
 
     func tier(_ id: String, thresholds: [Int: Int]) -> Int? {

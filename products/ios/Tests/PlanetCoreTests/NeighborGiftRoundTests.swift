@@ -81,7 +81,7 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
             """#
         case "/v1/recipe/garden-broth-21" where keys == ["langs"]:
             body = #"""
-            {"id":"recipe.21","slug":"garden-broth-21","name":{"eng":"Garden Broth 21"},"dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},
+            {"id":"recipe.21","slug":"garden-broth-21","name":{"eng":"Garden Broth 21"},"dish":{"cookware":{"eng":"Oven"},"source":{"type":"chef"},
               "slots":[{"label":{"eng":"Barley"},"qty":1,"grade":"rare","options":[{"partial":false,"fits":[{"id":"material.4","name":{"eng":"Plump Barley"}}]}]}]}}
             """#
         default:
@@ -325,6 +325,17 @@ final class NeighborGiftRoundTests: XCTestCase {
             #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Baker","Cook","Dyer"]}"#)
         let native = try await neighbors.planGiftRound(card: nil, in: saved, recipes: recipes, since: time.addingTimeInterval(-60),
                                                        candidates: ["Baker", "Cook", "Dyer"])
+        let lock = try CookingReport.decodeReport(["report_id": "pot-lock", "observed_at": observedAt,
+                                                   "locked_cookware": ["Cooking Pot"]])
+        _ = try await journal.recordCooking(lock, in: scope)
+        let locked = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Cook","Dyer"]}"#)
+        let unlockTime = PlanetReading.exportTimestamp(time.addingTimeInterval(60))
+        let unlock = try CookingReport.decodeReport(["report_id": "pot-unlock", "observed_at": unlockTime,
+                                                     "cookware": ["Cooking Pot"]])
+        _ = try await journal.recordCooking(unlock, in: scope)
+        let unlocked = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Cook","Dyer"]}"#)
         await local.close()
 
         XCTAssertTrue(report.contains("Check the ingredient grades before cooking Garden Broth 20"), report)
@@ -335,8 +346,14 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertFalse(report.contains("Cook 1 × Garden Broth 20"), report)
         XCTAssertNil(native.stops.first { $0.name == "Baker" }?.suggestedGiftName)
         XCTAssertEqual(native.text, report)
+        XCTAssertTrue(locked.contains("Unlock the Cooking Pot before cooking."), locked)
+        XCTAssertFalse(locked.contains("Cook 1 × Oat Broth"), locked)
+        XCTAssertFalse(locked.contains("Keep 2 × Oats"), locked)
+        XCTAssertTrue(locked.contains("Dyer\nCook 1 × Garden Broth 21"), locked)
+        XCTAssertTrue(unlocked.contains("Cook 1 × Oat Broth"), unlocked)
         let after = try await journal.read(scope)
-        XCTAssertEqual(after, saved)
+        XCTAssertEqual(after.ingredientBag, saved.ingredientBag)
+        XCTAssertEqual(after.cookingReports.count, 2)
     }
 
     func testPublicWardrobeGuideDistinguishesARealGiftFromChangingAppearance() async throws {

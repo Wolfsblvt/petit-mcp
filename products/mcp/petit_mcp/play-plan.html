@@ -214,6 +214,8 @@
     }
 
     function giftHint(stop, showTiming = true) {
+      const checkCookware = stop.cookware_check;
+      const cookware = checkCookware ? `${checkCookware.dish}: ${checkCookware.action}` : "";
       if (stop.gift_timing_uncertain) {
         const note = showTiming ? giftTimingNote(stop.gift_timing_uncertain) : "";
         const gift = stop.gift_if_needed;
@@ -221,7 +223,7 @@
         let option = gift ? "If a gift is still needed, consider one " + (gift.name || gift.id) + "." : "";
         if (gift?.recount) option += " " + gift.recount;
         if (dish) option = cookedGiftHint(dish, "If a gift is still needed, consider cooking one ");
-        return [note, option, option ? "The bag and sale still include these supplies." : ""].filter(Boolean).join(" ");
+        return [note, option || cookware, option ? "The bag and sale still include these supplies." : ""].filter(Boolean).join(" ");
       }
       const gift = stop.gift;
       if (gift) {
@@ -251,12 +253,12 @@
         stop.category_reference?.some(source => source.status !== "ok") ? "Some catalogue collections were unavailable." : ""
       ].filter(Boolean).join(" ");
       if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
-        return ["Other stops need the counted favorites.", alternative, clues].filter(Boolean).join(" ");
+        return ["Other stops need the counted favorites.", cookware, alternative, clues].filter(Boolean).join(" ");
       }
       if (stop.gift_status === "recorded_favorites_empty") {
-        return ["The last counts for these favorites were zero.", clues].filter(Boolean).join(" ");
+        return ["The last counts for these favorites were zero.", cookware, clues].filter(Boolean).join(" ");
       }
-      return [alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
+      return [cookware, alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
     function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since || toolArguments?.gift_clock)) {
@@ -544,7 +546,7 @@
           }
           const gift = stop.gift;
           const item = gift?.recount || (gift ? "Bring one " + (gift.name || gift.id) + " · " + gift.reaction
-            : stop.cooking_gift ? cookedGiftHint(stop.cooking_gift) : "Check your bag for a gift");
+            : stop.cooking_gift || stop.cookware_check ? giftHint(stop) : "Check your bag for a gift");
           list.append(element("li", stop.name + " · " + item));
         }
         stops.append(list);

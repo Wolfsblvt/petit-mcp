@@ -86,6 +86,12 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             soup = next(row for row in answer["candidates"] if row["recipe_id"] == "recipe.1")
             return soup, [action["recipe_id"] for action in answer["rotations"]["proficiency_first"]["actions"]]
 
+        async def quest():
+            _, answer = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "Sample Congee", "order_reward_dough": 20,
+            })
+            return answer["matches"][0]["recipe"]
+
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
                 patch.object(catalogue, "fetch", side_effect=public_fixture):
             await server.mcp.call_tool("record_recipe_book", {"entries": [
@@ -95,15 +101,21 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             await record("pot-locked", 0, chef_level=6, locked_cookware=["Cooking Pot"])
             await record("oven", 5, cookware=["Oven"])
             locked, locked_dishes = await plan()
+            locked_quest = await quest()
             await record("pot-available", 10, cookware=["cooking pot"])
             opened, opened_dishes = await plan()
             await record("pot-conflict", 10, locked_cookware=["Cooking Pot"])
             conflict, conflict_dishes = await plan()
+            conflict_quest = await quest()
             await record("pot-rechecked", 15, cookware=["Cooking Pot"])
             checked, checked_dishes = await plan()
+            checked_quest = await quest()
 
         self.assertEqual(locked["when"], "check_unlock")
         self.assertNotIn("recipe.1", locked_dishes)
+        self.assertEqual(locked_quest["cookware_evidence"]["value"], "locked")
+        self.assertIn("cookware_action", locked_quest)
+        self.assertEqual(locked_quest["order_reward_comparison"]["difference_before_other_costs"], 8)
         self.assertEqual(opened["when"], "today_check")
         self.assertEqual(opened["cookware_evidence"]["report_id"], "pot-available")
         self.assertIn("recipe.1", opened_dishes)
@@ -111,8 +123,12 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(conflict["cookware_evidence"]["value"])
         self.assertEqual(set(conflict["cookware_evidence"]["conflicting_reports"]), {"pot-available", "pot-conflict"})
         self.assertNotIn("recipe.1", conflict_dishes)
+        self.assertIsNone(conflict_quest["cookware_evidence"]["value"])
+        self.assertIn("cookware_action", conflict_quest)
         self.assertEqual(checked["when"], "today_check")
         self.assertIn("recipe.1", checked_dishes)
+        self.assertEqual(checked_quest["cookware_evidence"]["value"], "available")
+        self.assertNotIn("cookware_action", checked_quest)
 
     async def test_report_and_shared_rotation_across_mcp_restarts(self):
         with TemporaryDirectory() as state:

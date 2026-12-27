@@ -951,11 +951,15 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         states = dict.fromkeys(refs, "discovered")
         with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
                 patch.object(neighbors, "gift_names", return_value=refs), patch.object(
-                    recipes, "plan", side_effect=lambda slug, *_: {"status": "ok", "requirements": [slots[slug]]}
+                    recipes, "plan", side_effect=lambda slug, *_: {"status": "ok", "requirements": [slots[slug]],
+                                                                   "station": "Oven" if slug == "barley-bun" else "Cooking Pot"}
                 ):
             preview = await neighbors.pack_round({"suggestions": [{"name": "Baker"}]}, records, "eng", {}, states=states)
             itinerary = {"suggestions": [{"name": name} for name in ("Baker", "Cook", "Dyer")]}
             round_plan = await neighbors.pack_round(itinerary, records, "eng", {}, states=states)
+            locked_plan = await neighbors.pack_round(itinerary, records, "eng", {}, states=states, cookware={
+                "cooking pot": {"value": "locked", "observed_at": at, "report_id": "pot-lock", "source": "screenshot"},
+            })
 
         choice, = preview["suggestions"][0]["cooking_choices"]
         self.assertEqual(choice["stock_status"], "check_ingredient_grades")
@@ -965,6 +969,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cook["cooking_gift"]["id"], "recipe.2")
         self.assertEqual(dyer.get("cooking_gift", {}).get("id"), "recipe.3")
         self.assertEqual(round_plan["cooking_ingredients_reserved"], {oat["id"]: 2, barley["id"]: 1})
+        _, locked_cook, oven_cook = locked_plan["suggestions"]
+        self.assertNotIn("cooking_gift", locked_cook)
+        self.assertEqual(locked_cook["cookware_check"]["evidence"]["report_id"], "pot-lock")
+        self.assertEqual(locked_cook["cooking_choices"][0]["stock_status"], "check_cookware")
+        self.assertEqual(oven_cook["cooking_gift"]["id"], "recipe.3")
+        self.assertEqual(locked_plan["cooking_ingredients_reserved"], {barley["id"]: 1})
+        self.assertEqual(locked_plan["remaining_counts"][oat["id"]]["quantity"], 2)
 
     async def test_round_protects_selected_goal_and_keeps_other_planets_out(self):
         at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
