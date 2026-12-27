@@ -5,11 +5,11 @@ extension RecipeGuide {
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, reward: Int?,
                           in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
         var lines: [String] = []
-        var memoText = ""
+        var memoText: [String] = []
         if let memoQuery {
             if let guide = try? await MemoGuide.load(using: reader) {
                 let matches = Array(guide.search(memoQuery).prefix(10))
-                memoText = Self.questKey(matches.map { $0.title + " " + $0.details }.joined(separator: " "))
+                memoText = matches.map { " " + Self.questKey($0.title + " " + $0.details) + " " }
                 if matches.isEmpty { lines.append("No Memo matched the supplied quest clue.") }
                 lines += matches.map { "\($0.category) · \($0.title)\n\($0.details)" }
                 lines.append("Memo reference: " + MemoGuide.source.absoluteString)
@@ -25,7 +25,7 @@ extension RecipeGuide {
             guard row.kind == "recipe", let slug = row.slug, let name = row.name else { return nil }
             let aliases = [name, row.alt].compactMap { $0 }.map(Self.questKey).filter { !$0.isEmpty }
             let exact = aliases.contains(key)
-            let memo = aliases.contains { !memoText.isEmpty && (" " + memoText + " ").contains(" " + $0 + " ") }
+            let memo = aliases.contains { alias in memoText.contains { $0.contains(" " + alias + " ") } }
             let score = aliases.map { Self.questSimilarity(key, $0) }.max() ?? 0
             guard exact || memo || aliases.contains(where: { $0.contains(key) }) || score >= 0.55 else { return nil }
             return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
@@ -35,8 +35,15 @@ extension RecipeGuide {
         var visited = Set<String>()
         let unique = choices.filter { row in
             // Exact names can also surface a craft whose card explains the mismatch.
-            (row.exact || listedDishes?.recipeBookDish(id: row.id) != nil || listedDishes == nil) &&
+            (row.exact || row.memo || listedDishes?.recipeBookDish(id: row.id) != nil || listedDishes == nil) &&
                 visited.insert(row.id).inserted
+        }
+        let exactNames = unique.filter(\.exact)
+        let memoNames = unique.filter(\.memo)
+        if !exactNames.isEmpty, !memoNames.isEmpty, Set(exactNames.map(\.id)).isDisjoint(with: memoNames.map(\.id)) {
+            let supplied = exactNames.map(\.name).joined(separator: ", ")
+            let mentioned = memoNames.map(\.name).joined(separator: ", ")
+            lines.insert("Dish clues disagree. The supplied title matches \(supplied). A matching Memo names \(mentioned). Check the current objective and recipe card before cooking.", at: 0)
         }
         if !reserving.isEmpty {
             lines.append("Set aside in each comparison: " + reserving.sorted { $0.key < $1.key }

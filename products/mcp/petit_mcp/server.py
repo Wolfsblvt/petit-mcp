@@ -1007,7 +1007,8 @@ async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, me
                              ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
                              language: Language = "eng", order_reward_dough: ItemCount | None = None) -> dict[str, Any]:
     """Compare confusing recipe names against exact catalogue slots and the named quest. Reserve ingredients by ID.
-    A near match remains a candidate; check in-game objective and card. This lookup never records a learned recipe."""
+    If clue_conflict is present, ask the player to check the current objective before choosing a dish.
+    A near match remains a candidate. This lookup never records a learned recipe."""
     book = journal()
     return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server, book.recipe_planning_evidence(uid, server),
         book.ingredient_counts(uid, server), language, set_aside, book.gift_reports(uid, server), ingredient_clue, order_reward_dough)

@@ -321,32 +321,52 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
     if ref.get("status") != "ok" or not isinstance(ref.get("data"), list):
         return {"status": "reference_unavailable", "memo": quest}
     clue = catalogue.name_key(dish_clue)
-    memo_text = " ".join(row.get("description") or "" for row in (quest or {}).get("entries", []))
+    memo_descriptions = [catalogue.name_key(row.get("description")) for row in (quest or {}).get("entries", [])
+                         if row.get("kind") == "memo"]
     choices = []
     for item in ref["data"]:
         if item.get("kind") != "recipe" or not item.get("slug") or not item.get("name"):
             continue
         aliases = {catalogue.name_key(item.get("name")), catalogue.name_key(item.get("alt"))} - {""}
         exact = clue in aliases
-        named_in_memo = any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", catalogue.name_key(memo_text)) for alias in aliases)
+        named_in_memo = any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", description)
+                            for alias in aliases for description in memo_descriptions)
         score = max(SequenceMatcher(None, clue, alias).ratio() for alias in aliases)
         if exact or named_in_memo or any(clue in alias for alias in aliases) or score >= 0.55:
             choices.append((exact, named_in_memo, score, item))
     choices.sort(key=lambda hit: hit[:3], reverse=True)
+    exact_matches = {item["id"]: item["name"] for exact, _, _, item in choices if exact}
+    memo_matches = {item["id"]: item["name"] for _, named, _, item in choices if named}
+    conflict = {}
+    if exact_matches and memo_matches and exact_matches.keys().isdisjoint(memo_matches):
+        conflict["clue_conflict"] = {
+            "exact_name_matches": [{"recipe_id": ref, "name": name} for ref, name in exact_matches.items()],
+            "memo_matches": [{"recipe_id": ref, "name": name} for ref, name in memo_matches.items()],
+            "action": "The dish title and matching Memo point to different recipes. Check the current objective and recipe card before cooking.",
+        }
     results = []
     for exact, named, _, item in choices[:8]:
         detail = await recipes.plan(item["slug"], 1, language)
-        if detail.get("status") == "ok":
+        if detail.get("status") == "ok" and detail.get("recipe_id") != item["id"]:
+            detail = {"status": "recipe_card_mismatch", "indexed_id": item["id"], "card_id": detail.get("recipe_id"),
+                      "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
+        elif detail.get("status") == "ok":
             detail = plan_from_records(detail, uid, server, records, set_aside=set_aside, reports=gift_reports)
             stock = detail["stock_comparison"]
             if order_reward_dough is not None:
-                prices = {item["id"]: item.get("sell_price") for slot in detail["requirements"] for item in slot["alternatives"]}
+                prices = {}
+                for slot in detail["requirements"]:
+                    for option in slot["alternatives"]:
+                        if "sell_price" in option:
+                            prices.setdefault(option["id"], set()).add(option["sell_price"])
                 used = [(item, amount) for slot in stock["slots"] for item, amount in slot["use"].items()]
-                cost = sum(prices[item] * amount for item, amount in used) if (
-                    stock["status"] == "covered_by_recorded_counts" and not stock.get("recount_before_cooking")
-                    and all(prices[item] is not None for item, _ in used)) else None
+                conflicting_prices = sorted({item for item, _ in used if len(prices.get(item, ())) > 1})
+                cost = sum(next(iter(prices[item])) * amount for item, amount in used) if (
+                    used and stock["status"] == "covered_by_recorded_counts" and not stock.get("recount_before_cooking")
+                    and all(len(prices.get(item, ())) == 1 for item, _ in used)) else None
                 detail["order_reward_comparison"] = {"player_reported_reward_dough": order_reward_dough,
                     "listed_raw_sell_value": cost, "difference_before_other_costs": order_reward_dough - cost if cost is not None else None,
+                    **({"conflicting_price_items": conflicting_prices} if conflicting_prices else {}),
                     "coverage": "Compare published raw sell value of the allocated stacks with the reported reward. Availability, replacement cost, actual grade and other rewards remain separate."}
             if ingredient_clue:
                 key = catalogue.name_key(ingredient_clue)
@@ -363,6 +383,6 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
                 await gathering.include_recipe_stops(row["recipe"], language)
     else:
         teachers = None
-    return {"status": "candidates" if results else "no_matches", "memo": quest, "matches": results,
+    return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
             "teacher_reference": teachers,
             "total_candidates": len(choices), "coverage": "Confirm the exact quest objective and recipe card. A name match or guessed ingredient never records a learned recipe. A grade slot still needs in-game confirmation. Compare the order reward separately before spending reserved ingredients."}

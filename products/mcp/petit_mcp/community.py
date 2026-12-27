@@ -1707,7 +1707,8 @@ def application(settings: CommunitySettings, keys=None):
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
                                  ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
                                  language: Language = "eng", order_reward_dough: ItemCount | None = None) -> dict[str, Any]:
-        """Compare a confusing dish clue with exact catalogue slots and a named Memo. Protect reserves; never infer learning."""
+        """Compare a confusing dish clue with exact catalogue slots and a named Memo. Protect reserves and use saved learned marks.
+        If clue_conflict is present, ask the player to check the current objective before choosing a dish."""
         player = player_subject()
         return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server,
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),

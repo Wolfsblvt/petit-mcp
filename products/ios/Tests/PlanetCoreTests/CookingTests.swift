@@ -148,6 +148,13 @@ final class CookingTests: XCTestCase {
         XCTAssertTrue(quest.contains("possible name match, named in a matching Memo"), quest)
         XCTAssertTrue(quest.contains("Ingredient clue matches: Grain · A grade"), quest)
         XCTAssertTrue(quest.contains("Listed raw sell value for allocated ingredients: 6 Dough"), quest)
+        XCTAssertFalse(quest.contains("Dish clues disagree"), quest)
+        let conflicting = try await reopenedTools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Pear Soup","memo_query":"Dinner Bell","set_aside":{"material.101":2}}"#)
+        let warning = try XCTUnwrap(conflicting.split(separator: "\n").first)
+        XCTAssertTrue(warning.contains("Dish clues disagree") && warning.contains("Pear Soup") && warning.contains("Oat Broth"), conflicting)
+        XCTAssertTrue(conflicting.contains("Pear Soup [recipe.102]"), conflicting)
+        XCTAssertTrue(conflicting.contains("Oat Broth [recipe.101]"), conflicting)
         let after = try await journal.read(scope)
         XCTAssertEqual(after.ingredientBag.first?.quantity, 5)
         XCTAssertEqual(after.recipeBookEntries.map(\.recipeID), ["recipe.101"])

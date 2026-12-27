@@ -101,6 +101,16 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(match["recipe"]["requirements"][0]["grade"], "Normal")
                         self.assertEqual(match["recipe"]["order_reward_comparison"]["difference_before_other_costs"], 8)
                         self.assertEqual(match["learned_evidence"], "unrecorded")
+                        self.assertNotIn("clue_conflict", quest)
+                        conflicting = await call("resolve_quest_dish", {**ROLE, "dish_clue": "Sample Tea",
+                            "memo_query": "A Bowl of Congee", "order_reward_dough": 20, "set_aside": {"forage.1": 6}})
+                        self.assertEqual(conflicting["clue_conflict"]["exact_name_matches"], [{"recipe_id": "recipe.2", "name": "Sample Tea"}])
+                        self.assertEqual(conflicting["clue_conflict"]["memo_matches"], [{"recipe_id": "recipe.3", "name": "Sample Congee"}])
+                        tea, congee = conflicting["matches"][:2]
+                        self.assertTrue(tea["exact_name"])
+                        self.assertTrue(congee["named_in_memo"])
+                        self.assertIsNone(tea["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
+                        self.assertEqual(congee["recipe"]["order_reward_comparison"]["listed_raw_sell_value"], 12)
                         self.assertEqual((await call("list_cooking_reports", {**ROLE, "server": "other"}))["reports"], [])
                         correction = {**REPORT, "learned_total": 44}
                         self.assertEqual((await call("record_cooking_report", {"report": correction}))["status"], "correction_required")
@@ -122,6 +132,32 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Journal(root / "restored" / "companion.sqlite3").cooking_reports(**ROLE), book.cooking_reports(**ROLE))
             export_player(root / "original", root / "readings.json", readings_only=True)
             self.assertNotIn("cooking_reports", json.loads((root / "readings.json").read_text(encoding="utf-8")))
+
+    async def test_quest_dish_exposes_card_and_allocated_price_disagreement(self):
+        async def conflicting_catalogue(path, **params):
+            result = await public_fixture(path, **params)
+            if path == "/recipe/dish-2":
+                result["data"]["id"] = "recipe.20"
+            elif path == "/recipe/dish-3":
+                result["data"]["dish"]["slots"].append({"label": "Filling", "qty": 1,
+                    "options": [{"fits": [{"id": "forage.1", "name": "Sample Grain", "sellPrice": 14}]}]})
+            return result
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=conflicting_catalogue):
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 7}, "observed_at": STAMP})
+            _, result = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "Sample Tea",
+                "memo_query": "A Bowl of Congee", "order_reward_dough": 30})
+
+        tea, congee = result["matches"][:2]
+        self.assertEqual(tea["recipe"]["status"], "recipe_card_mismatch")
+        self.assertEqual(tea["recipe"]["card_id"], "recipe.20")
+        self.assertNotIn("requirements", tea["recipe"])
+        self.assertEqual(congee["recipe"]["stock_comparison"]["status"], "covered_by_recorded_counts")
+        price = congee["recipe"]["order_reward_comparison"]
+        self.assertEqual(price["conflicting_price_items"], ["forage.1"])
+        self.assertIsNone(price["listed_raw_sell_value"])
+        self.assertIsNone(price["difference_before_other_costs"])
 
 
 if __name__ == "__main__":
