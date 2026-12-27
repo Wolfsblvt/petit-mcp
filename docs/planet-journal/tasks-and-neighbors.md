@@ -132,6 +132,8 @@ Open **Daily tasks → Plan before reset** or start from your **Saved checklist*
 
 If you enter a reset time with an unknown server, the plan can still show your local reset deadline. Enter the date shown in game to see the featured crops and their published times. Choose a server to see which rotation is current and when it changes in your local time.
 
+Confirmed daily Footprints stay in the reset plan after Snowfall closes. The planner uses the game reset as their deadline and shows Archiboo estimates only while Snowfall is active.
+
 Ask Sprout what to do before reset, and give the game server or the time shown in your game. It uses this device’s local time unless you ask for another time zone. On an open planet it reads your saved Footprints and bag counts. Footprints need a confirmation from the current game day. Sprout keeps supplies for open recipes and gifts and flags stacks that need a recount before pricing the surplus. Tell it which crops to keep, or give your own checklist and the quantities already free to sell. Also share today’s snowman builds and placement space if you want to check snowman rewards. The local tool `plan_before_reset` orders the actions by their deadlines. The saved Starmigo bid, featured-crop rotation and daily reset each have their own clock. Snowman space is separate from today’s used builds. The answer keeps possible Pure Snowflakes separate from Footprints’ Archiboos. [Game clock and market schedules](https://miracleparade.com/guides/daily-reset-time) · [Snowman limits](https://tooltip.gg/petit-planet/guides/snowman/)
 
 ## Web check-in rewards

@@ -175,6 +175,62 @@ final class BeforeResetJournalTests: XCTestCase {
         await openOther.close()
     }
 
+    func testNativeBeforeResetKeepsConfirmedDailyFootprintsAtSnowfallClose() async throws {
+        let close = Snowfall.end
+        let countedAt = close.addingTimeInterval(-600)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let guide = try JSONDecoder().decode(DailyGuide.self, from: Data(ResetJournalCatalogue.tasks.utf8))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let list = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water orchard").map(\.id), at: countedAt)
+        _ = try await journal.saveChecklist(list, replacing: nil, in: scope)
+        let saved = try await journal.read(scope)
+        let clock = #"{"clock":{"game_server":"europe","local_timezone":"America/New_York"}}"#
+
+        let lastMinute = HomeShopReading(observedAt: close.addingTimeInterval(-60), endsAt: nil, bids: [])
+        let seasonal = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: lastMinute,
+                                                         gradeReader: reader, samplePrices: true)
+        let winter = try await seasonal.catalogue().perform("plan_before_reset", argumentsJSON: clock)
+        await seasonal.close()
+        XCTAssertTrue(winter.contains("Do a confirmed open Snowfall Footprint · Water a tree"), winter)
+        XCTAssertTrue(winter.contains("Before 2027-02-21 17:00:00 -05:00"), winter)
+        XCTAssertTrue(winter.contains("Unchecked Footprints list 2 Archiboos"), winter)
+
+        let atClose = HomeShopReading(observedAt: close, endsAt: nil, bids: [])
+        let ordinary = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: atClose,
+                                                         gradeReader: reader, samplePrices: true)
+        let tools = try await ordinary.catalogue()
+        let savedTask = try await tools.perform("plan_before_reset", argumentsJSON: clock)
+        let suppliedTasks = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},
+         "checklist":{"source":"screenshot","observed_at":"2027-02-21T21:50:00Z","tasks":[
+           {"board":"footprints","title":"Water orchard","set":1,"done":false},
+           {"board":"footprints","title":"Collect fruit","set":2,"done":false,"confirmed_at":"2027-02-20T21:50:00Z"}
+         ]}}
+        """#)
+        let staleReport = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},
+         "checklist":{"source":"screenshot","observed_at":"2027-02-20T21:50:00Z","tasks":[
+           {"board":"footprints","title":"Water orchard","set":1,"done":false}
+         ]}}
+        """#)
+        await ordinary.close()
+
+        for answer in [savedTask, suppliedTasks] {
+            XCTAssertTrue(answer.contains("Do this confirmed open Footprint · Water a tree"), answer)
+            XCTAssertTrue(answer.contains("Before 2027-02-22 00:00:00 -05:00"), answer)
+            XCTAssertFalse(answer.contains("Archiboo"), answer)
+            XCTAssertFalse(answer.contains("Collect fruit"), answer)
+        }
+        XCTAssertTrue(suppliedTasks.contains("Recheck older or unclear Footprints"), suppliedTasks)
+        XCTAssertTrue(staleReport.contains("Check open Footprints and their rewards in game."), staleReport)
+        XCTAssertFalse(staleReport.contains("Do this confirmed open Footprint"), staleReport)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after, saved)
+    }
+
     func testSavedFootprintsKeepCaptureDatesAcrossReopenAndCheckmarks() throws {
         let guide = try JSONDecoder().decode(DailyGuide.self, from: Data(ResetJournalCatalogue.tasks.utf8))
         let start = try XCTUnwrap(PlanetReading.instant("2026-12-26T05:00:00Z"))

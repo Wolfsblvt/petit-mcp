@@ -179,27 +179,14 @@ enum BeforeResetLookup {
 
     private static func savedFootprints(_ checklist: DailyGuide.Checklist, plan: BeforeResetGuide)
         -> (details: [String], action: BeforeResetGuide.Action?) {
-        guard Snowfall.start <= plan.now && plan.now < Snowfall.end else {
-            return (["The Season of Snowfall is outside its published window."], nil)
-        }
         let tasks = checklist.footprints(since: plan.gameDayStart, through: plan.now)
-        let end = min(plan.reset ?? Snowfall.end, Snowfall.end)
-        var details = ["Saved Footprints · checklist first saved \(checklist.savedAt.ISO8601Format()).",
-                       Snowfall.notice.absoluteString, DailyGuide.source.absoluteString]
+        var details = ["Saved Footprints · checklist first saved \(checklist.savedAt.ISO8601Format())."]
         if let offlineNotice = checklist.offlineNotice { details.append(offlineNotice) }
         if tasks.needsRecheck {
             details.append("Recheck Footprints from another game day or screenshots with an unknown capture time.")
         }
-        if let eligible = Snowfall.Footprints(tasks.open, savedAt: checklist.savedAt) {
-            details += [eligible.summary, eligible.details]
-            return (details, .init("Do a confirmed open Snowfall Footprint for its listed Archiboo reward.", by: end))
-        }
-        if !tasks.open.isEmpty || tasks.needsRecheck {
-            details += tasks.open.flatMap(\.tasks).map { "Confirmed open · \($0.label) · \($0.action)" }
-            return (details, .init("Check the saved Footprints and their rewards in game.", by: end))
-        }
-        details.append("No saved Footprint was confirmed open for this game day.")
-        return (details, nil)
+        let opportunity = footprintOpportunity(tasks.open, plan: plan, needsRecheck: tasks.needsRecheck, savedAt: checklist.savedAt)
+        return (details + opportunity.details, opportunity.action)
     }
 
     /// Read an optional timestamp with an explicit UTC offset for a clock-driven tool.
@@ -238,28 +225,51 @@ enum BeforeResetLookup {
             }
             open.append(.object(fields))
         }
-        guard Snowfall.start <= plan.now && plan.now < Snowfall.end else {
-            return (["The Season of Snowfall is outside its published window.", Snowfall.notice.absoluteString], nil)
-        }
-        let end = min(plan.reset ?? Snowfall.end, Snowfall.end)
-        var details = [Snowfall.notice.absoluteString, DailyGuide.source.absoluteString]
+        var details: [String] = []
+        var activities: [DailyGuide.Activity] = []
         if recheck { details.append("Recheck older or unclear Footprints before relying on them.") }
-        do {
-            let guide = try await DailyGuide.load(using: reader)
-            let selection = try DailyLookup.select(open, in: guide)
-            details += [guide.offlineNotice].compactMap { $0 } + selection.questions
-            if let eligible = Snowfall.Footprints(guide.activities(openIDs: selection.ids)) {
-                details += [eligible.summary, eligible.details]
-                return (details, .init("Do a confirmed open Snowfall Footprint for its listed Archiboo reward.", by: end))
+        if !open.isEmpty {
+            do {
+                let guide = try await DailyGuide.load(using: reader)
+                let selection = try DailyLookup.select(open, in: guide)
+                details += [guide.offlineNotice].compactMap { $0 } + selection.questions
+                activities = guide.activities(openIDs: selection.ids)
+                recheck = recheck || !selection.questions.isEmpty
+            } catch {
+                try Task.checkCancellation()
+                details.append("Footprints reference unavailable.")
+                recheck = true
             }
-            recheck = recheck || !selection.questions.isEmpty
-        } catch {
-            try Task.checkCancellation()
-            details.append("Footprints reference unavailable.")
-            recheck = true
         }
-        let check = recheck ? BeforeResetGuide.Action("Check open Footprints and their rewards in game.", by: end) : nil
-        return (details, check)
+        let opportunity = footprintOpportunity(activities, plan: plan, needsRecheck: recheck)
+        return (details + opportunity.details, opportunity.action)
+    }
+
+    /// Only the seasonal reward expires at season close. Confirmed daily tasks still follow the game reset.
+    private static func footprintOpportunity(_ activities: [DailyGuide.Activity], plan: BeforeResetGuide,
+                                             needsRecheck: Bool, savedAt: Date? = nil)
+        -> (details: [String], action: BeforeResetGuide.Action?) {
+        let seasonActive = Snowfall.start <= plan.now && plan.now < Snowfall.end
+        let seasonDeadline = min(plan.reset ?? Snowfall.end, Snowfall.end)
+        var details = [DailyGuide.source.absoluteString, Snowfall.notice.absoluteString]
+        if !seasonActive { details.append("The Season of Snowfall is outside its published window.") }
+        let seasonal = seasonActive ? Snowfall.Footprints(activities, savedAt: savedAt) : nil
+        if let seasonal { details += [seasonal.summary, seasonal.details] }
+        details += activities.flatMap(\.tasks).filter { seasonal == nil || ($0.archiboos ?? 0) <= 0 }
+            .map { "Confirmed open · \($0.label) · \($0.action)" }
+        if let rewarded = activities.first(where: { activity in activity.tasks.contains { ($0.archiboos ?? 0) > 0 } }),
+           seasonal != nil {
+            return (details, .init("Do a confirmed open Snowfall Footprint · \(rewarded.action)", by: seasonDeadline))
+        }
+        if let first = activities.first {
+            return (details, .init("Do this confirmed open Footprint · \(first.action)", by: plan.reset))
+        }
+        if needsRecheck {
+            let deadline = seasonActive ? seasonDeadline : plan.reset
+            return (details, .init("Check open Footprints and their rewards in game.", by: deadline))
+        }
+        details.append("No Footprint was confirmed open for this game day.")
+        return (details, nil)
     }
 
     private static func rotations(starting: String?, plan: BeforeResetGuide, reader: CatalogueReader) async throws -> [String] {
