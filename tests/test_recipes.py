@@ -223,8 +223,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                     "data": {"sections": [{"id": "chef-levels", "rows": rows}]}}
 
         with patch("petit_mcp.catalogue.fetch", side_effect=table):
-            _, answer = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 4})
-            _, missing = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 5})
+            _, answer = await server.mcp.call_tool("get_chef_level_requirements", {"chef_level": 4})
+            _, missing = await server.mcp.call_tool("get_chef_level_requirements", {"chef_level": 5})
         self.assertEqual(answer["next"], {"level": 5, "title": None, "requirement": "Next requirement",
                                           "unlocks": "Next unlock"})
         self.assertEqual(answer["current"]["requirement"], "Current requirement")

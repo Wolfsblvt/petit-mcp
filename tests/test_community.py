@@ -195,6 +195,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 async with ClientSession(read, write) as session:
                     initialized = await session.initialize()
                     self.assertIn(tool, initialized.instructions or "")
+                    offered = {entry.name for entry in (await session.list_tools()).tools}
+                    routes = {name for name in ("list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+                                                "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale")
+                              if name in (initialized.instructions or "")[:2000]}
+                    self.assertEqual(len(routes), 8)
+                    self.assertLessEqual(routes, offered)
                     topics = ("clothing_gifts", "outfit_suggestions", "dye")
                     for topic, uses_daily_gift in zip(topics, (True, False, False), strict=True):
                         with self.subTest(topic=topic):
