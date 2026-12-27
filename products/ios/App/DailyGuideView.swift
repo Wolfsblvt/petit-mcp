@@ -744,7 +744,7 @@ private struct BeforeResetView: View {
     }
 
     private var clockOptions: some View {
-        Section("Game clock") {
+        Section {
             Picker("Server", selection: $server) {
                 Text("Unknown").tag(BeforeResetGuide.Server?.none)
                 ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
@@ -759,6 +759,12 @@ private struct BeforeResetView: View {
             TextField("Minutes available (optional)", text: $minutes).keyboardType(.numberPad)
             if !clockValid {
                 Text("Use 1–1,440 minutes and a game date like 2026-12-27, or leave them blank.").font(.footnote)
+            }
+        } header: {
+            Text("Game clock")
+        } footer: {
+            if server == nil {
+                Text("Enter the date shown in game to see featured crops. To see the rotation in local time, choose your server.")
             }
         }
     }

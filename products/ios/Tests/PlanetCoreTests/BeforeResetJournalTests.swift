@@ -44,6 +44,44 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 final class BeforeResetJournalTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
+    func testNativeBeforeResetKeepsLocalDeadlinesWhenTheCropRotationNeedsAGameDate() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+                                                      gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+
+        let missingDate = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"next_reset_at":"2026-12-27T05:00:00Z","local_timezone":"America/New_York"},"minutes":15,
+         "snow":{"snow_on_ground":true,"building_unlocked":true,"built_this_game_day":1,"free_placements":2}}
+        """#)
+        let suppliedDate = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"next_reset_at":"2026-12-27T05:00:00Z","game_date":"2026-12-27","local_timezone":"America/New_York"}}
+        """#)
+        let knownServer = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"}}
+        """#)
+        let emptyCalendar = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"next_reset_at":"2026-12-27T05:00:00Z","game_date":"2026-12-29","local_timezone":"America/New_York"}}
+        """#)
+        await local.close()
+
+        XCTAssertTrue(missingDate.contains("Next game reset · 2026-12-27 00:00:00 -05:00 · player report"), missingDate)
+        XCTAssertTrue(missingDate.contains("Before 2026-12-27 00:00:00 -05:00"), missingDate)
+        XCTAssertTrue(missingDate.contains("Snowman builds left today · 2"), missingDate)
+        XCTAssertTrue(missingDate.contains("choose the game server or enter the in-game date"), missingDate)
+        XCTAssertFalse(missingDate.contains("Sunbean"), missingDate)
+        XCTAssertTrue(suppliedDate.contains("Published rotation · Sunbean") && suppliedDate.contains("in game-server time"), suppliedDate)
+        XCTAssertFalse(suppliedDate.contains("Current rotation"), suppliedDate)
+        XCTAssertTrue(knownServer.contains("Current rotation · Sunbean") && knownServer.contains("until 2026-12-27 00:00:00 -05:00"), knownServer)
+        XCTAssertTrue(emptyCalendar.contains("calendar returned no featured crops"), emptyCalendar)
+    }
+
     func testNativeBeforeResetUsesScopedJournalAndPreservesSavedBidDeadline() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let older = try XCTUnwrap(PlanetReading.instant("2026-12-26T04:50:00Z"))

@@ -24,7 +24,7 @@ enum BeforeResetLookup {
     ]
 
     static let tool = Tool(name: "plan_before_reset", title: "What should I do before reset?",
-        description: "Order confirmed Footprints, potential snowman builds and a sale by deadline. On a selected planet, use its saved Footprints and bag unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. Supply the game server or a reported reset time with an offset. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
+        description: "Order confirmed Footprints, potential snowman builds and a sale by deadline. On a selected planet, use its saved Footprints and bag unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. Supply the game server or a reported reset time with an offset. With an unknown server, supply the in-game date in clock to see the featured crops in game-server time. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(clockFields)],
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
@@ -263,7 +263,9 @@ enum BeforeResetLookup {
     }
 
     private static func rotations(starting: String?, plan: BeforeResetGuide, reader: CatalogueReader) async throws -> [String] {
-        guard let starting else { return [] }
+        guard let starting else {
+            return ["To see the featured crops, choose the game server or enter the in-game date."]
+        }
         do {
             let calendar = try await reader.gameCalendar(starting: starting)
             let lines = calendar.market.compactMap { window -> String? in
@@ -278,7 +280,9 @@ enum BeforeResetLookup {
                 let label = start <= plan.now ? "Current rotation" : "Next rotation"
                 return "\(label) · \(crops) · \(plan.local(start)) until \(plan.local(end))"
             }
-            return ["Miracle Parade · https://miracleparade.com/calendar"] + lines.prefix(2)
+            let source = "Miracle Parade · https://miracleparade.com/calendar"
+            if lines.isEmpty { return ["The calendar returned no featured crops for these windows.", source] }
+            return [source] + lines.prefix(2)
         } catch {
             try Task.checkCancellation()
             return ["Featured-crop calendar unavailable. Check the game rotation separately from your bid."]
