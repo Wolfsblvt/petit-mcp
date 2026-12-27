@@ -6293,7 +6293,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
     """The inline card uses real scoped MCP results, including the original image block."""
     from uuid import uuid4
     from playwright.async_api import async_playwright
-    from test_journal_pages import PNG
+    from test_journal_pages import GREEN_PNG, PNG
 
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
@@ -6304,7 +6304,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
             source, = (await client.read_resource("ui://petit-planet/kept-page-v1.html")).contents
             key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
             words = {**key, "title": "First snow", "player_text": "Snow on the pear trees.",
-                     "agent_note": "Footprints by the gate.", "image_base64": PNG}
+                     "agent_note": "Footprints by the gate.", "pictures_base64": [PNG, GREEN_PNG]}
             save = await client.call_tool("remember_journal_page", words)
             receipt = save.structuredContent
             async with async_playwright() as pw:
@@ -6356,6 +6356,14 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     await open_saved(receipt)
                     await frame.locator("#kept-original").wait_for(state="visible")
                     assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + PNG
+                    # Every ordered original can be opened in the card, and the last one returns to the first.
+                    await frame.get_by_text("Original picture 1 of 2 · saved with this page", exact=True).wait_for()
+                    for number, original in ((2, GREEN_PNG), (1, PNG)):
+                        await frame.get_by_role("button", name="Next picture").click()
+                        await answer("open_journal_picture", {**key, "expected_saved_at": receipt["recorded_at"],
+                                                              **({"picture_number": number} if number > 1 else {})})
+                        await frame.get_by_text(f"Original picture {number} of 2", exact=False).wait_for()
+                        assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + original
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview is not None:
                         await frame.locator("main").screenshot(path=preview)
@@ -6372,6 +6380,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("#kept-original").is_visible()
                     assert await frame.get_by_role("button", name="Just for me: on").is_disabled()
                     assert await frame.get_by_role("button", name="Undo save").is_hidden()
+                    assert await frame.get_by_role("button", name="Next picture").is_hidden()
                     assert await frame.get_by_text(words["player_text"], exact=True).is_visible()
                     # The prior receipt can arrive again, but the current search cannot rehydrate it.
                     await deliver(method="ui/notifications/tool-result", params=save.model_dump(mode="json", by_alias=True))
