@@ -1,0 +1,37 @@
+{
+  "sections": [
+    {
+      "id": "codes",
+      "rows": [
+        {
+          "code": "SAMPLEWINDOW",
+          "reward": {"eng": "Sample Token ×2"},
+          "state": "reported",
+          "status": {"eng": "Verified working"},
+          "checked": "2026-03-10",
+          "verified": "2026-03-09",
+          "until": "2026-03-12T08:00:00+08:00"
+        },
+        {
+          "code": "SAMPLELIMIT",
+          "state": "exhausted",
+          "status": {"eng": "Fully claimed"}
+        },
+        {
+          "code": "SAMPLEUNKNOWN",
+          "state": "reported",
+          "status": {"eng": "Reported, not yet verified"},
+          "checked": "2026-03-10",
+          "until": "2026-03-15"
+        },
+        {
+          "code": "SAMPLEFUTURE",
+          "state": "reported",
+          "status": {"eng": "Verified working"},
+          "checked": "2026-03-10",
+          "verified": "2026-03-11"
+        }
+      ]
+    }
+  ]
+}

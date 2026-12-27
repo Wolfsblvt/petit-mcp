@@ -37,7 +37,7 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         public func comparison(in plan: PlayGoals) -> String {
             if requiresChoice == true, selectedID == nil { return "Choose an item you confirmed qualifies for this category in game." }
             let requirement = ScreenshotText.SetupRequirement(name: name, quantity: quantity)
-            return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID)
+            return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID, selectedName: selectedName)
         }
 
         public mutating func choose(_ item: CatalogueReader.BackpackItem?) {
@@ -108,10 +108,10 @@ extension ScreenshotText.SetupRequirement {
 
     /// A setup label can refer to a category or variant. A selected public item uses its exact ID, otherwise compare names.
     public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil) -> String {
-        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID)
+        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID, selectedName: item?.name)
     }
 
-    fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String? = nil) -> String {
+    fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String?, selectedName: String?) -> String {
         let stack: BagCrop
         let identity: String
         if let selectedID {
@@ -136,8 +136,8 @@ extension ScreenshotText.SetupRequirement {
         }
         let date = stack.observedAt.ISO8601Format()
         let saved = "\(stack.quantity) counted on \(date) · \(stack.sourceLabel) · ID \(identity)"
-        guard !plan.needsRecount(stack, ingredientID: identity) else {
-            return saved + " · Recount after a completed recipe or gift."
+        if let warning = plan.countWarning(stack, ingredientID: identity, ingredientName: selectedName ?? name) {
+            return saved + " · " + warning
         }
         let shortfall = max(0, quantity - stack.quantity)
         let estimate = shortfall == 0 ? "Recorded count covers this number" : "Recorded count is \(shortfall) short"

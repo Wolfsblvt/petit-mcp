@@ -194,6 +194,12 @@ final class NeighborGuideTests: XCTestCase {
         let advice = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"orchard-friend"}"#)
         XCTAssertTrue(advice.contains("1 needed for Cove."), advice)
         XCTAssertTrue(advice.contains("Check sample.3 first."), advice)
+        _ = try await tools.perform(tool, argumentsJSON: #"{"slug":"orchard-friend","gift_id":"sample.1","quantity":4}"#)
+        _ = try await tools.perform("record_neighbor_gift", argumentsJSON:
+            #"{"name":"Orchard Friend","gift":"sample.1","gifted_on":"2020-03-08","time_zone":"UTC"}"#)
+        let alternatives = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"orchard-friend"}"#)
+        XCTAssertTrue(alternatives.contains("Variety-first · sample.3 · 1 spare"), alternatives)
+        XCTAssertTrue(alternatives.contains("Surplus-first · Pear Lantern · 3 spare"), alternatives)
         let unchanged = try await journal.read(scope)
         XCTAssertEqual(unchanged.goals.compactMap(\.giftVisit?.neighborSlug), ["cove"])
         await session.close()

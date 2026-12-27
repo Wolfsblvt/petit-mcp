@@ -567,7 +567,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             for item, name in zip(row["alternatives"], ("Pear", "Apple")):
                 item["name"] = name
         recipes = [{"status": "ok", "requirements": [row]} for row in (fruit, pear)]
-        counts = [{"item_id": "fruit.1", "quantity": 1, "observed_at": "yesterday"}]
+        counts = [{"item_id": "fruit.1", "quantity": 1, "observed_at": "2026-03-01T10:00:00Z"}]
         with patch("petit_mcp.recipes.plan", side_effect=recipes):
             answer = await plan_session({"salad": 1, "tart": 1}, "eng", "42", "one", counts)
         self.assertEqual(answer["stock_comparison"]["allocated_counts"], {"fruit.1": 1})

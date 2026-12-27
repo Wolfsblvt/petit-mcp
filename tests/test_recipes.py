@@ -1,6 +1,6 @@
 """Verify scaled shopping lists with alternative ingredients or partially named materials."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -25,7 +25,9 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             if request.url.path == "/v1/entities":
                 return httpx.Response(200, json=entries)
             self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
-            return httpx.Response(200, json={"kind": "recipe", "dish": {"slots": [
+            slug = request.url.path.rsplit("/", 1)[-1]
+            card = next(row for row in entries if row["slug"] == slug)
+            return httpx.Response(200, json={**card, "dish": {"slots": [
                 {"label": "Fruit", "qty": 1, "options": [{"fits": [{"id": "forage.1"}]}]}]}})
 
         client = httpx.AsyncClient
@@ -230,28 +232,33 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(missing["highest_listed_level"], 7)
 
     async def test_pantry_compares_each_dish_against_the_same_counts(self):
-        foods = ["stew", "tea", "cakes", "pie", "toast"]
+        foods = ["stew", "tea", "cakes", "pie", "toast", "jam"]
         rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
                 for i, name in enumerate(foods, 1)]
         items = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 2, "observed_at": "2026-03-01T10:00:00Z"}]
-        async def recipe(slug, crafts, language):
+        async def recipe(slug, crafts, language, *, dish_only):
+            self.assertTrue(dish_only)
             if slug == "toast":
                 return {"status": "rate_limited", "retry_after": "20"}
             item = "crop.2" if slug == "cakes" else "crop.1"
-            return {"status": "ok", "requirements": [{"label": "Fruit", "quantity": 2,
+            card_id = f"recipe.{foods.index(slug) + 1}" if slug != "jam" else "recipe.7"
+            return {"status": "ok", "recipe_id": card_id, "requirements": [{"label": "Fruit", "quantity": 2,
                     "grade": "rare" if slug == "pie" else None, "alternatives": [{"id": item}]}]}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}), \
                 patch("petit_mcp.catalogue.describe_items", return_value=items), patch("petit_mcp.recipes.plan", side_effect=recipe):
             answer = await recipes.pantry_dishes({"recipe.1": "discovered"}, counts, "42", "test", 1, "Pot", "eng", 6, 0)
         self.assertEqual([(d["slug"], d["stock_status"]) for d in answer["dishes"]], [
             ("stew", "covered_by_recorded_counts"), ("tea", "covered_by_recorded_counts"),
-            ("pie", "check_ingredient_grades"), ("cakes", "check_unrecorded_counts"), ("toast", "recipe_unavailable")])
+            ("pie", "check_ingredient_grades"), ("cakes", "check_unrecorded_counts"),
+            ("jam", "recipe_unavailable"), ("toast", "recipe_unavailable")])
         self.assertEqual(answer["dishes"][0]["journal_state"], "discovered")
         self.assertEqual(answer["dishes"][1]["slots"][0]["use"], {"crop.1": 2})
         self.assertEqual(answer["dishes"][1]["counts_used"], counts)
         self.assertEqual(answer["dishes"][2]["check_grades_for"], [{"ingredient": "Fruit", "grade": "rare"}])
         self.assertEqual(answer["dishes"][-1]["retry_after"], "20")
+        self.assertEqual(answer["dishes"][-2]["lookup_status"], "recipe_card_mismatch")
+        self.assertNotIn("slots", answer["dishes"][-2])
 
     async def test_pantry_without_counted_stock_can_answer_locally(self):
         with patch("petit_mcp.catalogue.fetch") as lookup:
@@ -271,7 +278,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: dict(catalogue)) as fetch, \
                 patch("petit_mcp.catalogue.describe_items", return_value=items), \
-                patch("petit_mcp.recipes.plan", return_value={"status": "ok", "requirements": []}):
+                patch("petit_mcp.recipes.plan", side_effect=lambda slug, *_, **__: {
+                    "status": "ok", "recipe_id": slug.replace("dish-", "recipe."), "requirements": []}):
             server.record_collection_entry("42", "one", "recipe.1", "Apple Pie", "wanted")
             server.record_collection_entry("42", "two", "recipe.2", "Berry Pie", "discovered")
             _, empty = await server.mcp.call_tool("find_dishes_from_my_bag", args)
@@ -284,7 +292,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
             _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
-            captured = datetime.now(UTC) + timedelta(seconds=1)
+            captured = datetime.now(UTC)
             entries = [{"uid": "42", "server": "one", "recipe_id": "recipe.1", "name": "Apple Pie",
                         "mark": "learned", "observed_at": captured.isoformat()},
                        {"uid": "42", "server": "one", "recipe_id": "recipe.3", "name": "Fruit Tea",
@@ -311,9 +319,10 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 0, "observed_at": "2026-03-01T10:00:00Z"},
                   {"item_id": "crop.2", "quantity": 2, "observed_at": "2026-03-02T10:00:00Z"}]
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, dish_only):
+            self.assertTrue(dish_only)
             item = "crop.2" if slug == "dish-3" else "crop.1"
-            return {"status": "ok", "requirements": [{"label": "Fruit", "quantity": 2,
+            return {"status": "ok", "recipe_id": slug.replace("dish-", "recipe."), "requirements": [{"label": "Fruit", "quantity": 2,
                     "alternatives": [{"id": item, "name": "Apple" if item == "crop.2" else None}]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
                 "status": "ok", "source": "fixture", "data": {"sections": [{"id": "dishes", "rows": rows}]}}), \

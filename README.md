@@ -10,9 +10,9 @@
 
 Water the orchard. You gave it top priority and estimated ten minutes. The cake needs eight, so save it for later. If you have time on the way back, your fishing note says to try the pond near home.
 
-Dear Little Planet is an independent, open-source companion for Petit Planet. It builds answers like this from your goals, notes and dated game readings. Explore a sample planet in the native iPhone and iPad app, currently called **Planet Journal** in development builds, or connect an assistant through **Petit Planet MCP**.
+Dear Little Planet is an independent, open-source companion for Petit Planet. It builds answers like this from your goals, notes and dated game readings. Explore a sample planet in the native iPhone and iPad app, or connect an assistant through **Petit Planet MCP**.
 
-**[Try a short play session](#try-a-short-play-session)** · [Try Planet Journal in Xcode](#try-planet-journal-in-xcode) · [Connect an assistant](#connect-an-assistant)
+**[Try a short play session](#try-a-short-play-session)** · [Try Dear Little Planet in Xcode](#try-dear-little-planet-in-xcode) · [Connect an assistant](#connect-an-assistant)
 
 <p align="center">
   <a href="docs/private-origin.md#read-a-play-plan"><img src="docs/images/assistant-play-plan.png" width="300" alt="The play card puts watering first, leaves five minutes free and shows the fishing note."></a>
@@ -41,11 +41,11 @@ The sample starts with the orchard and cake from the example. Closing it discard
 
 Ready to keep a goal? Run `uv run --locked petit-plan --interactive` and type `add` to save it in your [local player folder](docs/DEVELOPMENT.md#your-first-play-plan).
 
-## Try Planet Journal in Xcode
+## Try Dear Little Planet in Xcode
 
-<img align="right" width="72" height="72" src="brand/bundle/planet-journal/assets/icon-application/universal.svg" alt="Planet Journal app icon with a smiling sprout above an open book">
+<img align="right" width="72" height="72" src="brand/bundle/planet-journal/assets/icon-application/universal.svg" alt="Dear Little Planet app icon with a smiling sprout above an open book">
 
-**Planet Journal** runs on the device without a companion server. On a Mac, open `products/ios/PlanetJournal.xcodeproj`, choose the **PlanetJournal** scheme and run it on an iPhone or iPad simulator. Try these offline examples.
+**Dear Little Planet** runs on the device without a companion server. On a Mac, open `products/ios/PlanetJournal.xcodeproj`, choose the **PlanetJournal** scheme and run it on an iPhone or iPad simulator. Try these offline examples.
 
 - **Explore a sample planet** shows seven of eight dishes recorded. Tap **Discover a dish → Ingredient → Wheat** and add **Sample Garden Loaf** to your wanted list. The count alone can’t tell you which dish is missing.
 - From that planet, open **Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden.

@@ -43,21 +43,26 @@ public struct NeighborGuide: Sendable {
         public let gift: Gift
         public var id: String { gift.id }
         public let count: BagCrop?
+        let countIsLater: Bool
         public let needsRecount: Bool
         public let otherVisits: [String]
+        let reserved: Int
         public let neededForRecipe: String?
         public let canCount: Bool
         let marketID: String?
 
         public var canSuggest: Bool {
-            (count?.quantity ?? 0) > otherVisits.count && !needsRecount && neededForRecipe == nil
+            (count?.quantity ?? 0) - otherVisits.count > reserved && !countIsLater && !needsRecount && neededForRecipe == nil
         }
+        public var usableSurplus: Int { canSuggest ? (count?.quantity ?? 0) - otherVisits.count - reserved : 0 }
         public func detail(localTime: Bool = false) -> String {
-            let plans = otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", "))."
+            let plans = (reserved > 0 ? " Keep \(reserved) in the bag." : "") +
+                (otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", ")).")
             if !canCount { return "Couldn’t match the market grade. Check in game." + plans }
             guard let count else { return "No count recorded." + plans }
             let prefix = needsRecount ? "Recount before packing. " : ""
             let date = localTime ? count.observedAt.formatted() : count.observedAt.ISO8601Format()
+            if countIsLater { return "Check the count dated after this plan · " + date + "." + plans }
             let recipe = neededForRecipe.map { " Keep this stack for \($0)." } ?? ""
             return prefix + "\(count.quantity) counted · \(date) · \(count.sourceLabel)." + plans + recipe
         }
@@ -114,12 +119,77 @@ public struct NeighborGuide: Sendable {
             syntheticExample ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug)
         }
 
+        /// Match public dish-type and required ingredient labels to guide clues. Exact reactions remain independent.
+        public func cookingAlternatives(in book: DishGuide, plan: PlayGoals, learnedOnly: Bool = false,
+                                        at now: Date = .now) -> [CookingAlternative] {
+            let notes = syntheticExample ? nil : Notes.bundled?.neighbors[neighbor.slug]
+            func categories(_ label: String) -> [String] {
+                profileFacts.filter { $0.lowercased().hasPrefix(label + ": ") }.flatMap {
+                    $0.dropFirst(label.count + 2).split(whereSeparator: { ",;·".contains($0) }).map(String.init)
+                }
+            }
+            func key(_ value: String) -> String {
+                let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return ["dessert": "desserts", "drink": "drinks", "grilled dish": "grilled food",
+                        "grilled dishes": "grilled food", "stew": "stews"][normalized] ?? normalized
+            }
+            let likes = Set(((notes?.likes ?? []) + categories("also likes")).map(key))
+            let avoids = Set(((notes?.avoids ?? []) + categories("also dislikes")).map(key))
+            var seen = Set<String>()
+            return book.dishes.compactMap { dish -> CookingAlternative? in
+                guard seen.insert(dish.id).inserted, let name = dish.name, let slug = dish.slug else { return nil }
+                // Exact listed gifts are handled by favorites, including explicit dislikes and conflicts.
+                guard !gifts.contains(where: { $0.id == dish.id }) else { return nil }
+                let types = Set((dish.dishType ?? "").split(whereSeparator: { ",;·".contains($0) }).map { key(String($0)) })
+                var traits = types
+                for ingredient in dish.ingredients {
+                    let label = ingredient.replacingOccurrences(of: #" \((common|uncommon|rare|stellar)\)$"#, with: "", options: .regularExpression)
+                    if ["fish", "freshwater fish", "saltwater fish"].contains(label) { traits.insert("dishes containing fish") }
+                    if ["seafood", "crab", "lobster", "sea urchin", "shellfish", "shrimp"].contains(label) { traits.insert("dishes containing seafood") }
+                }
+                let matched = traits.intersection(likes)
+                guard !matched.isEmpty else { return nil }
+                let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+                let legacy = plan.recipeCollectionEntry(named: name, recipeID: dish.id, uniqueName: book.uniquelyIdentifies(name, as: dish.id))
+                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
+                guard !learnedOnly || knowledge == .learned else { return nil }
+                let sourceLabels = [
+                    notes.map { "Community guides compared \($0.checked ?? Notes.bundled?.checked ?? "date unavailable")" },
+                    profileFacts.contains(where: { $0.lowercased().hasPrefix("also likes:") || $0.lowercased().hasPrefix("also dislikes:") }) ? "Miracle Parade public Neighbor profile" : nil
+                ].compactMap { $0 }
+                return CookingAlternative(id: dish.id, title: name, slug: slug, clues: matched.sorted(),
+                                          avoidClues: traits.intersection(avoids).sorted(), knowledge: knowledge,
+                                          observation: mark, legacy: legacy, conditions: dish.conditions, sources: sourceLabels)
+            }.sorted { a, b in
+                if a.avoidClues.isEmpty != b.avoidClues.isEmpty { return a.avoidClues.isEmpty }
+                if (a.knowledge == .learned) != (b.knowledge == .learned) { return a.knowledge == .learned }
+                return a.title < b.title
+            }
+        }
+
         /// Preserve catalogue order within each reaction. Conflicting and disliked gifts stay in the guide only.
         public func favorites(in plan: PlayGoals) -> [Favorite] {
-            let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
             // Saving a choice replaces this same visit. Only other open visits need another unit.
             let others = plan.openPackingGoals.compactMap(\.giftVisit).filter { !$0.isFor(self) }
-            let holds = plan.recipeHolds(after: others)
+            return favorites(in: plan, allocating: others, recipeHolds: plan.recipeHolds(after: others))
+        }
+
+        /// Compare the ready gifts and the ingredients for each possible dish against the same commitments.
+        public func giftComparison(in plan: PlayGoals, keeping requested: [String: Int])
+            -> (favorites: [Favorite], reserves: [String: Int], checks: [String]) {
+            let others = plan.openPackingGoals.compactMap(\.giftVisit).filter { !$0.isFor(self) }
+            let holds = plan.recipeHolds(after: others, keeping: requested)
+            let budget = plan.giftReserves(keeping: requested, otherGifts: others)
+            let choices = favorites(in: plan, allocating: others, recipeHolds: holds, keeping: requested)
+            var checks = budget.checks
+            if let warning = plan.planningBag(at: .now).warning { checks.insert(warning, at: 0) }
+            return (choices, budget.reserves, checks)
+        }
+
+        func favorites(in plan: PlayGoals, allocating others: [SavedGiftVisit], recipeHolds: [String: String],
+                       keeping reserved: [String: Int] = [:]) -> [Favorite] {
+            let now = Date.now
+            let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
             return favorites.map { gift in
                 let missingGrade = marketIDs == nil && (gift.id.hasPrefix("forage.") || gift.id.hasPrefix("crop."))
                 let item = RecipeIngredient(id: gift.id, name: gift.title)
@@ -127,10 +197,25 @@ public struct NeighborGuide: Sendable {
                 let count = missingGrade ? nil : plan.count(for: item, marketID: market)
                 let planned = others.filter { $0.uses(gift.id, marketID: market) }
                 return Favorite(gift: gift, count: count,
-                                needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id) } ?? false,
-                                otherVisits: planned.map(\.neighborName), neededForRecipe: holds[gift.id],
+                                countIsLater: count.map { $0.observedAt > now } ?? false,
+                                needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id, ingredientName: gift.title) } ?? false,
+                                otherVisits: planned.map(\.neighborName), reserved: reserved[gift.id] ?? 0,
+                                neededForRecipe: recipeHolds[gift.id],
                                 canCount: !missingGrade, marketID: market)
             }
+        }
+
+        /// Both choices use the same bag and leave the other planned stops and recipe holds in place.
+        public func giftOptions(in plan: PlayGoals, favorites: [Favorite]) -> (variety: Favorite, surplus: Favorite)? {
+            let history = plan.possibleLastGifts(for: neighbor.title)
+            guard !history.isEmpty else { return nil }
+            let usable = favorites.filter(\.canSuggest).sorted { $0.usableSurplus > $1.usableSurplus }
+            func couldRepeat(_ favorite: Favorite) -> Bool {
+                history.contains { $0.matches(items: [favorite.id, favorite.gift.title]) }
+            }
+            guard let surplus = usable.first, couldRepeat(surplus),
+                  let variety = usable.first(where: { !couldRepeat($0) }) else { return nil }
+            return (variety, surplus)
         }
 
         public var report: String {
@@ -159,6 +244,25 @@ public struct NeighborGuide: Sendable {
         }
     }
 
+    public struct CookingAlternative: Identifiable, Sendable {
+        public let id, title, slug: String
+        public let clues, avoidClues: [String]
+        public let knowledge: PlayGoals.RecipeKnowledge
+        public let observation: RecipeBookEntry?
+        public let legacy: CollectionNote?
+        public let conditions: String
+        public let sources: [String]
+        public var report: String {
+            var lines = ["\(title) [\(id)] · Individual reaction unknown", "May like: " + clues.joined(separator: ", ")]
+            if !avoidClues.isEmpty { lines.append("May dislike: " + avoidClues.joined(separator: ", ")) }
+            lines.append("Recipe knowledge: \(knowledge.rawValue) · " + conditions)
+            if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
+            if let legacy { lines.append("Collection report: " + legacy.description) }
+            lines += sources
+            return lines.joined(separator: "\n")
+        }
+    }
+
     private struct Detail: Decodable {
         struct Reference: Decodable { let id: String }
         struct Birthday: Decodable {
@@ -172,6 +276,33 @@ public struct NeighborGuide: Sendable {
         private struct Galaxy: Decodable { let value: String? }
         private struct Unlock: Decodable { let value: [String: String]? }
         let profileFacts: [String]
+
+        var preferences: (ids: [String], reactions: [String: Reaction]) {
+            var reactions: [String: Reaction] = [:]
+            var ids: [String] = []
+            let groups: [(Reaction, [Reference]?)] = [(.loved, lovedGifts), (.liked, likedGifts), (.disliked, dislikedGifts)]
+            for (reaction, refs) in groups {
+                for ref in refs ?? [] {
+                    if let previous = reactions[ref.id] {
+                        if previous != reaction { reactions[ref.id] = .conflicting }
+                    } else {
+                        reactions[ref.id] = reaction
+                        ids.append(ref.id)
+                    }
+                }
+            }
+            return (ids, reactions)
+        }
+
+        func visit(names: [String: String], marketIDs: [String: String]?, candidates: [Candidate] = []) -> Visit {
+            let (ids, reactions) = preferences
+            let gifts = ids.compactMap { id in reactions[id].map { Gift(id: id, title: names[id] ?? id, reaction: $0) } }
+            let date = birthday?.value
+            return Visit(neighbor: Neighbor(id: id, slug: slug, name: name),
+                         birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) }, gifts: gifts,
+                         namesUnavailable: ids.contains { names[$0] == nil }, marketIDs: marketIDs,
+                         candidates: candidates, profileFacts: profileFacts)
+        }
 
         private enum CodingKeys: String, CodingKey {
             case id, kind, slug, name, lovedGifts, likedGifts, dislikedGifts, birthday, galaxy, unlock, extra
@@ -253,6 +384,35 @@ public struct NeighborGuide: Sendable {
         try await reader.read(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list", params: [])
     }
 
+    func bondGuide() async throws -> ReferenceTable { try await reader.referenceTable("bond-levels") }
+
+    /// Fetch one public profile index for the round and resolve only the public item IDs needed by the matched profiles.
+    func rosterVisits(for names: [String]) async throws -> [String: Visit] {
+        let allProfiles = try await reader.read([Detail].self, path: "neighbor", route: "neighbor-list", params: [])
+        let publicNames = Dictionary(grouping: allProfiles.filter { $0.kind == "neighbor" }, by: {
+            ReportedVisit.nameKey($0.name?["eng"] ?? $0.slug)
+        })
+        let matches = names.compactMap { name -> (String, Detail)? in
+            let key = ReportedVisit.nameKey(name)
+            guard let entries = publicNames[key], entries.count == 1, let detail = entries.first else { return nil }
+            return (key, detail)
+        }
+        let ids = Set(matches.flatMap { $0.1.preferences.ids }).sorted()
+        var titles: [String: String] = [:]
+        for start in stride(from: 0, to: ids.count, by: 50) {
+            let page = ids.dropFirst(start).prefix(50)
+            let params = [URLQueryItem(name: "ids", value: page.joined(separator: ","))]
+            if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params) {
+                for item in items where page.contains(item.id) { titles[item.id] = item.name?["eng"] }
+            }
+            try Task.checkCancellation()
+        }
+        let grades = try await reader.marketIDs(for: Set(ids))
+        return Dictionary(uniqueKeysWithValues: matches.map { key, detail in
+            (key, detail.visit(names: titles, marketIDs: grades))
+        })
+    }
+
     public struct BirthdayCalendar: Decodable, Sendable {
         private struct Entry: Decodable, Sendable {
             let id, slug, kind: String
@@ -260,6 +420,7 @@ public struct NeighborGuide: Sendable {
             let birthday: Detail.Birthday?
         }
         private let entries: [Entry]
+
 
         public init(from decoder: Decoder) throws {
             entries = try [Entry](from: decoder)
@@ -357,20 +518,7 @@ public struct NeighborGuide: Sendable {
         guard candidateIDs.allSatisfy(RecipeGuide.isGatheringItemID) else { throw CatalogueReader.Failure.invalidQuery }
         let entry = try await reader.read(Detail.self, path: "neighbor/" + slug, route: "neighbor-detail", params: [])
         guard entry.kind == "neighbor", entry.slug == slug else { throw CatalogueReader.Failure.unavailable }
-        let neighbor = Neighbor(id: entry.id, slug: entry.slug, name: entry.name)
-        var reactions: [String: Reaction] = [:]
-        var ids: [String] = []
-        let groups: [(Reaction, [Detail.Reference]?)] = [(.loved, entry.lovedGifts), (.liked, entry.likedGifts), (.disliked, entry.dislikedGifts)]
-        for (reaction, refs) in groups {
-            for ref in refs ?? [] {
-                if let previous = reactions[ref.id] {
-                    if previous != reaction { reactions[ref.id] = .conflicting }
-                } else {
-                    reactions[ref.id] = reaction
-                    ids.append(ref.id)
-                }
-            }
-        }
+        let (ids, reactions) = entry.preferences
         var seen = Set<String>()
         let candidates = candidateIDs.filter { seen.insert($0).inserted }
         let lookupIDs = ids + candidates.filter { reactions[$0] == nil }
@@ -387,13 +535,8 @@ public struct NeighborGuide: Sendable {
             }
             try Task.checkCancellation()
         }
-        let gifts = ids.compactMap { id in reactions[id].map { Gift(id: id, title: names[id] ?? id, reaction: $0) } }
-        let date = entry.birthday?.value
-        return Visit(neighbor: neighbor, birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) },
-                     gifts: gifts, namesUnavailable: ids.contains { names[$0] == nil },
-                     marketIDs: try await reader.marketIDs(for: Set(ids)),
-                     candidates: candidates.map { id in
-                         Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
-                     }, profileFacts: entry.profileFacts)
+        return entry.visit(names: names, marketIDs: try await reader.marketIDs(for: Set(ids)), candidates: candidates.map { id in
+            Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
+        })
     }
 }

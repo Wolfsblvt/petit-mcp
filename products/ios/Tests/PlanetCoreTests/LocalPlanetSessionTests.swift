@@ -4,6 +4,91 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testChatsAppearOnTheSelectedPlanetAndReopenInTheNextSession() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "111", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let id = UUID().uuidString
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("plan_neighbor_chats"))
+        let time = Date.now.addingTimeInterval(-15).ISO8601Format()
+        _ = try await tools.perform("record_neighbor_chat", argumentsJSON:
+            #"{"report":{"id":"\#(id)","name":"Cove Friend","source":"player_report","chatted_at":"\#(time)"}}"#)
+        await session.close()
+
+        let returning = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let returningTools = try await returning.catalogue()
+        let remembered = try await returningTools.perform("list_neighbor_chats", argumentsJSON: #"{"id":"\#(id)"}"#)
+        XCTAssertTrue(remembered.contains("Cove Friend"))
+        XCTAssertTrue(remembered.contains(time))
+        await returning.close()
+
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let personalTools = try await personal.catalogue()
+        XCTAssertFalse(personalTools.contains("record_neighbor_chat"))
+        XCTAssertFalse(personalTools.contains("list_neighbor_chats"))
+        await personal.close()
+    }
+
+    func testSproutKeepsTheNeighborFilterInItsInitialGiftHistorySchema() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let date = Date(timeIntervalSince1970: 3600)
+        try await journal.recordGift(.init(name: "Aster", gift: "Pear", timing: .instant(date)), in: scope)
+        try await journal.recordGift(.init(name: "Brook", gift: "Wheat", timing: .instant(date)), in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let catalogue = try await session.catalogue()
+        let selected = ["list_neighbor_gifts", "list_cooking_reports"]
+
+        XCTAssertTrue(catalogue.questions.contains { $0.id == "list_neighbor_gifts" })
+        let typed = Set(catalogue.typedReadQuestions.filter { selected.contains($0.id) }.map(\.id))
+        XCTAssertEqual(typed, ["list_cooking_reports"])
+        let schemas = try catalogue.schemas(for: selected, excluding: typed)
+        XCTAssertTrue(schemas.contains("list_neighbor_gifts:"), schemas)
+        XCTAssertTrue(schemas.contains("\"name\":"), schemas)
+        XCTAssertTrue(schemas.contains("\"offset\":"), schemas)
+        let result = try await catalogue.perform("list_neighbor_gifts", argumentsJSON: #"{"name":"Aster"}"#)
+        XCTAssertTrue(result.contains("Aster") && result.contains("Pear"), result)
+        XCTAssertFalse(result.contains("Brook"), result)
+        await session.close()
+    }
+
+    func testRefreshCardUpdatesLaterOperationsAndExactReadingEvidence() async throws {
+        let role = PlanetReading.Role(uid: "card-fixture", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let older = PlanetReading(role: role, source: "Card", observedAt: Date(timeIntervalSince1970: 1000.25),
+                                  counters: ["profile.level": 2])
+        let newer = PlanetReading(role: role, source: "Card", observedAt: Date(timeIntervalSince1970: 1000.75),
+                                  counters: ["profile.level": 3])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [older], goals: PlayGoalJournal(),
+            cardRefresh: { .init(receipt: "Fresh Card fixture", readings: [older, newer]) })
+        let catalogue = try await session.catalogue()
+        XCTAssertTrue(catalogue.contains("refresh_planet_card"))
+        let initial = try await session.reply("latest_planet_reading")
+        XCTAssertEqual(initial.observations.first?.latest, older)
+        let refreshed = try await catalogue.reply("refresh_planet_card", argumentsJSON: "{}")
+        XCTAssertEqual(refreshed.text, "Fresh Card fixture")
+        XCTAssertEqual(refreshed.observations.first?.latest, newer)
+        let latest = try await session.reply("latest_planet_reading")
+        XCTAssertEqual(latest.observations.first?.latest, newer)
+        let comparison = try await session.reply("compare_planet_readings")
+        XCTAssertEqual(comparison.observations.first?.earlier, older)
+        XCTAssertEqual(comparison.observations.first?.latest, newer)
+        await session.close()
+
+        let wrongRole = PlanetReading(role: .init(uid: "another", server: "fixture"), source: "Card",
+                                      observedAt: newer.observedAt, counters: ["profile.level": 9])
+        let wrong = try await LocalPlanetSession.open(in: scope, readings: [older], goals: PlayGoalJournal(),
+            cardRefresh: { .init(receipt: "Wrong fixture", readings: [wrongRole]) })
+        let wrongTools = try await wrong.catalogue()
+        let refused = try await wrongTools.reply("refresh_planet_card", argumentsJSON: "{}")
+        XCTAssertTrue(refused.text.contains("no matching planet"), refused.text)
+        XCTAssertTrue(refused.observations.isEmpty)
+        let preserved = try await wrong.reply("latest_planet_reading")
+        XCTAssertEqual(preserved.observations.first?.latest, older)
+        await wrong.close()
+    }
+
     func testDiscoverSavedRecipeAfterListingGoalsAndPriceOnlyTheSurplus() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
@@ -246,7 +331,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_returning_player_brief", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet", "get_launch_reward_rules"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_returning_player_brief", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet", "get_launch_reward_rules", "list_museum_donations"])
         let rewards = try await session.answer("get_launch_reward_rules")
         XCTAssertTrue(rewards.contains("A Letter to Planet Tenders"))
         XCTAssertTrue(rewards.contains("HoYoLAB web check-in is separate."))

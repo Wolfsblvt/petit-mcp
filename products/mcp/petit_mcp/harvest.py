@@ -6,7 +6,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .market import SaleTravel, comparison_deadline, crop_quotes, period
+from .market import SaleTravel, comparison_deadline, crop_quotes, observation_pending, period
+from .ingredients import bag_counts_at, reserve_checks
 from . import catalogue, crop_prices, recipes, visits
 
 
@@ -84,7 +85,7 @@ def include_visit_crafts(bag: dict, goals: list[dict], extras: recipes.CraftingL
         bag["batch_changes"] = changes
 
 
-def harvest_suggestion(comparison: dict) -> dict:
+def harvest_suggestion(comparison: dict, *, recorded_surplus: bool = False) -> dict:
     """Turn a one-visit calculation into the first actionable step of a play plan."""
     status = comparison["status"]
     source = comparison.get("source", "Starmigo Greenmarket")
@@ -95,20 +96,23 @@ def harvest_suggestion(comparison: dict) -> dict:
                 "source": source, "reason": "A complete sale comparison needs this information.", "market_status": status}
     evidence = {"source": source, "observed_at": comparison["board_observed_at"] or comparison["home_observed_at"],
                 "expires_unix": comparison["period_ends_unix"], "market_status": status}
+    harvest = "the priced surplus" if recorded_surplus else "your harvest"
     if comparison["complete_trips"]:
         trip = comparison["complete_trips"][0]
         reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']} Dough."
         if trip["gain_over_home"] is not None:
             reason += f" That is {trip['gain_over_home']} Dough more than selling everything at home."
-        return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
+        return {**evidence, "action": f"Check the listed buyer before selling {harvest}.", "reason": reason,
                 "visit_code": trip["visit_code"]}
     home = comparison["home"]
+    home_evidence = {**evidence, "observed_at": comparison["home_observed_at"],
+                     "expires_unix": comparison.get("home_period_ends_unix", comparison["period_ends_unix"])}
     total = home["total_proceeds"]
     if total is not None:
         why = ""
         if not comparison.get("buyer_comparison_status"):
             why = " You chose to stay home." if comparison.get("home_only") else " No eligible buyer improves that total."
-        return {**evidence, "action": "Check the home bid for your harvest.",
+        return {**home_evidence, "action": f"Check the home bid for {harvest}.",
                 "reason": f"Home would pay {total} Dough.{why}"}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
@@ -119,7 +123,7 @@ def harvest_suggestion(comparison: dict) -> dict:
     action = f"Check buyer {code} for the priced part of your harvest." if code else "Check the priced stacks at home."
     where = "at home or on this visit" if code else "at home"
     subtotal = partial["known_proceeds"]
-    return {**evidence, **({"visit_code": code} if code else {}), "action": action,
+    return {**(evidence if code else home_evidence), **({"visit_code": code} if code else {}), "action": action,
             "reason": f"The priced stacks would earn {subtotal} Dough {where}. Still unpriced: {', '.join(missing)}.",
             "known_proceeds": subtotal, "unpriced_crops": missing}
 
@@ -188,6 +192,8 @@ def recipe_check(crafting: dict) -> tuple[str, str]:
     if slug := crafting.get("failed_recipe"):
         return (f"Check the recipe for {slug} before selling.",
                 "The catalogue could not supply this recipe. Its ingredients have not been set aside.")
+    if checks := crafting["stock_comparison"].get("recount_before_cooking"):
+        return checks[0]["action"], "A reported gift may have used ingredients reserved for these recipes."
     for recipe in crafting["recipes"]:
         title = recipe.get("name") or recipe["slug"]
         if not recipe["requirements"]:
@@ -217,15 +223,18 @@ def recipe_check(crafting: dict) -> tuple[str, str]:
 
 def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
     """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
+    future = ", ".join(row["item_id"] for row in result.get("future_counts", []))
+    future_note = f" These counts are dated after this plan: {future}. Check their observation times." if future else ""
     if result["status"] == "check_recipe_before_sale":
         action, reason = recipe_check(result["crafting_plan"])
-        return [*suggestions, {"action": action, "reason": reason,
+        return [*suggestions, {"action": action, "reason": reason + future_note,
                                "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
         estimate = result.get("home_estimate", sale)
-        move = harvest_suggestion(estimate)
+        move = harvest_suggestion(estimate, recorded_surplus=True)
         move["source"] = result["source"]
         move["reason"] += " This estimate covers only the priced surplus from your dated bag counts."
+        move["reason"] += future_note
         if estimate.get("buyer_comparison_status"):
             move["reason"] += " " + estimate["coverage"]
         move["unpriced_item_ids"] = result["unmatched_crop_ids"] + [
@@ -239,8 +248,10 @@ def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict
     }
     reason = ("Your keep quantities cover every recorded crop and forage stack." if result["status"] == "all_reserved"
               else "Your recorded bag has no confirmed sale estimate.")
-    return [*suggestions, {"action": actions.get(result["status"], "Check the crop grade catalogue before selling."),
-                          "source": result["source"], "reason": reason,
+    action = actions.get(result["status"], "Check the crop grade catalogue before selling.")
+    if future and result["status"] == "no_positive_crop_or_forage_counts":
+        action = "Check your crop counts and their observation times before choosing a sale."
+    return [*suggestions, {"action": action, "source": result["source"], "reason": reason + future_note,
                           "bag_sale_status": result["status"]}]
 
 
@@ -322,9 +333,15 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
     if not travel.home_only and (not shop.get("visit") or shop["visit"] != board.get("visit")):
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
     display = {} if travel.home_only else period(board, "entries")
+    if display.get("observation_pending"):
+        return {"status": "needs_fresh_prices", "observed_at": board["observed_at"],
+                "action": "Check the board observation time before choosing a buyer. You can compare home bids separately."}
     if display.get("period_expired"):
         return {"status": "needs_fresh_prices", "observed_at": board["observed_at"], "board_display": display,
                 "action": "Refresh the expired crop board and shop together or compare home only."}
+    if observation_pending(shop):
+        return {"status": "needs_fresh_prices", "observed_at": shop["observed_at"],
+                "action": "Check the home shop observation time before using these prices."}
     if shop.get("crop_period_expired") is not False:
         return {"status": "needs_fresh_prices", "observed_at": shop.get("observed_at"),
                 **({"action": "Refresh your home shop before selling."} if travel.home_only else {})}
@@ -372,6 +389,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "complete_trip_count": len(complete), "partial_trip_count": len(partial),
             "source": "Starmigo Greenmarket", "home_observed_at": shop["observed_at"],
             "board_observed_at": None if travel.home_only else board["observed_at"],
+            "home_period_ends_unix": comparison_deadline(shop, {}),
             "period_ends_unix": comparison_deadline(shop, {} if travel.home_only else board),
             **({"board_display": display} if display else {}),
             **({"crops_outside_board_filter": outside_board_filter} if outside_board_filter else {}),
@@ -381,9 +399,9 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
                         "A partial trip leaves crops unpriced. Confirm the visit code and bids before selling."}
 
 
-def gift_recount(stacks: list[dict], gift_times: dict[str, datetime]) -> dict | None:
+def gift_recount(stacks: list[dict], gift_times: visits.GiftTimes) -> dict | None:
     """A gift label can match several grades. Ask for a recount without guessing which was given."""
-    reports = visits.GiftReports(gift_times)
+    reports = visits.GiftReports.for_times(gift_times)
     checks = []
     for stack in stacks:
         if stack["status"] != "priced":
@@ -391,14 +409,14 @@ def gift_recount(stacks: list[dict], gift_times: dict[str, datetime]) -> dict | 
         item = stack["item_id"]
         if gifted := reports.after_count(item, stack.get("name"), stack["observed_at"]):
             checks.append({"item_id": item, "name": stack.get("name"), "grade": stack.get("grade"),
-                           "counted_at": stack["observed_at"], "gifted_at": gifted})
+                           "counted_at": stack["observed_at"], **gifted})
     if not checks:
         return None
     first = checks[0]
     label = " ".join(filter(None, [first["grade"], first["name"] or first["item_id"]]))
     action = f"Recount {label} before selling." if len(checks) == 1 else f"Recount {len(checks)} stacks before selling."
     return {"action": action,
-            "reason": "A later gift report matches the item name or ID. The estimate still uses the earlier bag count.",
+            "reason": "A reported gift may have used a counted item. The estimate uses the recorded bag count.",
             "source": "player bag and visit journals", "gift_matches": checks}
 
 
@@ -413,6 +431,24 @@ def include_gift_check(suggestions: list[dict], bag_sale: dict | None, shopping:
             return
 
 
+def packed_gift_counts(gift_plan: dict) -> Counter:
+    """Direct gifts and the ingredients for cooked gifts both use the same bag."""
+    packed = Counter({item["id"]: item["pack_quantity"] for item in gift_plan.get("packing_list", [])})
+    packed.update(gift_plan.get("cooking_ingredients_reserved", {}))
+    return packed
+
+
+def reward_reserves(bag: dict | None, keep: dict | None, gifts: dict | None) -> dict:
+    """Use the visit’s allocation once. A minimum may already include a gift or recipe."""
+    reserved = dict(keep or {})
+    for item, detail in (bag or {}).get("keep_breakdown", {}).items():
+        reserved[item] = max(reserved.get(item, 0), detail["keep_quantity"])
+    # A hosted visit can have a gift round without a shared shop to price its surplus.
+    for item, quantity in packed_gift_counts(gifts or {}).items():
+        reserved[item] = max(reserved.get(item, 0), quantity)
+    return reserved
+
+
 def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: list[dict],
                    gifts: dict, gift_plan: dict) -> dict:
     """Explain the actual allocation, including repeated slots and overlapping minimums."""
@@ -425,9 +461,14 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
             recipes_by_item[item].append({"slug": dish["slug"], "name": dish.get("name") or dish["slug"],
                                           "quantity": amount})
     recipients = defaultdict(list)
+    cooked_gifts = defaultdict(list)
     for stop in gift_plan.get("gift_stops", gift_plan.get("suggestions", [])):
         if gift := stop.get("gift"):
             recipients[gift["id"]].append(stop["name"])
+        elif dish := stop.get("cooking_gift"):
+            for item, amount in dish["ingredients_used"].items():
+                cooked_gifts[item].append({"quantity": amount, "dish": dish.get("name") or dish["id"],
+                                           "neighbor": stop["name"]})
 
     details = {}
     for row in records:
@@ -437,12 +478,17 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
         kept = min(reserves[item], row["quantity"])
         dishes_used = recipes_by_item[item]
         parts = [f"{dish['quantity']} for {dish['name']}" for dish in dishes_used]
-        gift_count = gifts.get(item, 0)
+        gift_count = min(gifts.get(item, 0), kept)
         names = recipients[item]
-        if gift_count:
-            parts.append(f"{gift_count} for " + (", ".join(names) if len(names) == gift_count else "gifts"))
+        cooked = cooked_gifts[item]
+        ready_count = gift_count - sum(row["quantity"] for row in cooked)
+        if ready_count:
+            parts.append(f"{ready_count} for " + (", ".join(names) if len(names) == ready_count else "gifts"))
+        parts.extend(f"{row['quantity']} to cook {row['dish']} for {row['neighbor']}" for row in cooked)
+        if gift_count < gifts.get(item, 0):
+            parts.append(f"{gifts[item] - gift_count} short for gifts")
         minimum = minimums.get(item, 0)
-        extra = kept - gift_count - sum(dish["quantity"] for dish in dishes_used)
+        extra = max(0, kept - gift_count - sum(dish["quantity"] for dish in dishes_used))
         if minimum > row["quantity"]:
             if extra and parts:
                 parts.append(f"{extra} extra kept")
@@ -452,30 +498,45 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
         elif minimum:
             parts.append(f"Already covers your minimum of {minimum}")
         details[item] = {"counted_at": row["observed_at"], "keep_quantity": kept, "unallocated": row["quantity"] - kept,
-                         "recipes": dishes_used, "gift_recipients": names, "minimum": minimum,
+                         "recipes": dishes_used, "gift_recipients": [*names, *(row["neighbor"] for row in cooked)], "minimum": minimum,
+                         **({"gift_quantity": gift_count} if gift_count else {}),
                          "extra_for_minimum": extra, "summary": " · ".join(parts)}
     return details
 
 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
-                          gift_times: dict[str, datetime], gift_plan: dict | None = None, target_dough: int | None = None,
-                          travel: SaleTravel = SaleTravel()) -> dict:
+                          gift_times: visits.GiftTimes, gift_plan: dict | None = None, target_dough: int | None = None,
+                          travel: SaleTravel = SaleTravel(), stock_as_of: datetime | None = None,
+                          gift_reserves: dict[str, int] | None = None) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
     dishes = []
-    packing = (gift_plan or {}).get("packing_list", [])
-    gifts = {gift["id"]: gift["pack_quantity"] for gift in packing}
+    gift_plan = gift_plan or {}
+    packing = gift_plan.get("packing_list", [])
+    gifts = Counter(gift_reserves) if gift_reserves else packed_gift_counts(gift_plan)
     if gifts:
-        context["round_reserve" if "gift_stops" in gift_plan else "birthday_reserve"] = packing
+        if gift_reserves:
+            context["gift_reserve"] = gift_reserves
+        else:
+            context["round_reserve" if "gift_stops" in gift_plan else "birthday_reserve"] = packing
         for item, amount in gifts.items():
             reserves[item] = max(reserves.get(item, 0), amount)
+    if stock_as_of is not None:
+        records, future = bag_counts_at(records, stock_as_of)
+        if future:
+            context["future_counts"] = future
+    if gift_reserves and (checks := reserve_checks(records, gift_reserves)):
+        context["gift_reserve_checks"] = checks
+    reports = visits.GiftReports.for_times(gift_times)
     if crafts_by_recipe:
         crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,
-                                               set_aside=gifts, reports=visits.GiftReports(gift_times))
+                                               set_aside=gifts, reports=reports)
         stock = crafting.get("stock_comparison", {})
-        if stock.get("status") != "covered_by_recorded_counts":
+        if stock.get("status") != "covered_by_recorded_counts" or (stock_as_of is not None and stock.get("recount_before_cooking")):
+            if gift_plan.get("cooking_ingredients_reserved"):
+                context["keep_breakdown"] = keep_breakdown(records, reserves, keep or {}, dishes, gifts, gift_plan)
             return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
                     "source": "player-recorded bag and Miracle Parade recipes"}
         dishes = crafting["recipes"]
@@ -487,15 +548,17 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         for item, amount in ingredients.items():
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
     if reserves:
-        context["keep_breakdown"] = keep_breakdown(records, reserves, keep or {}, dishes, gifts, gift_plan or {})
-    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel)
+        context["keep_breakdown"] = keep_breakdown(records, reserves, keep or {}, dishes, gifts, gift_plan)
+    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel,
+                                 confirmed_reports=reports if stock_as_of is not None else None)
     if result.get("sale") and (check := gift_recount(result["stacks"], gift_times)):
         context["recount_before_sale"] = check
     return {**result, **context}
 
 
 async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int, *,
-                        target_dough: int | None = None, travel: SaleTravel = SaleTravel()) -> dict:
+                        target_dough: int | None = None, travel: SaleTravel = SaleTravel(),
+                        confirmed_reports: visits.GiftReports | None = None) -> dict:
     """Match recorded quantities to the exact published harvest grade before pricing the surplus."""
     candidates = []
     for record in records:
@@ -513,7 +576,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         return {**result, "status": "no_positive_crop_or_forage_counts"}
     if not any(row["available_to_sell"] for row in candidates):
         return {**result, "status": "all_reserved", "stacks": candidates}
-    if shop.get("crop_period_expired") is not False:
+    if shop.get("crop_period_expired") is not False or observation_pending(shop):
         return {**result, "status": "needs_fresh_prices", "stacks": candidates, "shop_observed_at": shop.get("observed_at")}
     reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
     grades = crop_prices.grade_index(reference.pop("data", None), language)
@@ -537,6 +600,9 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
             continue
         row.update(name=variants[0]["name"], grade=variants[0]["grade"])
         if quantity == 0:
+            continue
+        if confirmed_reports is not None and (gift := confirmed_reports.after_count(identity, row["name"], row["observed_at"])):
+            row.update(status="recount_needed", gift_after_count=gift)
             continue
         quote = crop_quotes(shop, board, item_id, travel)
         home = quote.get("home_unit_bid")

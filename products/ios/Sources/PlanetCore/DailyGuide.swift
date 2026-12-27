@@ -57,6 +57,7 @@ public struct DailyGuide: Decodable, Sendable {
         fileprivate var reportID: UUID?
         fileprivate var addedReferenceDate: Date?
         fileprivate var reportedAt: Date?
+        fileprivate var observation: Checklist.Observation?
 
         fileprivate func overlaps(_ board: Board, title: String, sets: [Int]) -> Bool {
             self.board == board && self.title.caseInsensitiveCompare(title) == .orderedSame
@@ -192,6 +193,20 @@ public struct DailyGuide: Decodable, Sendable {
 
     /// Entry numbers belong to this saved copy of the table. Never join them to a newer table.
     public struct Checklist: Codable, Equatable, Sendable {
+        /// When a screenshot supplies the task, saving it is distinct from seeing it open in game.
+        public enum Observation: Codable, Equatable, Sendable {
+            case playerConfirmation
+            case screenshot(capturedAt: Date?)
+
+            public var note: String? {
+                switch self {
+                case .playerConfirmation: nil
+                case .screenshot(let capturedAt):
+                    capturedAt.map { "Screenshot captured \($0.ISO8601Format())." } ?? "Screenshot capture time unknown."
+                }
+            }
+        }
+
         public let savedAt: Date
         private let referenceDate: Date?
         public var offlineNotice: String? {
@@ -202,10 +217,11 @@ public struct DailyGuide: Decodable, Sendable {
         public private(set) var entries: [Entry]
         public private(set) var completed: Set<Int> = []
 
-        public init(guide: DailyGuide, openIDs: [Int], evidence: String? = nil, at date: Date = .now) {
+        public init(guide: DailyGuide, openIDs: [Int], evidence: String? = nil,
+                    observation: Observation? = nil, at date: Date = .now) {
             savedAt = date
             referenceDate = guide.referenceDate
-            entries = Self.reportedEntries(guide, openIDs, evidence: evidence)
+            entries = Self.reportedEntries(guide, openIDs, evidence: evidence, observation: observation)
         }
 
         public enum ReportError: LocalizedError {
@@ -221,7 +237,7 @@ public struct DailyGuide: Decodable, Sendable {
 
         /// Preserve the age and checkmarks of an existing list. A player title supplies no guide rewards.
         public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?,
-                    evidence: String? = nil, at date: Date = .now) throws {
+                    evidence: String? = nil, observation: Observation? = nil, at date: Date = .now) throws {
             let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, (setNumber ?? 1) > 0 else { throw ReportError.invalid }
             savedAt = previous?.savedAt ?? date
@@ -233,8 +249,8 @@ public struct DailyGuide: Decodable, Sendable {
                 throw ReportError.duplicate
             }
             entries.append(Entry(id: availableID, board: board, title: name, action: "Check “\(name)” in game.",
-                                 note: (evidence ?? "Entered by you.") + " Check the objective and rewards in game.", prizes: "",
-                                 archiboos: nil, sets: sets, reportID: UUID(), reportedAt: date))
+                                 note: (observation?.note ?? evidence ?? "Entered by you.") + " Check the objective and rewards in game.", prizes: "",
+                                 archiboos: nil, sets: sets, reportID: UUID(), reportedAt: date, observation: observation))
         }
 
         private var availableID: Int {
@@ -246,14 +262,19 @@ public struct DailyGuide: Decodable, Sendable {
 
         /// Preserve earlier reports, including checked counters and their original guide facts.
         public func addingMissing(from guide: DailyGuide, openIDs: [Int], evidence: String? = nil,
-                                  confirmingOlderMatches: Bool = false, at date: Date = .now) -> Self {
+                                  observation: Observation? = nil, confirmingOlderMatches: Bool = false, at date: Date = .now) -> Self {
             var next = self
-            for var item in Self.reportedEntries(guide, openIDs, evidence: evidence) {
+            for var item in Self.reportedEntries(guide, openIDs, evidence: evidence, observation: observation) {
                 let matches = next.entries.filter { $0.overlaps(item.board, title: item.title, sets: item.sets) }
                 if let prior = matches.first {
-                    if confirmingOlderMatches, matches.count == 1, prior.sets == item.sets,
-                       next.needsRecheck(prior, at: date) {
-                        next = next.changing(prior.id, done: false, at: date)
+                    if confirmingOlderMatches, matches.count == 1, prior.sets == item.sets {
+                        if case .screenshot(let capturedAt) = observation {
+                            guard let capturedAt, capturedAt <= date,
+                                  capturedAt > (next.lastConfirmed(prior) ?? .distantPast) else { continue }
+                        } else if !next.needsRecheck(prior, at: date) {
+                            continue
+                        }
+                        next = next.changing(prior.id, done: false, observation: observation ?? .playerConfirmation, at: date)
                     }
                     continue
                 }
@@ -266,12 +287,13 @@ public struct DailyGuide: Decodable, Sendable {
             return next
         }
 
-        private static func reportedEntries(_ guide: DailyGuide, _ openIDs: [Int], evidence: String?) -> [Entry] {
+        private static func reportedEntries(_ guide: DailyGuide, _ openIDs: [Int], evidence: String?, observation: Observation?) -> [Entry] {
             let selected = guide.selection(openIDs)
-            guard let evidence else { return selected }
+            guard evidence != nil || observation != nil else { return selected }
             return selected.map { item in
                 var reported = item
-                reported.note = [evidence, item.note].filter { !$0.isEmpty }.joined(separator: " ")
+                reported.note = [observation?.note ?? evidence, item.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+                reported.observation = observation
                 return reported
             }
         }
@@ -298,13 +320,81 @@ public struct DailyGuide: Decodable, Sendable {
             DailyGuide.group(entries.filter { !completed.contains($0.id) && !needsRecheck($0, at: date) })
         }
 
+        private func confirmed(_ entry: Entry, since start: Date?, through now: Date) -> Bool {
+            guard let start, let stamp = lastConfirmed(entry) else { return false }
+            return start <= stamp && stamp <= now
+        }
+
+        /// Game-day work uses the actual observation window instead of the device's civil date.
+        public func footprints(since start: Date?, through now: Date) -> (open: [Activity], needsRecheck: Bool) {
+            let tasks = entries.filter { $0.board == .footprints || $0.board == .starter }
+            var recheck = false
+            let open = tasks.filter { entry in
+                guard confirmed(entry, since: start, through: now) else {
+                    recheck = true
+                    return false
+                }
+                return !completed.contains(entry.id)
+            }
+            return (DailyGuide.group(open), recheck)
+        }
+
+        /// A saved counter describes the task board. The gift journal separately describes deliveries.
+        public func giftFootprints(since start: Date, through now: Date) -> [String] {
+            entries.compactMap { entry in
+                guard entry.board == .footprints || entry.board == .starter else { return nil }
+                guard entry.title.caseInsensitiveCompare("Gifts for Neighbors") == .orderedSame ||
+                        entry.action.caseInsensitiveCompare("Give gifts to Neighbors") == .orderedSame else { return nil }
+                guard confirmed(entry, since: start, through: now) else {
+                    return "Recheck " + entry.label + " in game for this reset."
+                }
+                let state = completed.contains(entry.id) ? "Reported done" : "Reported open"
+                return state + " · " + entry.label
+            }
+        }
+
+        private func lastConfirmed(_ entry: Entry) -> Date? {
+            switch entry.observation {
+            case .playerConfirmation: return lastReported(entry)
+            case .screenshot(let capturedAt): return capturedAt
+            case nil:
+                // Earlier builds saved the screenshot timing in the capture note alone.
+                if entry.note.hasPrefix("Screenshot capture time unknown.") { return nil }
+                if let match = entry.note.prefixMatch(of: #/Screenshot captured ([^ ]+?)\.(?: |$)/#) {
+                    return PlanetReading.instant(String(match.1))
+                }
+                return lastReported(entry)
+            }
+        }
+
+        /// Counts apply only to tasks the player recorded, never to the full board in game.
+        public struct BoardProgress: Identifiable, Equatable, Sendable {
+            public let board: Board
+            public let recordedToday: Int
+            public let checkedToday: Int
+            public let toRecheck: Int
+            public var id: Board { board }
+        }
+
+        public func boardProgress(at date: Date = .now) -> [BoardProgress] {
+            let byBoard = Dictionary(grouping: entries, by: \.board)
+            return Board.allCases.compactMap { board in
+                guard let entries = byBoard[board] else { return nil }
+                let today = entries.filter { !needsRecheck($0, at: date) }
+                return BoardProgress(board: board, recordedToday: today.count,
+                                     checkedToday: today.filter { completed.contains($0.id) }.count,
+                                     toRecheck: entries.count - today.count)
+            }
+        }
+
         /// Separate previous-day counters from confirmed completion and open work.
         public func statusSummary(at date: Date = .now) -> String {
-            let current = entries.filter { !needsRecheck($0, at: date) }
-            let done = current.filter { completed.contains($0.id) }.count
-            let old = entries.count - current.count
+            let boards = boardProgress(at: date)
+            let current = boards.map(\.recordedToday).reduce(0, +)
+            let done = boards.map(\.checkedToday).reduce(0, +)
+            let old = entries.count - current
             if old == 0 { return "\(done) of \(entries.count) checked off" }
-            return "\(done) checked off · \(current.count - done) open · \(old) to recheck"
+            return "\(done) checked off · \(current - done) open · \(old) to recheck"
         }
 
         /// The row number alone can refer to an unrelated counter after the player replaces the list.
@@ -344,10 +434,37 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         public func changing(_ id: Int, done: Bool, at date: Date = .now) -> Self {
-            guard let index = entries.firstIndex(where: { $0.id == id }),
-                  done != completed.contains(id) || needsRecheck(entries[index], at: date) else { return self }
+            changing(id, done: done, observation: .playerConfirmation, at: date)
+        }
+
+        /// A dated recheck can cross a game reset without crossing midnight or changing the checkmark.
+        public func confirming(_ id: Int, done: Bool, at date: Date) -> Self? {
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+            if let previous = lastConfirmed(entries[index]) {
+                if date < previous { return nil }
+                if date == previous { return completed.contains(id) == done ? self : nil }
+            }
+            return updating(index, done: done, observation: .playerConfirmation, at: date)
+        }
+
+        private func changing(_ id: Int, done: Bool, observation: Observation, at date: Date) -> Self {
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { return self }
+            let newerScreenshot: Bool
+            if case .screenshot(let capturedAt) = observation, let capturedAt {
+                newerScreenshot = capturedAt > (lastConfirmed(entries[index]) ?? .distantPast)
+            } else { newerScreenshot = false }
+            let confirmScreenshot = observation == .playerConfirmation && entries[index].observation != .playerConfirmation &&
+                (entries[index].observation != nil || entries[index].note.hasPrefix("Screenshot "))
+            guard newerScreenshot || confirmScreenshot || done != completed.contains(id) ||
+                    needsRecheck(entries[index], at: date) else { return self }
+            return updating(index, done: done, observation: observation, at: date)
+        }
+
+        private func updating(_ index: Int, done: Bool, observation: Observation, at date: Date) -> Self {
+            let id = entries[index].id
             var changed = self
             changed.entries[index].reportedAt = date
+            changed.entries[index].observation = observation
             if done { changed.completed.insert(id) }
             else { changed.completed.remove(id) }
             return changed

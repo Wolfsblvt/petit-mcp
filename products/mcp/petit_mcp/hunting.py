@@ -531,8 +531,8 @@ def museum_bag(plan: dict, planet: PlanetRole, records: list[dict], gifts: GiftR
             if not count["quantity"]:
                 creature["bag"] = {"status": "counted_zero", **evidence}
                 continue
-            if gifted_at := gifts.after_count(key, creature["name"], count["observed_at"]):
-                creature["bag"] = {"status": "check_after_gift", "gifted_at": gifted_at, **evidence}
+            if gift := gifts.after_count(key, creature["name"], count["observed_at"]):
+                creature["bag"] = {"status": "check_after_gift", **gift, **evidence}
                 continue
             creature["bag"] = {"status": "in_saved_bag", **evidence}
             bring.append(key)

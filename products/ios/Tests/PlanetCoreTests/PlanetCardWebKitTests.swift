@@ -5,6 +5,42 @@ import PlanetCore
 import PlanetTools
 
 final class PlanetCardWebKitTests: XCTestCase {
+    @MainActor
+    func testUnansweredWebKitReadSettlesOnRevocationAndTimeout() async throws {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800), configuration: config)
+        let address = try XCTUnwrap(URL(string: "https://act.hoyolab.com/app/hyg-game-record/index.html"))
+        browser.loadSimulatedRequest(URLRequest(url: address), responseHTML: "<main>Fixture</main>")
+        for _ in 0..<200 {
+            if browser.url == address && !browser.isLoading { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(browser.url, address)
+        XCTAssertFalse(browser.isLoading)
+        let permit = ReadPermit()
+        let pending = Task { @MainActor in
+            try await ReadingScript.run("globalThis.pendingRead = new Promise(() => {}); return await globalThis.pendingRead;", in: browser, arguments: [:],
+                                        allowed: { permit.allowed }, timeout: .seconds(3))
+        }
+        try await Task.sleep(for: .milliseconds(350))
+        permit.allowed = false
+        do {
+            _ = try await pending.value
+            XCTFail("Revoked read unexpectedly returned")
+        } catch is CancellationError { }
+        do {
+            _ = try await ReadingScript.run("globalThis.pendingRead = new Promise(() => {}); return await globalThis.pendingRead;", in: browser, arguments: [:],
+                                            allowed: nil, timeout: .milliseconds(500))
+            XCTFail("Unanswered read did not time out")
+        } catch ReadingScript.Failure.timedOut { }
+        let next = try await ReadingScript.run("return 'next reading';", in: browser, arguments: [:], allowed: nil,
+                                               timeout: .seconds(2))
+        XCTAssertEqual(next, "next reading")
+    }
+
+    @MainActor private final class ReadPermit { var allowed = true }
+
     /// Exercise the bundled reader in WebKit's isolated world, then save exactly what came across the bridge.
     @MainActor
     func testReviewedCardSurvivesReopeningTheJournal() async throws {
@@ -36,10 +72,10 @@ final class PlanetCardWebKitTests: XCTestCase {
             """
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
         @MainActor
-        func read(expecting expected: Any) async throws -> Reply {
-            let raw = try await browser.callAsyncJavaScript(provider + reader, arguments: ["expectedRole": expected],
-                                                            in: nil, contentWorld: .defaultClient)
-            let text = try XCTUnwrap(raw as? String)
+        func read(expecting expected: Any, allowed: (@Sendable () async -> Bool)? = nil) async throws -> Reply {
+            let raw = try await ReadingScript.run(provider + reader, in: browser, arguments: ["expectedRole": expected],
+                                                  allowed: allowed)
+            let text = try XCTUnwrap(raw)
             return try JSONDecoder().decode(Reply.self, from: Data(text.utf8))
         }
         let initial = try await read(expecting: NSNull())
@@ -47,7 +83,7 @@ final class PlanetCardWebKitTests: XCTestCase {
         let rejected = try await read(expecting: ["uid": "100000001", "server": "another_region"])
         XCTAssertEqual(rejected.status, "different_planet")
         XCTAssertNil(rejected.reading)
-        let reply = try await read(expecting: ["uid": "100000001", "server": "test_region"])
+        let reply = try await read(expecting: ["uid": "100000001", "server": "test_region"], allowed: { true })
         XCTAssertEqual(reply.status, "ok")
         let reading = try XCTUnwrap(reply.reading)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -39,8 +39,17 @@ public struct ReferenceTable: Decodable, Sendable {
             guard let name = fields.first(where: { $0.id == "name" })?.value else { return nil }
             let published = fields.first(where: { $0.id == "items" })?.items ?? []
             var items: [SavedSetup.Item] = []
+            var quantities: [String: Int] = [:]
             for reference in published {
-                guard let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { return nil }
+                guard let id = reference.ref, RecipeGuide.isGatheringItemID(id),
+                      let quantity = reference.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else { return nil }
+                let sum = quantities[id, default: 0].addingReportingOverflow(quantity)
+                guard !sum.overflow else { return nil }
+                quantities[id] = sum.partialValue
+            }
+            var seen = Set<String>()
+            for reference in published {
+                guard let id = reference.ref, seen.insert(id).inserted, let quantity = quantities[id] else { continue }
                 items.append(.init(reference: reference, quantity: quantity))
             }
             if let flexible = fields.first(where: { $0.id == "other" })?.value {
@@ -63,6 +72,99 @@ public struct ReferenceTable: Decodable, Sendable {
         }
     }
 
+    public struct VignetteLead: Identifiable, Sendable {
+        public let match: Match
+        public let name: String
+        public let creatures: [CreatureGuide.Creature]
+        public var id: String { match.id }
+    }
+
+    /// Compare each checklist independently. An unchecked stack contributes no available units.
+    public struct VignetteCandidate: Identifiable, Sendable {
+        public let match: Match
+        public let available, missing, unknown, required: Int
+        public let unresolved: Int
+        public let flexible: Bool
+        public let evidence: [String]
+        public var id: String { match.id }
+        public var name: String { match.fields.first { $0.id == "name" }?.value ?? match.id }
+        fileprivate var stars: Int { match.fields.first { $0.id == "stars" }.flatMap { Int($0.value) } ?? 0 }
+        public func matchesInterest(_ value: String, field key: String) -> Bool {
+            let query = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return match.fields.first { $0.id == key }?.items.contains {
+                $0.ref == query || $0.title.caseInsensitiveCompare(query) == .orderedSame
+            } == true
+        }
+        public var summary: String {
+            "\(available) of \(required) exact units counted · \(missing) known short · \(unknown) unchecked" +
+                (flexible ? " · Flexible items to confirm" : "") +
+                (unresolved > 0 ? " · Requirements unclear" : "")
+        }
+        fileprivate var hasCounts: Bool { required > unknown }
+        fileprivate var share: Double { Double(available) / Double(max(1, required)) }
+    }
+
+    public func vignetteCandidates(in plan: PlayGoals, query: String = "") -> [VignetteCandidate] {
+        let now = Date.now
+        return matches(query: query).compactMap { match -> VignetteCandidate? in
+            guard match.section != "decorating-skill", match.fields.contains(where: { $0.id == "name" }) else { return nil }
+            let field = match.fields.first { $0.id == "items" }
+            let flexible = match.fields.contains { $0.id == "other" }
+            guard field != nil || flexible else { return nil }
+            var targets: [String: (name: String, quantity: Int)] = [:]
+            var unresolved = field.map { $0.items.isEmpty ? 1 : 0 } ?? 0
+            for item in field?.items ?? [] {
+                guard let id = item.ref, RecipeGuide.isGatheringItemID(id),
+                      let quantity = item.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else {
+                    unresolved += 1
+                    continue
+                }
+                let sum = (targets[id]?.quantity ?? 0).addingReportingOverflow(quantity)
+                guard !sum.overflow else { return nil }
+                targets[id] = (item.title, sum.partialValue)
+            }
+            var available = 0, missing = 0, unknown = 0, required = 0
+            var evidence: [String] = []
+            for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
+                let total = required.addingReportingOverflow(target.quantity)
+                guard !total.overflow else { return nil }
+                required = total.partialValue
+                let markets = plan.cropBag.filter { $0.catalogueItemID == id }
+                let market = markets.count == 1 ? markets.first?.itemID : nil
+                let count = plan.count(for: RecipeIngredient(id: id, name: target.name), marketID: market)
+                let label = "\(target.name) [\(id)] · \(target.quantity) required"
+                guard let count else {
+                    unknown += target.quantity
+                    evidence.append(label + " · No exact count saved")
+                    continue
+                }
+                let dated = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
+                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: target.name, at: now) {
+                    unknown += target.quantity
+                    evidence.append(label + " · " + dated + " · " + warning)
+                } else {
+                    let covered = min(target.quantity, max(0, count.quantity))
+                    available += covered
+                    missing += target.quantity - covered
+                    evidence.append(label + " · " + dated)
+                }
+            }
+            return VignetteCandidate(match: match, available: available, missing: missing, unknown: unknown,
+                                     required: required, unresolved: unresolved, flexible: flexible, evidence: evidence)
+        }.sorted { a, b in
+            if a.hasCounts != b.hasCounts { return a.hasCounts }
+            if (a.unresolved == 0) != (b.unresolved == 0) { return a.unresolved == 0 }
+            if a.share != b.share { return a.share > b.share }
+            if a.unresolved != b.unresolved { return a.unresolved < b.unresolved }
+            if a.unknown != b.unknown { return a.unknown < b.unknown }
+            if a.missing != b.missing { return a.missing < b.missing }
+            if a.flexible != b.flexible { return !a.flexible }
+            if a.stars != b.stars { return a.stars > b.stars }
+            if a.name != b.name { return a.name.localizedStandardCompare(b.name) == .orderedAscending }
+            return a.id < b.id
+        }
+    }
+
     private struct Section: Decodable, Sendable {
         struct Column: Decodable, Sendable {
             let key: String
@@ -75,7 +177,7 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     private enum Cell: Decodable, Sendable {
-        case text(String), items([ItemReference]), empty, unrecognized
+        case text(String), number(Double), items([ItemReference]), empty, unrecognized
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
@@ -83,7 +185,7 @@ public struct ReferenceTable: Decodable, Sendable {
             else if let string = try? value.decode(String.self) { self = .text(string) }
             else if let flag = try? value.decode(Bool.self) { self = .text(flag ? "Yes" : "No") }
             else if let number = try? value.decode(Double.self) {
-                self = .text(number.formatted(.number.grouping(.never)))
+                self = .number(number)
             } else if let words = try? value.decode([String: String].self), let english = words["eng"] {
                 self = .text(english)
             } else if let items = try? value.decode([ItemReference].self) { self = .items(items) }
@@ -93,6 +195,7 @@ public struct ReferenceTable: Decodable, Sendable {
         var report: String? {
             switch self {
             case .text(let text): return text.isEmpty ? nil : text
+            case .number(let number): return number.formatted(.number.grouping(.never))
             case .items(let items): return items.isEmpty ? nil : items.map(\.report).joined(separator: ", ")
             case .empty: return nil
             case .unrecognized: return "Unrecognized source value"
@@ -102,6 +205,11 @@ public struct ReferenceTable: Decodable, Sendable {
         var itemReferences: [ItemReference] {
             if case .items(let items) = self { return items }
             return []
+        }
+
+        var integer: Int? {
+            if case .number(let number) = self { return Int(exactly: number) }
+            return nil
         }
     }
 
@@ -127,6 +235,23 @@ public struct ReferenceTable: Decodable, Sendable {
         }
     }
 
+    /// Join published attractions to already matched catalogue IDs, never the player's names or notes.
+    public func vignetteLeads(for targets: [CreatureGuide.Creature]) -> [VignetteLead] {
+        guard !targets.isEmpty else { return [] }
+        let leads = matches().compactMap { match -> VignetteLead? in
+            guard let name = match.fields.first(where: { $0.id == "name" })?.value,
+                  let attractions = match.fields.first(where: { $0.id == "attracts" })?.items else { return nil }
+            let ids = Set(attractions.compactMap(\.ref))
+            let creatures = targets.filter { ids.contains($0.id) }
+            guard !creatures.isEmpty else { return nil }
+            return VignetteLead(match: match, name: name, creatures: creatures)
+        }
+        return leads.sorted {
+            if $0.creatures.count != $1.creatures.count { return $0.creatures.count > $1.creatures.count }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
     public static func filter(_ listings: [Listing], query: String) -> [Listing] {
         listings.filter { contains(query, in: "\($0.key) \($0.name) \($0.detail)") }
     }
@@ -141,6 +266,58 @@ public struct ReferenceTable: Decodable, Sendable {
 
     public static func validKey(_ key: String) -> Bool {
         key.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil
+    }
+
+    /// Requirements for the next listed Bond step, joined by exact public Neighbor ID.
+    func nextBondMemos(neighborID: String, after level: Int) -> [String] {
+        guard level < Int.max else { return [] }
+        var seen = Set<String>()
+        return sections.filter { $0.id == "bond-memos" }.flatMap(\.rows).compactMap { row in
+            guard row["level"]?.integer == level + 1,
+                  row["neighbor"]?.itemReferences.contains(where: { $0.ref == neighborID }) == true,
+                  let memo = row["memo"]?.report, !memo.isEmpty, seen.insert(memo).inserted else { return nil }
+            return memo
+        }
+    }
+
+    /// An exact public shop offer. Availability on a particular planet remains unknown.
+    enum FurnitureShop: Equatable, Sendable {
+        case giftarium, glenn
+
+        var dataset: String { self == .giftarium ? "neighbor-services" : "shops" }
+        var section: String { self == .giftarium ? "giftarium" : "glenn-offers" }
+    }
+
+    struct FurnitureOffer: Sendable {
+        let unitPrice: Int
+        let limit: Int?
+        let level: Int?
+    }
+
+    func furnitureOffers(at shop: FurnitureShop, ids: Set<String>) -> [String: FurnitureOffer] {
+        var offers: [String: FurnitureOffer] = [:]
+        var duplicates = Set<String>()
+        for section in sections where section.id == shop.section {
+            for row in section.rows {
+                guard let items = row["item"]?.itemReferences, items.count == 1,
+                      let id = items.first?.ref, ids.contains(id) else { continue }
+                if offers[id] != nil { duplicates.insert(id) }
+                let unitPrice: Int
+                switch shop {
+                case .giftarium:
+                    guard let price = row["price"]?.itemReferences, price.count == 1,
+                          let entry = price.first, entry.title == "Omni-Voucher",
+                          let value = entry.qty.flatMap({ Int(exactly: $0) }), value > 0 else { continue }
+                    unitPrice = value
+                case .glenn:
+                    guard row["currency"]?.report == "Dough",
+                          let value = row["price"]?.integer, value > 0 else { continue }
+                    unitPrice = value
+                }
+                offers[id] = .init(unitPrice: unitPrice, limit: row["limit"]?.integer, level: row["level"]?.integer)
+            }
+        }
+        return offers.filter { !duplicates.contains($0.key) }
     }
 }
 

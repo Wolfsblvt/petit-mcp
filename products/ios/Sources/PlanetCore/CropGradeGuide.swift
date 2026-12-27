@@ -6,6 +6,13 @@ public struct CropGrade: Identifiable, Hashable, Sendable {
     public let itemID: String
     public let name: String
 
+    #if targetEnvironment(simulator)
+    public static let screenshotFixture = [
+        Self(id: "fixture.wheat", itemID: "fixture-wheat", name: "Wheat"),
+        Self(id: "fixture.turnip", itemID: "fixture-turnip", name: "Turnip")
+    ]
+    #endif
+
     /// Keep exact display names first when a search also matches variants of the same crop.
     public static func matches(_ grades: [Self], query: String) -> [Self] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -36,6 +43,14 @@ extension CatalogueReader {
             guard group.count == 1, let grade = group.first, !grade.name.isEmpty else { return nil }
             return grade
         }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
+    /// Price imported counts when the public table can resolve them. A missing table leaves saved market grades usable.
+    public func marketSalePlan(_ plan: PlayGoals) async throws -> PlayGoals {
+        guard !plan.harvestCountsWithoutMarketGrade.isEmpty else { return plan }
+        let grades = (try? await cropGrades()) ?? []
+        try Task.checkCancellation()
+        return plan.forSale(using: grades)
     }
 }
 

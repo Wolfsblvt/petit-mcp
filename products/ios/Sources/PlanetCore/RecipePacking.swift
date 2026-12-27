@@ -32,6 +32,7 @@ public struct RecipePacking: Sendable {
     /// Largest smaller quantity for the unsaved recipe while keeping the rest of the visit.
     public private(set) var smallerPreview: Int? = nil
     fileprivate var unresolvedMarketItems: [String] = []
+    var ingredientUses: [String: Int] = [:]
     var gaps: [Gap] = []
 
     struct Gap: Sendable {
@@ -47,12 +48,14 @@ public struct RecipePacking: Sendable {
     }
 
     public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, keep: [String: Int] = [:],
-                           at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
+                           at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
+                           confirmedBy stockDate: Date? = nil) -> MarketAdvice {
         guard covered else { return MarketAdvice(report) }
         if !unresolvedMarketItems.isEmpty {
             return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
-        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel)
+        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel,
+                                        confirmedBy: stockDate)
         return MarketAdvice(report: report + "\n\n" + surplus.text, including: surplus)
     }
 }
@@ -68,17 +71,17 @@ extension SavedRecipe {
         plan.count(for: ingredient, marketID: marketIDs?[ingredient.id])
     }
 
-    private func recordedCounts(in plan: PlayGoals) -> [String: BagCrop] {
-        Dictionary(uniqueKeysWithValues: ingredientChoices.compactMap { ingredient in
-            count(for: ingredient, in: plan).map { (ingredient.id, $0) }
-        })
-    }
-
-    /// Full crafts supported by the counted stacks and the published ingredient choices.
+    /// Full crafts supported by current counts that need no recheck.
     /// Missing recipe requirements leave the batch size unknown.
     public func largestCountedBatch(in plan: PlayGoals) -> Int? {
         guard let requirements, !requirements.isEmpty else { return nil }
-        let counts = recordedCounts(in: plan).mapValues(\.quantity)
+        let now = Date.now
+        var counts: [String: Int] = [:]
+        for item in ingredientChoices {
+            guard let row = count(for: item, in: plan), row.observedAt <= now,
+                  !plan.needsRecount(row, ingredientID: item.id, ingredientName: item.name) else { continue }
+            counts[item.id] = row.quantity
+        }
         var upper = Int.max
         var amounts: [Int] = []
         for slot in requirements {
@@ -136,6 +139,38 @@ extension PlayGoal {
 }
 
 extension PlayGoals {
+    /// An uncounted or spent stack cannot establish how much of a promise is missing.
+    func reserveChecks(_ requested: [String: Int], at now: Date) -> [String] {
+        let bag = planningBag(at: now).plan
+        return requested.keys.sorted().compactMap { id in
+            guard let amount = requested[id], amount > 0 else { return nil }
+            let grades = bag.cropBag.filter { $0.catalogueItemID == id }
+            let ingredient = RecipeIngredient(id: id, name: id)
+            guard grades.count <= 1, let stack = bag.count(for: ingredient, marketID: grades.first?.itemID),
+                  !bag.needsRecount(stack, ingredientID: id) else {
+                return "\(id) · check the count for \(amount) reserved"
+            }
+            guard stack.quantity < amount else { return nil }
+            return "\(id) · \(stack.quantity) counted · \(amount - stack.quantity) short of \(amount) reserved"
+        }
+    }
+
+    /// Keep the player's extra reserve first, then protect one craft and one gift per competing goal.
+    func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit], at now: Date = .now)
+        -> (reserves: [String: Int], checks: [String]) {
+        let recipes = openPackingGoals.compactMap(\.recipe)
+        let known = recipes.filter { $0.requirements?.isEmpty == false }
+        var reserves = requested
+        var checks = reserveChecks(requested, at: now)
+        if !known.isEmpty || !otherGifts.isEmpty {
+            let held = RecipePacking.cooking(known.map { ($0, 1) }, holding: otherGifts, in: self, reserving: reserves)
+            for (id, amount) in held.ingredientUses { reserves[id, default: 0] += amount }
+            if !held.covered { checks.append("Some open recipes or other gifts need a stock check. Their allocated recorded units are held.") }
+        }
+        if known.count < recipes.count { checks.append("Some open recipes have no exact ingredient list. Check their supplies before gifting.") }
+        return (reserves, checks)
+    }
+
     /// A link can follow renames and fresh counts, but every original recipe or gift must still be open.
     public func matchesPackingTargets(_ expected: [UUID: PlayGoal.PackingTarget]) -> Bool {
         guard !expected.isEmpty else { return true }
@@ -202,7 +237,8 @@ extension PlayGoals {
     }
 
     /// Which stacks can't give up one unit without losing an ingredient? Try one craft per open recipe.
-    func recipeHolds(after visits: [SavedGiftVisit]) -> [String: String] {
+    func recipeHolds(after visits: [SavedGiftVisit], keeping reserves: [String: Int] = [:]) -> [String: String] {
+        let now = Date.now
         let recipes = openPackingGoals.compactMap(\.recipe)
         let orders = recipes.flatMap { recipe in (recipe.requirements ?? []).map { (recipe.title, $0) } }
         let slots = orders.map { $0.1 }
@@ -211,10 +247,11 @@ extension PlayGoals {
         for recipe in recipes {
             for item in recipe.ingredientChoices {
                 guard let row = recipe.count(for: item, in: self),
-                      !needsRecount(row, ingredientID: item.id) else { continue }
+                      row.observedAt <= now,
+                      !needsRecount(row, ingredientID: item.id, ingredientName: item.name) else { continue }
                 let market = recipe.marketIDs?[item.id]
                 let promised = visits.filter { $0.uses(item.id, marketID: market) }.count
-                counts[item.id] = max(0, row.quantity - promised)
+                counts[item.id] = max(0, row.quantity - promised - (reserves[item.id] ?? 0))
             }
         }
         let result = allocate(slots, needed: slots.map(\.quantity), counts: counts)
@@ -237,7 +274,8 @@ extension PlayGoals {
 
     /// Reserve one item per chosen visit and share the remaining stacks between the selected crafts.
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = [],
-                            preview: (recipe: SavedRecipe, crafts: Int)? = nil) -> RecipePacking {
+                            preview: (recipe: SavedRecipe, crafts: Int)? = nil,
+                            confirmedBy stockDate: Date? = nil, at now: Date = .now) -> RecipePacking {
         var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
         for (id, crafts) in orders {
@@ -255,17 +293,31 @@ extension PlayGoals {
             }
             gifts.append(gift)
         }
-        return RecipePacking.pack(selected, gifts: gifts, in: self)
+        return RecipePacking.pack(selected, gifts: gifts, in: self, confirmedBy: stockDate, at: now)
     }
 }
 
 extension RecipePacking {
+    /// Preview several unsaved dishes against one bag, protecting explicitly reserved stacks.
+    public static func cooking(_ recipes: [(recipe: SavedRecipe, crafts: Int)], holding gifts: [SavedGiftVisit] = [],
+                               in plan: PlayGoals, reserving: [String: Int]) -> Self {
+        pack(recipes.map { (nil, $0.recipe, $0.crafts) }, gifts: gifts, in: plan, cookingReserves: reserving)
+    }
+
+    /// Allocate up to one known gift per stop, allowing another stack to free a shared favorite.
+    static func giftAssignments(_ choices: [[RecipeIngredient]], counts: [String: Int]) -> [String?] {
+        let slots = choices.map { RecipeRequirement(label: "Gift", quantity: 1, choices: $0, partial: false) }
+        return allocate(slots, needed: slots.map(\.quantity), counts: counts, preferAbundant: true)
+            .used.map { $0.keys.first }
+    }
+
     fileprivate static func unavailable(_ message: String) -> Self {
         .init(covered: false, report: message, nextAction: message, marketUses: [:])
     }
 
     fileprivate static func pack(_ orders: [(goalID: UUID?, recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
-                                 in plan: PlayGoals) -> Self {
+                                 in plan: PlayGoals, cookingReserves: [String: Int]? = nil,
+                                 confirmedBy stockDate: Date? = nil, at now: Date = .now) -> Self {
         guard !orders.isEmpty || !gifts.isEmpty, orders.allSatisfy({ $0.crafts > 0 }) else {
             return .unavailable("Enter a positive number of crafts.")
         }
@@ -288,6 +340,7 @@ extension RecipePacking {
             }
             groups.append(("\(crafts) × \(recipe.title)", recipe.title, crafts, slots, recipe.marketIDs))
         }
+        let linkedCrops = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)
         for (index, group) in groups.enumerated() {
             for slot in group.slots {
                 requirements.append(slot)
@@ -295,7 +348,12 @@ extension RecipePacking {
                 let total = (slot.quantity ?? 0).multipliedReportingOverflow(by: group.units)
                 needed.append(total.overflow || total.partialValue <= 0 ? nil : total.partialValue)
                 for item in slot.choices {
-                    guard let market = group.grades?[item.id] else { continue }
+                    let linked = linkedCrops[item.id]
+                    let bagMarket = linked?.count == 1 ? linked?.first?.itemID : nil
+                    if let saved = group.grades?[item.id], let bagMarket, saved != bagMarket {
+                        return .unavailable("The saved goal and bag disagree on the market grade for \(item.name). Check the grade before selling.")
+                    }
+                    guard let market = group.grades?[item.id] ?? bagMarket else { continue }
                     if let prior = marketIDs[item.id], prior != market {
                         return .unavailable("The saved goals disagree on the market grade for \(item.name). Refresh them before selling.")
                     }
@@ -309,15 +367,43 @@ extension RecipePacking {
         guard Set(marketIDs.values).count == marketIDs.count else {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
-        let allocation = allocate(requirements, needed: needed, counts: counts.mapValues(\.quantity)).used
+        let cutoff = stockDate ?? now
+        let future = counts.filter { $0.value.observedAt > cutoff }.keys.sorted()
+        for id in future { counts[id] = nil }
+        // A portable count can have only an ID. A gift can name the same item in the recipe.
+        let names = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
+            .compactMapValues { choices in choices.first { $0.name != $0.id }?.name }
+        let recountIDs = Set(counts.compactMap { id, row -> String? in
+            plan.needsRecount(row, ingredientID: id, ingredientName: names[id]) ? id : nil
+        })
+        let available: [String: Int]
+        var excludedRecounts = Set<String>()
+        if cookingReserves != nil || stockDate != nil {
+            let reserves = cookingReserves ?? [:]
+            var usable: [String: Int] = [:]
+            for (id, row) in counts {
+                let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
+                if recountIDs.contains(id) {
+                    if unreserved > 0 { excludedRecounts.insert(names[id] ?? row.label) }
+                } else {
+                    usable[id] = unreserved
+                }
+            }
+            available = usable
+        } else {
+            available = counts.mapValues(\.quantity)
+        }
+        let allocation = allocate(requirements, needed: needed, counts: available,
+                                  preferAbundant: cookingReserves != nil).used
         // A missing alternative in a filled slot could release a shared stack for an unfilled one.
-        let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { counts[$0.id] == nil } }
+        let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { available[$0.id] == nil } }
         var gaps: [Gap] = []
         var lines: [String] = []
         var firstCheck: String?
         var oldestCount: Date?
         var recheck = Set<String>()
         var uses: [String: [String: Int]] = [:]
+        var ingredientUses: [String: Int] = [:]
         var unresolved = Set<String>()
         for (index, slot) in requirements.enumerated() {
             let group = groups[groupIndices[index]]
@@ -334,7 +420,8 @@ extension RecipePacking {
             lines.append("\(slot.label): \(target - remaining) of \(target) allocated.")
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
-                    if plan.needsRecount(row, ingredientID: item.id) { recheck.insert(item.name) }
+                    if cookingReserves != nil { ingredientUses[item.id, default: 0] += amount }
+                    if recountIDs.contains(item.id) { recheck.insert(item.name) }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
@@ -359,11 +446,13 @@ extension RecipePacking {
             }
         }
         let covered = firstCheck == nil
+        if !covered { recheck.formUnion(excludedRecounts) }
         let bundle = gifts.isEmpty ? "these \(orders.count) recipes together" : "all \(groups.count) goals together"
         let target = groups.count == 1 ? groups[0].label : bundle
         let station = orders.count == 1 ? orders[0].recipe.station : nil
-        let check = orders.isEmpty ? "Check your bag for \(target) before setting out."
-            : "Check the ingredients for \(target) before selling."
+        let check = if orders.isEmpty { "Check your bag for \(target) before setting out." }
+            else if cookingReserves != nil { "Check the ingredients for \(target) before cooking." }
+            else { "Check the ingredients for \(target) before selling." }
         let headline = covered ? "Recorded counts cover \(target)." : check
         let summary = groups.map(\.label).joined(separator: ", ")
         let reminder = recheck.isEmpty ? nil : "Recheck " + recheck.sorted().joined(separator: ", ") + ". You may have used some for a recipe or gift."
@@ -379,8 +468,9 @@ extension RecipePacking {
         var alternatives: [SmallerBatch] = []
         var smallerPreview: Int?
         let targets = needed.compactMap { $0 }
-        if !covered, groups.count > 1, targets.count == requirements.count, orders.contains(where: { $0.crafts > 1 }) {
-            let current = counts.filter { !plan.needsRecount($0.value, ingredientID: $0.key) }.mapValues(\.quantity)
+        if cookingReserves == nil, stockDate == nil, !covered, groups.count > 1, targets.count == requirements.count,
+           orders.contains(where: { $0.crafts > 1 }) {
+            let current = counts.filter { !recountIDs.contains($0.key) }.mapValues(\.quantity)
             // Each gift occupies one slot before the recipes. Vary only the chosen recipe’s slots.
             var start = gifts.count
             for order in orders {
@@ -401,10 +491,12 @@ extension RecipePacking {
                 alternatives.append(SmallerBatch(goalID: id, title: title, crafts: best))
             }
         }
+        let warning = future.isEmpty ? nil : "Check counts dated after this plan: " + future.joined(separator: ", ") + "."
+        if let warning { lines.insert(warning, at: 0) }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
-                     nextAction: reminder ?? nextAction, marketUses: uses,
+                     nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives, smallerPreview: smallerPreview,
-                     unresolvedMarketItems: unresolved.sorted(), gaps: gaps)
+                     unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps)
     }
 }
 
@@ -430,7 +522,7 @@ private func largestCoveredBatch(_ requirements: [RecipeRequirement], counts: [S
 private enum PackingNode: Hashable { case bag, item(String), slot(Int), recipe }
 
 /// Residual edges let a flexible slot give a stack back to a later slot that needs that exact item.
-private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int])
+private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int], preferAbundant: Bool = false)
     -> (used: [[String: Int]], spare: Set<String>) {
     var edges: [PackingNode: [PackingNode]] = [:]
     var capacity: [PackingNode: [PackingNode: Int]] = [:]
@@ -439,7 +531,10 @@ private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [Str
         edges[to, default: []].append(from)
         capacity[from, default: [:]][to] = amount
     }
-    for (id, quantity) in counts.sorted(by: { $0.key < $1.key }) { connect(.bag, .item(id), quantity) }
+    for (id, quantity) in counts.sorted(by: {
+        if preferAbundant, $0.value != $1.value { return $0.value > $1.value }
+        return $0.key < $1.key
+    }) { connect(.bag, .item(id), quantity) }
     for (index, slot) in slots.enumerated() {
         guard let quantity = needed[index] else { continue }
         connect(.slot(index), .recipe, quantity)

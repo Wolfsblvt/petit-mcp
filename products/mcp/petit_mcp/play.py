@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
+from . import before_reset, catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
 from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
@@ -22,10 +22,10 @@ from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
-                     journal, list_collection_entries, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
-                     plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
-                     plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
+                     journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, list_ingredient_counts,
+                     list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_before_reset, plan_crafting_session, plan_creature_outing,
+                     plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_gift_round, plan_neighbor_round,
+                     plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
                      watch_crop_price, what_should_i_do_next)
@@ -320,6 +320,8 @@ def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     """Summarize shared shortages and optionally show how the bag fills each slot."""
     stock = cooking.get("stock_comparison", {})
     lines = [plain(row["action"]) for row in stock.get("recount_before_cooking", [])]
+    if future := stock.get("future_counts"):
+        lines.insert(0, future_count_warning(future, "cooking"))
     for option in stock.get("smaller_batches", []):
         lines.append("   " + plain(option["action"]))
     records = {row["item_id"]: row for row in stock.get("records_used", [])}
@@ -348,10 +350,20 @@ def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     return lines
 
 
+def future_count_warning(records: list[dict], action: str = "packing") -> str:
+    """Explain why a saved observation was left out of this visit's budget."""
+    names = ", ".join(plain(row["item_id"]) for row in records)
+    return f"Check these counts dated after the plan before {action}: {names}."
+
+
 def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False,
             checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
+    for section in ("neighbor_round", "birthday_plan", "recorded_harvest"):
+        if future := (plan.get(section) or {}).get("future_counts"):
+            lines.append(future_count_warning(future))
+            break
     if plan.get("home_only"):
         lines.append("Home bids only this visit.")
     elif plan.get("skip_buyer_codes"):
@@ -420,7 +432,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         for stack in rec.get("gift_matches", []):
             label = " · ".join(plain(value) for value in (stack["grade"], stack["name"], stack["item_id"]) if value)
             counted = observation_time(stack["counted_at"], seconds=True)
-            gifted = observation_time(stack["gifted_at"], seconds=True)
+            gifted = (f"on {stack['gifted_on']} ({stack['time_zone']})" if "gifted_on" in stack
+                      else observation_time(stack["gifted_at"], seconds=True))
             lines.append(f"   {label} | counted {counted} | gift reported {gifted}")
         if rec.get("visit_code"):
             lines.append("   Visit code: " + plain(rec["visit_code"]))
@@ -468,7 +481,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 details.append(f"Chef Level {dish['chef_level']}")
             if dish.get("cookware"):
                 details.append(plain(dish["cookware"]))
-            lines.extend(["   Try " + " | ".join(details), "   " + dish["check"]])
+            lines.extend(["   Check " + " | ".join(details), "   " + dish["check"]])
             names = {row["item_id"]: row.get("name") or row["item_id"] for row in dish.get("counts_used", [])}
             for slot_index, slot in enumerate(dish.get("slots", []), 1):
                 if not dish.get("counts_used") and slot.get("needed") is not None:
@@ -547,8 +560,13 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append(f"Roster rows without a name: {unnamed}. Their birthdays are unknown.")
     if route := plan.get("neighbor_round"):
         remaining, reported = route["remaining"], route["reported"]
-        lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
+        if route.get("roster_status") == "roster_observation_pending":
+            lines.append("\nNeighbor round | Check roster time")
+        else:
+            lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
         hints = gift_hints(route.get("gift_stops", []))
+        if hints or route.get("pending_roster_at"):
+            lines.extend(gift_round_warnings(route))
         if hints:
             lines.append("Gifts checked before cooking and selling. Confirm eligibility in game.")
         for name in remaining:
@@ -698,6 +716,116 @@ def show_bag(role: dict) -> None:
         print("No bag counts recorded for this planet.")
 
 
+def reset_plan_lines(result: dict) -> list[str]:
+    """Render the ordered, dated choices for the terminal using the same plan the assistant receives."""
+    reset = result["reset"]["next_local"] or "time unknown"
+    lines = [f"Before reset | {result['as_of_local']}", f"Game reset | {reset}"]
+    if update := result.get("next_listed_price_update_local"):
+        lines.append(f"Listed Greenmarket update | {update}")
+    if quote := result.get("harvest_bid", {}).get("quote_expires_local"):
+        lines.append(f"Saved bid expires | {quote}")
+    if rotation := result["featured_crop_rotation"].get("current_rotation"):
+        featured = ", ".join(plain(crop) for crop in rotation["featured_crops"])
+        lines.append(f"Featured crops | {featured}")
+    if saved_board := result.get("saved_board"):
+        lines.append(f"Saved Footprints board | saved {saved_board['saved_at']}")
+    if recorded := result.get("recorded_harvest"):
+        role = recorded["role"]
+        lines.append(f"Recorded bag | {role['uid']} · {role['server']}")
+        for item, reservation in recorded.get("keep_breakdown", {}).items():
+            lines.append(f"Keep {reservation['keep_quantity']} × {plain(item)} | {plain(reservation['summary'])}")
+        for row in recorded.get("stacks", []):
+            if row["status"] == "priced":
+                lines.append(f"Available {row['available_to_sell']} × {plain(row['name'] or row['item_id'])}"
+                             f" | counted {row['observed_at']}")
+        uncertain = recorded.get("future_counts", []) + [
+            row for row in recorded.get("stacks", []) if row["status"] == "recount_needed"]
+        for row in uncertain:
+            lines.append(f"Recount {plain(row.get('name') or row['item_id'])} | last count {row['observed_at']}")
+    lines.append("")
+    for action in result["actions"]:
+        prefix = action["deadline_local"] or "Check"
+        lines.append(f"{prefix} | {plain(action['action'])}")
+    return lines
+
+
+def run_before_reset(args, parser) -> None:
+    """Plan a before-reset visit from an exact planet and explicitly reported clock or snow."""
+    try:
+        role = selected_role(args, parser)
+        clock = before_reset.ClockReport(game_server=args.game_server, next_reset_at=args.next_reset_at,
+                                         local_timezone=args.local_timezone, game_date=args.game_date)
+        facts = {"snow_on_ground": args.snow_on_ground, "building_unlocked": args.snow_unlocked,
+                 "built_this_game_day": args.snow_built, "free_placements": args.free_placements,
+                 "snowmen_placed": args.snowmen_placed}
+        snow = before_reset.SnowReport(**facts) if any(value is not None for value in facts.values()) else None
+        reservations = {}
+        for key, pairs in (("keep", args.reset_keep), ("gift_reserves", args.reset_gifts)):
+            if pairs:
+                counts = {item: int(quantity) for item, quantity in pairs}
+                if len(counts) != len(pairs):
+                    parser.error(f"Supply one quantity per item for {key.replace('_', ' ')}.")
+                reservations[key] = TypeAdapter(BagCounts).validate_python(counts)
+        result = asyncio.run(validate_call(plan_before_reset)(clock=clock, minutes=args.minutes, snow=snow,
+            planet=role, home_only=args.home_only, **reservations))
+    except ValueError as error:
+        parser.error(str(error))
+    print("\n".join(reset_plan_lines(result)))
+
+
+def show_crop_field(role: dict, report_id: str | None, language: str) -> None:
+    """Reopen a Crown bed by ID, or list the saved reports without contacting the catalogue."""
+    if report_id is None:
+        rows = validate_call(list_crop_field_reports)(**role)["reports"]
+        for row in rows:
+            stamp = row["field"].get("observed_at") or "observation time unknown"
+            print(plain(f"{row['name']} | {row['crop']} | {row['field']['source']} | {stamp} | {row['report_id']}"))
+        if not rows:
+            print("No saved Crown beds on this planet.")
+        return
+    result = asyncio.run(validate_call(plan_crop_breeding)(planet=role, saved_report_id=report_id, language=language))
+    report = result["saved_report"]
+    stamp = report["field"].get("observed_at") or "observation time unknown"
+    print(plain(f"{report['name']} | {report['crop']} | {report['field']['source']} | {stamp}"))
+    print(result["report_action"])
+    print(result["next_step"])
+    for grade, positions in result["protect_ripe_parents"].items():
+        if positions:
+            print(f"Protect {grade} plants at " + ", ".join(f"row {row}, column {column}" for row, column in positions))
+    for tile in result["candidate_tiles"]:
+        row, column = tile["tile"]
+        label = {"sow": "Sow if you have seeds", "keep_growing": "Keep growing", "harvest_then_check": "Harvest and check soil"}[tile["action"]]
+        print(f"{label} | row {row}, column {column}")
+    for row, column in result["check_tiles"]:
+        print(f"Check this tile | row {row}, column {column}")
+    for row, column in result["harvestable_without_using_a_parent"]:
+        print(f"Ordinary ripe crop | row {row}, column {column}")
+    for crown in result["ripe_crown_crops"]:
+        row, column = crown["tile"]
+        print(f"Ripe {crown['grade'].replace('_', ' ').title()} | row {row}, column {column}")
+    budget = result["seed_budget"]
+    covered = budget["covered_by_reported_seeds"]
+    if move := result["replanting_option"]:
+        if move["move_after"] != result["next_step"]:
+            print(move["move_after"])
+        has_seeds = covered is not None and covered > 0
+        move_label = "Move" if has_seeds else "Possible move"
+        sow_label = "Sow after checking both parents" if has_seeds else "Possible sowing plot"
+        for plant in move["place_whole_plants"]:
+            row, column = plant["to"]
+            origin = "a dug-up whole plant"
+            if plant["from"] == "standing":
+                previous_row, previous_column = plant["from_tile"]
+                origin = f"the whole plant at row {previous_row}, column {previous_column}"
+            print(f"{move_label} {plant['grade']} | {origin} to row {row}, column {column}")
+        for row, column in move["candidate_sow_tiles"]:
+            print(f"{sow_label} | row {row}, column {column}")
+    if covered is not None and budget["candidate_spaces"]:
+        print(f"Reported seeds cover {covered} of {budget['candidate_spaces']} empty candidate plots.")
+    for step in result["care_reference"]["care_now"]:
+        print("From the saved field conditions | " + plain(step["action"]))
+
+
 def forget_stack(role: dict, item_id: str) -> None:
     """Remove just this planet's dated count."""
     result = validate_call(forget_ingredient_count)(**role, item_id=item_id)
@@ -764,6 +892,21 @@ def run_visit(args, parser):
         elif args.visit_action == "undo":
             result = validate_call(forget_neighbor_visit)(**role, name=args.name, visited_at=args.at)
             print("Removed the visit report." if result["removed"] else "No visit matched that name and timestamp.")
+        elif args.visit_action == "reports":
+            rows = validate_call(list_neighbor_reports)(**role, name=args.name, report_type=args.report_type)["reports"]
+            for entry in rows:
+                report = entry["report"]
+                if report["type"] == "chat":
+                    when = report.get("chatted_at") or f"{report['chatted_on']} ({report['time_zone']}, time unknown)"
+                    detail = f"Chat | {report['name']} | {when}"
+                elif report["type"] == "request":
+                    detail = f"Request ({report['status']}) | {report['neighbor']} | {report['objective']}"
+                    detail += " | " + (report.get("observed_at") or "time unknown")
+                else:
+                    detail = f"Snowfall | {report['neighbor']} | {report.get('observed_at') or 'time unknown'}"
+                print(plain(detail) + f" | {report['source']} | {entry['report_id']}")
+            if not rows:
+                print("No matching Neighbor reports.")
         else:
             reported = validate_call(record_neighbor_visit)(**role, name=args.name, visited_at=args.at or datetime.now().astimezone(),
                                                             gift=args.gift, note=args.note)
@@ -871,6 +1014,8 @@ async def recipe_from_bag(dish: str, role: dict, language: str = "eng", *, find_
         raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
     print(plain(result.get("name") or dish))
     comparison = result["stock_comparison"]
+    if future := comparison.get("future_counts"):
+        print(future_count_warning(future, "cooking"))
     for row in comparison.get("recount_before_cooking", []):
         print(plain(row["action"]))
     capacity = comparison["batch_capacity"]
@@ -1272,7 +1417,7 @@ def keepsake_cost(budget: dict) -> str:
     return text
 
 
-def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> None:
+def session_keepsake(query: str, checklist: daily_tasks.Checklist | None, planet: PlanetRole | None = None) -> None:
     """Compare the current visit's open Footprints without crediting or saving a balance."""
     neighbor, separator, reward = query.partition("/")
     neighbor, reward = neighbor.strip(), reward.strip()
@@ -1280,6 +1425,10 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
         print("After / enter the exact reward name or catalogue ID.")
         return
     counts = [None, None, None]
+    saved_report_id = None
+    if neighbor.startswith("saved "):
+        saved_report_id = neighbor.removeprefix("saved ").strip()
+        neighbor = ""
     if neighbor:
         print("Last completed stage, amount left on the next stage, Archiboos on hand.")
         values = input("Example: 0 3 2. Use ? for unknown or Enter to browse: ").split()
@@ -1299,9 +1448,12 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
         plan = asyncio.run(validate_call(plan_snowfall_keepsake)(
             neighbor=neighbor or None, reward=reward or None,
             completed_stage=counts[0], remaining_for_next_stage=counts[1],
-            available_archiboos=counts[2], checklist=checklist))
+            available_archiboos=counts[2], checklist=checklist, planet=planet, saved_report_id=saved_report_id))
     except ValidationError:
         print("Check the Neighbor, reward name and size of the counts.")
+        return
+    except ValueError as error:
+        print(plain(str(error)))
         return
     if plan["status"] == "choose_neighbor":
         print("Type 'keepsake' followed by a Neighbor: " + ", ".join(plain(p.get("name") or p["ref"]) for p in plan["neighbors"]))
@@ -1313,6 +1465,10 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
         print("Couldn’t load the Keepsake table. Try again later.")
         return
     print("\nSnowfall Keepsakes | Miracle Parade | Verify claims and Travel Pass access in game.")
+    if saved := plan.get("saved_report"):
+        evidence = saved["report"]
+        print(f"Saved {evidence['source']} | {evidence.get('observed_at') or 'time unknown'}")
+        print(plan["report_action"])
     if plan["pass_period"] != "active":
         print("The redemption period is closed." if plan["pass_period"] == "ended" else "The season hasn’t started.")
     else:
@@ -1678,6 +1834,8 @@ def kitchen_ingredient(value: str) -> str:
 
 def show_dishes(page: dict, *, discoveries: bool = False) -> None:
     """Compare alternatives without implying a shared bag can cover the whole menu."""
+    if future := page.get("future_counts"):
+        print(future_count_warning(future, "cooking"))
     if page["status"] == "needs_bag_counts":
         print(page["action"])
         return
@@ -2283,7 +2441,7 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
           f"Known subtotal: {result['known_subtotal_dough']} Dough | some prices unknown")
     budget = result["budget"]
     if budget["status"] == "balance_unknown":
-        print("No selected balance. Put a Dough budget before '/' to compare.")
+        print(budget.get("action") or "No selected balance. Put a Dough budget before '/' to compare.")
     else:
         source = budget["source"]
         if planet:
@@ -2422,9 +2580,15 @@ def show_birthday_week(week: dict) -> None:
     """Preview seven in-game dates without moving the current round or reserving any gifts."""
     if week.get("status") != "planned":
         print(plain(week.get("action") or "Couldn’t check this week. Check your resident list and try again."))
+        if future := week.get("future_counts"):
+            print(future_count_warning(future))
         return
     print(f"Seven days from {week['starting']} | Roster observed {observation_time(week['roster_observed_at'])}")
-    print("Preview only. Uses the full bag. Your current round, cooking and sale plans stay the same.")
+    if pending := week.get("pending_roster_at"):
+        print(f"Check the later roster’s observation time: {observation_time(pending)}.")
+    if future := week.get("future_counts"):
+        print(future_count_warning(future))
+    print("Preview only. Uses the bag as of now. Your current round, cooking and sale plans stay the same.")
     hints = gift_hints(week["suggestions"])
     for stop in week["suggestions"]:
         print(f"   {stop['birthday_on']} | {plain(stop['name'])} | {hints[stop['name']]}")
@@ -2437,11 +2601,26 @@ def show_birthday_week(week: dict) -> None:
     print("Check gift availability in game. Use 'birthdays YYYY-MM-DD' to plan one day.")
 
 
-def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
-    """Pack exactly the displayed stops in birthday order, without sending their names to the catalogue."""
-    book = journal()
-    itinerary = {"suggestions": [{"name": name} for name in names]}
-    plan = asyncio.run(neighbors.pack_round(itinerary, book.ingredient_counts(**role), "eng", book.gift_times(**role)))
+def gift_round_warnings(plan: dict) -> list[str]:
+    """Show the evidence to check before choosing a gift from the dated bag."""
+    warnings = []
+    if action := plan.get("roster_action"):
+        warnings.append(plain(action))
+    if plan.get("stock_status") == "needs_bag_counts":
+        warnings.append("No saved bag counts. Check your bag before choosing gifts.")
+    elif plan.get("stock_status") == "counts_precede_round":
+        oldest = observation_time(plan["oldest_counted_at"])
+        warnings.append(f"Some bag counts predate this round. Oldest count: {oldest}. Recheck the stacks you plan to use.")
+    return warnings
+
+
+def round_gifts(role: dict, names: list[str], since: datetime) -> dict[str, str]:
+    """Preview the displayed order with the same learned recipes and roster as the gift tool."""
+    plan = asyncio.run(plan_neighbor_gift_round(**role, candidates=names, since=since, keep_order=True))
+    if future := plan.get("future_counts"):
+        print(future_count_warning(future))
+    for warning in gift_round_warnings(plan):
+        print(warning)
     if plan["gift_status"] != "planned":
         print("Couldn’t load the gift guide. You can still record visits.")
         return {}
@@ -2460,6 +2639,17 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
             hint = f"1 x {item} ({gift['reaction']}) | {gift['counted_quantity']} counted {observation_time(gift['counted_at'])}"
             if gift.get("recount"):
                 hint = plain(gift["recount"]) + " " + hint
+        elif dish := stop.get("cooking_gift"):
+            item = plain(dish.get("name") or dish["id"])
+            hint = f"Cook one {item} ({dish['reaction']})."
+            ingredients = [f"{dish['ingredients_used'][row['item_id']]} x {plain(row.get('name') or row['item_id'])}"
+                           for row in dish.get("counts_used", [])]
+            if ingredients:
+                hint += " Set aside " + ", ".join(ingredients) + "."
+            station = plain(dish.get("station") or "cookware")
+            hint += f" Check the {station} before cooking."
+        elif check := stop.get("cookware_check") or stop.get("recipe_card_check"):
+            hint = plain(check["dish"]) + " · " + plain(check["action"])
         elif stop["gift_status"] == "recorded_stock_allocated_to_other_visits":
             hint = "The counted favorites are set aside for other stops."
         elif choices := stop.get("check_bag_for"):
@@ -2468,6 +2658,10 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
             hint = "Your last counts for these favorites were zero."
         else:
             hint = "Check preferences in game. No confirmed favorite."
+        bond = stop.get("next_bond", {})
+        if bond.get("status") == "listed" and (requirements := bond.get("requirements")):
+            memos = " / ".join(plain(memo) for memo in requirements)
+            hint += f" Next listed Bond Memo at level {bond['target_bond_level']} · {memos}. Check the current Memo in game."
         hints[stop["name"]] = hint
     return hints
 
@@ -2483,6 +2677,12 @@ def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bo
     itinerary = plan_neighbor_round(**role, since=since, limit=100, lowest_favor_first=args.lowest_favor_first)
     for message in refresh_messages(itinerary):
         print(message)
+    for entry in itinerary.get("reported_open_requests", ()):
+        report = entry["report"]
+        context = (report.get("title") + ": ") if report.get("title") else ""
+        observed = observation_time(report["observed_at"]) if report.get("observed_at") else "time unknown"
+        print("   Reported open · " + plain(report["neighbor"]) + " · " + plain(context + report["objective"]) + " · " + observed
+              + " · " + report["source"].replace("_", " "))
     if itinerary["status"] == "no_named_candidates":
         print("No names to visit yet. Save a Planet Card with residents or record a visit by name.")
         return False
@@ -2494,7 +2694,7 @@ def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bo
     for row in itinerary["already_visited_since"]:
         print("   Visited: " + plain(row["name"]) + " | " + observation_time(row["last_reported_visit"]["visited_at"]))
     remaining, special = visits.round_names(itinerary, birthdays)
-    hints = round_gifts(role, remaining) if gifts and remaining else {}
+    hints = round_gifts(role, remaining, since) if gifts and remaining else {}
     options = {str(i): name for i, name in enumerate(remaining, 1)}
     for number, name in options.items():
         print(f"   {number}. {plain(name)}" + (" (birthday)" if name in special else ""))
@@ -2660,6 +2860,7 @@ def session_help() -> None:
     print("Type 'tasks add' to enter a task by name. 'tasks manual' skips guide lookups while planning. 'tasks guide' restores them.")
     print("Type 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
+    print("Use 'keepsake saved UUID / NAME' or 'invitation saved UUID' with a report from this planet.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
@@ -2849,7 +3050,26 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                     return "refresh"
                 continue
             if choice == "keepsake" or choice.startswith("keepsake "):
-                session_keepsake(choice[8:].strip(), args.checklist)
+                planet = PlanetRole(uid=args.uid, server=args.server) if args.uid and args.server else None
+                session_keepsake(choice[8:].strip(), args.checklist, planet)
+                continue
+            if command == "invitation":
+                saved, _, report_id = query.strip().partition(" ")
+                if saved != "saved" or not report_id:
+                    print("Use 'invitation saved UUID' with a report from this planet.")
+                    continue
+                planet = PlanetRole(uid=args.uid, server=args.server) if args.uid and args.server else None
+                try:
+                    answer = validate_call(plan_snowfall_invitation)(planet=planet, saved_report_id=report_id.strip())
+                except ValidationError:
+                    print("Use the exact Snowfall report UUID.")
+                    continue
+                except ValueError as error:
+                    print(plain(str(error)))
+                    continue
+                evidence = answer["saved_report"]["report"]
+                print(f"Saved {evidence['source']} | {evidence.get('observed_at') or 'time unknown'}")
+                print(answer["action"])
                 continue
             if choice == "plot" or choice.startswith("plot "):
                 if session_plot(args, choice[4:].strip()):
@@ -3116,9 +3336,30 @@ def main(argv=None):
     history = visit_actions.add_parser("list", help="Read the newest 20 matching reports")
     history.add_argument("name", nargs="?", help="Filter by Neighbor name")
     history.add_argument("--offset", type=int, default=0, help="Continue from the offset shown on the previous page")
+    reports = visit_actions.add_parser("reports", help="Read confirmed chats, requests and Snowfall progress on this planet")
+    reports.add_argument("name", nargs="?", help="Filter by Neighbor name")
+    reports.add_argument("--type", dest="report_type", choices=("chat", "request", "snowfall"))
     undo = visit_actions.add_parser("undo", help="Remove one visit report by its name and exact timestamp")
     undo.add_argument("name")
     undo.add_argument("at", type=datetime.fromisoformat)
+    fields = commands.add_parser("fields", help="List or reopen confirmed Crown beds")
+    fields.add_argument("report_id", nargs="?", help="Exact field report UUID")
+    fields.add_argument("--language", default="eng", help="Language for the crop-care reference")
+    reset = commands.add_parser("before-reset", help="Order this planet’s saved work and market choices by deadline")
+    reset.add_argument("--game-server", choices=get_args(before_reset.GameServer))
+    reset.add_argument("--next-reset-at", type=datetime.fromisoformat, help="Reported reset time with UTC offset")
+    reset.add_argument("--local-timezone", default="UTC", help="IANA zone for displaying deadlines")
+    reset.add_argument("--game-date", type=date.fromisoformat, help="Date shown in game when the server is unknown")
+    reset.add_argument("--snow-on-ground", action=argparse.BooleanOptionalAction, default=None)
+    reset.add_argument("--snow-unlocked", action=argparse.BooleanOptionalAction, default=None)
+    reset.add_argument("--snow-built", type=int, help="Snowmen built this game day")
+    placement = reset.add_mutually_exclusive_group()
+    placement.add_argument("--free-placements", type=int)
+    placement.add_argument("--snowmen-placed", type=int)
+    reset.add_argument("--keep", dest="reset_keep", nargs=2, action="append", metavar=("ITEM_ID", "QUANTITY"),
+                       help="Keep a minimum total from this bag")
+    reset.add_argument("--gift-reserve", dest="reset_gifts", nargs=2, action="append", metavar=("ITEM_ID", "QUANTITY"),
+                       help="Reserve a confirmed gift in addition to recipe ingredients")
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
     listing = actions.add_parser("list", help="Show saved goals, including finished ones")
@@ -3203,7 +3444,12 @@ def main(argv=None):
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.choose_planet and not args.sample:
         choose_planet_for_session(args)
-    if args.command in {"bag", "visit", "recipe", "changes", "dates"}:
+    if args.command == "before-reset":
+        if any(value is not None for value in (args.reward, args.sell, args.birthdays_on, args.visits_since)):
+            reset.error("Use this command with the selected planet and the before-reset options.")
+        run_before_reset(args, reset)
+        return
+    if args.command in {"bag", "visit", "recipe", "changes", "dates", "fields"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
         if args.command == "changes":
@@ -3224,6 +3470,14 @@ def main(argv=None):
                 recipe.error(str(error))
         elif args.command == "bag":
             run_bag(args, bag)
+        elif args.command == "fields":
+            role = selected_role(args, fields)
+            try:
+                show_crop_field(role, args.report_id, args.language)
+            except ValidationError:
+                fields.error("Use an exact Crown bed report UUID and a supported reference language.")
+            except ValueError as error:
+                fields.error(str(error))
         else:
             run_visit(args, visits)
         return

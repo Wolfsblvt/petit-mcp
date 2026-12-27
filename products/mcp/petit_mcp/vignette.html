@@ -99,6 +99,8 @@
               : row.short === 0 ? "Covered by recorded counts" : `${row.short} short`;
             tile.append(vignetteEvidence(row.count.count_source === "screenshot" ? "Seen in your picture" : "You said",
               `${row.count.recorded} counted · ${seenAt(row.count.observed_at)} · ${result}`));
+          } else if (row.count?.future_count) {
+            tile.append(vignetteEvidence("Check the count date", seenAt(row.count.future_count.observed_at) + " is after this plan."));
           } else tile.append(vignetteEvidence("Not known", "whether it’s in your bag"));
           if (row.short !== 0) {
             const clues = row.count?.acquisition_clues ?? (row.count?.clue ? [row.count.clue] : []);
@@ -155,6 +157,9 @@
         : stock === "check_unrecorded_counts" ? "Check the uncounted crafting materials in the bag."
         : stock === "incomplete_recipe" ? "The published recipe is incomplete. Check the recipe in game."
         : plan ? "The material check did not come back." : "";
+      const later = plan?.stock_comparison?.future_counts ?? [];
+      if (later.length) materials.textContent = "Check the dates on counts recorded after this plan: " +
+        later.map(row => row.item_id).join(", ") + ". " + materials.textContent;
       materials.hidden = !materials.textContent;
 
       const craft = byId("vignette-craft");

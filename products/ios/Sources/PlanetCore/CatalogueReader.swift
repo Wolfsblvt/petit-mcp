@@ -159,6 +159,7 @@ public actor CatalogueReader {
     public struct EventCalendar: Sendable {
         public let events: [EventWindow]
         public let totalMatching: Int
+        public let weekDeadlineCount: Int
     }
 
     private struct EventTable: Decodable {
@@ -166,33 +167,42 @@ public actor CatalogueReader {
         let sections: [Section]
     }
 
-    /// Keep the source's date and timezone. Current fixed deadlines precede ongoing and future events.
+    /// Keep the source's date and timezone. Count the week's deadlines before limiting the list.
     public func eventCalendar(starting: String, limit: Int = 20) async throws -> EventCalendar {
-        guard NeighborGuide.BirthdayCalendar.gameDate(starting) != nil, (1...30).contains(limit) else { throw Failure.invalidQuery }
+        guard let startDay = NeighborGuide.BirthdayCalendar.gameDate(starting), (1...30).contains(limit),
+              let nextWeek = Calendar(identifier: .gregorian).date(byAdding: .day, value: 7, to: startDay)
+        else { throw Failure.invalidQuery }
         let raw = try await read(EventTable.self, path: "datasets/events", route: "datasets", params: [])
         let rows = raw.sections.flatMap(\.rows)
-        func eventDate(_ value: String) -> String? {
+        func eventDate(_ value: String) -> Date? {
             let day = String(value.prefix(10))
-            guard NeighborGuide.BirthdayCalendar.gameDate(day) != nil else { return nil }
-            if value.count == 10 { return day }
-            guard ISO8601DateFormatter().date(from: value) != nil else { return nil }
-            return day
+            guard let date = NeighborGuide.BirthdayCalendar.gameDate(day) else { return nil }
+            if value.count != 10, ISO8601DateFormatter().date(from: value) == nil { return nil }
+            return date
         }
-        var ranked: [(priority: Int, day: String, event: EventWindow)] = []
+        var ranked: [(priority: Int, day: Date, event: EventWindow)] = []
+        var weekDeadlineCount = 0
         for row in rows {
             guard !row.title.isEmpty, let start = eventDate(row.start) else { throw Failure.unavailable }
-            let end: String?
+            let end: Date?
             if let rawEnd = row.end {
                 guard let day = eventDate(rawEnd), day >= start else { throw Failure.unavailable }
                 end = day
             } else { end = nil }
-            if let end, end < starting { continue }
-            if start > starting { ranked.append((2, start, row)) }
-            else if let end { ranked.append((0, end, row)) }
-            else { ranked.append((1, start, row)) }
+            if let end, end < startDay { continue }
+            if let end, end < nextWeek {
+                ranked.append((0, end, row))
+                weekDeadlineCount += 1
+            } else if start <= startDay {
+                if let end { ranked.append((1, end, row)) }
+                else { ranked.append((2, start, row)) }
+            } else {
+                ranked.append((3, start, row))
+            }
         }
         let ordered = ranked.sorted { ($0.priority, $0.day) < ($1.priority, $1.day) }
-        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count)
+        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count,
+                             weekDeadlineCount: weekDeadlineCount)
     }
 
     /// Official notice identity and community-provided index text are kept together with their source.

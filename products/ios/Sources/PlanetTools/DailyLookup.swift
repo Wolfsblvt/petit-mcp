@@ -64,16 +64,16 @@ enum DailyLookup {
         "description": "The screenshot supplied by the player. Use an empty object if its capture time is unknown.",
         "properties": ["captured_at": ["type": "string", "format": "date-time"]]]
 
-    static func screenshotEvidence(_ screenshot: Value?) throws -> String? {
+    static func screenshotObservation(_ screenshot: Value?) throws -> DailyGuide.Checklist.Observation? {
         guard let screenshot else { return nil }
         guard case .object(let fields) = screenshot, fields.keys.allSatisfy({ $0 == "captured_at" }) else {
             throw MCPError.invalidParams("Supply the screenshot capture time or an empty screenshot object.")
         }
-        guard let capture = fields["captured_at"] else { return "Screenshot capture time unknown." }
+        guard let capture = fields["captured_at"] else { return .screenshot(capturedAt: nil) }
         guard case .string(let timestamp) = capture, let date = PlanetReading.instant(timestamp) else {
             throw MCPError.invalidParams("Use an ISO date and time with a time zone for captured_at.")
         }
-        return "Screenshot captured \(date.ISO8601Format())."
+        return .screenshot(capturedAt: date)
     }
 
     static func parseTask(_ task: Value) throws -> (DailyGuide.Board, String, Int?) {
@@ -134,7 +134,7 @@ enum DailyLookup {
               case .array(let tasks) = args["open"], !tasks.isEmpty else {
             throw MCPError.invalidParams("Give the open tasks to add by board and title.")
         }
-        let evidence = try screenshotEvidence(args["screenshot"])
+        let observation = try screenshotObservation(args["screenshot"])
         let guide = try await DailyGuide.load(using: reader)
         let selection = try select(tasks, in: guide)
         let source = "Miracle Parade · \(DailyGuide.source.absoluteString)"
@@ -143,8 +143,8 @@ enum DailyLookup {
                     [guide.offlineNotice, source].compactMap { $0 }).joined(separator: "\n")
         }
         let previous = try await journal.read(scope).checklist
-        let next = previous?.addingMissing(from: guide, openIDs: selection.ids, evidence: evidence)
-            ?? DailyGuide.Checklist(guide: guide, openIDs: selection.ids, evidence: evidence)
+        let next = previous?.addingMissing(from: guide, openIDs: selection.ids, observation: observation)
+            ?? DailyGuide.Checklist(guide: guide, openIDs: selection.ids, observation: observation)
         let added = next.entries.count - (previous?.entries.count ?? 0)
         if added > 0 {
             do {

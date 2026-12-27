@@ -41,11 +41,19 @@ class SaleTravel:
                 **({"skip_buyer_codes": sorted(self.skipped)} if self.skipped else {})}
 
 
+def observation_pending(record: dict) -> bool:
+    """A display can have a valid deadline even though its capture time has yet to arrive."""
+    stamp = record.get("observed_at")
+    if not stamp:
+        return False
+    return datetime.fromisoformat(stamp) > datetime.now(UTC)
+
+
 def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTravel()) -> dict:
     """Resolve the requested item before comparing home and same-visit board quotes."""
     home = shop.get("facts", {}).get("crops") or []
     joint = (not travel.home_only and bool(shop.get("visit")) and shop["visit"] == board.get("visit")
-             and not period(board, "entries").get("period_expired"))
+             and not observation_pending(board) and not period(board, "entries").get("period_expired"))
     listings = board.get("facts", {}).get("entries", []) if joint else []
     active = [r for r in listings if r.get("stale_period") is False]
     key = crop.strip().casefold()
@@ -101,7 +109,7 @@ def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTra
 def watch_result(watch: dict, shop: dict, board: dict, travel: SaleTravel = SaleTravel()) -> dict:
     """Evaluate the home bid independently when a matching board is unavailable."""
     result = dict(watch)
-    if shop.get("crop_period_expired") is not False:
+    if shop.get("crop_period_expired") is not False or observation_pending(shop):
         return {**result, "status": "needs_fresh_prices"}
     quotes = crop_quotes(shop, board, watch["crop"], travel)
     if "board_bids" not in quotes:
@@ -224,7 +232,7 @@ def saved_market(directory: Path, kind: str, imported: dict | None) -> dict:
         return {"status": "unreadable_observation", "kind": kind}
     deadline = unix_seconds(record["facts"].get("crop_refresh_end_unix")) if kind == "shop" else None
     return {**record, "status": "saved_observation", "age_seconds": round(age),
-            "crop_period_expired": current.timestamp() >= deadline if deadline else None}
+            "crop_period_expired": current.timestamp() >= deadline if deadline and captured <= current else None}
 
 
 def newer_market(local: dict | None, imported: dict | None) -> dict | None:
@@ -250,6 +258,8 @@ def period(record: dict, section: str) -> dict:
     result = {}
     if deadline:
         result.update(period_ends_unix=deadline, period_expired=datetime.now(UTC).timestamp() >= deadline)
+    if observation_pending(record):
+        result.update(observation_pending=True, period_expired=None)
     if section == "entries":
         for field in ("filter_item_id", "reported_page_size"):
             if facts.get(field) is not None:
@@ -271,6 +281,9 @@ def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
         return {"status": record.get("status", "no_observation") if "facts" not in record else "section_unavailable",
                 "observed_at": record.get("observed_at")}
     timing = period(record, section)
+    if timing.get("observation_pending"):
+        return {**timing, "status": "observation_pending", "observed_at": record["observed_at"],
+                "rows_seen": len(rows), "matches": [], "action": "Check the market observation time before using this stock."}
     filtered_to = board_item_filter(record) if section == "entries" else None
     if filtered_to:
         timing["board_filtered_to_item_id"] = filtered_to

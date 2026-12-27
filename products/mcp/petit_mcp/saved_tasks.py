@@ -25,9 +25,12 @@ class SavedBoard(BaseModel):
         return self.checklist
 
     def payload(self) -> dict:
+        return {**self.reference(), "checklist": self.checklist.player_report()}
+
+    def reference(self) -> dict:
+        """Identify the exact snapshot a plan used without repeating its counters."""
         return {"planet": self.planet.model_dump() if self.planet else None,
-                "revision": str(self.revision), "saved_at": self.saved_at.isoformat(),
-                "checklist": self.checklist.player_report()}
+                "revision": str(self.revision), "saved_at": self.saved_at.isoformat()}
 
     def encoded(self) -> str:
         return json.dumps(self.payload(), ensure_ascii=False)
@@ -60,18 +63,38 @@ def _write(db, board: SavedBoard) -> None:
     db.execute("INSERT OR REPLACE INTO saved_task_boards VALUES (?,?)", (pages.scope(board.planet), board.encoded()))
 
 
+def replacement(old: SavedBoard | None, planet: PlanetRole | None, checklist: daily_tasks.Checklist,
+                expected_revision: UUID | None) -> SavedBoard:
+    """Build a replacement only against the reviewed revision, with identical saves safe to retry."""
+    if old and old.checklist.player_report() == checklist.player_report():
+        return old
+    if (old.revision if old else None) != expected_revision:
+        raise ValueError("The saved task board changed. Read it again before replacing it.")
+    return SavedBoard(planet=planet, revision=uuid4(), saved_at=datetime.now(UTC), checklist=checklist)
+
+
+def confirmation(board: SavedBoard | None, revision: UUID, index: int, done: bool,
+                 confirmed_at: datetime | None) -> SavedBoard:
+    """Update one checked counter without advancing the capture time or other counters."""
+    if board is None or board.revision != revision:
+        raise ValueError("The saved task board changed. Read it again before choosing the counter.")
+    report = board.checklist
+    if index < 0 or index >= len(report.tasks):
+        raise ValueError("Select a zero-based task index from the saved board.")
+    items = list(report.tasks)
+    items[index] = items[index].model_copy(update={"done": done, "confirmed_at": confirmed_at or datetime.now(UTC)})
+    return board.model_copy(update={"revision": uuid4(), "checklist": report.model_copy(update={"tasks": items})})
+
+
 def save(book: Journal, planet: PlanetRole | None, checklist: daily_tasks.Checklist,
          expected_revision: UUID | None) -> dict:
     """Replace a known snapshot only when the caller has seen the current revision."""
     with book.open() as db:
         db.execute("BEGIN IMMEDIATE")
         old = _read(db, planet)
-        if old and old.checklist.player_report() == checklist.player_report():
-            return receipt(old)
-        if (old.revision if old else None) != expected_revision:
-            raise ValueError("The saved task board changed. Read it again before replacing it.")
-        board = SavedBoard(planet=planet, revision=uuid4(), saved_at=datetime.now(UTC), checklist=checklist)
-        _write(db, board)
+        board = replacement(old, planet, checklist, expected_revision)
+        if board is not old:
+            _write(db, board)
         return receipt(board)
 
 
@@ -80,16 +103,7 @@ def check(book: Journal, planet: PlanetRole | None, revision: UUID, index: int, 
     """Change one counter without renewing the source screenshot or its other rows."""
     with book.open() as db:
         db.execute("BEGIN IMMEDIATE")
-        board = _read(db, planet)
-        if board is None or board.revision != revision:
-            raise ValueError("The saved task board changed. Read it again before choosing the counter.")
-        report = board.checklist
-        if index < 0 or index >= len(report.tasks):
-            raise ValueError("Select a zero-based task index from the saved board.")
-        at = confirmed_at or datetime.now(UTC)
-        report = report.model_copy(update={"tasks": [item.model_copy(update={"done": done, "confirmed_at": at})
-                                                      if number == index else item for number, item in enumerate(report.tasks)]})
-        updated = board.model_copy(update={"revision": uuid4(), "checklist": report})
+        updated = confirmation(_read(db, planet), revision, index, done, confirmed_at)
         _write(db, updated)
         return receipt(updated)
 

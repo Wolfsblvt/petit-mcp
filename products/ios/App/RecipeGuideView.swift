@@ -47,6 +47,14 @@ struct RecipeGuideView: View {
                 NavigationLink("What can I make?") {
                     PantryView(journal: journal, scope: scope, sample: sample)
                 }
+                if !sample {
+                    NavigationLink("Plan Chef progress") {
+                        CookingPlanView(journal: journal, scope: scope, mode: .progress)
+                    }
+                    NavigationLink("Identify a quest dish") {
+                        CookingPlanView(journal: journal, scope: scope, mode: .quest)
+                    }
+                }
             }
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
@@ -97,6 +105,324 @@ struct RecipeGuideView: View {
     }
 }
 
+/// Run either cooking comparison against the open planet without a model session.
+struct CookingPlanView: View {
+    enum Mode {
+        case progress, quest
+
+        var title: String {
+            switch self {
+            case .progress: "Plan Chef progress"
+            case .quest: "Identify a quest dish"
+            }
+        }
+    }
+
+    private enum CookingDay: Equatable {
+        case savedLabel(String?)
+        case server(BeforeResetGuide.Server)
+        case reportedReset(Date)
+    }
+
+    private struct ReportedResetExpired: Error {}
+
+    private enum Query: Equatable {
+        case progress(target: Int, day: CookingDay, reserve: [String: Int])
+        case quest(clue: String, memo: String?, ingredient: String?, grade: String?, reward: Int?, reserve: [String: Int])
+
+        func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int,
+                 previousGameDayStart: Date?) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
+            switch self {
+            case .progress(let target, let day, let reserve):
+                let label: String?
+                let clock: BeforeResetGuide?
+                switch day {
+                case .savedLabel(let saved):
+                    label = saved
+                    clock = nil
+                case .server(let server):
+                    label = nil
+                    clock = BeforeResetGuide(now: .now, server: server, localZone: .current, reportedReset: nil)
+                case .reportedReset(let reset):
+                    let reported = BeforeResetGuide(now: .now, server: nil, localZone: .current, reportedReset: reset)
+                    guard reported.usedReportedReset else { throw ReportedResetExpired() }
+                    label = nil
+                    clock = reported
+                }
+                let page = try await guide.cookingProgressPage(in: plan, gameDay: label, target: target,
+                                                               reserving: reserve, offset: offset, clock: clock,
+                                                               previousGameDayStart: previousGameDayStart)
+                return (page.text, page.nextOffset, page.gameDayStart)
+            case .quest(let clue, let memo, let ingredient, let grade, let reward, let reserve):
+                let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient,
+                                                     ingredientGrade: grade, reward: reward,
+                                                     in: plan, reserving: reserve)
+                return (text, nil, nil)
+            }
+        }
+    }
+
+    private struct Check {
+        let id = UUID()
+        let query: Query
+        let offset: Int
+        let previousGameDayStart: Date?
+    }
+
+    private struct Result {
+        let check: Check
+        let sections: [String]
+        let nextOffset: Int?
+        let gameDayStart: Date?
+    }
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let mode: Mode
+    @State private var target = 8
+    @State private var gameDay = ""
+    @State private var gameServer: BeforeResetGuide.Server?
+    @State private var useReportedReset = false
+    @State private var nextReset = Date.now.addingTimeInterval(3600)
+    @State private var savedDays: [String] = []
+    @State private var clue = ""
+    @State private var memo = ""
+    @State private var ingredient = ""
+    @State private var grade = ""
+    @State private var reward = ""
+    @State private var reserves: [PantryReserve] = []
+    @State private var request: Check?
+    @State private var result: Result?
+    @State private var problem: String?
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, mode: Mode) {
+        self.journal = journal
+        self.scope = scope
+        self.mode = mode
+    }
+
+    private var query: Query? {
+        guard let counts = PantryReserve.quantities(reserves) else { return nil }
+        switch mode {
+        case .progress:
+            if useReportedReset {
+                guard reportedResetUsable else { return nil }
+                return .progress(target: target, day: .reportedReset(nextReset), reserve: counts)
+            }
+            if let gameServer {
+                return .progress(target: target, day: .server(gameServer), reserve: counts)
+            }
+            let label = Self.label(gameDay)
+            guard label.map(CookingReport.validLabel) != false else { return nil }
+            return .progress(target: target, day: .savedLabel(label), reserve: counts)
+        case .quest:
+            let labels = [clue, memo, ingredient, grade].map(Self.label)
+            guard let name = labels[0], labels.compactMap({ $0 }).allSatisfy(CookingReport.validLabel) else { return nil }
+            let prize = Self.label(reward)
+            guard let amount = Int(prize ?? "0"), amount >= 0 else { return nil }
+            return .quest(clue: name, memo: labels[1], ingredient: labels[2], grade: labels[3],
+                          reward: prize == nil ? nil : amount, reserve: counts)
+        }
+    }
+
+    var body: some View {
+        List {
+            Group {
+                switch mode {
+                case .progress: chefOptions
+                case .quest: questOptions
+                }
+                PantryReserveOptions(journal: journal, scope: scope, reserves: $reserves)
+            }
+            .disabled(request != nil)
+            if request != nil {
+                ProgressView("Checking the recipe guide and your bag…")
+                Button("Stop check") { request = nil }
+            } else {
+                Button(mode.title) {
+                    guard let query else { return }
+                    result = nil
+                    start(query)
+                }.disabled(query == nil)
+            }
+            if let problem { Text(problem) }
+            if let result, result.check.query == query {
+                Section(mode == .progress ? "Your cooking plan" : "Possible matches") {
+                    ForEach(Array(result.sections.enumerated()), id: \.offset) { _, section in
+                        Text(section).textSelection(.enabled)
+                    }
+                    if let nextOffset = result.nextOffset {
+                        Button("More recipes") {
+                            start(result.check.query, offset: nextOffset, previousGameDayStart: result.gameDayStart)
+                        }.disabled(request != nil)
+                    }
+                }
+            }
+        }
+        .navigationTitle(mode.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .task(id: request?.id) { await runCheck() }
+        .task { await loadSavedDays() }
+    }
+
+    private var chefOptions: some View {
+        Section {
+            Picker("Target Chef Level", selection: $target) {
+                ForEach(1...10, id: \.self) { level in
+                    Text(level == 8 ? "8 · Banquets" : String(level)).tag(level)
+                }
+            }
+            Toggle("Use the reset time shown in game", isOn: $useReportedReset)
+            if useReportedReset {
+                DatePicker("Next reset (local time)", selection: $nextReset)
+                if !reportedResetUsable {
+                    Text("Choose a reset in the next 24 hours.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Picker("Game server", selection: $gameServer) {
+                    Text("Unknown").tag(nil as BeforeResetGuide.Server?)
+                    ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
+                        Text(server.displayName).tag(Optional(server))
+                    }
+                }
+                if gameServer == nil {
+                    TextField("Game day label (optional)", text: $gameDay).textInputAutocapitalization(.never)
+                    if !savedDays.isEmpty {
+                        Menu("Use a saved game day") {
+                            ForEach(savedDays, id: \.self) { day in Button(day) { gameDay = day } }
+                        }
+                    }
+                }
+            }
+        } footer: {
+            Text("Choose a server or enter the next reset to use the Cookbook’s capture times. With an unknown server, you can still use a confirmed game day label.")
+        }
+    }
+
+    private var reportedResetUsable: Bool {
+        let clock = BeforeResetGuide(now: .now, server: nil, localZone: .current, reportedReset: nextReset)
+        return clock.usedReportedReset
+    }
+
+    private var questOptions: some View {
+        Section {
+            TextField("Dish name or clue", text: $clue)
+            TextField("Memo or feature title (optional)", text: $memo)
+            TextField("Ingredient clue (optional)", text: $ingredient)
+            TextField("Ingredient grade (optional)", text: $grade)
+            TextField("Order reward in Dough (optional)", text: $reward).keyboardType(.numberPad)
+            if let prize = Self.label(reward), (Int(prize) ?? -1) < 0 {
+                Text("Use a whole Dough amount of zero or more.").foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text("Compare names, the recipe card and your pantry against the actual order before spending ingredients.")
+        }
+    }
+
+    private func loadSavedDays() async {
+        guard mode == .progress, let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+        var seen = Set<String>()
+        savedDays = plan.cookingReports.sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
+            .compactMap(\.gameDay).filter { seen.insert($0).inserted }
+    }
+
+    private func start(_ query: Query, offset: Int = 0, previousGameDayStart: Date? = nil) {
+        problem = nil
+        request = Check(query: query, offset: offset, previousGameDayStart: previousGameDayStart)
+    }
+
+    private func runCheck() async {
+        guard let check = request else { return }
+        defer { if request?.id == check.id { request = nil } }
+        do {
+            let plan = try await journal.read(scope)
+            let report = try await check.query.run(in: plan, using: .shared, offset: check.offset,
+                                                   previousGameDayStart: check.previousGameDayStart)
+            guard !Task.isCancelled, request?.id == check.id else { return }
+            result = Result(check: check, sections: report.text.components(separatedBy: "\n\n"),
+                            nextOffset: report.nextOffset, gameDayStart: report.gameDayStart)
+        } catch {
+            guard !Task.isCancelled, request?.id == check.id else { return }
+            if error is ReportedResetExpired {
+                problem = "That reset time has passed. Enter the next reset shown in game, or choose your game server."
+            } else {
+                problem = "Couldn’t complete this check. Try again with the same details. " + error.localizedDescription
+            }
+        }
+    }
+
+    private static func label(_ text: String) -> String? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? nil : clean
+    }
+}
+
+/// A temporary keep quantity for one exact catalogue item.
+struct PantryReserve: Identifiable {
+    let id: String
+    let name: String
+    var amount = "1"
+
+    static func quantities(_ reserves: [Self]) -> [String: Int]? {
+        var counts: [String: Int] = [:]
+        for reserve in reserves {
+            guard let amount = Int(reserve.amount), amount > 0 else { return nil }
+            counts[reserve.id] = amount
+        }
+        return counts
+    }
+}
+
+/// Pick reserved items from the saved bag or the public catalogue without changing either.
+struct PantryReserveOptions: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @Binding var reserves: [PantryReserve]
+    @State private var countedItems: [PantryReserve] = []
+
+    var body: some View {
+        Section("Set items aside") {
+            ForEach($reserves) { $reserve in
+                LabeledContent(reserve.name) {
+                    TextField("Quantity to keep", text: $reserve.amount)
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        .accessibilityLabel("Quantity of \(reserve.name) to keep")
+                }
+            }.onDelete { reserves.remove(atOffsets: $0) }
+            if !countedItems.isEmpty {
+                Menu("Choose from counted items") {
+                    ForEach(countedItems) { item in
+                        Button(item.name + " · " + item.id) { add(id: item.id, name: item.name) }
+                            .disabled(reserves.contains { $0.id == item.id })
+                    }
+                }
+            }
+            NavigationLink("Find an item in the catalogue") {
+                BackpackItemPicker { item in add(id: item.id, name: item.name) }
+            }
+            if PantryReserve.quantities(reserves) == nil {
+                Text("Use a positive whole number for each item you’re keeping.").foregroundStyle(.secondary)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func add(id: String, name: String) {
+        guard RecipeGuide.isGatheringItemID(id), !reserves.contains(where: { $0.id == id }) else { return }
+        reserves.append(PantryReserve(id: id, name: name))
+    }
+
+    private func load() async {
+        guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+        var known = Set<String>()
+        let ingredients = plan.recordedIngredients.map { PantryReserve(id: $0.itemID, name: $0.label) }
+        let crops = plan.cropBag.compactMap { stack in stack.catalogueItemID.map { PantryReserve(id: $0, name: stack.label) } }
+        countedItems = (ingredients + crops).filter { RecipeGuide.isGatheringItemID($0.id) && known.insert($0.id).inserted }
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+}
+
 private struct RecipeDetailView: View {
     let summary: RecipeGuide.Recipe
     let journal: PlayGoalJournal
@@ -118,6 +444,19 @@ private struct RecipeDetailView: View {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
+                if let teacher = recipe.neighborTeacher {
+                    LabeledContent("Recipe teacher", value: teacher)
+                }
+                if !sample, let memo = recipe.cookwareMemo {
+                    NavigationLink {
+                        MemoGuideView(journal: journal, scope: scope, sample: false, initialQuery: memo)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text("Getting this cookware")
+                            Text(memo).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             if !recipe.isMaterialCraft {
                 Section("Ingredients") {
@@ -263,7 +602,7 @@ struct TravelingRecipeView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let card = try TravelingRecipe(file: Data(contentsOf: url))
             load(card)
-        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Planet Journal." }
+        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Dear Little Planet." }
     }
 
     private func load(_ card: TravelingRecipe) {

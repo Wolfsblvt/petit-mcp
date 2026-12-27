@@ -48,6 +48,8 @@ def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None)
     gap = tracks[0]["next_threshold"]["remaining"]
     names = " or ".join(row["track"].title() for row in tracks)
     action = f"Open {names} in your Omnidex and look for an undiscovered entry."
+    if dish and dish.get("status") in {"check_unlocks", "check_reservations"}:
+        action = dish["action"]
     if dish and dish.get("status") == "candidate" and dish.get("name"):
         action = f"Check whether {dish['name']} is undiscovered in your Omnidex."
         if dish.get("cookware"):

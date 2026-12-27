@@ -24,6 +24,8 @@ Use the full name in the wordmark, website, Share sheet, About, public help and 
 
 The [application icon](../brand/bundle/planet-journal/assets/icon-application/universal.svg) shows the whole little world. The [wordmark](../brand/bundle/planet-journal/assets/wordmark/on-light.svg) spells the name in the approved soft serif with leaves over the first i. The [side-by-side lockup](../brand/bundle/planet-journal/assets/lockup-default/on-light.svg) joins Sprout and the wordmark in the website preview's header. Use the [stacked lockup](../brand/bundle/planet-journal/assets/lockup-compact/on-light.svg) where width is limited. The bundle carries light and dark appearances for all three. Keep the product's independent artwork and avoid implying affiliation with HoYoverse.
 
+Sprout's standalone mark represents the companion inside the app. Use the approved appearance for the surface behind it. The application icon retains its full journal and sky artwork. [Light surfaces](../brand/bundle/planet-journal/assets/mark-primary/on-light.svg) · [Dark surfaces](../brand/bundle/planet-journal/assets/mark-primary/on-dark.svg) · [Design Studio comparison](../brand/source/planet-journal/mark-primary/qualification.png)
+
 ## The promise
 
 **A companion that helps you enjoy your planet today, and remember it tomorrow.**

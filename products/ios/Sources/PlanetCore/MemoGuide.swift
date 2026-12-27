@@ -13,6 +13,11 @@ public struct MemoGuide: Decodable, Sendable {
 
         var title: String { memo?["eng"] ?? feature?["eng"] ?? "" }
 
+        /// A recipe can be named by the Memo itself, its instruction or its story.
+        var recipeClues: [String] {
+            [memo?["eng"], unlock?["eng"], description?["eng"]].compactMap { $0 }
+        }
+
         // The source gives a sentence instead of a Memo ID. Only join an explicit requirement.
         var requiredMemo: String? {
             guard let condition = unlock?["eng"] else { return nil }
@@ -45,6 +50,8 @@ public struct MemoGuide: Decodable, Sendable {
         public let title: String
         public let category: String
         public let details: String
+        public let neighborNames: [String]
+        let recipeClues: [String]
 
         public func goal(sample: Bool) -> PlayGoal {
             var goal = PlayGoal(title: category == "Feature" ? "Unlock " + title : "Memo · " + title)
@@ -78,20 +85,23 @@ public struct MemoGuide: Decodable, Sendable {
         let memos = sections.filter { ["neighbor-memos", "planet-memos"].contains($0.id) }
         var exact: [Entry] = []
         var partial: [Entry] = []
-        func append(_ row: Row, _ id: String, _ category: String, _ details: [String]) {
-            let item = Entry(id: id, title: row.title, category: category, details: details.joined(separator: "\n"))
+        func append(_ row: Row, _ id: String, _ category: String, _ details: [String], recipeClues: [String]) {
+            let names = (row.neighbor ?? []).compactMap { $0.name?["eng"] }
+            let item = Entry(id: id, title: row.title, category: category, details: details.joined(separator: "\n"),
+                             neighborNames: names, recipeClues: recipeClues)
             if Self.key(row.title) == wanted { exact.append(item) } else { partial.append(item) }
         }
         if person.isEmpty {
             for (index, row) in features.enumerated() where !row.title.isEmpty {
                 guard wanted.isEmpty || Self.key(row.title).contains(wanted) else { continue }
                 var details = row.clues
+                var requiredMemos: [Row] = []
                 if let required = row.requiredMemo {
-                    let candidates = memos.flatMap(\.rows).filter { Self.key($0.title) == required }
-                    if candidates.count > 1 { details.append("Several Memos share this title. Check which one is active.") }
-                    for candidate in candidates { details += [candidate.title] + candidate.clues }
+                    requiredMemos = memos.flatMap(\.rows).filter { Self.key($0.title) == required }
+                    if requiredMemos.count > 1 { details.append("Several Memos share this title. Check which one is active.") }
+                    for candidate in requiredMemos { details += [candidate.title] + candidate.clues }
                 }
-                append(row, "feature-\(index)", "Feature", details)
+                append(row, "feature-\(index)", "Feature", details, recipeClues: requiredMemos.flatMap(\.recipeClues))
             }
         }
         if !wanted.isEmpty || !person.isEmpty {
@@ -104,7 +114,8 @@ public struct MemoGuide: Decodable, Sendable {
                     let unlocks = features.filter { $0.requiredMemo == title }.map(\.title)
                     var details = row.clues
                     if !unlocks.isEmpty { details.append("Unlocks: " + unlocks.joined(separator: ", ")) }
-                    append(row, "\(section.id)-\(index)", section.id == "planet-memos" ? "Planet Memo" : "Neighbor Memo", details)
+                    append(row, "\(section.id)-\(index)", section.id == "planet-memos" ? "Planet Memo" : "Neighbor Memo",
+                           details, recipeClues: row.recipeClues)
                 }
             }
         }

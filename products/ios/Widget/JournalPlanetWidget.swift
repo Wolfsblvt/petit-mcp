@@ -7,7 +7,7 @@ struct JournalPlanetWidget: Widget {
         StaticConfiguration(kind: "MyLittlePlanet", provider: PlanetViewProvider()) { _ in
             let content = VStack(spacing: 5) {
                 JournalPlanetIllustration(rotation: 0.45).accessibilityHidden(true)
-                Text("My little planet").font(.caption.weight(.medium))
+                Text("Your planet").font(.caption.weight(.medium))
             }
             .widgetURL(JournalWidgetRoute.landmark)
             if #available(iOS 17, *) {
@@ -16,7 +16,7 @@ struct JournalPlanetWidget: Widget {
                 content.padding(12)
             }
         }
-        .configurationDisplayName("My little planet")
+        .configurationDisplayName("Your planet")
         .description("A quiet view that takes you back to your journal.")
         .supportedFamilies([.systemSmall])
     }

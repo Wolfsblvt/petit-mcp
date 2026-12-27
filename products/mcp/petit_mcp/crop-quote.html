@@ -32,7 +32,9 @@
       let quantity = keptQuantity ?? report.quantity ?? toolArguments?.quantity ?? 1;
       const home = report.home_estimate ?? {unit_bid: report.home_unit_bid, observed_at: report.home_observed_at,
         period_ends_unix: report.home_period_ends_unix};
-      const boardEnd = report.board_display?.period_ends_unix;
+      const boardDeadline = report.board_display?.period_ends_unix;
+      const boardEnd = Number.isFinite(boardDeadline) && Number.isFinite(home.period_ends_unix)
+        ? Math.min(boardDeadline, home.period_ends_unix) : null;
       const buyer = report.best_with_visit_code;
       const active = (offer, end, now) => Number.isSafeInteger(offer?.unit_bid) && offer.unit_bid >= 0
         && Number.isFinite(end) && end * 1000 > now;
@@ -71,7 +73,9 @@
             code.dataset.seedEnd = boardEnd;
             byId("crop-code").append(code);
           } else if (report.home_estimate || !report.board_compared || !boardEnd || boardEnd * 1000 <= now) {
-            evidence.prepend(element("p", "Home estimate only. A current away comparison is unavailable.", "source"));
+            const note = report.observation_pending ? "Check the board observation time before comparing buyers."
+              : "Home estimate only. A current away comparison is unavailable.";
+            evidence.prepend(element("p", note, "source"));
           }
         } else if (offer) {
           math.textContent = "Use a smaller quantity to compare safely.";

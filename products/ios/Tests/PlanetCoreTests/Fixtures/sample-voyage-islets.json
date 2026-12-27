@@ -1,0 +1,39 @@
+{
+  "sections": [
+    {
+      "id": "hexia-h83",
+      "title": {"eng": "Hexia Zone H83"},
+      "columns": [
+        {"key": "islet", "type": "text"}, {"key": "kind", "type": "text"},
+        {"key": "unlock", "type": "text"}, {"key": "tiers", "type": "text"},
+        {"key": "specialties", "type": "items"}
+      ],
+      "rows": [
+        {"islet": {"eng": "Moon Ore Islet"}, "kind": {"eng": "Ore"},
+         "unlock": {"eng": "From the start"}, "tiers": {"eng": "Tier 1 80% · Tier 2 20%"},
+         "specialties": [{"ref": "forage.100", "name": {"eng": "Sample Quartz"}}]},
+        {"islet": {"eng": "Pebble Pond Islet"}, "kind": {"eng": "Freshwater Fish"},
+         "unlock": {"eng": "After landing on 8 different Islets"}}
+      ]
+    },
+    {
+      "id": "season-of-snowfall-h84",
+      "title": {"eng": "Season of Snowfall - Hexia Zone H84"},
+      "columns": [{"key": "islet", "type": "text"}, {"key": "kind", "type": "text"},
+                  {"key": "unlock", "type": "text"}],
+      "rows": [
+        {"islet": {"eng": "Winterglass Islet"}, "kind": {"eng": "Ore"}, "unlock": {"eng": "From the start"}}
+      ]
+    },
+    {
+      "id": "encounters",
+      "title": {"eng": "Encounter Islets"},
+      "columns": [{"key": "islet", "type": "text"}, {"key": "zone", "type": "text"},
+                  {"key": "neighbor", "type": "items"}],
+      "rows": [
+        {"islet": {"eng": "Encounter: Lantern Bay"}, "zone": {"eng": "Season of Snowfall - Hexia Zone H84"},
+         "neighbor": [{"ref": "neighbor.201", "name": {"eng": "Sample Lantern"}}]}
+      ]
+    }
+  ]
+}

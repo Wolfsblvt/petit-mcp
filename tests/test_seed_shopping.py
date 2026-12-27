@@ -1,12 +1,13 @@
 """Verify that shopping budgets, dated seed sightings and visit options stay distinct."""
 
 from contextlib import redirect_stdout
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import play, seed_shopping, server
+from petit_mcp import market, play, seed_shopping, server
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
@@ -59,6 +60,18 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
             plan = await seed_shopping.plan({"Mint": 1}, shelf, board, "eng")
             self.assertEqual(plan["suggested_route"]["unlocated"], ["Mint"])
             self.assertEqual(plan["listed_stops"], [])
+
+    async def test_future_seed_board_keeps_the_home_stop_and_hides_the_visit_code(self):
+        shelf = {"facts": {"seeds": [{"name": "Mint"}]}}
+        board = {"observed_at": (datetime.now(UTC) + timedelta(minutes=2)).isoformat(),
+                 "facts": {"board_refresh_end_unix": 4102444800, "entries": [
+                     {"name": "Mint", "visit_code": "Hill", "stale_period": False}]}}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
+            plan = await seed_shopping.plan({"Mint": 1}, shelf, board, "eng")
+        self.assertEqual(plan["seeds"][0]["board"]["status"], "observation_pending")
+        self.assertEqual(plan["suggested_route"]["check_home"], ["Mint"])
+        self.assertEqual(plan["listed_stops"], [])
+        self.assertEqual(market.stock_matches(board, "entries", "mint", 5)["matches"], [])
 
     async def test_single_changes_keep_other_seeds_and_respect_their_limits(self):
         rows = [{"crop": {"eng": name}, "seed_price": price, "limit": limit} for name, price, limit in

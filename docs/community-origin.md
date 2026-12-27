@@ -42,6 +42,12 @@ Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track,
 
 Give your assistant the open task titles and board names or use **Find tasks for this visit** on an interactive play-plan card. Pick the tasks you see in game and choose **Add to plan**. **Your task boards** groups common objectives and shows alternatives for ambiguous titles. Mark, reopen or remove one board’s task at a time. If the guide is unavailable, choose **Skip task guide this visit**. The planner uses the entries you report until you choose **Use task guide**. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
 
+### Save a task board for the next chat
+
+Choose **Save checklist for [planet]** under **Your task boards** on the Play Plan card, or ask the assistant to keep the counters you confirmed. If a board already exists, you can open it or continue with the current visit. `save_task_checklist` stores the board in the signed-in workspace. Include the capture time if known and leave unreadable screenshot checkmarks unset. To update one counter, read `get_saved_task_checklist`, then pass its revision and the counter’s zero-based index to `set_saved_task_done`. The original capture time and the other counters stay as recorded. Workspace export and reviewed clear include these boards.
+
+Ask “What should I do before reset?” with the planet’s UID and server, the game server or a reported reset time, and your time zone. The plan can use the saved Footprints and dated bag, keep ingredients for open recipes and explicitly planned gifts, and price the remaining crop stacks using the shared shop you select. A supplied checklist or harvest overrides that part for the visit. The first-move planner can also use your selected planet’s saved board. Check counters marked for recheck before counting on rewards.
+
 To try a shorter visit, change **Minutes for this visit** on the play-plan card and choose **Replan**. Your selected planet and shop carry over. The workspace keeps your usual budget for next time.
 
 Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)
@@ -75,6 +81,20 @@ To answer “What favor level did the Card show for each Neighbor?”, add `--in
 The assistant can read matched levels alongside names in the roster and visit plan. Zero is a reported level. An absent value is unknown. A newer roster replaces the previous one, so it never gives old levels a new date. Sharing levels for the same reading can fill gaps without changing existing values.
 
 Ask “What gifts can I take on that round?” With `plan_neighbor_gift_round`, the assistant can pack from the dated counts you recorded for that planet. One shared stack can be divided across visits. If there are too few items, the plan identifies the Neighbors who still need a gift and any favorites you can check in your bag.
+
+With write access, ask “Remember that I gave Vale a cherry yesterday.” Confirm the planet, local date and time zone with the assistant if needed. The report can be recalled in a later conversation. To correct it, reuse the same Neighbor, date and time zone. You can also ask to forget that gift. If the reported day overlaps the start of the round, check whether you already gave the gift before packing. Recount a matching bag stack if the gift could have come after its count.
+
+Ask for a different gift and a surplus-first option. The planner can offer both when their recorded counts support it. Use `keep_in_bag` or `goal_ids` to protect supplies for other plans. In a round, choose a swap for one stop at a time so the other gifts stay packed. Workspace export and reviewed workspace clear include date-only gifts for the connected player.
+
+Ask “Who have I chatted with since reset?” With `plan_neighbor_chats`, supply the game server or a confirmed next reset for the selected planet. Date-only chats that cross reset need a recheck. Confirmed open requests appear in the Neighbor round. The assistant can use `record_neighbor_report` with a stable report ID, then `list_neighbor_reports` to retrieve the exact report before a correction. Recording, correcting and forgetting require the workspace write grant.
+
+Use `export_neighbor_reports` for a player backup of one planet’s Neighbor evidence. Backups with Snowfall reports use version 26. Chats and requests can travel in version 25. Use `import_neighbor_reports` with the backup’s `neighbor_reports` array and the matching UID and server to add them to your connected workspace. Matching reports can be retried. A differing report with the same ID waits for a deliberate correction. Workspace export and reviewed clear also include these records.
+
+Filter `list_neighbor_reports` by `report_type: snowfall` to find saved progress. Give `planet` (the UID and server) and `saved_report_id` to `plan_snowfall_keepsake` or `plan_snowfall_invitation`. The Keepsake card shows the saved observation time when known. An invitation check with an undated saved report asks you to verify the timing in game.
+
+To see whether your saved Footprints cover a Keepsake shortfall, pass that planet and `use_saved_checklist=true` to `plan_snowfall_keepsake`. Give `clock` with your game server or a confirmed reset time to check the counters against the game day. Adding or removing a task in the Keepsake card changes the estimate for this visit. The saved board keeps its original counters and capture time.
+
+Use `export_crop_field_reports` to copy one planet's saved Crown beds in a version 27 player file. Pass its `crop_field_reports` array to `import_crop_field_reports` with that planet's UID and server. An identical report can be imported again. A differing report with the same UUID waits for an explicit correction. Ask `list_crop_field_reports` for the exact saved report before passing it as `replacing` to `record_crop_field_report`. Give the planner `planet` and `saved_report_id` to reuse a bed while keeping its original observation date. Workspace export and reviewed clear include the saved beds.
 
 The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. Add `--forget` to the roster selector to clear both roster permissions locally. To erase the hosted names and levels and keep your other planet data, use `remove_shared_neighbor_roster`.
 

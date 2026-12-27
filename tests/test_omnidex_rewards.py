@@ -92,6 +92,61 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(unavailable["dish_to_check"]["status"], "rate_limited")
             self.assertIn("Open Dishes in your Omnidex", unavailable["action"])
 
+    async def test_reward_dish_uses_only_free_ingredients_in_this_visit(self):
+        from petit_mcp import server
+        from datetime import UTC, datetime, timedelta
+
+        role = {"uid": "42", "server": "test"}
+        stamp = "2026-03-01T10:00:00Z"
+        data = {
+            "/datasets/omnidex": {"sections": [
+                {"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},
+                {"id": "archivist-ranks", "rows": [{"score": 30}]}]},
+            "/datasets/cooking": {"sections": [{"id": "dishes", "rows": [
+                {"chef": 1, "cookware": {"eng": "Pot"}, "dish": [{"ref": "recipe.1", "name": {"eng": "Broth"}}]},
+                {"chef": 1, "cookware": {"eng": "Blender"}, "dish": [{"ref": "recipe.2", "name": {"eng": "Juice"}}]}]}]},
+            "/entities": [{"id": "recipe.1", "slug": "broth"}, {"id": "recipe.2", "slug": "juice"}],
+        }
+        for key, slug, item in [("recipe.1", "broth", "crop.1"), ("recipe.2", "juice", "crop.2")]:
+            data[f"/recipe/{slug}"] = {"id": key, "kind": "recipe", "dish": {"slots": [
+                {"qty": 1, "label": "Produce", "options": [{"fits": [{"id": item, "name": slug.title() + " crop"}]}]}]}}
+
+        async def first(**inputs):
+            _, result = await server.mcp.call_tool("what_should_i_do_next", {
+                **role, "minutes": 10, "prioritize_reward": True, **inputs})
+            return result["recommendations"][0]["dish_to_check"]
+
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "source": "fixture", "data": data[path]}):
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.remember({"role": role, "source": "card", "observed_at": stamp,
+                           "facts": {"omnidex": {"categories": [{"type_id": 3, "collected": 9, "total": 25}]}}})
+            book.save_goal("garden", "Garden", 1, 5, False)
+            await server.mcp.call_tool("record_bag_counts", {**role, "counts": {"crop.1": 1, "crop.2": 1}, "observed_at": stamp})
+            self.assertEqual((await first())["name"], "Broth")
+            spare = await first(keep_in_bag={"crop.1": 1})
+            self.assertEqual((spare["name"], spare["stock_status"]), ("Juice", "covered_by_recorded_counts"))
+            self.assertEqual((await first(crafts_before_sale={"broth": 1}))["name"], "Juice")
+            self.assertEqual((await first(crafts_before_sale={"broth": 2}))["status"], "check_reservations")
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                **role, "observed_at": stamp, "report_id": "equipment", "locked_cookware": ["Blender"]}})
+            blocked = await first(keep_in_bag={"crop.1": 1})
+            self.assertEqual(blocked["stock_status"], "need_more_ingredients")
+            self.assertEqual(blocked["slots"][0]["use"], {})
+            self.assertIn("reserved", blocked["check"])
+            self.assertIn("Blender", blocked["check"])
+            _, follow_up = await server.mcp.call_tool("plan_recipe_from_journal", {
+                **role, "slug": blocked["slug"], "set_aside": blocked["set_aside"]})
+            self.assertEqual(follow_up["stock_comparison"]["slots"][0]["use"], {})
+            self.assertEqual(follow_up["stock_comparison"]["set_aside"], {"crop.1": 1})
+            later = datetime.now(UTC) + timedelta(seconds=90)
+            await server.mcp.call_tool("record_bag_counts", {**role, "counts": {"crop.1": 5}, "observed_at": later.isoformat()})
+            future = await first()
+            self.assertEqual([row["item_id"] for row in future["future_counts"]], ["crop.1"])
+            self.assertNotEqual(future["stock_status"], "covered_by_recorded_counts")
+            self.assertEqual({row["item_id"]: row["quantity"] for row in book.ingredient_counts(**role)},
+                             {"crop.1": 5, "crop.2": 1})
+
     async def test_thresholds_use_their_own_measure_and_day(self):
         role = {"uid": "1", "server": "test"}
         sections = [{"id": "collection-milestones", "rows": [

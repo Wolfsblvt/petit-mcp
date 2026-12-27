@@ -3,7 +3,7 @@ import Foundation
 import PlanetTools
 import XCTest
 
-private final class FixtureGuides: URLProtocol, @unchecked Sendable {
+final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -13,8 +13,12 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
-                        SnowfallGuide.source: "sample-snowfall"]
+                        URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
+                        SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/islets?langs=eng")!: "sample-voyage-islets",
+                        VoyageGuide.skillsSource: "sample-voyage-companions"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
               let data = try? Data(contentsOf: file) else {
@@ -39,24 +43,136 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
 }
 
 final class PublicGuideTests: XCTestCase {
+    func testCookingScreenshotSuggestionsRequireAnExplicitLabelAndAgreeingReadings() {
+        let clear = CookingReport.screenshotSuggestions(["Cooking book", "Chef Level 3", "CHEF XP: 40 / 100", "75 / 80"])
+        XCTAssertEqual(clear.level, 3)
+        XCTAssertEqual(clear.xp, 40)
+        XCTAssertEqual(clear.target, 100)
+
+        let conflicting = CookingReport.screenshotSuggestions(["Chef level 3", "Chef level 4", "Chef XP 40 / 100", "Chef XP 90 / 100"])
+        XCTAssertNil(conflicting.level)
+        XCTAssertNil(conflicting.xp)
+        XCTAssertNil(conflicting.target)
+
+        let unlabeled = CookingReport.screenshotSuggestions(["Level 3", "40 / 100"])
+        XCTAssertNil(unlabeled.level)
+        XCTAssertNil(unlabeled.xp)
+        XCTAssertNil(unlabeled.target)
+    }
+
     private func fixtureReader() -> CatalogueReader {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]
         return CatalogueReader(session: URLSession(configuration: config))
     }
 
+    func testVoyageUsesReportedDockingsAndCrewWithoutInferringAccessFromTheCatalogue() async throws {
+        let reader = fixtureReader()
+        let guide = try await VoyageGuide.load(using: reader)
+        let now = try XCTUnwrap(PlanetReading.instant("2027-01-08T01:00:00Z"))
+        let plan = try guide.plan(.init(voyageUnlocked: true, anchors: 1, plannedLandings: 2, zone: "hexia-h83",
+            destination: "Sample Quartz", dockableIslets: ["Moon Ore Islet"], companions: ["Nim", "Pip", "Maybe"],
+            observedAt: "2027-01-08T00:50:00Z"), at: now)
+        XCTAssertEqual(plan.destinations.map(\.islet.name), ["Moon Ore Islet"])
+        XCTAssertEqual(plan.destinations.first?.access, .reportedDockable)
+        XCTAssertEqual(plan.shortage, 1)
+        XCTAssertNil(plan.remaining)
+        XCTAssertEqual(plan.skill, .mining)
+        XCTAssertEqual(plan.crew.map(\.name), ["Nim"])
+        XCTAssertEqual(plan.companions.map(\.name), ["Nim", "Pip"])
+        XCTAssertEqual(plan.unmatchedCompanions, ["Maybe"])
+        XCTAssertEqual(plan.observedAt, "2027-01-08T00:50:00Z")
+        let gated = try guide.plan(.init(voyageUnlocked: true, anchors: 2, zone: "hexia-h83",
+                                         destination: "Pebble Pond Islet", distinctLandings: 7), at: now)
+        XCTAssertEqual(gated.destinations.first?.access, .moreDistinctLandings)
+        let noChart = try guide.plan(.init(voyageUnlocked: true, anchors: 2, zone: "hexia-h83",
+                                           destination: "Pebble Pond Islet", distinctLandings: 8), at: now)
+        XCTAssertEqual(noChart.destinations.first?.access, .checkChart)
+        let closed = try guide.plan(.init(anchors: 2, destination: "Sample Lantern",
+                                          dockableIslets: ["Encounter: Lantern Bay"]), at: Snowfall.end)
+        XCTAssertEqual(closed.destinations.first?.access, .seasonEnded)
+        XCTAssertEqual(closed.destinations.first?.seasonEnd, Snowfall.end)
+
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
+        XCTAssertTrue(answer.contains("Find 1 more Star Anchor"), answer)
+        XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
+        XCTAssertFalse(answer.contains("Vale · Expert"), answer)
+        await session.close()
+    }
+
+    func testVoyageChecksAnchorPurchasesAndCarryingCapacity() async throws {
+        let reader = fixtureReader()
+        let guide = try await VoyageGuide.load(using: reader)
+        let first = try guide.plan(.init(voyageUnlocked: false, anchors: 0, plannedLandings: 5))
+        XCTAssertTrue(first.actions[0].contains("two free"))
+        XCTAssertEqual(first.shortage, 5)
+        let split = try guide.plan(.init(voyageUnlocked: true, anchors: 10, plannedLandings: 11))
+        XCTAssertTrue(split.actions[0].contains("another departure"))
+        let invalid = try guide.plan(.init(voyageUnlocked: true, anchors: 11))
+        XCTAssertNil(invalid.remaining)
+        XCTAssertNil(invalid.shortage)
+        XCTAssertTrue(invalid.actions[0].contains("Recount"))
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("plan_starsea_voyage", argumentsJSON: #"""
+        {"report":{"voyage_unlocked":true,"anchors":1,"planned_landings":5,"destination":"Moon Ore Islet",
+                   "dockable_islets":["Moon Ore Islet"],"companions":["Nim"]}}
+        """#)
+        await session.close()
+        XCTAssertTrue(answer.contains("4 more needed"), answer)
+        XCTAssertTrue(answer.contains("three per day"), answer)
+        XCTAssertTrue(answer.contains("more than one day"), answer)
+        XCTAssertTrue(answer.contains("fewer landings"), answer)
+        XCTAssertTrue(answer.contains("100") && answer.contains("200"), answer)
+        XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
+        XCTAssertFalse(answer.contains("Prepare to dock"), answer)
+    }
+
+    func testRedeemCodeChecksExpireAtTheirPublishedOffsetAndKeepUncertainReports() async throws {
+        let reader = fixtureReader()
+        let guide = try await RedeemCodes.load(using: reader)
+        let earlier = try XCTUnwrap(PlanetReading.instant("2026-03-11T23:59:59Z"))
+        let deadline = try XCTUnwrap(PlanetReading.instant("2026-03-12T00:00:00Z"))
+        let candidates = guide.entries(at: earlier)
+        XCTAssertEqual(candidates.map(\.code), ["SAMPLEWINDOW", "SAMPLEFUTURE", "SAMPLEUNKNOWN"])
+        XCTAssertEqual(candidates.map(\.status), [.previouslyVerified, .unconfirmed, .unconfirmed])
+        XCTAssertEqual(candidates[0].verifiedOn, "2026-03-09")
+        XCTAssertEqual(candidates[0].expiry, deadline)
+        XCTAssertEqual(candidates[0].redeemURL?.absoluteString, "https://planet.hoyoverse.com/en-us/redeem?code=SAMPLEWINDOW")
+        XCTAssertEqual(candidates[2].deadlineLabel, "Listed deadline unclear")
+        XCTAssertFalse(guide.entries(at: deadline).contains { $0.code == "SAMPLEWINDOW" })
+        XCTAssertEqual(guide.entries(code: "SAMPLEWINDOW", at: deadline).first?.status, .expired)
+        XCTAssertNil(guide.entries(code: "SAMPLEWINDOW", at: deadline).first?.redeemURL)
+        XCTAssertEqual(guide.entries(code: "SAMPLELIMIT", at: deadline).first?.status, .fullyClaimed)
+
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("list_redeem_codes", argumentsJSON: #"{"code":" samplewindow "}"#)
+        XCTAssertTrue(answer.contains("SAMPLEWINDOW · Expired"), answer)
+        XCTAssertTrue(answer.contains("Checked 2026-03-10"), answer)
+        XCTAssertTrue(answer.contains("Listed deadline 2026-03-12T00:00:00Z"), answer)
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools).contains("list_redeem_codes"))
+        await session.close()
+    }
+
     func testCropCareKeepsUnknownConditionsSeparateFromReportedProblems() async throws {
         let guide = try await FarmingGuide.load(using: fixtureReader())
-        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil)
+        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil, crop: " Sunbean ")
         XCTAssertEqual(dry.care, ["Water this plot. A dry stage reduces quality.", "Check the plant for pests. Protect the seedlings."])
         XCTAssertTrue(dry.target.contains("Your level meets the requirement."))
-        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3"])
+        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3", "Unlocks Sunbean trellis."])
+        XCTAssertEqual(dry.yieldSteps, ["50 yield points · More chance of an extra harvest."])
+        XCTAssertEqual(dry.pestRiskSteps, ["15 pest points · \(0.1.formatted(.percent)) chance"])
         XCTAssertEqual(dry.fertilizers.count, 1)
         XCTAssertTrue(dry.fertilizers[0].contains("Only before flowering."))
         let clear = guide.plan(grade: .regular, skill: nil, watered: true, pests: false)
         XCTAssertEqual(clear.care, ["Watered and free of pests at this stage."])
         XCTAssertTrue(clear.nextLevel.isEmpty)
         XCTAssertTrue(clear.fertilizers.isEmpty)
+        XCTAssertTrue(clear.yieldSteps.isEmpty)
+        XCTAssertTrue(clear.pestRiskSteps.isEmpty)
         XCTAssertTrue(guide.plan(grade: .stunted, skill: nil, watered: false, pests: true).care.isEmpty)
     }
 
@@ -72,9 +188,12 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Seed price · 7 Dough"))
         XCTAssertTrue(answer.contains("Growth stages · 2"))
         XCTAssertTrue(answer.contains("Copper Sunbean, Silver Sunbean"))
+        XCTAssertTrue(answer.contains("50 yield points · More chance of an extra harvest."))
+        XCTAssertTrue(answer.contains("Unlocks Sunbean trellis."))
         let unknown = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"crop":"other"}"#)
         XCTAssertTrue(unknown.contains("Choose one crop: Sunbean"))
         XCTAssertFalse(unknown.contains("Seed price"))
+        XCTAssertFalse(unknown.contains("yield points"))
         await session.close()
     }
 
@@ -121,6 +240,175 @@ final class PublicGuideTests: XCTestCase {
             XCTFail("Stored a planet balance on the device plan")
         } catch PlayGoalJournal.InputError.invalidBagCount {}
         await session.close()
+    }
+
+    func testNativeCropBreedingCombinesAReportedLayoutAndPublicCareWithoutOpeningAPlan() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        XCTAssertTrue(catalogue.contains("plan_crop_breeding"))
+        let answer = try await catalogue.perform("plan_crop_breeding", argumentsJSON: #"""
+        {"crop":"Sunbean","target_grade":"radiant_crown","field":{
+          "source":"screenshot","observed_at":"2026-03-08T06:00:00+00:00","farming_skill":13,
+          "watered_this_stage":false,"pests_present":true,"seeds_on_hand":1,"tiles":[
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":1,"column":1,"state":"ripe","crop":"sunbean","grade":"strange"},
+            {"row":0,"column":1,"state":"empty"},
+            {"row":1,"column":0,"state":"growing","crop":"Sunbean"},
+            {"row":0,"column":2,"state":"ripe","crop":"Sunbean","grade":"regular"},
+            {"row":2,"column":1,"state":"ripe","crop":"Moonbean","grade":"plump"}
+          ]}}
+        """#)
+        XCTAssertTrue(answer.contains("Screenshot · 2026-03-08T06:00:00+00:00"), answer)
+        XCTAssertTrue(answer.contains("Sow if you have seeds · row 0, column 1"), answer)
+        XCTAssertTrue(answer.contains("Leave the seedling growing · row 1, column 0"), answer)
+        XCTAssertTrue(answer.contains("Ordinary ripe crops to harvest · row 0, column 2"), answer)
+        XCTAssertTrue(answer.contains("Protect ripe Strange plants at row 1, column 1"), answer)
+        XCTAssertTrue(answer.contains("Reported seeds cover 1 of the empty candidate tiles."), answer)
+        XCTAssertTrue(answer.contains("Requires Farming Skill 13."), answer)
+        XCTAssertTrue(answer.contains("Orange plants nearby favor Copper Sunbean."), answer)
+        XCTAssertFalse(answer.contains("Midnight Moonbean"), answer)
+        XCTAssertTrue(answer.contains("Water this plot."), answer)
+        XCTAssertTrue(answer.contains("Remove the pests."), answer)
+        await session.close()
+    }
+
+    func testAssistantReopensOnlyAnExactSavedCropFieldOnItsPlanet() async throws {
+        let journalID = UUID()
+        let scope = PlayGoalScope(journalID: journalID, role: .init(uid: "123", server: "fixture"))
+        let foreign = PlayGoalScope(journalID: journalID, role: .init(uid: "124", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let other = try await LocalPlanetSession.open(in: foreign, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let foreignTools = try await other.catalogue()
+        let id = UUID().uuidString
+        let snapshot = #"""
+        {"report_id":"\#(id)","name":"Orchard bed","crop":"Sunbean","target_grade":"radiant_crown","field":{
+          "source":"screenshot","observed_at":"2026-03-08T06:00:00+02:00","seeds_on_hand":1,"tiles":[
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":1,"column":1,"state":"ripe","crop":"Sunbean","grade":"strange"},
+            {"row":0,"column":1,"state":"empty"},{"row":1,"column":0,"state":"unknown"}]}}
+        """#
+        _ = try await tools.perform("record_crop_field_report", argumentsJSON: #"{"report":\#(snapshot)}"#)
+        let named = try await tools.perform("list_crop_field_reports", argumentsJSON: #"{"report_id":"\#(id)"}"#)
+        let report = try JSONDecoder().decode(CropFieldReport.Saved.self, from: Data(named.utf8))
+        XCTAssertEqual(report.field.observedAt, "2026-03-08T06:00:00+02:00")
+        let saved = try await tools.perform("plan_crop_breeding", argumentsJSON: #"{"saved_report_id":"\#(id)"}"#)
+        XCTAssertTrue(saved.contains("Saved bed · Orchard bed"), saved)
+        XCTAssertTrue(saved.contains("Check the current field"), saved)
+        XCTAssertTrue(saved.contains("Check unclear tiles"), saved)
+        let empty = try await foreignTools.perform("list_crop_field_reports", argumentsJSON: "{}")
+        XCTAssertFalse(empty.contains("Orchard bed"), empty)
+        await session.close()
+        await other.close()
+    }
+
+    func testCropReportKeepsDugUpPlantsHarvestedProduceAndUnknownSoilSeparate() throws {
+        let plan = { (extra: String, tileList: String) in
+            let data = Data("""
+                {"harvested_produce":{"strange":3},\(extra)"tiles":[\(tileList)]}
+                """.utf8)
+            return try JSONDecoder().decode(CropFieldReport.self, from: data).plan(crop: "Sunbean")
+        }
+        let tiles = """
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":0,"column":1,"state":"empty"},
+            {"row":1,"column":0,"state":"empty"},
+            {"row":1,"column":1,"state":"empty"}
+            """
+        let produceOnly = try plan("", tiles)
+        XCTAssertNil(produceOnly.replanting)
+        XCTAssertEqual(produceOnly.gradesToFind, [.strange])
+        let wholePlant = try plan(#""dug_up_plants":{"strange":1},"#, tiles)
+        let replanting = try XCTUnwrap(wholePlant.replanting)
+        XCTAssertEqual(replanting.moves.count, 1)
+        XCTAssertEqual(replanting.moves.first?.parent.grade, .strange)
+        XCTAssertNil(replanting.moves.first?.fromTile)
+        XCTAssertEqual(replanting.sowAfterReplanting.count, 2)
+        XCTAssertTrue(wholePlant.candidates.isEmpty)
+
+        let sparse = try plan("", """
+            {"row":0,"column":0,"state":"ripe","crop":"Sunbean","grade":"plump"},
+            {"row":0,"column":1,"state":"ripe","crop":"Sunbean","grade":"strange"},
+            {"row":1,"column":0,"state":"empty"}
+            """)
+        XCTAssertTrue(sparse.candidates.isEmpty)
+        XCTAssertTrue(sparse.checkTiles.contains { $0.row == 1 && $0.column == 1 })
+    }
+
+    func testNativeFieldGridChecksUnknownTilesInsideTheGridAndSowsOnlyAfterConfirmation() async throws {
+        typealias Tile = CropFieldReport.Tile
+        let plump = Tile(position: .init(row: 1, column: 1), state: .ripe, crop: "Sunbean", grade: .plump)
+        let strange = Tile(position: .init(row: 1, column: 2), state: .ripe, crop: "Sunbean", grade: .strange)
+        let check = CropFieldReport.Position(row: 2, column: 1)
+        let seedling = Tile(position: .init(row: 2, column: 2), state: .growing, crop: "Sunbean")
+        let reader = fixtureReader()
+        let unclear = try await CropBreedingAdvice.preview(crop: "Sunbean", target: .radiantCrown,
+            field: .init(tiles: [plump, strange, .init(position: check, state: .unknown), seedling], source: .playerReport),
+            includeUnreportedTiles: false, reader: reader)
+        XCTAssertEqual(unclear.layout.checkTiles, [check])
+        XCTAssertTrue(unclear.layout.candidates.isEmpty)
+        XCTAssertEqual(unclear.layout.parents.map(\.tile), [plump.position, strange.position])
+
+        let confirmed = try await CropBreedingAdvice.preview(crop: "Sunbean", target: .radiantCrown,
+            field: .init(tiles: [plump, strange, .init(position: check, state: .empty), seedling],
+                         source: .screenshot, observedAt: "2026-03-08T06:00:00Z", farmingSkill: 13, seedsOnHand: 1),
+            includeUnreportedTiles: false, reader: reader)
+        XCTAssertTrue(confirmed.layout.checkTiles.isEmpty)
+        XCTAssertEqual(confirmed.layout.candidates.map(\.tile), [check, seedling.position])
+        XCTAssertEqual(confirmed.layout.candidates.map(\.action), [.sow, .keepGrowing])
+        XCTAssertEqual(confirmed.layout.seedBudget, 1)
+        XCTAssertTrue(confirmed.text.contains("Requires Farming Skill 13."), confirmed.text)
+    }
+
+    func testNativeBeforeResetRanksTheSavedBidBeforeTheSeparateGameDeadline() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        var board = CropBoard(observedAt: now, rowsSeen: 1,
+                              offers: [.init(itemID: "8", code: "SampleBuyer", unitPrice: 9, name: "Sunbean")])
+        board.endsAt = now.addingTimeInterval(300)
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
+                                   bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 5)], board: board)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        homeShop: shop, gradeReader: fixtureReader(), samplePrices: true)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("plan_before_reset"))
+        let answer = try await tools.perform("plan_before_reset", argumentsJSON: #"""
+        {"clock":{"game_server":"europe","local_timezone":"America/New_York"},"minutes":12,
+         "snow":{"snow_on_ground":true,"built_this_game_day":1,"snowmen_placed":7},
+         "checklist":{"source":"screenshot","observed_at":"2026-12-26T20:00:00Z","tasks":[
+           {"board":"footprints","title":"Garden day","set":1,"done":false},
+           {"board":"footprints","title":"Garden day","set":2,"done":false,"confirmed_at":"2026-12-26T04:55:00Z"}]},
+         "harvest":[{"crop":"8","quantity":3}]}
+        """#)
+        let sale = try XCTUnwrap(answer.range(of: "Recheck the displayed bid. Check buyer SampleBuyer"))
+        let snow = try XCTUnwrap(answer.range(of: "Try building up to 1 small snowman"))
+        XCTAssertLessThan(sale.lowerBound, snow.lowerBound)
+        XCTAssertTrue(answer.contains("Before 2026-12-26 23:55:00 -05:00"), answer)
+        XCTAssertTrue(answer.contains("Next game reset · 2026-12-27 00:00:00 -05:00"), answer)
+        XCTAssertTrue(answer.contains("Open Footprints list 2 Archiboos."), answer)
+        XCTAssertTrue(answer.contains("Recheck older or unclear Footprints"), answer)
+        XCTAssertTrue(answer.contains("Total: 27 Dough"), answer)
+        XCTAssertTrue(answer.contains("Current rotation · Sunbean"), answer)
+        XCTAssertTrue(answer.contains("Next rotation · Moonbean"), answer)
+        await session.close()
+    }
+
+    func testNativeResetUsesTheFixedRegionClockAndKeepsThePlacementLimitSeparate() throws {
+        let summer = try XCTUnwrap(PlanetReading.instant("2026-07-01T10:58:00Z"))
+        let local = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let guide = BeforeResetGuide(now: summer, server: .america, localZone: local, reportedReset: nil)
+        let reset = try XCTUnwrap(guide.reset)
+        XCTAssertEqual(guide.local(reset), "2026-07-01 04:00:00 -07:00")
+        let later = summer.addingTimeInterval(1400)
+        let reported = BeforeResetGuide(now: summer, server: .america, localZone: local, reportedReset: later)
+        XCTAssertEqual(reported.reset, later)
+        XCTAssertTrue(reported.usedReportedReset)
+        let spent = try JSONDecoder().decode(BeforeResetGuide.SnowReport.self, from: Data(
+            #"{"snow_on_ground":true,"built_this_game_day":3,"snowmen_placed":2}"#.utf8))
+        let reward = guide.snow(spent, observedAt: nil)
+        XCTAssertNil(reward.action)
+        XCTAssertTrue(reward.detail.contains("Free placement space · 6"))
+        XCTAssertTrue(reward.detail.contains("does not restore a used build"))
     }
 
     func testConfirmedScreenshotDoughRetainsCaptureTimeAndNewerCount() async throws {
@@ -341,6 +629,56 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testCreatureOutingRanksVignettesByExactWantedCreatureIDs() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        for name in ["Blue fin", "Gold beetle"] {
+            try await journal.recordCollection(name, category: .creatures, state: .wanted, replacing: nil, in: scope)
+        }
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let plain = try await tools.perform("plan_creature_outing", argumentsJSON: "{}")
+        XCTAssertFalse(plain.contains("Vignette leads"), plain)
+        let result = try await tools.reply("plan_creature_outing", argumentsJSON: #"{"include_vignettes":true}"#)
+        XCTAssertEqual(result.outing?.includeVignettes, true)
+        XCTAssertTrue(result.text.contains("Sample Pool · May attract"), result.text)
+        let pool = try XCTUnwrap(result.text.range(of: "Sample Pool"))
+        let garden = try XCTUnwrap(result.text.range(of: "Sample Garden"))
+        XCTAssertLessThan(pool.lowerBound, garden.lowerBound)
+        XCTAssertFalse(result.text.contains("Same-named decoy"), result.text)
+        let narrowed = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"query":"Gold beetle","include_vignettes":true}"#)
+        XCTAssertTrue(narrowed.contains("Sample Pool · May attract Gold beetle"), narrowed)
+        XCTAssertFalse(narrowed.contains("Sample Garden"), narrowed)
+        await session.close()
+    }
+
+    func testNativeDonationToolsMatchPreviewSaveAndPlanInOnePlanet() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let arguments = #"{"entries":[{"creature":"Blue fin","mark":"not_donated","source":"screenshot","observed_at":"2026-01-02T03:04:05Z"}]}"#
+        let preview = try await tools.perform("plan_museum_donations", argumentsJSON: arguments)
+        XCTAssertTrue(preview.contains("critter.1"), preview)
+        let before = try await journal.read(scope)
+        XCTAssertTrue(before.museumDonations.isEmpty)
+        let receipt = try await tools.perform("record_museum_donations", argumentsJSON: arguments)
+        XCTAssertTrue(receipt.contains("Saved 1 of 1"), receipt)
+        let plan = try await tools.perform("plan_saved_museum_donations", argumentsJSON: #"{"include_vignettes":true}"#)
+        XCTAssertTrue(plan.contains("Sample Bend"), plan)
+        XCTAssertTrue(plan.contains("Bag count") || plan.contains("bag count"), plan)
+        XCTAssertTrue(plan.contains("Sample Garden"), plan)
+        XCTAssertFalse(plan.contains("Same-named decoy"), plan)
+        let candidates = try await tools.perform("discover_vignettes", argumentsJSON: "{}")
+        XCTAssertTrue(candidates.contains("Flexible items to confirm"), candidates)
+        let narrowed = try await tools.perform("discover_vignettes", argumentsJSON: #"{"creature":"critter.1","observed_setups":[{"name":"Sample Garden","section":"eco","status":"completed"}]}"#)
+        XCTAssertTrue(narrowed.contains("Sample Pool"), narrowed)
+        XCTAssertFalse(narrowed.contains("Sample Garden"), narrowed)
+        XCTAssertFalse(narrowed.contains("Same-named decoy"), narrowed)
+        await session.close()
+    }
+
     func testCreatureToolRanksSharedStopsWithoutSendingPlayerNames() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
         let journal = PlayGoalJournal()
@@ -438,7 +776,7 @@ final class PublicGuideTests: XCTestCase {
             #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3}"#)
         XCTAssertTrue(answer.contains("Frost sail"))
         XCTAssertTrue(answer.contains("Stage 2 · Travel Pass"))
-        XCTAssertTrue(answer.contains("7 more Archiboos to earn."))
+        XCTAssertTrue(answer.contains("7 more Archiboos to earn.") || answer.contains("gap of 7 Archiboos"), answer)
         XCTAssertTrue(answer.contains(SnowfallGuide.source.absoluteString))
         let projected = try await catalogue.perform("plan_snowfall_keepsake", argumentsJSON:
             #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"open":[{"board":"footprints","title":"Garden day"},{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"},{"board":"mingle","title":"Water the pear trees"}]}"#)
@@ -446,6 +784,26 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(projected.contains("Open Footprints list 2 Archiboos."))
         XCTAssertTrue(projected.contains(DailyGuide.source.absoluteString))
         await session.close()
+    }
+
+    func testSnowfallToolReopensASavedKeepsakeReportInANewSession() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let id = UUID().uuidString
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let saved = try await catalogue.perform("record_snowfall_report", argumentsJSON:
+            #"{"report":{"report_id":"\#(id)","neighbor":"Heyu","source":"screenshot","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"has_travel_pass":false}}"#)
+        XCTAssertTrue(saved.contains(id))
+        await session.close()
+
+        let returning = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await returning.catalogue()
+        let answer = try await tools.perform("plan_snowfall_keepsake", argumentsJSON: #"{"reward":"sail","saved_report_id":"\#(id)"}"#)
+        XCTAssertTrue(answer.contains("Screenshot"))
+        XCTAssertTrue(answer.contains("Frost sail"))
+        XCTAssertTrue(answer.contains("7 more Archiboos to earn.") || answer.contains("gap of 7 Archiboos"), answer)
+        await returning.close()
     }
 
     func testNearestRewardUsesReportedSubgroupsAndIndependentScore() async throws {
@@ -642,7 +1000,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(result.contains("Archiboos"))
         let after = try await tools.perform("plan_snowfall_keepsake", argumentsJSON: budget)
         XCTAssertTrue(after.contains("No unchecked Archiboo rewards"))
-        XCTAssertTrue(after.contains("7 more Archiboos to earn."))
+        XCTAssertTrue(after.contains("7 more Archiboos to earn.") || after.contains("gap of 7 Archiboos"), after)
         let retry = try await tools.perform("set_saved_task_done", argumentsJSON: check)
         XCTAssertEqual(retry, result)
         let marked = try await journal.read(.personal)

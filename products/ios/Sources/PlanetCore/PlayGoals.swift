@@ -1,5 +1,43 @@
 import Foundation
 
+/// A dated observation of one exact recipe, independent of collection intentions.
+public struct RecipeBookEntry: Codable, Equatable, Sendable {
+    public enum Mark: String, Codable, Sendable { case learned, locked }
+    public let uid: String
+    public let server: String
+    public let recipeID: String
+    public let name: String
+    public let mark: Mark
+    public let observedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case uid, server, name, mark
+        case recipeID = "recipe_id", observedAt = "observed_at"
+    }
+
+    public init(uid: String, server: String, recipeID: String, name: String, mark: Mark, observedAt: String) {
+        self.uid = uid
+        self.server = server
+        self.recipeID = recipeID
+        self.name = name
+        self.mark = mark
+        self.observedAt = observedAt
+    }
+
+    public var instant: Date? { PlanetReading.instant(observedAt) }
+
+    public func valid(for role: PlanetReading.Role) -> Bool {
+        uid == role.uid && server == role.server &&
+        recipeID.range(of: #"^recipe\.[0-9]+$"#, options: .regularExpression) != nil &&
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && instant != nil
+    }
+
+    /// The write-time allowance matches the portable journal's clock-skew policy.
+    public var isFutureObservation: Bool {
+        instant.map { $0 > Date.now.addingTimeInterval(120) } ?? false
+    }
+}
+
 private extension RecipeIngredient {
     func matches(_ word: String) -> Bool { id == word || (name != id && name.localizedStandardContains(word)) }
 }
@@ -38,6 +76,13 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
+    /// What the player saw in game, independent of the local completion checkmark.
+    public fileprivate(set) var neighborRequest: NeighborRequest?
+
+    init(request: NeighborRequest, id: UUID) {
+        self.init(id: id, title: request.goalTitle, completed: request.status == .completed)
+        neighborRequest = request
+    }
     /// Requirements copied deliberately from a journal screenshot, with optional player-confirmed identities.
     public var setup: SavedSetup?
     /// Keep the observation separate from the player's editable "where I left it" text.
@@ -156,8 +201,9 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
 
-    /// Keep a saved recipe or gift recognizable even after the player renames the goal.
+    /// Keep a saved request, setup, recipe or gift recognizable after the player renames the goal.
     public var savedPlanDetail: String? {
+        if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
         if let setup { return "Setup · \(setup.items.count) requirements" }
         if let gift = giftVisit {
             let item = gift.giftName == gift.giftID ? gift.giftID : "\(gift.giftName) [\(gift.giftID)]"
@@ -233,6 +279,57 @@ public enum PlayGoalChange: String, Sendable {
     case clearIdentification = "clear_identification"
 }
 
+/// A player's own recurring or one-day promise. Completion applies to one occurrence.
+public struct PersonalVisitStep: Codable, Equatable, Identifiable, Sendable {
+    public enum Repeat: String, Codable, CaseIterable, Identifiable, Sendable {
+        case today, daily, weekly
+
+        public var id: Self { self }
+        public var label: String {
+            switch self {
+            case .today: "Just today"
+            case .daily: "Every day"
+            case .weekly: "Every week"
+            }
+        }
+    }
+
+    public let id: UUID
+    public var title: String
+    public var minutes: Int
+    public var repeats: Repeat
+    public let addedAt: Date
+    public fileprivate(set) var completedAt: Date?
+
+    public init(title: String = "", minutes: Int = 5, repeats: Repeat = .today, at date: Date = .now) {
+        id = UUID()
+        self.title = title
+        self.minutes = minutes
+        self.repeats = repeats
+        addedAt = date
+    }
+
+    var valid: Bool {
+        !title.isEmpty && title == title.trimmingCharacters(in: .whitespacesAndNewlines) &&
+            (0...1440).contains(minutes) && completedAt.map { $0 >= addedAt } != false
+    }
+
+    public func occurs(on date: Date, calendar: Calendar = .current) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        let added = calendar.startOfDay(for: addedAt)
+        guard let days = calendar.dateComponents([.day], from: added, to: day).day, days >= 0 else { return false }
+        switch repeats {
+        case .today: return days == 0
+        case .daily: return true
+        case .weekly: return days.isMultiple(of: 7)
+        }
+    }
+
+    public func isCompleted(on date: Date, calendar: Calendar = .current) -> Bool {
+        completedAt.map { calendar.isDate($0, inSameDayAs: date) } ?? false
+    }
+}
+
 public struct PlayAgenda: Sendable {
     public let selected: [PlayGoal]
     public let skipped: [PlayGoal]
@@ -241,6 +338,11 @@ public struct PlayAgenda: Sendable {
     /// Also pack for these open goals without assigning them any of this visit's time.
     public fileprivate(set) var keptForLater: [PlayGoal] = []
     public let remainingMinutes: Int?
+    public fileprivate(set) var personalMinutes = 0
+    public fileprivate(set) var personalSteps: [PersonalVisitStep] = []
+    public var personalOverage: Int {
+        budget.map { max(0, personalMinutes - $0) } ?? 0
+    }
     public typealias ExtensionOption = (goal: PlayGoal, minutes: Int, extra: Int)
     /// Shortest longer budget that changes the first scheduled goal, keeping this visit’s edits.
     public let longerVisit: ExtensionOption?
@@ -252,9 +354,7 @@ public struct PlayAgenda: Sendable {
     fileprivate var orderComparison: String?
 
     /// The full visit time before subtracting scheduled goals. Nil means the player set no budget.
-    fileprivate var budget: Int? {
-        remainingMinutes.map { $0 + selected.compactMap(\.minutes).reduce(0, +) }
-    }
+    fileprivate var budget: Int?
 
     /// Explain what the first choice changed or why it couldn't lead this visit.
     public func firstChoiceNotice(_ id: UUID?) -> String? {
@@ -313,17 +413,78 @@ public struct PlayAgenda: Sendable {
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
+    fileprivate var savedPersonalSteps: [PersonalVisitStep]?
+    public var personalSteps: [PersonalVisitStep] { savedPersonalSteps ?? [] }
+
+    public func personalSteps(on date: Date, calendar: Calendar = .current) -> [PersonalVisitStep] {
+        personalSteps.filter { $0.occurs(on: date, calendar: calendar) }
+    }
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
     fileprivate var namedEntries: [CollectionNote]?
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
+    fileprivate var recipe_book_entries: [RecipeBookEntry]?
+    public var recipeBookEntries: [RecipeBookEntry] { recipe_book_entries ?? [] }
+    fileprivate var museum_donations: [MuseumDonation]?
+    public var museumDonations: [MuseumDonation] { museum_donations ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
+    fileprivate var reportedNeighborChats: [NeighborChatReport]?
+    public var neighborChats: [NeighborChatReport] { reportedNeighborChats ?? [] }
+    fileprivate var reportedGifts: [ReportedGift]?
+    public var giftReports: [ReportedGift] { reportedGifts ?? [] }
+    fileprivate var savedCookingReports: [CookingReport]?
+    public var cookingReports: [CookingReport] { savedCookingReports ?? [] }
+    fileprivate var savedSnowfallReports: [SnowfallReport]?
+    public var snowfallReports: [SnowfallReport] { savedSnowfallReports ?? [] }
+    fileprivate var savedCropFields: [CropFieldReport.Saved]?
+    public var cropFields: [CropFieldReport.Saved] { savedCropFields ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
+
+    /// Keep a later import in the journal, but leave it out of this visit's allocations.
+    /// An older count for the same linked crop cannot stand in for the newer observation.
+    func planningBag(at date: Date) -> (plan: Self, warning: String?) {
+        let later = (recordedIngredients + cropBag).filter { $0.observedAt > date }
+        guard !later.isEmpty else { return (self, nil) }
+        let ids = Set(later.map { $0.catalogueItemID ?? $0.itemID })
+        var plan = self
+        plan.reportedIngredients = ingredientBag.filter { !ids.contains($0.itemID) }
+        plan.reportedCrops = cropBag.filter { !ids.contains($0.catalogueItemID ?? $0.itemID) }
+        let warning = "Check counts dated after this plan: " + ids.sorted().joined(separator: ", ") + "."
+        return (plan, warning)
+    }
+
+    /// Dated catalogue counts that still need a market identity for a sale.
+    public var harvestCountsWithoutMarketGrade: [BagCrop] {
+        let linked = Set(cropBag.compactMap(\.catalogueItemID))
+        return ingredientBag.filter { stack in
+            (stack.itemID.hasPrefix("crop.") || stack.itemID.hasPrefix("forage.")) && !linked.contains(stack.itemID)
+        }
+    }
+
+    /// Use the public harvest grades for this estimate while keeping the journal's observations intact.
+    public func forSale(using grades: [CropGrade]) -> Self {
+        let counts = Dictionary(uniqueKeysWithValues: harvestCountsWithoutMarketGrade.map { ($0.itemID, $0) })
+        guard !counts.isEmpty, !grades.isEmpty else { return self }
+        var sale = self
+        var crops = cropBag
+        for grade in grades {
+            guard let count = counts[grade.id] else { continue }
+            if let index = crops.firstIndex(where: { $0.itemID == grade.itemID }) {
+                if crops[index].catalogueItemID == nil { crops[index].catalogueItemID = grade.id }
+            } else {
+                crops.append(BagCrop(itemID: grade.itemID, name: grade.name, quantity: count.quantity,
+                                     observedAt: count.observedAt, origin: count.origin, catalogueItemID: grade.id))
+            }
+        }
+        sale.reportedCrops = crops
+        return sale
+    }
+
     fileprivate static let doughID = "currency.200002"
     /// The same dated count used for this currency in the player's bag. Missing means unknown.
     public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }
@@ -340,6 +501,23 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
+    mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
+                                     ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
+                                     gifts: [ReportedGift], cooking: [CookingReport], chats: [NeighborChatReport],
+                                     snowfall: [SnowfallReport], cropFields: [CropFieldReport.Saved], goals: [PlayGoal]) {
+        recipe_book_entries = book
+        namedEntries = collection
+        reportedIngredients = ingredients
+        reportedVisits = visits
+        reportedGifts = gifts.isEmpty ? nil : gifts
+        savedCookingReports = cooking.isEmpty ? nil : cooking
+        reportedNeighborChats = chats.isEmpty ? nil : chats
+        savedSnowfallReports = snowfall.isEmpty ? nil : snowfall
+        savedCropFields = cropFields.isEmpty ? nil : cropFields
+        self.goals = goals
+        museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
+    }
+
     /// Find a thought or a listed ingredient without reordering the visit.
     public func findGoals(_ query: String = "") -> [PlayGoal] {
         matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init)).sorted { first, second in
@@ -351,7 +529,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
-                                     goal.giftVisit?.neighborName, goal.identifiedCreature]
+                                     goal.giftVisit?.neighborName, goal.identifiedCreature, goal.neighborRequest?.neighbor,
+                                     goal.neighborRequest?.title, goal.neighborRequest?.objective]
             let items = goal.packingItems
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }
@@ -396,15 +575,19 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
     public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
-                       reserveGoalIDs: Set<UUID> = []) -> PlayAgenda {
+                       reserveGoalIDs: Set<UUID> = [], on date: Date = .now, calendar: Calendar = .current) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
-        var visit = schedule(budget: budget, skipping: ids, firstGoalID: firstGoalID)
+        let steps = personalSteps(on: date, calendar: calendar).filter { !$0.isCompleted(on: date, calendar: calendar) }
+        let personalMinutes = steps.map(\.minutes).reduce(0, +)
+        var visit = schedule(budget: budget, personalMinutes: personalMinutes, skipping: ids, firstGoalID: firstGoalID)
+        visit.personalSteps = steps
         if !reserveGoalIDs.isEmpty {
             let scheduled = Set(visit.selected.map(\.id))
             visit.keptForLater = openPackingGoals.filter { reserveGoalIDs.contains($0.id) && !scheduled.contains($0.id) }
         }
         if let firstGoalID, visit.selected.first?.id == firstGoalID {
-            let usual = schedule(budget: budget, skipping: ids, firstGoalID: nil, includeExtensions: false)
+            let usual = schedule(budget: budget, personalMinutes: personalMinutes, skipping: ids, firstGoalID: nil,
+                                 includeExtensions: false)
             visit.orderComparison = visit.compared(with: usual)
         }
         return visit
@@ -412,13 +595,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Compare a new first choice with the visit on screen, including its temporary estimates and skips.
     public func firstChoicePreview(_ id: UUID, in current: PlayAgenda) -> String? {
-        let trial = schedule(budget: current.budget, skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
+        let trial = schedule(budget: current.budget, personalMinutes: current.personalMinutes,
+                             skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
                              includeExtensions: false)
         guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id) }
         return trial.compared(with: current, preview: true)
     }
 
-    private func schedule(budget: Int?, skipping ids: Set<UUID>, firstGoalID: UUID?,
+    private func schedule(budget: Int?, personalMinutes: Int, skipping ids: Set<UUID>, firstGoalID: UUID?,
                           includeExtensions: Bool = true) -> PlayAgenda {
         let open = goals.filter { $0.isOpen }
         let skipped = open.filter { ids.contains($0.id) }
@@ -430,9 +614,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         }
         guard let budget else {
             return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [],
-                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil, addingGoal: nil, otherVisits: [])
+                                outsideBudget: [], remainingMinutes: nil, personalMinutes: personalMinutes,
+                                longerVisit: nil, addingGoal: nil, otherVisits: [])
         }
-        var remaining = budget
+        var remaining = max(0, budget - personalMinutes)
         var longer: PlayAgenda.ExtensionOption?
         var selected: [PlayGoal] = [], unknown: [PlayGoal] = [], outside: [PlayGoal] = []
         for goal in ranked {
@@ -440,8 +625,9 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             if duration > remaining {
                 outside.append(goal)
                 // Later picks cannot displace the first one. Keep rank order for equal durations.
-                if selected.isEmpty && duration < (longer?.minutes ?? .max) {
-                    longer = (goal, duration, duration - budget)
+                let needed = duration + personalMinutes
+                if selected.isEmpty && needed <= 1440 && needed < (longer?.minutes ?? .max) {
+                    longer = (goal, needed, needed - budget)
                 }
                 continue
             }
@@ -452,13 +638,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         // Comparing orders at a fixed budget never needs a longer visit for each deferred goal.
         let choices = (includeExtensions ? outside : []).compactMap { goal -> PlayAgenda.ExtensionOption? in
             guard let total = minutesToInclude(goal.id, keeping: scheduled, ranked: ranked) else { return nil }
-            return (goal, total, total - budget)
+            let needed = total + personalMinutes
+            return needed <= 1440 ? (goal, needed, needed - budget) : nil
         }
         let addition = selected.isEmpty ? nil : choices.min { $0.minutes < $1.minutes }
         let featured = (addition ?? longer)?.goal.id
         return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside,
-                          remainingMinutes: remaining, longerVisit: longer, addingGoal: addition,
-                          otherVisits: choices.filter { $0.goal.id != featured })
+                            remainingMinutes: remaining, personalMinutes: personalMinutes, longerVisit: longer, addingGoal: addition,
+                            otherVisits: choices.filter { $0.goal.id != featured }, budget: budget)
     }
 
     private func minutesToInclude(_ target: UUID, keeping scheduled: Set<UUID>, ranked: [PlayGoal]) -> Int? {
@@ -522,7 +709,7 @@ public actor PlayGoalJournal {
         let directory = URL.applicationSupportDirectory.appendingPathComponent("PlanetJournal", isDirectory: true)
         return PlayGoalJournal(file: directory.appendingPathComponent("play-goals.json"))
     }()
-    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
+    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote, invalidPersonalStep, invalidRecipeBook, conflictingRecipeBook, futureRecipeBook }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -541,6 +728,74 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Save a confirmed batch atomically, retaining observations newer than the incoming cards.
+    @discardableResult
+    public func recordRecipeBook(_ entries: [RecipeBookEntry], in scope: PlayGoalScope,
+                                 confirmConflict: Bool = false) throws -> Int {
+        guard let role = scope.role, !entries.isEmpty,
+              Set(entries.map(\.recipeID)).count == entries.count,
+              entries.allSatisfy({ $0.valid(for: role) }) else { throw InputError.invalidRecipeBook }
+        guard !entries.contains(where: \.isFutureObservation) else { throw InputError.futureRecipeBook }
+        var saved = 0
+        _ = try update(scope) { plan in
+            var rows = plan.recipeBookEntries
+            for entry in entries {
+                if let index = rows.firstIndex(where: { $0.recipeID == entry.recipeID }) {
+                    let old = rows[index]
+                    guard let observed = entry.instant, let previous = old.instant else { throw InputError.invalidRecipeBook }
+                    if observed < previous || (observed == previous && entry.mark == old.mark) { continue }
+                    if observed == previous && !confirmConflict { throw InputError.conflictingRecipeBook }
+                    rows[index] = entry
+                } else { rows.append(entry) }
+                saved += 1
+            }
+            plan.recipe_book_entries = rows.sorted { $0.recipeID < $1.recipeID }
+        }
+        return saved
+    }
+
+    /// Forget the exact observation the player reviewed, leaving unrelated collection notes intact.
+    public func removeRecipeBook(_ entry: RecipeBookEntry, in scope: PlayGoalScope) throws {
+        _ = try update(scope) { plan in
+            guard plan.recipeBookEntries.contains(entry) else { throw InputError.changedPlan }
+            plan.recipe_book_entries = plan.recipeBookEntries.filter { $0 != entry }
+        }
+    }
+
+    /// Keep a newer mark and refuse simultaneous contradictory evidence until explicitly resolved.
+    @discardableResult
+    public func recordMuseumDonations(_ entries: [MuseumDonation], in scope: PlayGoalScope,
+                                      confirmConflict: Bool = false) throws -> Int {
+        guard let role = scope.role, !entries.isEmpty,
+              Set(entries.map(\.id)).count == entries.count,
+              entries.allSatisfy({ $0.valid(for: role) && ($0.instant ?? .distantFuture) <= Date.now.addingTimeInterval(120) }) else {
+            throw InputError.invalidCollectionNote
+        }
+        var saved = 0
+        _ = try update(scope) { plan in
+            var marks = plan.museumDonations
+            for entry in entries {
+                if let index = marks.firstIndex(where: { $0.id == entry.id }) {
+                    let old = marks[index]
+                    guard let observed = entry.instant, let previous = old.instant else { throw InputError.invalidCollectionNote }
+                    if observed < previous || (observed == previous && entry.mark == old.mark) { continue }
+                    if observed == previous && !confirmConflict { throw InputError.changedPlan }
+                    marks[index] = entry
+                } else { marks.append(entry) }
+                saved += 1
+            }
+            plan.museum_donations = marks.sorted { $0.id < $1.id }
+        }
+        return saved
+    }
+
+    public func forgetMuseumDonation(_ entry: MuseumDonation, in scope: PlayGoalScope) throws {
+        _ = try update(scope) { plan in
+            guard plan.museumDonations.contains(entry) else { throw InputError.changedPlan }
+            plan.museum_donations = plan.museumDonations.filter { $0 != entry }
+        }
     }
 
     /// Only search plans still reachable from the device's journal home.
@@ -750,6 +1005,164 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// Save a confirmed chat in this planet's journal and require the old snapshot to correct it.
+    public func recordNeighborChat(_ report: NeighborChatReport, replacing previous: NeighborChatReport? = nil,
+                                   in scope: PlayGoalScope, now: Date = .now) throws -> PlayGoals {
+        guard scope.role != nil, report.valid, report.timing.earliest.map({ $0 <= now }) == true,
+              previous.map({ $0.id == report.id }) != false else { throw NeighborChatError.invalidReport }
+        let plan = try read(scope)
+        var reports = plan.neighborChats
+        let index = reports.firstIndex { $0.id == report.id }
+        let current = index.map { reports[$0] }
+        if current == report { return plan }
+        guard current == previous else { throw NeighborChatError.changedReport }
+        if let index { reports[index] = report }
+        else { reports.append(report) }
+        return try update(scope) { $0.reportedNeighborChats = reports }
+    }
+
+    /// Forget a reviewed chat without removing any other reports or goals.
+    public func forgetNeighborChat(_ report: NeighborChatReport, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil else { throw NeighborChatError.invalidReport }
+        let plan = try read(scope)
+        var reports = plan.neighborChats
+        guard let index = reports.firstIndex(where: { $0.id == report.id }) else { return plan }
+        guard reports[index] == report else { throw NeighborChatError.changedReport }
+        reports.remove(at: index)
+        return try update(scope) { $0.reportedNeighborChats = reports.isEmpty ? nil : reports }
+    }
+
+    /// Saving the same Neighbor and precision-specific time corrects the actual gift report.
+    public func recordGift(_ report: ReportedGift, in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, report.valid,
+              let earliest = report.timing.earliest, earliest <= now else { throw InputError.invalidVisit }
+        let current = try read(scope)
+        if current.giftReports.contains(report) { return }
+        _ = try update(scope) { plan in
+            var gifts = plan.giftReports
+            if let index = gifts.firstIndex(where: { $0.key == report.key }) { gifts[index] = report }
+            else { gifts.append(report) }
+            plan.reportedGifts = gifts
+        }
+    }
+
+    public func forgetGift(name: String, timing: ReportedGift.Timing, in scope: PlayGoalScope) throws -> Bool {
+        let key = ReportedGift.Key(name: ReportedVisit.nameKey(name.trimmingCharacters(in: .whitespacesAndNewlines)), timing: timing)
+        guard scope.role != nil, !key.name.isEmpty, timing.earliest != nil else { throw InputError.invalidVisit }
+        let current = try read(scope)
+        let remaining = current.giftReports.filter { $0.key != key }
+        guard remaining.count != current.giftReports.count else { return false }
+        _ = try update(scope) { $0.reportedGifts = remaining.isEmpty ? nil : remaining }
+        return true
+    }
+
+    /// Keep confirmed reports per planet and replace a differing report only on an explicit correction.
+    @discardableResult
+    public func recordCooking(_ report: CookingReport, correct: Bool = false,
+                              in scope: PlayGoalScope, now: Date = .now) throws -> Bool {
+        guard scope.role != nil, report.valid, let date = report.instant,
+              date <= now.addingTimeInterval(120) else { throw CookingReportError.invalidReport }
+        var reports = try read(scope).cookingReports
+        if let index = reports.firstIndex(where: { $0.reportID == report.reportID }) {
+            if reports[index] == report { return true }
+            guard correct else { return false }
+            reports[index] = report
+        } else {
+            reports.append(report)
+        }
+        _ = try update(scope) { $0.savedCookingReports = reports }
+        return true
+    }
+
+    /// Forget a single dated report without changing recipe book marks or other planets.
+    public func forgetCooking(_ id: String, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil, CookingReport.validID(id) else { throw CookingReportError.invalidReport }
+        let current = try read(scope).cookingReports
+        let remaining = current.filter { $0.reportID != id }
+        guard remaining.count != current.count else { return false }
+        _ = try update(scope) { $0.savedCookingReports = remaining.isEmpty ? nil : remaining }
+        return true
+    }
+
+    /// Keep a confirmed report in its planet. A retry of the same observation is idempotent.
+    public func saveSnowfall(_ report: SnowfallReport, replacing previous: SnowfallReport? = nil,
+                             in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, report.valid, report.instant.map({ $0 <= now }) != false,
+              previous.map({ $0.id == report.id && $0.neighbor == report.neighbor }) != false else {
+            throw SnowfallReportError.invalidReport
+        }
+        var reports = try read(scope).snowfallReports
+        let index = reports.firstIndex { $0.id == report.id }
+        let current = index.map { reports[$0] }
+        if current == report { return }
+        guard current == previous else { throw SnowfallReportError.changedReport }
+        if let index { reports[index] = report }
+        else { reports.append(report) }
+        _ = try update(scope) { $0.savedSnowfallReports = reports }
+    }
+
+    /// Remove only the reviewed report from the selected planet.
+    public func forgetSnowfall(_ report: SnowfallReport, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil else { throw SnowfallReportError.invalidReport }
+        var reports = try read(scope).snowfallReports
+        guard let index = reports.firstIndex(where: { $0.id == report.id }) else { return false }
+        guard reports[index] == report else { throw SnowfallReportError.changedReport }
+        reports.remove(at: index)
+        _ = try update(scope) { $0.savedSnowfallReports = reports.isEmpty ? nil : reports }
+        return true
+    }
+
+    /// Keep a confirmed layout in the selected planet and apply corrections to its exact reviewed reading.
+    public func saveCropField(_ report: CropFieldReport.Saved, replacing previous: CropFieldReport.Saved? = nil,
+                              in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, previous.map({ $0.id == report.id }) != false else {
+            throw CropFieldReport.InvalidReport.savedField
+        }
+        try report.validate(at: now)
+        var saved = try read(scope).cropFields
+        let index = saved.firstIndex { $0.id == report.id }
+        let current = index.map { saved[$0] }
+        if current == report { return }
+        guard current == previous else { throw CropFieldReport.InvalidReport.changed }
+        if let index { saved[index] = report } else { saved.append(report) }
+        _ = try update(scope) { $0.savedCropFields = saved }
+    }
+
+    /// Forget a saved layout only if it still matches the report the player reviewed.
+    public func forgetCropField(_ report: CropFieldReport.Saved, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil else { throw CropFieldReport.InvalidReport.savedField }
+        var saved = try read(scope).cropFields
+        guard let index = saved.firstIndex(where: { $0.id == report.id }) else { return false }
+        guard saved[index] == report else { throw CropFieldReport.InvalidReport.changed }
+        saved.remove(at: index)
+        _ = try update(scope) { $0.savedCropFields = saved.isEmpty ? nil : saved }
+        return true
+    }
+
+    /// Keep a confirmed observation on its own visit goal, using the reviewed report for corrections.
+    public func recordNeighborRequest(_ report: NeighborRequest, goalID: UUID, replacing previous: NeighborRequest? = nil,
+                                      in scope: PlayGoalScope, now: Date = .now) throws -> PlayGoal {
+        guard scope.role != nil, report.valid, report.instant.map({ $0 <= now }) != false else {
+            throw NeighborRequestError.invalidReport
+        }
+        let current = try read(scope).goals.first { $0.id == goalID }
+        if let current, current.neighborRequest == report { return current }
+        guard current?.neighborRequest == previous, current == nil || previous != nil else {
+            throw NeighborRequestError.changedReport
+        }
+        var goal = current ?? PlayGoal(id: goalID, title: report.goalTitle)
+        if previous?.goalTitle == goal.title { goal.title = report.goalTitle }
+        goal.neighborRequest = report
+        if previous?.status != report.status {
+            goal.completed = report.status == .completed
+        }
+        _ = try update(scope) { plan in
+            if let index = plan.goals.firstIndex(where: { $0.id == goalID }) { plan.goals[index] = goal }
+            else { plan.goals.append(goal) }
+        }
+        return goal
+    }
+
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
@@ -849,9 +1262,13 @@ public actor PlayGoalJournal {
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
               edited.validSightings, edited.validStoryEntries, edited.validJournalPageLinks,
               edited.setup?.valid != false,
+              edited.neighborRequest.map({ $0.valid && scope.role != nil }) != false,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             let index = plan.goals.firstIndex(where: { $0.id == edited.id })
+            if let index, plan.goals[index].neighborRequest != edited.neighborRequest {
+                throw NeighborRequestError.changedReport
+            }
             if let name = edited.identifiedCreature,
                index.flatMap({ plan.goals[$0].identifiedCreature }) != name {
                 guard scope.role != nil,
@@ -867,6 +1284,45 @@ public actor PlayGoalJournal {
     @discardableResult
     public func setCollectionFocus(_ focus: CollectionFocus, in scope: PlayGoalScope) throws -> PlayGoals {
         try update(scope) { $0.collectionFocus = focus }
+    }
+
+    @discardableResult
+    public func savePersonalStep(_ step: PersonalVisitStep, in scope: PlayGoalScope, editing: Bool = false) throws -> PlayGoals {
+        try update(scope) { plan in
+            var steps = plan.personalSteps
+            var saved = step
+            saved.title = step.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let index = steps.firstIndex(where: { $0.id == step.id }) {
+                guard editing else { throw InputError.invalidPersonalStep }
+                saved.completedAt = steps[index].completedAt
+                steps[index] = saved
+            } else {
+                guard !editing else { throw InputError.invalidPersonalStep }
+                steps.append(saved)
+            }
+            guard saved.valid else { throw InputError.invalidPersonalStep }
+            plan.savedPersonalSteps = steps
+        }
+    }
+
+    @discardableResult
+    public func setPersonalStepCompleted(_ completed: Bool, id: UUID, in scope: PlayGoalScope,
+                                         at date: Date = .now, calendar: Calendar = .current) throws -> PlayGoals {
+        try update(scope) { plan in
+            var steps = plan.personalSteps
+            guard let index = steps.firstIndex(where: { $0.id == id }), date >= steps[index].addedAt,
+                  steps[index].occurs(on: date, calendar: calendar) else { throw InputError.invalidPersonalStep }
+            steps[index].completedAt = completed ? date : nil
+            plan.savedPersonalSteps = steps
+        }
+    }
+
+    @discardableResult
+    public func removePersonalStep(_ id: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { plan in
+            let remaining = plan.personalSteps.filter { $0.id != id }
+            plan.savedPersonalSteps = remaining.isEmpty ? nil : remaining
+        }
     }
 
     @discardableResult
@@ -902,7 +1358,8 @@ public actor PlayGoalJournal {
         if let previous, state == previous.state && text == previous.note { return previous }
         let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text,
                                    reportedAt: .now,
-                                   screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil)
+                                   screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil,
+                                   portableEntryID: previous?.portableEntryID)
         _ = try update(scope) { plan in
             plan.namedEntries = [entry] + plan.collectionNotes.filter { $0.id != entry.id }
         }
@@ -925,7 +1382,8 @@ public actor PlayGoalJournal {
                 let previous = plan.collectionEntry(named: title, category: .dishes)
                 guard previous?.state != .discovered else { return nil }
                 return CollectionNote(category: .dishes, name: previous?.name ?? title, state: .discovered,
-                                      note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt)
+                                      note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt,
+                                      portableEntryID: previous?.portableEntryID)
             }
             saved = additions.count
             let ids = Set(additions.map(\.id))
@@ -969,29 +1427,36 @@ public actor PlayGoalJournal {
     /// Remember a selected public item or a personal label for this icon.
     public func identifySlot(_ slot: BackpackSlot, name: String, grade: CropGrade?, ingredient: RecipeIngredient? = nil,
                              catalogueItem: CatalogueReader.BackpackItem? = nil, quantity: Int,
-                             replacing old: BagCrop?, in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
-        guard [grade != nil, ingredient != nil, catalogueItem != nil].filter({ $0 }).count <= 1 else { throw InputError.invalidBagCount }
+                             replacing old: BagCrop?, choosingTaught chosen: BagCrop? = nil,
+                             in scope: PlayGoalScope, takenAt: Date) throws -> PlayGoals {
+        guard [grade != nil, ingredient != nil, catalogueItem != nil, chosen != nil].filter({ $0 }).count <= 1,
+              chosen == nil || old == nil else { throw InputError.invalidBagCount }
+        let taught = old ?? chosen
         let marketGrade = grade ?? catalogueItem?.marketGrade
-        let label = (old?.isPersonalItem == false ? old?.label ?? name : marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name)
+        let selectedName = marketGrade?.name ?? ingredient?.name ?? catalogueItem?.name ?? name
+        let label = (chosen?.label ?? (old?.isPersonalItem == false ? old?.label ?? name : selectedName))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !label.isEmpty, quantity > 0 else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             let known = plan.cropBag + plan.ingredientBag
             guard slot.match(in: known) == old else { throw InputError.changedPlan }
+            if let chosen, !slot.matchingCandidates(in: known).contains(chosen) { throw InputError.changedPlan }
             if let ingredient, !plan.screenshotIngredients.contains(ingredient) { throw InputError.changedPlan }
-            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
+            let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? taught?.itemID ?? ("personal." + UUID().uuidString)
             let personalLabel = old.flatMap { $0.itemID == id ? nil : $0 }
             if let personalLabel {
                 guard personalLabel.isPersonalItem else { throw InputError.changedPlan }
                 guard takenAt >= personalLabel.observedAt else { throw InputError.supersededCount }
             }
-            let isCrop = marketGrade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
+            let isCrop = marketGrade != nil || (taught.map { plan.cropBag.contains($0) } ?? false)
             let other = isCrop ? plan.ingredientBag : plan.cropBag
             guard !other.contains(where: { $0.itemID == id }) else { throw InputError.changedPlan }
             let previous = known.first { $0.itemID == id }
             var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
                                        now: .now, screenshotTakenAt: takenAt)
-            stack.iconSample = slot.sample
+            // A player may resolve this reading even though its icon also resembles another learned item.
+            // Keep the earlier distinguishable sample in that case.
+            stack.iconSample = chosen?.iconSample ?? slot.sample
             if let marketGrade { stack.catalogueItemID = marketGrade.id }
             if let personalLabel {
                 plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != personalLabel.itemID }
@@ -1060,15 +1525,23 @@ public actor PlayGoalJournal {
             case .slots(let slots): return slotUpdate(slots, takenAt: takenAt, in: scope, plan: plan)
             }
         }
+        let known = plan.cropBag + plan.ingredientBag
+        // An unreadable or ambiguous occurrence still conflicts with a clear occurrence of the same item.
+        let occurrences = zip(pictures, proposals).map { picture, proposal -> [String: String] in
+            var labels: [String: String] = [:]
+            for row in proposal?.applied ?? [] { labels[row.itemID] = row.label }
+            if case .slots(let slots) = picture {
+                for row in slots.flatMap({ $0.matchingCandidates(in: known) }) { labels[row.itemID] = row.label }
+            }
+            return labels
+        }
         var seen = Set<String>()
         var repeated = Set<String>()
-        for row in proposals.compactMap({ $0 }).flatMap(\.applied) where !seen.insert(row.itemID).inserted {
-            repeated.insert(row.itemID)
-        }
-        let results = proposals.map { proposal -> ScreenshotBatchPicture in
-            guard let proposal else { return .init(update: nil, repeatedStacks: []) }
+        for id in occurrences.flatMap({ $0.keys }) where !seen.insert(id).inserted { repeated.insert(id) }
+        let results = zip(proposals, occurrences).map { proposal, occurrence -> ScreenshotBatchPicture in
+            let labels = repeated.compactMap { occurrence[$0] }.sorted()
+            guard let proposal else { return .init(update: nil, repeatedStacks: labels) }
             let rows = proposal.applied.filter { !repeated.contains($0.itemID) }
-            let labels = proposal.applied.filter { repeated.contains($0.itemID) }.map(\.label).sorted()
             let before = proposal.before.filter { !repeated.contains($0.itemID) }
             let update = rows.isEmpty ? nil : ScreenshotUpdate(scope: scope, before: before,
                                                                ingredients: proposal.ingredients, applied: rows)
@@ -1150,14 +1623,17 @@ public actor PlayGoalJournal {
         let ambiguousIDs = ingredients.intersection(plan.cropBag.map(\.itemID))
         var matches: [String: [BackpackSlot]] = [:]
         for slot in slots {
-            if let row = slot.match(in: known) { matches[row.itemID, default: []].append(slot) }
+            for candidate in slot.matchingCandidates(in: known) {
+                matches[candidate.itemID, default: []].append(slot)
+            }
         }
         var before: [BagCrop] = []
         var applied: [BagCrop] = []
         for row in known {
             guard !ambiguousIDs.contains(row.itemID) else { continue }
             guard row.observedAt < takenAt, let found = matches[row.itemID], found.count == 1,
-                  let slot = found.first, let units = slot.automaticQuantity else { continue }
+                  let slot = found.first, slot.match(in: known) == row,
+                  let units = slot.automaticQuantity else { continue }
             before.append(row)
             applied.append(BagCrop(itemID: row.itemID, name: row.name, quantity: units, observedAt: takenAt,
                                    origin: .automaticScreenshot, iconSample: row.iconSample,

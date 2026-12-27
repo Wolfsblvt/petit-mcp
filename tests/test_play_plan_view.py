@@ -1,23 +1,25 @@
 """Exercise the companion cards in an isolated browser with real local MCP resources."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from petit_mcp import daily_tasks, farming, gathering, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall, visits
 from petit_mcp.harvest import HarvestStack
+from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
 from petit_mcp.server import (find_goals_by_ingredient, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
-                              plan_snowfall_keepsake, what_should_i_do_next)
+                              plan_seed_shopping, plan_snowfall_keepsake, what_should_i_do_next)
 
 
 def save_visits(state):
@@ -1267,9 +1269,19 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     if opened_more:
                         await frame.locator("#rest-title").click()
 
-                    # The gift round excludes a reported gift but keeps a visit without one.
-                    linden = {**report, "name": "Linden"}
+                    # The displayed game reset may cut through the local day.
+                    human_reset = await page.evaluate("""() => {
+                        const next = new Date(Date.now() + 23 * 3600_000);
+                        next.setSeconds(0, 0);
+                        return {stamp: next.toISOString(), local: new Date(next.getTime() - next.getTimezoneOffset() * 60000)
+                            .toISOString().slice(0, 16), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                            since: new Date(next.getTime() - 86400_000).toISOString(),
+                            earlier: new Date(next.getTime() - 86400_001).toISOString()};
+                    }""")
+                    linden = {**planets[0], "visited_at": human_reset["since"], "name": "Linden"}
+                    rue = {**planets[0], "visited_at": human_reset["earlier"], "name": "Rue"}
                     assert not (await client.call_tool("record_neighbor_visit", {**linden, "gift": "Wheat"})).isError
+                    assert not (await client.call_tool("record_neighbor_visit", {**rue, "gift": "Wheat"})).isError
                     await page.evaluate("window.requests=[]")
                     initial_args = {**planets[0], "minutes": 10}
                     gift_task = {"action": "Give gifts to Neighbors",
@@ -1279,19 +1291,39 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "matching_planets": planets[:1], "recommendations": [gift_task]}})
                     gift_button = frame.get_by_role("button", name="Plan gift round")
                     await gift_button.click()
+                    assert await page.evaluate("requests.length") == 0
+                    await frame.get_by_label("Game server").select_option("reported")
+                    await frame.get_by_label("Next reset in local time").fill(human_reset["local"])
+                    assert (await gift_button.bounding_box())["height"] >= 44
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-reset-choice.png"))
+                    await gift_button.click()
                     await page.wait_for_function("requests.length === 1")
                     assert await page.evaluate("requests[0].params.arguments") == {
-                        **initial_args, "visits_since": None, "gifted_since": midnight}
+                        **initial_args, "visits_since": None, "gifted_since": None,
+                        "gift_clock": {"next_reset_at": human_reset["stamp"], "local_timezone": human_reset["timeZone"]}}
                     await answer_visit()
                     await panel.get_by_role("button", name="Check gifts for this round").wait_for()
                     assert await panel.evaluate("e => e.open && document.activeElement === e.querySelector('summary')")
                     assert await panel.get_by_role("button", name="Skip recorded gifts").is_visible()
+                    assert not await panel.get_by_role("button", name="Who’s left today?").is_visible()
+                    assert await panel.get_by_text("the reset you entered", exact=False).is_visible()
                     assert await panel.get_by_text("Rue", exact=True).is_visible()
                     assert await panel.get_by_text("Gifts recorded · Linden", exact=True).is_visible()
+                    await page.wait_for_function("requests.length === 2")
+                    context_out = await page.evaluate("requests[1].params.structuredContent")
+                    assert context_out["gift_clock"] == {"next_reset_at": human_reset["stamp"],
+                                                         "local_timezone": human_reset["timeZone"]}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     if recipe_preview:
                         await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-round.png"))
-                    for visit in (report, linden):
+                    await panel.get_by_role("button", name="Include everyone").click()
+                    await page.wait_for_function("requests.length === 3")
+                    assert await page.evaluate("requests[2].params.arguments.gift_clock") is None
+                    await answer_visit()
+                    assert not await panel.get_by_text("Gifts recorded · Linden", exact=True).is_visible()
+                    for visit in (report, linden, rue):
                         assert not (await client.call_tool("forget_neighbor_visit", visit)).isError
 
                     # Check the literal game date and share the choice without copying roster or gift details.
@@ -1320,7 +1352,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": {
                         "matching_planets": planets[:1], "recommendations": [{"action": "Look for Vale."}],
                         "neighbor_round": {"since": since, "birthdays": ["Vale"], "remaining": ["Vale", "Rue"],
-                                           "reported": ["June"], "candidate_source": "a sample roster", "unnamed_rows": 1},
+                                           "reported": ["June"], "candidate_source": "a sample roster", "unnamed_rows": 1,
+                                           "roster_action": "The saved roster predates this round. Check the current resident names in game.",
+                                           "stock_status": "counts_precede_round", "oldest_counted_at": "2026-03-01T07:42:00Z",
+                                           "refresh_warnings": {"planet_card": {"status": "sign_in_required",
+                                                                               "action": "Sign back in on the collector."}}},
                         "birthday_plan": {"starting": "2026-03-01", "unnamed_roster_rows": 1,
                             "suggestions": [{"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved"}}]}}})
                     await page.wait_for_function("requests.length === 4")
@@ -1331,6 +1367,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert "Vale · Bring one Wheat · loved" in await birthday.inner_text()
                     assert "Unnamed residents · 1" in await birthday.inner_text()
                     await panel.locator("summary").click()
+                    cautions = await panel.locator("#round-stops > p").all_text_contents()
+                    assert cautions[0] == "Planet Card refresh needs sign-in. Sign back in on the collector."
+                    assert cautions[1].startswith("The saved roster predates this round.")
+                    assert cautions[2].startswith("Some bag counts predate this round.")
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-evidence.png"))
                     check = panel.get_by_role("button", name="Check gifts for this round")
                     assert await check.evaluate("button => button.getBoundingClientRect().height >= 44")
                     await check.click()
@@ -1341,24 +1383,44 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "keep_order": True, "language": "eng"}}
                     assert await check.is_disabled()
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "gift_status": "planned", "suggestions": [
+                        "gift_status": "planned", "roster_status": "observed", "stock_status": "counts_precede_round",
+                        "oldest_counted_at": "2026-03-01T06:42:00Z",
+                        "reserve_checks": {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1}},
+                        "future_counts": [{"item_id": "crop.3", "quantity": 2, "observed_at": "2026-03-01T09:10:00Z"}],
+                        "future_recipe_marks": [{"recipe_id": "recipe.3", "name": "Garden Soup", "observed_at": "2026-03-01T09:10:00Z"}],
+                        "refresh_warnings": {"planet_card": {"status": "source_unavailable",
+                                                               "action": "Try updating the current Planet Card."}},
+                        "suggestions": [
                             {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved", "counted_quantity": 1,
                              "counted_at": "2026-03-01T07:42:00Z"}, "last_reported_visit": {"note": "Private clue"}},
                             {"name": "Rue", "gift_status": "recorded_stock_allocated_to_other_visits",
                              "check_bag_for": [{"name": "Pear"}], "category_hints": {
                                  "checked": "2026-12-17", "likes": ["desserts"]}}]}})
                     await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
+                    fresh_evidence = await panel.locator("#round-stops > p").all_text_contents()
+                    assert fresh_evidence.pop(0) == "forage.1 · 3 counted · 1 short of 4 reserved."
+                    assert fresh_evidence[0] == "The last Planet Card refresh failed. Try updating the current Planet Card."
+                    assert fresh_evidence[1].startswith("Some bag counts predate this round.")
+                    assert fresh_evidence[1] != cautions[2]
+                    assert fresh_evidence[2] == "Check the dates on counts recorded after this plan: crop.3."
+                    assert fresh_evidence[3].startswith("Check recipe observations dated after this plan: Garden Soup")
+                    assert not await panel.get_by_text("The saved roster predates", exact=False).count()
+                    assert not await panel.get_by_text("Sign back in on the collector.", exact=False).count()
                     assert "Bring one Wheat (loved)." in await panel.inner_text()
                     assert "Community guides checked 2026-12-17. May like desserts." in await panel.inner_text()
                     assert "1 counted" in await panel.inner_text()
                     assert "Private clue" not in await panel.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-preview-current-evidence.png"))
                     await check.click()
                     await page.wait_for_function("requests.length === 6")
                     await deliver(id=await page.evaluate("requests[5].id"), result={"structuredContent": {
-                        "gift_status": "planned", "suggestions": [{"name": "Rue"}]}})
+                        "gift_status": "planned", "stock_status": "needs_bag_counts", "suggestions": [{"name": "Rue"}]}})
                     await panel.get_by_text("The open stops changed. Update the round to check gifts.").wait_for()
                     assert "1 counted" not in await panel.inner_text()
+                    assert await panel.get_by_text("Try updating the current Planet Card.", exact=False).is_visible()
+                    assert not await panel.get_by_text("No bag counts are saved", exact=False).count()
                     pack = panel.get_by_role("button", name="Pack gifts and price surplus")
                     assert not await pack.count()
                     assert await panel.locator("li").all_text_contents() == ["Vale · Birthday", "Rue"]
@@ -1380,9 +1442,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await page.wait_for_function("requests.length === 5")
                     wheat = {"id": "crop.1", "name": "Wheat", "reaction": "loved", "counted_quantity": 1,
                              "counted_at": "2026-03-01T07:42:00Z"}
-                    stops = [{"name": "Vale", "gift": wheat}, {"name": "Rue", "gift_status": "unmatched_name"}]
+                    cooked = {"name": "Garden Soup", "reaction": "loved", "station": "Cooking Pot",
+                              "ingredients_used": {"crop.1": 2}, "counts_used": [{"item_id": "crop.1", "name": "Wheat"}]}
+                    stops = [{"name": "Vale", "gift": wheat}, {"name": "Rue", "cooking_gift": cooked}]
                     await deliver(id=await page.evaluate("requests[4].id"), result={"structuredContent": {
-                        "gift_status": "planned", "suggestions": stops}})
+                        "gift_status": "planned", "suggestions": [{"name": "Vale"}, stops[1]]}})
+                    await panel.get_by_text("Cook one Garden Soup (loved). Set aside 2 × Wheat.", exact=False).wait_for()
                     await pack.click()
                     await page.wait_for_function("requests.length === 6")
                     assert await page.evaluate("requests[5].params.arguments") == {**selection, "pack_round_gifts": True}
@@ -1390,7 +1455,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "matching_planets": planets[:1], "recommendations": [{"action": "Keep the wheat."}],
                         "neighbor_round": {"since": since, "birthdays": ["Vale"], "remaining": ["Vale", "Rue"],
                                            "reported": ["June"], "candidate_source": "a sample roster", "gift_stops": stops},
-                        "recorded_harvest": {"role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}]},
+                        "recorded_harvest": {"role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}],
+                            "keep_breakdown": {"crop.1": {"keep_quantity": 3, "unallocated": 2, "recipes": [], "gift_quantity": 3,
+                                "summary": "1 for Vale · 2 to cook Garden Soup for Rue"}}},
                         "birthday_plan": {"starting": "2026-03-01", "suggestions": [stops[0]]}}
                     stale = {**packed_plan, "neighbor_round": {**packed_plan["neighbor_round"], "gift_stops": stops[::-1]}}
                     await deliver(id=await page.evaluate("requests[5].id"), result={"structuredContent": stale})
@@ -1403,14 +1470,19 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await page.evaluate("requests[7].params.structuredContent") == {
                         "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": since,
                         "pack_round_gifts": True}
-                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
-                    assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
+                    await panel.get_by_text("Gifts planned for 2 of 2 stops", exact=False).wait_for()
+                    assert "Wheat · 3 for this round" in await frame.locator("#bag").text_content()
+                    await frame.get_by_text("What to keep before selling").click()
+                    assert await frame.get_by_text("1 for Vale · 2 to cook Garden Soup for Rue", exact=True).is_visible()
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-cooked-gifts.png"))
+                        await frame.locator("#bag").screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-cooked-reserve.png"))
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await panel.get_by_role("button", name="Stop packing round gifts").click()
                     await page.wait_for_function("requests.length === 9")
                     assert await page.evaluate("requests[8].params.arguments") == {**selection, "pack_round_gifts": False}
                     await deliver(id=await page.evaluate("requests[8].id"), error={"code": -32603, "message": "offline"})
-                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    await panel.get_by_text("Gifts planned for 2 of 2 stops", exact=False).wait_for()
                     gift_check = panel.get_by_role("button", name="Check gifts still needed")
                     await gift_check.click()
                     await page.wait_for_function("requests.length === 10")
@@ -1419,12 +1491,23 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **planets[0], "gifted_since": since, "candidates": ["Vale", "Rue", "June"],
                         "limit": 3, "keep_order": True, "language": "eng"}}
                     day = {"gift_status": "planned", "gifted_since": "2026-03-01T08:00:41Z",
-                           "suggestions": [{"name": "Rue"}, {"name": "June", "gift": wheat}],
-                           "already_gifted_since": [{"name": "Vale", "last_reported_gift_at": "2026-03-01T09:00:00Z"}]}
+                           "roster_status": "observed", "stock_status": "counts_precede_round",
+                           "oldest_counted_at": "2026-03-01T07:42:00Z",
+                           "roster_action": "A newer roster could not be read.",
+                           "suggestions": [{"name": "Rue", "gift_timing_uncertain": {"gifted_on": "2026-03-01",
+                                            "time_zone": "UTC", "cutoff_uncertain": True},
+                                            "gift_if_needed": {"id": "forage.1", "name": "Pear"}}, {"name": "June", "gift": wheat}],
+                           "already_gifted_since": [{"name": "Vale", "gifted_on": "2026-03-01", "time_zone": "America/Anchorage",
+                                                     "gift_day_start": "2026-03-01T09:00:00Z", "cutoff_uncertain": False}]}
                     await deliver(id=daily_request["id"], result={"structuredContent": day})
-                    await panel.get_by_role("heading", name="2 still without a gift report").wait_for()
+                    await panel.get_by_role("heading", name="2 to check or visit").wait_for()
+                    daily_evidence = panel.get_by_text("A newer roster could not be read.", exact=True)
+                    assert await daily_evidence.is_visible()
+                    assert await daily_evidence.evaluate("e => Boolean(e.compareDocumentPosition(e.parentElement.querySelector('ul')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+                    await panel.get_by_text("Gift reported on 2026-03-01 (UTC). Check whether it counts for this round.").wait_for()
+                    await panel.get_by_text("If a gift is still needed, consider one Pear.", exact=False).wait_for()
                     await panel.get_by_text("Gifts recorded · Vale", exact=True).wait_for()
-                    assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
+                    assert "Wheat · 3 for this round" in await frame.locator("#bag").text_content()
                     await gift_check.click()
                     await page.wait_for_function("requests.length === 11")
                     await deliver(id=await page.evaluate("requests[10].id"), result={"structuredContent": {
@@ -1437,9 +1520,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert daily_pack["params"]["arguments"] == {
                         **selection, "visits_since": None, "gifted_since": since, "pack_round_gifts": True,
                     }
-                    daily_packed_plan = {**packed_plan, "neighbor_round": {
+                    daily_packed_plan = {**packed_plan, "recorded_harvest": {
+                        "role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}]}, "neighbor_round": {
                         "since": None, "gifted_since": since, "birthdays": [], "remaining": ["Rue", "June"],
                         "reported": ["Vale"], "candidate_source": "a sample roster", "gift_stops": day["suggestions"],
+                        "gift_timing_uncertain": {"Rue": day["suggestions"][0]["gift_timing_uncertain"]},
                     }, "birthday_plan": {"starting": "2026-03-01", "suggestions": []}}
                     await deliver(id=daily_pack["id"], result={"structuredContent": daily_packed_plan})
                     await page.wait_for_function("requests.length === 13")
@@ -1449,7 +1534,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     }
                     await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
                     assert "Gift round" in await panel.locator("summary").text_content()
+                    assert "1 left · 1 reported · 1 to check" in await panel.locator("summary").text_content()
                     assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
+                    assert await panel.get_by_text("The bag and sale still include these supplies.", exact=False).is_visible()
+                    assert await frame.locator("#bag").get_by_text("Check possible gifts before cooking or selling.", exact=False).is_visible()
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-timing.png"))
                     await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
@@ -1463,10 +1553,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(method="ui/notifications/tool-input", params={"arguments": selection})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "matching_planets": planets[:1], "recommendations": [{"action": "Check the date."}],
-                        "birthday_plan": {"starting": "2026-03-01", "suggestions": [
+                        "birthday_plan": {"starting": "2026-03-01",
+                            "future_counts": [{"item_id": "crop.4", "quantity": 3, "observed_at": "2026-03-01T10:00:00Z"}],
+                            "suggestions": [
                             {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved",
                                                      "recount": "Recount Wheat before packing."}}]}}})
                     await birthday.get_by_text("Vale · Recount Wheat before packing.", exact=True).wait_for()
+                    assert "Check the dates on counts recorded after this plan: crop.4." in await birthday.inner_text()
                     assert "Bring one Wheat" not in await birthday.inner_text()
                     await birthday.get_by_label("In-game date").fill("2026-03-02")
                     await birthday.get_by_role("button", name="Check birthdays").click()
@@ -1495,10 +1588,17 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         request = await page.evaluate("requests[9]")
                         assert request["params"] == {"name": "plan_resident_birthdays", "arguments": {
                             "uid": "42", "server": "sample", "starting": "2026-12-31", "days": 7, "language": "eng"}}
+                        saved = await sample.call_tool("record_bag_counts", {
+                            "uid": "42", "server": "sample", "counts": {"crop.2": 1},
+                            "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        assert not saved.isError
                         week = await sample.call_tool(request["params"]["name"], request["params"]["arguments"])
                         await deliver(id=request["id"], result=week.model_dump(mode="json", by_alias=True))
                         preview = birthday.locator("#birthday-week")
                         await preview.get_by_text("Seven days from 2026-12-31").wait_for()
+                        assert "crop.2" in await preview.locator(".round-evidence").inner_text()
+                        assert await preview.locator(".round-evidence").evaluate(
+                            "el => el.offsetTop < el.parentNode.querySelector('ol').offsetTop")
                         rows = await preview.locator("li").all_text_contents()
                         assert rows[0].startswith("2026-12-31 · Cove") and rows[1].startswith("2027-01-01 · Dawn")
                         assert all("Bring one Wheat (loved)." in row for row in rows)
@@ -1507,6 +1607,17 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await birthday.get_by_label("In-game date").fill("2027-01-02")
                         assert not await preview.inner_text()
                         assert await page.evaluate("requests.length") == 10
+                        await birthday.get_by_role("button", name="Preview seven days").click()
+                        await page.wait_for_function("requests.length === 11")
+                        request = await page.evaluate("requests[10]")
+                        await deliver(id=request["id"], result={"structuredContent": {
+                            "status": "roster_observation_pending", "pending_roster_at": "2099-01-02T10:00:00Z",
+                            "action": "Check the roster observation time or supply the names confirmed in game.",
+                            "future_counts": [{"item_id": "crop.2", "quantity": 1, "observed_at": "2099-01-02T10:00:00Z"}]}})
+                        await preview.get_by_text("Check the roster observation time", exact=False).first.wait_for()
+                        assert "crop.2" in await preview.inner_text()
+                        assert "No confirmed birthdays" not in await preview.inner_text()
+                        assert not await preview.locator("li").count()
 
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})
@@ -2814,6 +2925,20 @@ async def browser_specimen(recipe_preview: Path | None = None):
                             return {**data, "shop_label": args["shop_label"]}
 
                     trip = {"crops": {"Wheat": 5, "Other": 2}, "shop_label": "orchard", "available_dough": 8}
+                    wallet_role = {"uid": "43", "server": "seed-trip"}
+                    saved = await client.call_tool("record_bag_counts", {
+                        **wallet_role, "counts": {"currency.200002": 2},
+                        "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                    assert not saved.isError
+                    order_args = {"crops": {"Wheat": 3}, "planet": wallet_role}
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch(
+                            "petit_mcp.catalogue.fetch", return_value={"status": "ok",
+                            "data": {"sections": [{"id": "crops", "rows": seed_table}]}}):
+                        waiting = await plan_seed_shopping(order_args["crops"], planet=PlanetRole(**wallet_role))
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": order_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": waiting})
+                    await frame.get_by_text("dated after this plan", exact=False).wait_for()
+                    assert "short by" not in await frame.locator("#funds").inner_text()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
                     board["facts"]["board_refresh_end_unix"] = 1
                     shelf["facts"]["seed_refresh_end_unix"] = 4102444800
@@ -3031,7 +3156,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await page.wait_for_function("requests.length === 1")
                     call = await page.evaluate("requests[0]")
                     assert call["params"] == {"name": "plan_snowfall_keepsake", "arguments": {
-                        **keepsake, "neighbor": "neighbor.7", "available_archiboos": 3, "has_travel_pass": True}}
+                        **keepsake, "neighbor": "neighbor.7", "available_archiboos": 3, "has_travel_pass": True}}, call["params"]
                     await deliver(id=call["id"], result={"structuredContent": {"status": "rate_limited"}})
                     await frame.get_by_text("Couldn’t open that Keepsake budget.", exact=False).wait_for()
                     assert await frame.get_by_label("Archiboos on hand").input_value() == "3"
@@ -3094,12 +3219,95 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await frame.get_by_role("button", name="Remove Garden from estimate").click()
                     await page.wait_for_function("requests.length === 8")
                     remove = await page.evaluate("requests[7]")
-                    assert remove["params"]["arguments"] == {**args, "checklist": {"tasks": []}}
+                    assert remove["params"]["arguments"] == {**args, "checklist": {"tasks": []}}, remove["params"]
                     await deliver(id=remove["id"], result={"structuredContent": partial})
                     await frame.get_by_text("0–4 more Archiboos to earn.", exact=False).wait_for()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**partial, "pass_period": "ended"}})
                     await frame.get_by_text("Redemption closed", exact=False).wait_for()
                     assert not await frame.locator("#task-search").is_visible()
+
+                    # Preserve the linked report when rerunning it, then detach when testing a new balance.
+                    snow_planet = {"uid": "42", "server": "garden"}
+                    snow_id = uuid4()
+                    snow_report = {"type": "snowfall", "neighbor": "Heyu", "source": "screenshot",
+                                   "observed_at": dated_report.observed_at.isoformat(), "completed_stage": 0,
+                                   "remaining_for_next_stage": 5, "available_archiboos": 2, "has_travel_pass": False}
+                    stored = await client.call_tool("record_neighbor_report", {
+                        **snow_planet, "report_id": str(snow_id), "report": snow_report})
+                    assert not stored.isError, stored.content
+                    saved_board = await client.call_tool("save_task_checklist", {
+                        "planet": snow_planet, "checklist": dated_report.player_report()})
+                    assert not saved_board.isError, saved_board.content
+                    snow_args = {"planet": snow_planet, "saved_report_id": str(snow_id), "reward": "Snow pear",
+                                 "use_saved_checklist": True}
+                    heyu = {**stage, "neighbor": [{"name": {"eng": "Heyu"}, "ref": "neighbor.8"}],
+                            "track": {"eng": "Free"}, "cost": 6, "reward": [{"name": {"eng": "Snow pear"}}]}
+                    heyu_tables = {**tables, "/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": [heyu]}]}}
+
+                    async def heyu_estimate(arguments):
+                        inputs = {**arguments, "planet": PlanetRole.model_validate(arguments["planet"])}
+                        if "checklist" in inputs:
+                            inputs["checklist"] = daily_tasks.Checklist.model_validate(inputs["checklist"])
+                        with patch.dict("os.environ", {"PETIT_STATE_DIR": state}), patch(
+                                "petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "data": heyu_tables[path]}), patch(
+                                "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+                            clock.now.return_value = simulation_time
+                            return await plan_snowfall_keepsake(**inputs)
+
+                    saved_snow = await heyu_estimate(snow_args)
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": snow_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": saved_snow})
+                    await frame.get_by_text("Saved screenshot report", exact=False).wait_for()
+                    await frame.get_by_text("Update your estimate").click()
+                    await recalculate.click()
+                    await page.wait_for_function("requests.length === 1")
+                    saved_call = await page.evaluate("requests.shift()")
+                    assert saved_call["params"] == {"name": "plan_snowfall_keepsake",
+                        "arguments": {**snow_args, "neighbor": "Heyu"}}, saved_call["params"]
+                    await deliver(id=saved_call["id"], result={"structuredContent": saved_snow})
+                    await page.wait_for_function("requests[0]?.method === 'ui/update-model-context'")
+                    await page.evaluate("requests.length = 0")
+                    await frame.get_by_text("Saved Footprints", exact=False).wait_for()
+                    await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
+                    await frame.get_by_role("button", name="Remove Garden from estimate").click()
+                    await page.wait_for_function("requests.length === 1")
+                    remove_saved = await page.evaluate("requests.shift()")
+                    override_checklist = {**dated_report.player_report(), "tasks": [dated_report.player_report()["tasks"][1]]}
+                    assert remove_saved["params"]["arguments"] == {**snow_args, "neighbor": "Heyu", "checklist": override_checklist}
+                    changed = await heyu_estimate(remove_saved["params"]["arguments"])
+                    await deliver(id=remove_saved["id"], result={"structuredContent": changed})
+                    await frame.get_by_text("Open Footprints · 0 possible Archiboos").wait_for()
+                    await frame.get_by_text("Saved Footprints", exact=False).wait_for(state="hidden")
+                    await page.wait_for_function("requests[0]?.method === 'ui/update-model-context'")
+                    await page.evaluate("requests.length = 0")
+                    await frame.get_by_label("Archiboos on hand").fill("3")
+                    await recalculate.click()
+                    await page.wait_for_function("requests.length === 1")
+                    override = await page.evaluate("requests.shift()")
+                    edited_args = {**snow_args, "saved_report_id": None, "neighbor": "neighbor.8", "available_archiboos": 3,
+                                   "completed_stage": 0, "remaining_for_next_stage": 5, "has_travel_pass": False,
+                                   "checklist": override_checklist}
+                    assert override["params"] == {"name": "plan_snowfall_keepsake", "arguments": edited_args}, override["params"]
+                    edited = await heyu_estimate(edited_args)
+                    await deliver(id=override["id"], result={"structuredContent": edited})
+                    await frame.get_by_text("2 more Archiboos to earn.", exact=True).wait_for()
+                    await frame.locator("#saved-progress").wait_for(state="hidden")
+                    reopened = await client.call_tool("list_neighbor_reports", {**snow_planet, "report_id": str(snow_id)})
+                    assert not reopened.isError, reopened.content
+                    assert json.loads(reopened.content[0].text)["reports"] == [saved_snow["saved_report"]]
+                    read_board = await client.call_tool("get_saved_task_checklist", {"planet": snow_planet})
+                    assert read_board.structuredContent["board"] == saved_board.structuredContent["board"]
+
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": snow_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **neighbors, "saved_report": saved_snow["saved_report"]}})
+                    await frame.get_by_role("button", name="Gale").click()
+                    await page.wait_for_function("requests.some(request => request.method === 'tools/call')")
+                    picked = await page.evaluate("requests.find(request => request.method === 'tools/call')")
+                    assert picked["params"]["arguments"] == {**snow_args, "neighbor": "neighbor.7", "saved_report_id": None,
+                        "completed_stage": None, "remaining_for_next_stage": None}, picked["params"]
 
                     save_visits(state)
                     catches = {f"fish.{i:02}": f"River fish {i:02}" for i in range(27)}
@@ -4013,8 +4221,31 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await frame.get_by_role("button", name="Sell one more").is_hidden()
                     assert await page.evaluate("requests.length") == 0
 
+                    # The board alone cannot keep a paired comparison alive after the home price changes.
+                    now = await iframe.evaluate("f => Math.floor(f.contentWindow.Date.now() / 1000)")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "status": "ok", "crop": "Wheat", "item_id": "14", "quantity": 3,
+                        "home_unit_bid": 10, "home_period_ends_unix": now + 120, "home_observed_at": observed,
+                        "board_compared": True, "board_display": {"period_ends_unix": now + 240},
+                        "observed_at": refreshed_at, "best_with_visit_code": {"unit_bid": 14, "visit_code": "Sample"},
+                    }})
+                    await frame.get_by_role("heading", name="42 Dough on a visit").wait_for()
+                    await page.clock.fast_forward(130_000)
+                    await frame.get_by_role("heading", name="No current price confirmed").wait_for()
+                    assert not await frame.get_by_role("button", name="Copy code for Sample").count()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "status": "needs_fresh_prices", "observation_pending": True, "quantity": 3,
+                        "home_estimate": {"crop": "Wheat", "unit_bid": 10, "observed_at": observed, "period_ends_unix": now + 240},
+                    }})
+                    await frame.get_by_role("heading", name="30 Dough at home").wait_for()
+                    await frame.get_by_text("Check the board observation time", exact=False).wait_for()
+                    assert not await frame.get_by_role("button", name="Copy code for Sample").count()
+
                     # Check an empty bag, then browse, filter and scale one dish without changing any records.
                     role = {"uid": "123", "server": "garden"}
+                    saved = await client.call_tool("record_bag_counts", {
+                        **role, "counts": {"forage.8": 1}, "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                    assert not saved.isError
                     empty = await client.call_tool("find_dishes_from_my_bag", role)
                     assert empty.structuredContent["status"] == "needs_bag_counts"
                     tools = {t.name: t for t in (await client.list_tools()).tools}
@@ -4029,6 +4260,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(method="ui/notifications/tool-input", params={"arguments": role})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": empty.structuredContent})
                     await frame.get_by_text("Record a positive count", exact=False).wait_for()
+                    assert "forage.8" in await frame.locator("#menu-count-check").inner_text()
 
                     async def dish_request(number, name):
                         await page.wait_for_function("n=>requests.length===n", arg=number, timeout=5000)
@@ -4045,12 +4277,19 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request_id, result={"structuredContent": {
                         "role": role, "menu": effect_menu, "status": "ok",
                         "matching_or_unconfirmed": 7, "next_offset": 6,
-                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "meal_effects": [
+                        "future_recipe_marks": [{"recipe_id": "recipe.9", "name": "Pear Tart", "observed_at": "2026-03-01T10:00:00Z"}],
+                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "journal_state": "pending",
+                            "recipe_evidence": {"state": "pending", "future_sources": ["recipe_book"],
+                                                "recipe_book": {"mark": "learned", "observed_at": "2026-03-01T10:00:00Z"}},
+                            "meal_effects": [
                             {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
                              "duration_or_gain": "+30 Strength"}]}]}})
                     await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
                     await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("+30 Strength", exact=True).wait_for()
+                    assert "Check recipe observations dated after this plan: Pear Tart" in await frame.locator("#menu-count-check").inner_text()
+                    assert await frame.get_by_text("Check recipe time", exact=False).is_visible()
+                    assert not await frame.get_by_text("Recipe book · learned", exact=False).count()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     if recipe_preview:
                         await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-effect.png"))
@@ -4140,7 +4379,10 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert "Use 3" not in await frame.locator("#card").inner_text()
                     await check.click()
                     request_id, _ = await dish_request(5, "plan_recipe_from_journal")
-                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": {
+                        **stock, "set_aside": {"forage.8": 1},
+                        "reserve_checks": {"forage.8": {"requested": 1, "counted": 0, "shortfall": 1}}}}})
+                    await frame.get_by_text("forage.8 · 0 counted · 1 short of 1 reserved.").wait_for()
                     await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
                     await frame.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
@@ -4157,12 +4399,14 @@ async def browser_specimen(recipe_preview: Path | None = None):
                              "places": [{"name": "Orchard", "slots": [{**gap, "option_summary": "Pear or Apple"}]}],
                              "without_location": [{**gap, "option_summary": "Plum (Grow from seed)"}]}
                     updated = {**stock, "records_used": stock["records_used"][:1],
+                               "future_counts": empty.structuredContent["future_counts"],
                                "slots": [{**stock["slots"][0], "minimum_short_from_recorded_counts": None,
                                                   "unrecorded_options": ["forage.8"]}],
                                "status": "check_unrecorded_counts"}
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": updated,
                                                                                 "gathering": guide}})
                     await frame.get_by_text("Orchard", exact=True).wait_for()
+                    assert "forage.8" in await frame.locator(".recipe-evidence").inner_text()
                     await frame.get_by_text("1 unaccounted for · Check your bag", exact=True).wait_for()
                     assert await frame.locator(".recipe-evidence-list").get_by_text("Check", exact=True).count() == 1
                     assert await frame.get_by_text("0 × Apple", exact=False).count() == 0
@@ -4179,11 +4423,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng",
                                     "counts_for_this_check": {"forage.8": 1}}
                     preview = {**updated, "status": "covered_by_recorded_counts",
+                               "future_counts": [],
                                "records_used": [*updated["records_used"], {"item_id": "forage.8", "name": "Apple",
                                                 "source": "this_check", "quantity": 1}],
                                "slots": [{**updated["slots"][0], "use": {"forage.7": 3, "forage.8": 1}, "unfilled": 0}]}
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": preview}})
                     await frame.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
+                    assert "forage.8" not in await frame.locator(".recipe-evidence").inner_text()
                     await count_preview.get_by_label("Quantity").fill("")
                     await count_preview.get_by_role("button", name="Check this count").click()
                     request_id, args = await dish_request(8, "plan_recipe_from_journal")
@@ -5089,6 +5335,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await form.get_by_role("button", name="Add this task").click()
                     await page.wait_for_function("requests.length === 1")
                     updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    added_at = datetime.fromisoformat(updated["tasks"][-1].pop("confirmed_at"))
+                    assert abs(added_at.timestamp() * 1000 - await page.evaluate("Date.now()")) < 5000
                     assert updated == {**screenshot_report, "tasks": [
                         *screenshot_report["tasks"], {"board": "footprints", "title": "Garden", "done": False}]}
 
@@ -5098,12 +5346,23 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     saved_report = {**screenshot_report, "skip_guide": True, "tasks": [
                         {"board": "footprints", "title": "Wheel", "done": False},
                         {"board": "footprints", "title": "Pond"}]}
-                    stored = await client.call_tool("save_task_checklist", {"planet": planet, "checklist": saved_report})
+                    existing = await client.call_tool("get_saved_task_checklist", {"planet": planet})
+                    assert not existing.isError, existing.content
+                    revision = existing.structuredContent["board"]["revision"]
+                    stored = await client.call_tool("save_task_checklist", {
+                        "planet": planet, "checklist": saved_report, "expected_revision": revision})
                     assert not stored.isError, stored.content
                     args = {**planet, "minutes": 15}
                     read = await client.call_tool("what_should_i_do_next", args)
                     assert not read.isError, read.content
                     await deliver(method="ui/notifications/tool-input", params={"arguments": args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **read.structuredContent, "write_allowed": False}})
+                    await details.locator("summary").wait_for()
+                    if not await details.evaluate("details => details.open"):
+                        await details.locator("summary").click()
+                    await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
+                    assert await details.get_by_role("button", name="Confirm open · Footprints · Wheel").count() == 0
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": read.structuredContent})
                     await details.get_by_text("Changes update your saved checklist.", exact=False).wait_for()
                     await page.evaluate("requests.length = 0")
@@ -5115,12 +5374,64 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     updated = await client.call_tool("save_task_checklist", call["params"]["arguments"])
                     assert not updated.isError, updated.content
                     await deliver(id=call["id"], result={"structuredContent": updated.structuredContent})
-                    await answer_tool("what_should_i_do_next", {**args, "checklist": None})
+                    await answer_tool("what_should_i_do_next", {**args, "checklist": None, "use_saved_checklist": True})
                     await details.get_by_text("Open · Wheel", exact=False).wait_for()
                     await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
                     saved_again = await client.call_tool("get_saved_task_checklist", {"planet": planet})
                     assert saved_again.structuredContent["board"] == updated.structuredContent["board"]
                     assert saved_again.structuredContent["board"]["checklist"]["observed_at"] == saved_report["observed_at"]
+
+                    # The card can save a draft as the first record for an explicitly selected planet.
+                    new_planet = {"uid": "77", "server": "garden"}
+                    draft = {**screenshot_report, "skip_guide": True}
+                    first_args = {**new_planet, "checklist": draft, "use_saved_checklist": False}
+                    first_plan = await client.call_tool("what_should_i_do_next", first_args)
+                    assert not first_plan.isError, first_plan.content
+                    assert first_plan.structuredContent["matching_planets"] == []
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": first_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **first_plan.structuredContent, "write_allowed": False}})
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    save = details.get_by_role("button", name="Save checklist for 77 · garden")
+                    assert await save.count() == 0
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": first_plan.structuredContent})
+                    await save.click()
+                    await answer_tool("save_task_checklist", {"planet": new_planet, "checklist": draft})
+                    await answer_tool("what_should_i_do_next", {**new_planet, "checklist": None, "use_saved_checklist": True})
+                    await frame.get_by_text("Checklist saved for future visits.", exact=True).wait_for()
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    first_board = (await client.call_tool("get_saved_task_checklist", {"planet": new_planet})).structuredContent["board"]
+                    assert first_board["checklist"]["observed_at"] == draft["observed_at"]
+                    assert first_board["checklist"]["tasks"] == draft["tasks"]
+
+                    # A different conversation can save the board while the visit draft is open.
+                    other_planet = {"uid": "78", "server": "garden"}
+                    other_args = {**other_planet, "checklist": draft}
+                    other_plan = await client.call_tool("what_should_i_do_next", other_args)
+                    assert not other_plan.isError, other_plan.content
+                    await page.evaluate("requests.length = 0")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": other_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": other_plan.structuredContent})
+                    already = {**draft, "tasks": [{"board": "footprints", "title": "Pond", "done": True}]}
+                    earlier = await client.call_tool("save_task_checklist", {"planet": other_planet, "checklist": already})
+                    assert not earlier.isError, earlier.content
+                    await details.get_by_role("button", name="Save checklist for 78 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    attempt = await page.evaluate("requests.shift()")
+                    assert attempt["params"] == {"name": "save_task_checklist", "arguments": {
+                        "planet": other_planet, "checklist": draft}}
+                    denied = await client.call_tool("save_task_checklist", attempt["params"]["arguments"])
+                    assert denied.isError, denied.content
+                    await deliver(id=attempt["id"], result=denied.model_dump(mode="json", by_alias=True, exclude_none=True))
+                    await answer_tool("get_saved_task_checklist", {"planet": other_planet})
+                    await details.get_by_text("A checklist is already saved.", exact=False).wait_for()
+                    await details.get_by_text("Status unknown · Wheel", exact=False).wait_for()
+                    await details.get_by_role("button", name="Open saved checklist").click()
+                    await answer_tool("what_should_i_do_next", {**other_planet, "checklist": None, "use_saved_checklist": True})
+                    await details.get_by_text("Pond", exact=False).first.wait_for()
+                    unchanged = await client.call_tool("get_saved_task_checklist", {"planet": other_planet})
+                    assert unchanged.structuredContent["board"] == earlier.structuredContent["board"]
                 finally:
                     await context.close()
 
@@ -5255,6 +5566,11 @@ async def setup_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("Selected item · Bluebell pot · furniture.6", exact=True).wait_for()
                     assert await frame.get_by_text("Player-selected item for this requirement. Confirm it qualifies in game.", exact=True).count() == 1
                     assert await frame.get_by_text("2 covered by recorded counts · 1 short · 2 to check", exact=True).count() == 1
+                    later = {"item_id": "furniture.1", "quantity": 2, "observed_at": "2027-01-01T10:00:00Z"}
+                    bench_check = {"item_id": "furniture.1", "target": 2, "recorded": None, "needed": None, "future_count": later}
+                    await deliver({**result, "gathering": {"items": [bench_check]}})
+                    await frame.get_by_text("Check this count’s date", exact=False).wait_for()
+                    assert not await frame.locator("meter").count()
                     await page.evaluate("updates.length=0")
                     await iframe.evaluate("(f,args)=>f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',params:{arguments:args}},'*')",
                         {"goal_id": "park"})
@@ -5385,6 +5701,9 @@ async def setup_browser_specimen(preview: Path | None = None):
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name("vignette-incomplete.png")))
 
+                    await deliver({**incomplete, "gathering": {"items": [bench_check]}})
+                    await frame.get_by_text("Check the count date", exact=False).wait_for()
+                    assert not await frame.get_by_text("Covered by recorded counts", exact=False).count()
                     shortage = {**incomplete, "gathering": {"status": "planned", "items": [
                         {"item_id": "furniture.1", "target": 2, "recorded": 1, "needed": 1, "observed_at": stamp}]}}
                     await deliver(shortage)
@@ -5549,6 +5868,12 @@ async def gift_browser_specimen(preview: Path | None = None):
                             patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
                             patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
                         await fixture.seed(journal_call)
+                        promised = {**fixture.request, "keep_in_bag": {"forage.1": 3, "material.4": 1}}
+                        preview = await journal_call("plan_neighbor_gift_from_journal", promised)
+                        await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": promised}})
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": preview}})
+                        await frame.get_by_text("1 short of 3 reserved", exact=False).wait_for()
+                        assert "Check the count for 1 reserved" in await frame.locator("#gift-date").inner_text()
                         first = await journal_call("plan_neighbor_gift_from_journal", fixture.request)
                         await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": fixture.request}})
                         # A late result from another planet must never paint the current card.
@@ -5586,6 +5911,26 @@ async def gift_browser_specimen(preview: Path | None = None):
                         assert await category.get_by_text("Unlock unknown", exact=False).count() >= 1
                         assert await category.get_by_text("When gifted · Joy · 50% chance", exact=True).count() >= 1
                         await page.set_viewport_size({"width": 390, "height": 844})
+                        await journal_call("record_cooking_report", {"report": {**fixture.role, "report_id": "oven",
+                            "observed_at": "2026-03-03T10:00:00Z", "locked_cookware": ["Oven"]}})
+                        blocked = await journal_call("plan_neighbor_gift_from_journal", all_args)
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": blocked}})
+                        await named.get_by_text("The Oven was reported locked", exact=False).first.wait_for()
+                        assert await category.get_by_text("Unlock it before cooking", exact=False).count() > 0
+                        assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                        await journal_call("record_bag_counts", {
+                            **fixture.role, "counts": {"forage.1": 2},
+                            "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        await journal_call("record_recipe_book", {"entries": [{**fixture.role, "recipe_id": "recipe.1",
+                            "name": "Dish 01", "mark": "learned", "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()}]})
+                        later = await journal_call("plan_neighbor_gift_from_journal", all_args)
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": later}})
+                        await frame.get_by_text("forage.1", exact=False).first.wait_for()
+                        assert "forage.1" in await frame.locator("#gift-date").inner_text()
+                        assert "Check recipe observations dated after this plan: Dish 01" in await frame.locator("#gift-date").inner_text()
+                        assert any(row["journal_state"] == "pending" for row in later["cooking"]["dishes"])
+                        await named.get_by_text("Check recipe time", exact=False).wait_for()
+                        assert not await category.get_by_text("Covered by dated counts", exact=False).count()
                         assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                         assert not failures, failures
                 finally:

@@ -24,14 +24,19 @@ async def balances(records: list[dict], language: str) -> dict:
                         "A currency without a recorded count has an unknown balance."}
 
 
-def seed_budget(known_cost: int, total: int | None, available: int | None, records: list[dict]) -> dict:
+def seed_budget(known_cost: int, total: int | None, available: int | None, records: list[dict], *,
+                future_counts: list[dict] | None = None) -> dict:
     """An incomplete list can prove a shortfall but cannot establish full affordability."""
     observed_at = None
     source = "supplied for this trip"
     if available is None:
         dough = next((r for r in records if r["item_id"] == DOUGH), None)
         if dough is None:
-            return {"status": "balance_unknown", "currency_id": DOUGH}
+            result = {"status": "balance_unknown", "currency_id": DOUGH}
+            if later := [row for row in future_counts or [] if row["item_id"] == DOUGH]:
+                result["future_counts"] = later
+                result["action"] = "Your saved Dough count is dated after this plan. Check its time or give a budget for this trip."
+            return result
         available, observed_at = dough["quantity"], dough["observed_at"]
         source = "screenshot" if dough.get("source") == "screenshot" else "player-recorded balance"
     short = max(0, known_cost - available)

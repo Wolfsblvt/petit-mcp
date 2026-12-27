@@ -93,6 +93,12 @@ class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
             budget = uncertain["matches"][0]["budget"]
             self.assertEqual(budget["shortfall_range_if_listed_rewards_collected"], {"minimum": 2, "maximum": 8})
             self.assertNotIn("shortfall_if_listed_rewards_collected", budget)
+            clock.now.return_value = snowfall.PASS_SALES_END
+            late = await plan_snowfall_keepsake("Gale", "Windswept lantern", 0, 3, 5, True)
+            self.assertEqual(late["pass_sales_period"], "ended")
+            self.assertEqual(late["pass_sales_end_exclusive_utc"], "2027-02-21T19:00:00+00:00")
+            self.assertEqual(late["pass_period"], "active")
+            self.assertEqual(late["ends_exclusive_utc"], "2027-02-21T22:00:00+00:00")
             clock.now.return_value = snowfall.END
             ended = await plan_snowfall_keepsake("Gale", "Bell", 2, 11, 0, True, checklist=report)
             self.assertEqual(ended["pass_period"], "ended")
