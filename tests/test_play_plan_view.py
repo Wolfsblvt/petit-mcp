@@ -1352,7 +1352,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": {
                         "matching_planets": planets[:1], "recommendations": [{"action": "Look for Vale."}],
                         "neighbor_round": {"since": since, "birthdays": ["Vale"], "remaining": ["Vale", "Rue"],
-                                           "reported": ["June"], "candidate_source": "a sample roster", "unnamed_rows": 1},
+                                           "reported": ["June"], "candidate_source": "a sample roster", "unnamed_rows": 1,
+                                           "roster_action": "The saved roster predates this round. Check the current resident names in game.",
+                                           "stock_status": "counts_precede_round", "oldest_counted_at": "2026-03-01T07:42:00Z",
+                                           "refresh_warnings": {"planet_card": {"status": "sign_in_required",
+                                                                               "action": "Sign back in on the collector."}}},
                         "birthday_plan": {"starting": "2026-03-01", "unnamed_roster_rows": 1,
                             "suggestions": [{"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved"}}]}}})
                     await page.wait_for_function("requests.length === 4")
@@ -1363,6 +1367,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert "Vale · Bring one Wheat · loved" in await birthday.inner_text()
                     assert "Unnamed residents · 1" in await birthday.inner_text()
                     await panel.locator("summary").click()
+                    cautions = await panel.locator("#round-stops > p").all_text_contents()
+                    assert cautions[0] == "Planet Card refresh needs sign-in. Sign back in on the collector."
+                    assert cautions[1].startswith("The saved roster predates this round.")
+                    assert cautions[2].startswith("Some bag counts predate this round.")
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-evidence.png"))
                     check = panel.get_by_role("button", name="Check gifts for this round")
                     assert await check.evaluate("button => button.getBoundingClientRect().height >= 44")
                     await check.click()

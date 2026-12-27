@@ -474,22 +474,42 @@ def gift_round_itinerary(uid: str, server: str, latest: list[dict], roster: dict
     """Keep the roster's scope and coverage with the stops selected for packing."""
     itinerary = visits.plan(latest, roster, candidates, since, limit, keep_order=keep_order,
                             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    itinerary.update(gift_round_roster(roster, gifted_since or since))
+    itinerary["role"] = {"uid": uid, "server": server}
+    return itinerary
+
+
+def gift_round_roster(roster: dict, cutoff: datetime | None) -> dict:
+    """Explain what the saved roster can establish about this round."""
     observed = roster.get("status") == "observed"
     unnamed = visits.roster_names(roster)[1] if observed else None
-    itinerary.update(role={"uid": uid, "server": server}, roster_status=roster.get("status"), unnamed_roster_rows=unnamed)
-    if candidates is None and (not observed or unnamed):
-        itinerary["roster_action"] = "Check or report the current resident names before treating this as the whole roster."
-    return itinerary
+    result = {"roster_status": roster.get("status"), "unnamed_roster_rows": unnamed}
+    if not observed:
+        result["roster_action"] = "No dated roster is available. Check or report the current resident names."
+    elif cutoff and (observed_at := roster.get("observed_at")) and datetime.fromisoformat(observed_at) < cutoff:
+        result["roster_action"] = "The saved roster predates this round. Check the current resident names in game."
+    elif unnamed:
+        result["roster_action"] = "Check or report the current resident names before treating this as the whole roster."
+    return result
+
+
+def gift_round_stock(records: list[dict], cutoff: datetime | None) -> dict:
+    """Describe the available bag evidence before any gift allocation."""
+    oldest = None
+    older_counts = False
+    if records and cutoff is not None:
+        oldest = min((row["observed_at"] for row in records), key=datetime.fromisoformat)
+        older_counts = datetime.fromisoformat(oldest) < cutoff
+    return {"stock_status": "needs_bag_counts" if not records else "counts_precede_round" if older_counts else "dated_counts",
+            "stock_coverage": "Counts are dated player reports; confirm current stock. Uncounted items are unknown.",
+            **({"oldest_counted_at": oldest} if older_counts else {})}
 
 
 async def pack_round(itinerary: dict, records: list[dict], language: str, gift_times: visits.GiftTimes, *,
                      history: dict | None = None, reserves: dict | None = None, states: dict | None = None) -> dict:
     """Allocate one eligible gift per upcoming visit against the same recorded bag."""
-    cutoff = itinerary.get("gifted_since")
-    older_counts = bool(cutoff and any(datetime.fromisoformat(row["observed_at"]) < datetime.fromisoformat(cutoff)
-                                       for row in records))
-    answer = {"stock_status": ("needs_bag_counts" if not records else "counts_precede_round" if older_counts else "dated_counts"),
-              "stock_coverage": "Counts are dated player reports; confirm current stock. Uncounted items are unknown.",
+    cutoff = itinerary.get("gifted_since") or itinerary.get("since")
+    answer = {**gift_round_stock(records, datetime.fromisoformat(cutoff) if cutoff else None),
               "reserved_counts": reserves or {}, **itinerary, "packing_list": []}
     if history is not None:
         answer["suggestions"] = [{**stop, "last_reported_gift": last_gift_for(history, stop["name"])}
@@ -658,7 +678,11 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
     route = visits.include(moves, latest, roster, since, birthday,
                            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since,
                            gift_reports=gift_reports) if len(roles) == 1 else None
-    if route is None or index is None:
+    if route is None:
+        return birthday, route, moves
+    cutoff = gifted_since or since
+    route.update(gift_round_roster(roster, cutoff), **gift_round_stock(records, cutoff))
+    if index is None:
         return birthday, route, moves
 
     reference, by_name, refs = index

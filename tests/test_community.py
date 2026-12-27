@@ -1674,6 +1674,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await session.initialize()
                     workspace = (await answer(session, "get_workspace"))["workspace_id"]
                     await answer(session, "share_neighbor_roster", {"roster": roster, "expected_workspace": workspace})
+                    card = {"role": role, "source": "HoYoLAB Planet Card", "observed_at": observed,
+                            "facts": {"profile": {"level": 9}}}
+                    await answer(session, "share_planet_observation", {"card": card, "expected_workspace": workspace})
+                    failure = await answer(session, "report_collector_failure", {"planet": role, "reason": "sign_in_required",
+                                                                                "expected_workspace": workspace})
+                    self.assertEqual(failure["status"], "reported")
                     await answer(session, "record_neighbor_visit", {**role, "name": names[-1],
                         "visited_at": observed, "gift": "Sample Grain"})
                     args = {**role, "gifted_since": "2026-03-01T09:00:00Z"}
@@ -1689,6 +1695,23 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             ambiguous = await session.call_tool("plan_neighbor_gift_round", {**args, "clock": clock})
                             self.assertTrue(ambiguous.isError)
 
+                        await answer(session, "record_bag_counts", {**role, "observed_at": "2026-03-01T04:00:00Z",
+                                                                    "counts": {"forage.1": 2}})
+                        stale_args = {**role, "gifted_since": "2026-03-01T11:00:00Z"}
+                        stale = await answer(session, "what_should_i_do_next", stale_args)
+                        api = await self.http.post("/mcp/v1/play-plan", json=stale_args)
+                        self.assertEqual(api.status_code, 200, api.text)
+                        self.assertEqual(api.json()["neighbor_round"], stale["neighbor_round"])
+                        report = stale["neighbor_round"]
+                        self.assertEqual(report["stock_status"], "counts_precede_round")
+                        self.assertIn("predates", report["roster_action"])
+                        self.assertEqual(report["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
+
+                        card["observed_at"] = datetime.now(UTC).isoformat()
+                        await answer(session, "share_planet_observation", {"card": card, "expected_workspace": workspace})
+                        recovered = await answer(session, "plan_neighbor_gift_round", args)
+                        self.assertNotIn("refresh_warnings", recovered)
+
         self.assertEqual({stop["name"] for stop in result["suggestions"]}, set(names[:-1]))
         self.assertEqual([stop["name"] for stop in result["already_gifted_since"]], [names[-1]])
         self.assertEqual(datetime.fromisoformat(result["roster_observed_at"]), datetime.fromisoformat(observed))
@@ -1696,6 +1719,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["unnamed_roster_rows"], 1)
         self.assertIn("current resident names", result["roster_action"])
         self.assertEqual(result["stock_status"], "needs_bag_counts")
+        self.assertEqual(result["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
         aster = result["suggestions"][0]
         self.assertEqual(aster["next_bond"]["requirements"], ["Aster’s first Memo"])
         self.assertEqual(aster["next_bond"]["target_bond_level"], 3)

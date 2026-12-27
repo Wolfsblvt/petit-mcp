@@ -352,6 +352,22 @@
       return panel;
     }
 
+    function showRoundEvidence(plan, stops) {
+      const refresh = plan.refresh_warnings?.planet_card;
+      if (refresh) {
+        const signIn = ["sign_in_required", "regular_chrome_sign_in_required"].includes(refresh.status);
+        const title = signIn ? "Planet Card refresh needs sign-in." : "The last Planet Card refresh failed.";
+        stops.append(element("p", [title, refresh.action].filter(Boolean).join(" "), "source"));
+      }
+      if (plan.roster_action) stops.append(element("p", plan.roster_action, "source"));
+      if (plan.stock_status === "needs_bag_counts") {
+        stops.append(element("p", "No bag counts are saved for this planet. Check what you have before packing gifts.", "source"));
+      } else if (plan.stock_status === "counts_precede_round") {
+        stops.append(element("p", "Some bag counts predate this round. Oldest saved count: " +
+          seenAt(plan.oldest_counted_at) + ". Recheck the stacks you plan to use.", "source"));
+      }
+    }
+
     function showRound(plan, editable, role) {
       const panel = byId("round");
       const stops = byId("round-stops");
@@ -377,6 +393,7 @@
       else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
         summary.textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
+        showRoundEvidence(plan, stops);
         if (plan.gift_reset) {
           const basis = plan.gift_reset.basis === "player_report" ? "the reset you entered" : "published server schedule";
           stops.append(element("p", "Game day started " + seenAt(since) + " · " + basis + ".", "source"));

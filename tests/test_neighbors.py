@@ -903,6 +903,31 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["suggestions"][0]["gift_status"], "recorded_favorites_reserved")
         self.assertEqual(result["remaining_counts"]["forage.1"]["quantity"], 2)
 
+    async def test_play_plan_shows_gift_evidence_before_packing(self):
+        role = {"uid": "42", "server": "garden"}
+        old = "2026-03-01T04:00:00Z"
+        cutoff = datetime.fromisoformat("2026-03-01T06:00:00Z")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):
+            book = Journal(Path(temp) / "companion.sqlite3")
+            book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": old, "facts": {"neighbors": {
+                "entries": [{"name": "Vale"}], "returned_count": 1}}})
+            book.finish_refresh("planet_card", "sign_in_required")
+            missing = (await server.what_should_i_do_next(**role, gifted_since=cutoff))["neighbor_round"]
+            self.assertEqual(missing["stock_status"], "needs_bag_counts")
+            self.assertEqual(missing["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
+            self.assertIn("predates", missing["roster_action"])
+            self.assertEqual(missing["remaining"], ["Vale"])
+
+            server.record_ingredient_count(**role, item_id="forage.1", quantity=2, observed_at=datetime.fromisoformat(old))
+            dated = (await server.what_should_i_do_next(**role, gifted_since=cutoff))["neighbor_round"]
+            self.assertEqual(dated["stock_status"], "counts_precede_round")
+            self.assertEqual(datetime.fromisoformat(dated["oldest_counted_at"]), datetime.fromisoformat(old))
+            book.finish_refresh("planet_card", "refreshed")
+            server.record_ingredient_count(**role, item_id="forage.1", quantity=2, observed_at=cutoff)
+            recovered = (await server.what_should_i_do_next(**role, gifted_since=cutoff))["neighbor_round"]
+            self.assertNotIn("refresh_warnings", recovered)
+            self.assertEqual(recovered["stock_status"], "dated_counts")
+
     def test_roster_reading_survives_partial_card_and_is_scoped_to_role(self):
         with TemporaryDirectory() as temp:
             journal = Journal(Path(temp) / "player.sqlite3")

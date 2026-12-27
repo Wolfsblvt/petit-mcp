@@ -53,6 +53,7 @@ instructions = (
     "List Snowfall reports with report_type=snowfall. Use planet and saved_report_id with plan_snowfall_keepsake or plan_snowfall_invitation to reuse one exact observation. "
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
+    "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
@@ -867,7 +868,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     budget = await _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids)
     itinerary.update(budget)
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
-        return {**itinerary, "gift_status": "goal_requirements_unavailable", "packing_list": []}
+        return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
+                "gift_status": "goal_requirements_unavailable", "packing_list": []}
     return await neighbors.pack_round(itinerary, records, language, times,
                                       history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
                                       states=book.recipe_planning_evidence(uid, server))
@@ -1992,7 +1994,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     sale = None
     bag_sale = None
     needs_wallet = seed_order is not None and seed_order.available_dough is None
-    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet) else []
+    has_round = visits_since is not None or gifted_since is not None
+    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
@@ -2004,6 +2007,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None)
     if neighbor_round is not None:
         neighbor_round.update(timing)
+        neighbor_round.update(refresh_warnings(book, planet_card=roster.get("observed_at")))
     shopping = None
     seed_board = {}
     if seed_order is not None:

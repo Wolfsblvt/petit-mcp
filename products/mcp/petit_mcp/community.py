@@ -28,6 +28,7 @@ from starlette.routing import Route
 
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
+from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from . import before_reset, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, saved_tasks, transfer
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
@@ -173,6 +174,22 @@ def workspace_identity(issuer: str) -> dict:
     key = workspace_id(issuer, player_subject())
     token = get_access_token()
     return {"workspace_id": key, "display": key[:12], "write_allowed": WRITE in token.scopes}
+
+
+def roster_refresh_warnings(card: dict, roster: dict) -> dict:
+    """Use a later collector failure for this planet while its saved roster is the fallback."""
+    if not (failure := card.get("last_reported_failure")):
+        return {}
+    finished_at = failure["received_at"]
+    observed_at = roster.get("observed_at")
+    if observed_at and datetime.fromisoformat(observed_at) >= datetime.fromisoformat(finished_at):
+        return {}
+    status = failure["reason"]
+    action = refresh_recovery_action("planet_card", status, imported=True) or (
+        "Check the Planet Card on its collector. Use the saved roster date until a new reading arrives."
+    )
+    return {"refresh_warnings": {"planet_card": {"status": status, "finished_at": finished_at,
+                                                 "observed_at": observed_at, "action": action}}}
 
 
 class CommunityJournal:
@@ -1348,6 +1365,7 @@ def application(settings: CommunitySettings, keys=None):
         instructions=("Begin a play session with what_should_i_do_next and the player's priorities. "
                       "Resolve the shared planet with list_planets and the dated roster with list_shared_neighbor_rosters. "
                       "For personal gifts use plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking. "
+                      "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
                       "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
                       "For today's gift round pass the confirmed game server or reported reset in clock. "
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
@@ -1643,13 +1661,15 @@ def application(settings: CommunitySettings, keys=None):
         itinerary = neighbors.gift_round_itinerary(uid, server, latest, roster, candidates, since, limit,
             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
         itinerary.update(timing)
+        itinerary.update(roster_refresh_warnings(await journal.latest_card(player, uid, server), roster))
         itinerary["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
         records = await journal.ingredient_counts(player, uid, server)
         reports = await journal.gift_reports(player, uid, server)
         budget = await gift_budget(player, uid, server, language, records, reports, keep_in_bag, goal_ids)
         itinerary.update(budget)
         if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
-            return {**itinerary, "gift_status": "goal_requirements_unavailable", "packing_list": []}
+            return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
+                    "gift_status": "goal_requirements_unavailable", "packing_list": []}
         return await neighbors.pack_round(itinerary, records, language, reports,
                                           history=await journal.latest_neighbor_gifts(player, uid, server),
                                           reserves=budget["reserved_counts"],
@@ -2709,7 +2729,8 @@ def application(settings: CommunitySettings, keys=None):
         outing_plan = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
-        if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet):
+        has_round = visits_since is not None or gifted_since is not None
+        if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet or has_round):
             records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
         gift_times = {}
         if records and (pricing_bag or birthdays_on is not None):
@@ -2733,7 +2754,9 @@ def application(settings: CommunitySettings, keys=None):
             neighbor_round.update(timing)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
-            card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
+            latest_card, card = await journal.card_readings(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
+            if neighbor_round is not None:
+                neighbor_round.update(roster_refresh_warnings(latest_card, roster))
             suggestion = collection_suggestion(card or {}, collection_focus)
             if creature_outing is not None:
                 page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
