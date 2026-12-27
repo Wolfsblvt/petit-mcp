@@ -1,0 +1,149 @@
+import Foundation
+@testable import PlanetCore
+@testable import PlanetTools
+import MCP
+import XCTest
+
+/// Visit notes, saved batches and the reward preference stay with the plan that owns them.
+final class EverydayAnswersTests: XCTestCase {
+    private let role = PlanetReading.Role(uid: "123", server: "fixture")
+
+    func testVisitNoteStaysWithTodaysVisitAndSproutCanReadItLater() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: .now, counters: [:],
+                                 roster: .init(names: ["Heyu", "Vale"], unnamedCount: 0))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("list_neighbor_visits"))
+
+        let empty = try await tools.perform("list_neighbor_visits", argumentsJSON: "{}")
+        XCTAssertEqual(empty, "No visits recorded on this planet.")
+        let noted = try await tools.perform("set_neighbor_visited",
+            argumentsJSON: #"{"name":"heyu","visited":true,"note":"  Asked about the blue kettle.  "}"#)
+        XCTAssertTrue(noted.contains("Visit recorded for Heyu today. Your note: Asked about the blue kettle."), noted)
+        let kept = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Heyu","visited":true}"#)
+        XCTAssertTrue(kept.contains("Visit recorded for Heyu today."), kept)
+        var plan = try await journal.read(scope)
+        XCTAssertEqual(plan.visits.map(\.note), ["Asked about the blue kettle."])
+
+        _ = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Vale","visited":true}"#)
+        let listed = try await tools.perform("list_neighbor_visits", argumentsJSON: "{}")
+        XCTAssertTrue(listed.hasPrefix("Your visit journal · player reports on this device"), listed)
+        XCTAssertTrue(listed.contains("Heyu · ") && listed.contains(" · Your note: Asked about the blue kettle."), listed)
+        XCTAssertTrue(listed.contains("Vale · ") && listed.contains(" · no note"), listed)
+        let one = try await tools.perform("list_neighbor_visits", argumentsJSON: #"{"name":"VALE"}"#)
+        XCTAssertFalse(one.contains("Heyu"), one)
+        let page = try LocalPlanetSession.visitNotes(["offset": .int(0)], plan: plan, pageSize: 1)
+        XCTAssertTrue(page.contains("Next offset: 1."), page)
+
+        let round = try XCTUnwrap(NeighborRound(card: card, reports: plan.visits, goals: plan.goals))
+        XCTAssertEqual(round.stops.first { $0.name == "Heyu" }?.lastNote?.note, "Asked about the blue kettle.")
+
+        let cleared = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Heyu","visited":true,"note":""}"#)
+        XCTAssertTrue(cleared.contains("No note kept."), cleared)
+        plan = try await journal.read(scope)
+        XCTAssertEqual(plan.visits.filter { $0.name == "Heyu" }.count, 1)
+        XCTAssertNil(plan.visits.first { $0.name == "Heyu" }?.note)
+
+        _ = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Heyu","visited":true,"note":"Second thought."}"#)
+        let undone = try await tools.perform("set_neighbor_visited", argumentsJSON: #"{"name":"Heyu","visited":false}"#)
+        XCTAssertTrue(undone.contains("Cleared today’s visit report and its note for Heyu."), undone)
+        plan = try await journal.read(scope)
+        XCTAssertFalse(plan.visits.contains { $0.name == "Heyu" })
+
+        let long = String(repeating: "a", count: ReportedVisit.noteLimit + 1)
+        for invalid in [#"{"name":"Heyu","visited":false,"note":"Too late"}"#,
+                        #"{"name":"Heyu","visited":true,"note":"\#(long)"}"#] {
+            do {
+                _ = try await tools.perform("set_neighbor_visited", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid.prefix(60))")
+            } catch {}
+        }
+        await session.close()
+    }
+
+    func testVisitNotesTravelInThePortableFile() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let visitedAt = Date(timeIntervalSince1970: 1_772_000_000)
+        try await journal.setVisitNote("Brought spare seeds.", name: "Cove", in: scope, now: visitedAt)
+        let exported = try await journal.exportPortablePlayer(in: scope)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: exported.data) as? [String: Any])
+        let rows = try XCTUnwrap(object["neighbor_visits"] as? [[String: Any]])
+        XCTAssertEqual(rows.first?["note"] as? String, "Brought spare seeds.")
+
+        let destination = PlayGoalScope(journalID: UUID(), role: role)
+        let received = PlayGoalJournal()
+        let preview = try await received.previewPortablePlayer(exported.data, in: destination)
+        XCTAssertEqual(preview.plan.incoming.visits.map(\.note), ["Brought spare seeds."])
+        let restored = try await received.restore(preview.plan)
+        XCTAssertEqual(restored.visits.first?.note, "Brought spare seeds.")
+
+        var changed = object
+        var row = try XCTUnwrap(rows.first)
+        row["note"] = "A different memory."
+        changed["neighbor_visits"] = [row]
+        let conflict = try await received.previewPortablePlayer(JSONSerialization.data(withJSONObject: changed), in: destination)
+        XCTAssertTrue(conflict.skipped.contains { $0.contains("a different note is saved for that instant") }, "\(conflict.skipped)")
+        XCTAssertEqual(conflict.plan.incoming.visits.map(\.note), ["Brought spare seeds."])
+    }
+
+    func testBatchesNotesAndRewardPreferenceNeedTheNewPlanFormat() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let plain = try await journal.exportPlan(in: scope)
+        let plainObject = try XCTUnwrap(JSONSerialization.jsonObject(with: plain) as? [String: Any])
+        XCTAssertEqual(plainObject["format"] as? String, "petit-play-plan-v1")
+
+        let recipe = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data(#"{"id":"recipe.52","slug":"stool","name":{"eng":"Stool"},"materials":[{"qty":2,"item":{"id":"material.10","name":{"eng":"Fixture wood"}}}]}"#.utf8))
+        let goal = try await journal.change(.save, title: "Craft Stool", recipe: SavedRecipe(recipe), crafts: 3, in: scope)
+        XCTAssertEqual(goal.batchSize, 3)
+        try await journal.setVisitNote("Liked the lanterns.", name: "Cove", in: scope)
+        try await journal.changePreferences(in: scope) { $0.prioritizeReward = true }
+
+        let backup = try await journal.exportPlan(in: scope)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        XCTAssertEqual(object["format"] as? String, "petit-play-plan-v8")
+        let received = PlayGoalJournal()
+        let destination = PlayGoalScope(journalID: UUID(), role: role)
+        let restored = try await received.restore(received.previewPlan(backup, in: destination))
+        XCTAssertEqual(restored.goals.first?.batchSize, 3)
+        XCTAssertEqual(restored.visits.first?.note, "Liked the lanterns.")
+        XCTAssertEqual(restored.preferences.prioritizeReward, true)
+
+        object["format"] = "petit-play-plan-v7"
+        do {
+            _ = try await received.previewPlan(JSONSerialization.data(withJSONObject: object), in: destination)
+            XCTFail("An older backup cannot declare saved batches, visit notes or reward priority.")
+        } catch PlayPlanFileError.unreadable {}
+
+        // A one-craft goal keeps the older encoding, so unchanged plans still open in older app versions.
+        _ = try await journal.change(.save, title: "Craft Stool", id: goal.id, crafts: 1, in: scope)
+        try await journal.setVisitNote("", name: "Cove", in: scope)
+        try await journal.changePreferences(in: scope) { $0.prioritizeReward = nil }
+        let older = try await journal.exportPlan(in: scope)
+        let olderObject = try XCTUnwrap(JSONSerialization.jsonObject(with: older) as? [String: Any])
+        XCTAssertNotEqual(olderObject["format"] as? String, "petit-play-plan-v8")
+    }
+
+    func testPersonalPlanKeepsNoRewardPreferenceOrBatchWithoutRecipe() async throws {
+        let journal = PlayGoalJournal()
+        let idea = try await journal.change(.save, title: "Tidy the porch", in: .personal)
+        do {
+            _ = try await journal.change(.save, title: "Tidy the porch", id: idea.id, crafts: 2, in: .personal)
+            XCTFail("A goal without a recipe has no batch")
+        } catch PlayGoalJournal.InputError.invalidGoal {}
+        do {
+            _ = try await journal.setVisitNote("Hello", name: "Cove", in: .personal)
+            XCTFail("Visits belong to a planet")
+        } catch PlayGoalJournal.InputError.invalidVisit {}
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        do {
+            _ = try await tools.perform("update_play_preferences", argumentsJSON: #"{"prioritize_reward":true}"#)
+            XCTFail("A personal plan has no Omnidex rewards")
+        } catch {}
+        await session.close()
+    }
+}

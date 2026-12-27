@@ -3029,6 +3029,52 @@ struct NeighborVisitButton: View {
     }
 }
 
+/// Today's visit can keep the player's own words. Undoing the visit removes them with it.
+struct NeighborVisitNoteButton: View {
+    let stop: NeighborRound.Stop
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @Binding var saving: Bool
+    let changed: (PlayGoals) -> Void
+    @State private var editing = false
+    @State private var words = ""
+    @State private var failed = false
+
+    private var todaysNote: String? {
+        guard let visit = stop.lastNote, Calendar.current.isDateInToday(visit.reportedAt) else { return nil }
+        return visit.note
+    }
+
+    var body: some View {
+        Button(todaysNote == nil ? "Add a note to today’s visit" : "Edit today’s note") {
+            words = todaysNote ?? ""
+            editing = true
+        }
+        .buttonStyle(.borderless)
+        .disabled(saving)
+        .accessibilityIdentifier("visit-note-" + stop.name)
+        .alert("Note for \(stop.name)", isPresented: $editing) {
+            TextField("What you want to remember", text: $words)
+            Button("Save") { save() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Kept with today’s visit on this device. Sprout can read it later. Leave it empty to remove the note.")
+        }
+        .alert("Couldn’t save the note. Keep it under \(ReportedVisit.noteLimit) characters and try again.", isPresented: $failed) {
+            Button("OK") {}
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do { changed(try await journal.setVisitNote(words, name: stop.name, in: scope)) }
+            catch { failed = true }
+        }
+    }
+}
+
 struct NeighborRoundView: View {
     @State private var localOrder = false
     let card: PlanetReading
@@ -3100,6 +3146,10 @@ struct NeighborRoundView: View {
                                 Text(card.roster?.label(for: stop.name) ?? stop.name).font(.headline)
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
+                                if let visit = stop.lastNote, let words = visit.note {
+                                    Text("Your note · \(visit.reportedAt.formatted(date: .abbreviated, time: .omitted))\n" + words)
+                                        .font(.footnote)
+                                }
                                 if let note = stop.giftNote { Text(note) }
                                 ForEach(stop.requestGoals) { goal in
                                     NavigationLink {
@@ -3121,6 +3171,9 @@ struct NeighborRoundView: View {
                                     .buttonStyle(.borderless)
                                 }
                                 NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
+                                if stop.visitedToday && !sample {
+                                    NeighborVisitNoteButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
+                                }
                             }
                         }
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }

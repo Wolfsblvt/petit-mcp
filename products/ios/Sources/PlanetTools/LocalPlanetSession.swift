@@ -291,7 +291,7 @@ public struct LocalPlanetSession: Sendable {
                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
                       goalQuery: String? = nil, goalID: String? = nil, marketID: String? = nil,
                       travel: SaleTravel = .init(), lowestFavorFirst: Bool? = nil,
-                      reportOffset: Int? = nil) async throws -> Reply {
+                      reportOffset: Int? = nil, prioritizeReward: Bool? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = goalQuery.map(Value.string)
         arguments["goal_id"] = goalID.map(Value.string)
@@ -299,6 +299,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["lowest_favor_first"] = lowestFavorFirst.map(Value.bool)
+        arguments["prioritize_reward"] = prioritizeReward.map(Value.bool)
         arguments["since"] = since.map(Value.string)
         arguments["source"] = source.map(Value.string)
         arguments["offset"] = reportOffset.map(Value.int)
@@ -353,17 +354,18 @@ public struct LocalPlanetSession: Sendable {
     /// Apply a deliberate player request through MCP and return the persisted goal.
     public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil,
                            minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil,
-                           bookmark: String? = nil) async throws -> String {
+                           bookmark: String? = nil, crafts: Int? = nil) async throws -> String {
         try await changeGoalReply(action: action, title: title, id: id, priority: priority, minutes: minutes,
-                                  recipeSlug: recipeSlug, note: note, bookmark: bookmark).text
+                                  recipeSlug: recipeSlug, note: note, bookmark: bookmark, crafts: crafts).text
     }
 
     /// Retain the saved destination for the on-device conversation.
     public func changeGoalReply(action: String, title: String, id: String? = nil, priority: Int? = nil,
                                 minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil,
                                 bookmark: String? = nil, sightingJSON: String? = nil, discoveryName: String? = nil,
-                                storyKind: String? = nil) async throws -> Reply {
+                                storyKind: String? = nil, crafts: Int? = nil) async throws -> Reply {
         var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
+        arguments["crafts"] = crafts.map(Value.int)
         arguments["goal_id"] = id.map(Value.string)
         arguments["priority"] = priority.map(Value.int)
         arguments["estimated_minutes"] = minutes.map(Value.int)
@@ -399,8 +401,10 @@ public struct LocalPlanetSession: Sendable {
         try await callForReply(NeighborLookup.plan.name, arguments: ["slug": .string(neighborSlug), "gift_id": .string(giftID)])
     }
 
-    public func setNeighborVisited(_ name: String, visited: Bool) async throws -> String {
-        try await call("set_neighbor_visited", arguments: ["name": .string(name), "visited": .bool(visited)])
+    public func setNeighborVisited(_ name: String, visited: Bool, note: String? = nil) async throws -> String {
+        var arguments: [String: Value] = ["name": .string(name), "visited": .bool(visited)]
+        arguments["note"] = note.map(Value.string)
+        return try await call("set_neighbor_visited", arguments: arguments)
     }
 
     /// Record a player report in one operation. Recipe and gift counts use their own single-goal path.
@@ -618,8 +622,11 @@ public struct LocalPlanetSession: Sendable {
         let readingState = ReadingState(readings.filter { $0.role == scope.role }.sorted(by: Self.newestFirst))
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
-        var planProperties = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
-                              "visit_estimates": visitEstimatesSchema, "first_goal_id": firstGoalSchema]
+        var planProperties: [String: Value] = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
+                              "visit_estimates": visitEstimatesSchema, "first_goal_id": firstGoalSchema,
+                              "prioritize_reward": ["type": "boolean",
+                                  "description": "Put the closest known Omnidex reward first for this visit. Omit to use the plan’s saved choice."],
+                              "subgroup_counts": OmnidexLookup.subgroupCounts]
         if scope.role != nil {
             planProperties["reserve_goal_ids"] = CropBagTools.reservedGoals
             planProperties["lowest_favor_first"] = ["type": "boolean",
@@ -630,7 +637,7 @@ public struct LocalPlanetSession: Sendable {
         let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": .object(planProperties)]
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
-                 description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals.",
+                 description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals. Set prioritize_reward when the player wants a nearly finished Omnidex reward first; reported discovery counts in subgroup_counts count for this visit only and imply it.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
@@ -648,10 +655,17 @@ public struct LocalPlanetSession: Sendable {
                                               "gifted_since": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "set_neighbor_visited", title: "Record or undo today's Neighbor visit",
-                 description: "Set a listed Neighbor's visit for today on this planet when the player reports or corrects it. This records neither a gift nor an in-game action.",
+                 description: "Set a listed Neighbor's visit for today on this planet when the player reports or corrects it. With visited true, note keeps the player's own words about today's visit; omit it to keep today's note and use empty text to clear it. Undoing the visit removes its note. This records neither a gift nor an in-game action.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["name", "visited"],
-                               "properties": ["name": ["type": "string"], "visited": ["type": "boolean"]]],
+                               "properties": ["name": ["type": "string"], "visited": ["type": "boolean"],
+                                              "note": ["type": "string", "maxLength": .int(ReportedVisit.noteLimit)]]],
                  annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false)),
+            Tool(name: "list_neighbor_visits", title: "What did I note on my visits?",
+                 description: "Read this planet's reported Neighbor visits and the player's visit notes, newest first, optionally for one name. Follow next offset for more. Visits are player reports, not game history.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                               "properties": ["name": ["type": "string", "minLength": 1],
+                                              "offset": ["type": "integer", "minimum": 0]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_resident_roster", title: "Which Neighbors were listed?",
                  description: "Read resident names and reported favor levels from this planet's latest saved roster, with source, date and unnamed entries. Missing levels are unknown. Current presence may have changed.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -1222,7 +1236,7 @@ public struct LocalPlanetSession: Sendable {
                 })
             }
             guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
-                   "plan_neighbor_round", "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+                   "plan_neighbor_round", "set_neighbor_visited", "list_neighbor_visits", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
@@ -1348,6 +1362,7 @@ public struct LocalPlanetSession: Sendable {
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "first_goal_id" ||
                                                   $0 == "skip_goal_ids" || $0 == "visit_estimates" ||
+                                                  $0 == "prioritize_reward" || $0 == "subgroup_counts" ||
                                                   (scope.role != nil && ["collection_focus", "reserve_goal_ids", "lowest_favor_first"].contains($0)) }) else {
                     throw MCPError.invalidParams("Choose arguments available for this plan.")
                 }
@@ -1368,8 +1383,24 @@ public struct LocalPlanetSession: Sendable {
                 collection = progress?.unfinished(focus).first
                 wantedCategory = plan.nextWanted(for: collection)?.category
                 let lowest = try Self.lowestFavor(arguments["lowest_favor_first"])
+                let rewardCounts = try OmnidexLookup.counts(arguments["subgroup_counts"])
+                var rewardFirst = scope.role != nil && plan.prioritizeReward == true
+                if let value = arguments["prioritize_reward"] {
+                    guard case .bool(let flag) = value else { throw MCPError.invalidParams("Use true or false for prioritize_reward.") }
+                    guard flag || rewardCounts.isEmpty else {
+                        throw MCPError.invalidParams("Omit subgroup_counts when skipping reward advice.")
+                    }
+                    rewardFirst = flag
+                }
+                if !rewardCounts.isEmpty { rewardFirst = true }
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus,
                                             rosterCard: rosterCard, lowestFavorFirst: lowest)
+                if rewardFirst {
+                    let reward = await OmnidexLookup.priorityMove(role: scope.role, readings: selected, counts: rewardCounts,
+                                                                  reader: gradeReader)
+                    if let move = reward.move { moves.insert(move, at: 0) }
+                    if let reason = reward.reason { moves.append("Reward priority · " + reason) }
+                }
                 if let choice = Self.firstChoiceAdvice(first, in: agenda) {
                     moves.append(choice.text)
                     if let goal = choice.deferred { linkedGoals = [goal] }
@@ -1411,12 +1442,36 @@ public struct LocalPlanetSession: Sendable {
                 }
                 answer = moves.joined(separator: "\n")
             case "set_neighbor_visited":
-                guard let args = request.arguments, args.count == 2, case .bool(let visited) = args["visited"],
+                guard let args = request.arguments, args.keys.allSatisfy(["name", "visited", "note"].contains),
+                      case .bool(let visited) = args["visited"],
                       case .string(let supplied) = args["name"],
                       let name = rosterCard?.roster?.names.first(where: { $0.caseInsensitiveCompare(supplied.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame })
                 else { throw MCPError.invalidParams("Supply a name from this planet's roster and whether you visited today.") }
-                _ = try await goals.setVisited(visited, name: name, in: scope)
-                answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report for \(name)."
+                var note: String?
+                if let value = args["note"] {
+                    guard visited, case .string(let text) = value else {
+                        throw MCPError.invalidParams("Add a note only while recording today's visit.")
+                    }
+                    note = text
+                }
+                if let note {
+                    let plan: PlayGoals
+                    do {
+                        plan = try await goals.setVisitNote(note, name: name, in: scope)
+                    } catch PlayGoalJournal.InputError.invalidVisit {
+                        throw MCPError.invalidParams("Keep the visit note to \(ReportedVisit.noteLimit) characters.")
+                    }
+                    let key = ReportedVisit.nameKey(name)
+                    let saved = plan.visits.last { ReportedVisit.nameKey($0.name) == key && Calendar.current.isDateInToday($0.reportedAt) }?.note
+                    answer = "Visit recorded for \(name) today." + (saved.map { " Your note: " + $0 } ?? " No note kept.")
+                } else {
+                    _ = try await goals.setVisited(visited, name: name, in: scope)
+                    answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report and its note for \(name)."
+                }
+            case "list_neighbor_visits":
+                guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
+                let plan = try await goals.read(scope)
+                answer = try Self.visitNotes(request.arguments ?? [:], plan: plan)
             case "plan_neighbor_round":
                 let args = request.arguments ?? [:]
                 guard args.keys.allSatisfy(["lowest_favor_first", "gifted_since"].contains) else {
@@ -1536,6 +1591,36 @@ public struct LocalPlanetSession: Sendable {
         let focus = focus ?? plan.collectionFocus ?? .nearestFinish
         return firstMoves(plan: plan, agenda: agenda, visit: progress?.unfinished(focus).first, focus: focus,
                           rosterCard: rosterCard, interactiveRows: interactiveRows)
+    }
+
+    /// Player visit reports with their notes, newest first. A note is the player's words, not a game record.
+    static func visitNotes(_ args: [String: Value], plan: PlayGoals, pageSize: Int = 20) throws -> String {
+        guard args.keys.allSatisfy(["name", "offset"].contains) else {
+            throw MCPError.invalidParams("Use an optional Neighbor name and offset.")
+        }
+        var key: String?
+        if let value = args["name"] {
+            guard case .string(let name) = value, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Use a Neighbor name from this planet.")
+            }
+            key = ReportedVisit.nameKey(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Use an offset of zero or more.")
+        }
+        let reports = plan.visits.filter { key == nil || ReportedVisit.nameKey($0.name) == key }
+            .sorted { $0.reportedAt == $1.reportedAt ? $0.name < $1.name : $0.reportedAt > $1.reportedAt }
+        guard !reports.isEmpty else {
+            return key == nil ? "No visits recorded on this planet." : "No visits recorded for that name on this planet."
+        }
+        let page = reports.dropFirst(offset).prefix(pageSize)
+        var lines = ["Your visit journal · player reports on this device"]
+        lines += page.map { visit in
+            "\(visit.name) · \(visit.reportedAt.ISO8601Format())" + (visit.note.map { " · Your note: " + $0 } ?? " · no note")
+        }
+        if page.isEmpty { lines.append("No visits at this offset.") }
+        if offset + page.count < reports.count { lines.append("Next offset: \(offset + page.count).") }
+        return lines.joined(separator: "\n")
     }
 
     private static func lowestFavor(_ value: Value?) throws -> Bool {
