@@ -481,7 +481,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 details.append(f"Chef Level {dish['chef_level']}")
             if dish.get("cookware"):
                 details.append(plain(dish["cookware"]))
-            lines.extend(["   Try " + " | ".join(details), "   " + dish["check"]])
+            lines.extend(["   Check " + " | ".join(details), "   " + dish["check"]])
             names = {row["item_id"]: row.get("name") or row["item_id"] for row in dish.get("counts_used", [])}
             for slot_index, slot in enumerate(dish.get("slots", []), 1):
                 if not dish.get("counts_used") and slot.get("needed") is not None:

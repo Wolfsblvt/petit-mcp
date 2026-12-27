@@ -147,6 +147,7 @@
       function compareBatch(findStops) {
         const crafts = count.valueAsNumber;
         const args = {...role, slug: dish.slug, language: menu.language, crafts};
+        if (menu.set_aside) args.set_aside = menu.set_aside;
         if (Object.keys(countsForCheck).length) args.counts_for_this_check = countsForCheck;
         if (findStops) args.find_stops = true;
         output.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";

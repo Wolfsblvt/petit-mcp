@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from . import catalogue, gathering, memos, recipe_book, recipes
+from . import catalogue, gathering, harvest, memos, recipe_book, recipes
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
@@ -126,6 +126,18 @@ def cookware_check(station: str | None, evidence: dict | None) -> str | None:
     if evidence["value"] == "locked":
         return f"The {station} was reported locked. Unlock it before cooking."
     return f"Reports disagree about the {station}. Check it in game before cooking."
+
+
+async def visit_dish(role: dict, language: str, states: dict, records: list[dict], reports: list[dict],
+                     gift_reports, *, bag: dict | None, keep: dict | None, gifts: dict | None, batches: dict | None) -> dict:
+    """Compare a reward dish against the same commitments as the rest of the visit."""
+    if batches and not (bag or {}).get("recipe_reserve"):
+        return {"status": "check_reservations",
+                "action": "Check the ingredients for your planned recipes before choosing another dish for the reward."}
+    cooking = report_view(reports, None)
+    return await recipes.reward_dish(states, language, records, role["uid"], role["server"],
+                                     reports=gift_reports, set_aside=harvest.reward_reserves(bag, keep, gifts),
+                                     cookware=cooking["cookware"], chef_level=value(cooking["facts"], "chef_level"))
 
 
 def proficiency_level(dish: dict, tiers: list[dict]) -> int | None:

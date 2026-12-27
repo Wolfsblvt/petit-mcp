@@ -24,7 +24,8 @@ from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, lau
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
-                      include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
+                      include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target,
+                      visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region,
@@ -1337,9 +1338,11 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
 @mcp.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
-                                   find_stops: bool = False, counts_for_this_check: BagCounts | None = None) -> dict[str, Any]:
+                                   find_stops: bool = False, counts_for_this_check: BagCounts | None = None,
+                                   set_aside: BagCounts | None = None) -> dict[str, Any]:
     """Compare a recipe with dated counts. If the player gives a count in follow-up, pass it by catalogue item ID
     in counts_for_this_check to use it for this answer without saving it. Zero is a reported count.
+    Use set_aside for quantities already reserved by this visit, including when rechecking its reward dish.
     Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
     Set find_stops for missing ingredient locations."""
     recipe = await recipes.plan(slug, crafts, language)
@@ -1347,7 +1350,8 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
         return recipe
     book = journal()
     plan = plan_from_records(recipe, uid, server, book.ingredient_counts(uid, server), batch_size=crafts,
-                             reports=book.gift_reports(uid, server), counts_for_this_check=counts_for_this_check)
+                             reports=book.gift_reports(uid, server), counts_for_this_check=counts_for_this_check,
+                             set_aside=set_aside)
     if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
         page = book.collection_entries(uid, server, None, None, 1, 0, entry_id=recipe_id)
         plan["recipe_journal"] = recipes.journal_evidence(page)
@@ -2181,8 +2185,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             role = reward["role"]
             states = book.recipe_planning_evidence(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
-            dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"],
-                                             reports=book.gift_reports(role["uid"], role["server"]))
+            dish = await cooking_progress.visit_dish(
+                role, language, states, records, book.cooking_reports(role["uid"], role["server"]),
+                book.gift_reports(role["uid"], role["server"]), bag=bag_sale, keep=keep_in_bag, batches=batches,
+                gifts=neighbor_round if pack_round_gifts else birthday_plan)
         reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
     plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None

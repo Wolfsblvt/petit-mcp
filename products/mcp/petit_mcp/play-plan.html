@@ -2225,7 +2225,7 @@
       if (pick?.status === "candidate") {
         block.append(element("p", pick.check));
         const detail = element("div", "", "dish-list");
-        appendDishes(detail, [pick], role, {language}, editable, cooking);
+        appendDishes(detail, [pick], role, {language, set_aside: pick.set_aside}, editable, cooking);
         block.append(detail);
       }
       if (!editable) return;

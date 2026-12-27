@@ -3065,6 +3065,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         dish = plan["recommendations"][0]["dish_to_check"]
                         self.assertEqual((dish["name"], dish["stock_status"]), (expected, "covered_by_recorded_counts"))
                         self.assertEqual([r["item_id"] for r in dish["counts_used"]], [item])
+                        reserved = await answer(read_token, "what_should_i_do_next", {
+                            **role, "prioritize_reward": True, "keep_in_bag": {item: 1}})
+                        pick = reserved["recommendations"][0]["dish_to_check"]
+                        self.assertNotEqual(pick["stock_status"], "covered_by_recorded_counts")
+                        self.assertTrue(all(item not in slot["use"] for slot in pick["slots"]))
+                        self.assertIn("reserved", pick["check"])
+                        follow_up = await answer(read_token, "plan_recipe_from_journal", {
+                            **role, "slug": pick["slug"], "set_aside": pick["set_aside"]})
+                        self.assertEqual(follow_up["stock_comparison"]["slots"][0]["use"], {})
                 self.assertEqual(mine["collection_tracks"][0]["next_threshold"]["remaining"], 7)
                 self.assertEqual(theirs["collection_tracks"][0]["next_threshold"]["remaining"], 2)
                 self.assertLess(mine["category_card_at"], mine["latest_card_at"])

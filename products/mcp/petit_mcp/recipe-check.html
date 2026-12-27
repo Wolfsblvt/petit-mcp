@@ -20,6 +20,12 @@
       const summary = element("div", "", "recipe-evidence");
       const warning = countDateWarning(stock);
       if (warning) summary.append(element("p", warning, "source"));
+      const reserved = Object.entries(stock.set_aside ?? {}).filter(([, quantity]) => quantity > 0);
+      if (reserved.length) {
+        const names = new Map((stock.records_used ?? []).map(row => [row.item_id, row.name]));
+        summary.append(element("p", "Reserved for this visit · " +
+          reserved.map(([id, quantity]) => quantity + " × " + (names.get(id) || id)).join(", "), "source"));
+      }
       summary.append(element(heading, stockLabels[label] ?? "Check ingredients", "recipe-verdict"));
       for (const check of stock.recount_before_cooking ?? []) summary.append(element("p", check.action));
       output.replaceChildren(summary);

@@ -425,6 +425,24 @@ def include_gift_check(suggestions: list[dict], bag_sale: dict | None, shopping:
             return
 
 
+def packed_gift_counts(gift_plan: dict) -> Counter:
+    """Direct gifts and the ingredients for cooked gifts both use the same bag."""
+    packed = Counter({item["id"]: item["pack_quantity"] for item in gift_plan.get("packing_list", [])})
+    packed.update(gift_plan.get("cooking_ingredients_reserved", {}))
+    return packed
+
+
+def reward_reserves(bag: dict | None, keep: dict | None, gifts: dict | None) -> dict:
+    """Use the visit’s allocation once. A minimum may already include a gift or recipe."""
+    reserved = dict(keep or {})
+    for item, detail in (bag or {}).get("keep_breakdown", {}).items():
+        reserved[item] = max(reserved.get(item, 0), detail["keep_quantity"])
+    # A hosted visit can have a gift round without a shared shop to price its surplus.
+    for item, quantity in packed_gift_counts(gifts or {}).items():
+        reserved[item] = max(reserved.get(item, 0), quantity)
+    return reserved
+
+
 def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: list[dict],
                    gifts: dict, gift_plan: dict) -> dict:
     """Explain the actual allocation, including repeated slots and overlapping minimums."""
@@ -505,9 +523,7 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
     dishes = []
     gift_plan = gift_plan or {}
     packing = gift_plan.get("packing_list", [])
-    gifts = Counter(gift_reserves or {gift["id"]: gift["pack_quantity"] for gift in packing})
-    if not gift_reserves:
-        gifts.update(gift_plan.get("cooking_ingredients_reserved", {}))
+    gifts = Counter(gift_reserves) if gift_reserves else packed_gift_counts(gift_plan)
     if gifts:
         if gift_reserves:
             context["gift_reserve"] = gift_reserves

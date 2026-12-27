@@ -130,6 +130,8 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
                 for item_id, row in selected_by_item.items()]
     counts = available_counts(selected, set_aside)
     comparison = compare_stock(slots, counts, batch_size=batch_size)
+    if set_aside:
+        comparison["set_aside"] = {key: value for key, value in set_aside.items() if key in relevant}
     if future_counts:
         comparison["future_counts"] = future_counts
     if reports:
