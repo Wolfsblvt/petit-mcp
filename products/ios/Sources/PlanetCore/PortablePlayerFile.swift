@@ -344,24 +344,41 @@ extension PlayGoalJournal {
             guard let object = encoded as? [String: Any] else { throw PortablePlayerError.invalidFile }
             book.append(object)
         }
+        var counts: [String: (stack: BagCrop, marketLabel: String?)] = Dictionary(uniqueKeysWithValues:
+            plan.ingredientBag.map { ($0.itemID, ($0, nil)) })
+        let marketLinks = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)
+        var linkedCrops = 0
+        for (link, crops) in marketLinks {
+            guard let id = link, crops.count == 1, let crop = crops.first else { continue }
+            let ingredient = RecipeIngredient(id: id, name: crop.label)
+            let latest = plan.count(for: ingredient, marketID: crop.itemID) ?? crop
+            counts[id] = (latest, crop.label)
+            linkedCrops += 1
+        }
         var ingredients: [[String: Any]] = []
-        for stack in plan.ingredientBag {
-            guard !stack.isPersonalItem, PortablePlayerPacket.itemID(stack.itemID), stack.quantity >= 0 else {
+        for (id, count) in counts.sorted(by: { $0.key < $1.key }) {
+            let stack = count.stack
+            let label = count.marketLabel ?? stack.label
+            guard !stack.isPersonalItem, PortablePlayerPacket.itemID(id), stack.quantity >= 0 else {
                 omitted.append("Bag · \(stack.label): personal label or unsupported count.")
                 continue
             }
-            if plan.needsRecount(stack, ingredientID: stack.itemID) {
-                omitted.append("Bag · \(stack.label) [\(stack.itemID)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A recipe or gift may have used this stack. The original count stays in the native plan.")
+            if plan.needsRecount(stack, ingredientID: id, ingredientName: count.marketLabel) {
+                omitted.append("Bag · \(label) [\(id)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A recipe or gift may have used this stack. The original count stays in the native plan.")
                 continue
             }
             if stack.name != nil || stack.iconSample != nil || stack.origin == .automaticScreenshot {
                 omitted.append("Bag · \(stack.label): local label, icon or automatic-capture detail stays in the native plan.")
             }
-            ingredients.append(["uid": role.uid, "server": role.server, "item_id": stack.itemID,
+            ingredients.append(["uid": role.uid, "server": role.server, "item_id": id,
                                 "quantity": stack.quantity, "observed_at": PlanetReading.exportTimestamp(stack.observedAt),
                                 "source": stack.origin == nil ? "player_report" : "screenshot"])
         }
-        if !plan.cropBag.isEmpty { omitted.append("\(plan.cropBag.count) market-grade crop stacks stay in the native plan.") }
+        let nativeOnlyCrops = plan.cropBag.count - linkedCrops
+        if nativeOnlyCrops > 0 {
+            omitted.append("Crop stacks without an unambiguous catalogue link stay in the native plan (\(nativeOnlyCrops)).")
+        }
+        if linkedCrops > 0 { omitted.append("Market-grade details stay in the native plan.") }
         var collection: [[String: Any]] = []
         let claimed = Set(plan.collectionNotes.compactMap(\.portableEntryID))
         let associations = plan.collectionNotes.compactMap { note -> (String, String)? in

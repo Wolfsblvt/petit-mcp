@@ -299,6 +299,60 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertEqual(merged.collectionNotes.map(\.name), ["Old", "Older", "Newest", "Tie"])
     }
 
+    func testPortableExportUsesTheLatestCountOfAnExactlyLinkedCrop() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let captured = try XCTUnwrap(PlanetReading.instant("2026-12-26T14:00:00Z"))
+        let recounted = try XCTUnwrap(PlanetReading.instant("2026-12-26T16:00:00Z"))
+        let giftAt = try XCTUnwrap(PlanetReading.instant("2026-12-26T17:00:00Z"))
+        let grade = CropGrade(id: "crop.8", itemID: "8", name: "Sunbean")
+        let slot = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 5, confident: true)
+        _ = try await journal.identifySlot(slot, name: "", grade: grade, quantity: 5, replacing: nil,
+                                           in: scope, takenAt: captured)
+        _ = try await journal.recordCrop(itemID: "9", name: "Another grade", quantity: 7, in: scope, now: captured)
+
+        func checkCount(_ quantity: Int, at date: String, source: String, in export: PortablePlayerExport) throws {
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: export.data) as? [String: Any])
+            let rows = try XCTUnwrap(object["ingredient_counts"] as? [[String: Any]])
+            XCTAssertEqual(rows.count, 1)
+            let row = try XCTUnwrap(rows.first)
+            XCTAssertEqual(row["uid"] as? String, "123")
+            XCTAssertEqual(row["server"] as? String, "fixture")
+            XCTAssertEqual(row["item_id"] as? String, "crop.8")
+            XCTAssertEqual(row["quantity"] as? Int, quantity)
+            XCTAssertEqual(row["observed_at"] as? String, date)
+            XCTAssertEqual(row["source"] as? String, source)
+        }
+
+        let initial = try await journal.exportPortablePlayer(in: scope, at: captured)
+        try checkCount(5, at: "2026-12-26T14:00:00Z", source: "screenshot", in: initial)
+        let transfer = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-12-26T15:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"123","server":"fixture","item_id":"crop.8","quantity":1,"observed_at":"2026-12-26T15:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(transfer, in: scope)
+        _ = try await journal.restore(preview.plan)
+        let imported = try await journal.exportPortablePlayer(in: scope, at: recounted)
+        try checkCount(1, at: "2026-12-26T15:00:00Z", source: "player_report", in: imported)
+
+        _ = try await journal.recordCrop(itemID: "8", name: "Sunbean", quantity: 3, in: scope, now: recounted)
+        let exported = try await journal.exportPortablePlayer(in: scope, at: recounted)
+        try checkCount(3, at: "2026-12-26T16:00:00Z", source: "player_report", in: exported)
+        if let directory = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] {
+            let destination = URL(fileURLWithPath: directory).appendingPathComponent("native-linked-crop.json")
+            try exported.data.write(to: destination, options: .withoutOverwriting)
+        }
+
+        let gift = ReportedGift(name: "Cove", gift: "Sunbean", timing: .instant(giftAt),
+                                source: .playerReport, note: "")
+        try await journal.recordGift(gift, in: scope, now: giftAt)
+        let afterGift = try await journal.exportPortablePlayer(in: scope, at: giftAt)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: afterGift.data) as? [String: Any])
+        XCTAssertEqual((object["ingredient_counts"] as? [Any])?.count, 0)
+    }
+
     func testPortablePreviewLeavesCurrentConflictsAndNewerPlanIntact() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
         let journal = PlayGoalJournal()
