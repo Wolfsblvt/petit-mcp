@@ -32,7 +32,7 @@ import uvicorn
 
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application
 from petit_mcp.owner_journal import OwnerOAuth
-from test_journal_pages import PNG
+from test_journal_pages import GREEN_PNG, PNG
 
 
 def listener():
@@ -186,7 +186,7 @@ class OwnerBrowserJourney(unittest.IsolatedAsyncioTestCase):
                                 return json.loads(result["content"][0]["text"])
 
                             saved = await call("remember_journal_page", {"entry_id": entry, "planet": role, "title": title,
-                                "player_text": "Snow by the bench <script>alert(1)</script>", "agent_note": f"{player} saw footprints", "image_base64": PNG})
+                                "player_text": "Snow by the bench <script>alert(1)</script>", "agent_note": f"{player} saw footprints", "pictures_base64": [PNG, GREEN_PNG]})
                             kept = await call("keep_journal_page_private", {"entry_id": entry, "planet": role,
                                 "expected_saved_at": saved["recorded_at"], "expected_storage": "hosted_workspace"})
                             self.assertEqual(kept["status"], "private")
@@ -266,13 +266,16 @@ class OwnerBrowserJourney(unittest.IsolatedAsyncioTestCase):
                                 await page.get_by_role("link", name="A quiet orchard").click()
                                 await expect(page.get_by_text("alice saw footprints")).to_be_visible()
                                 await expect(page.get_by_text("Snow by the bench <script>alert(1)</script>")).to_be_visible()
-                                await expect(page.get_by_role("img")).to_be_visible()
+                                await expect(page.get_by_role("img")).to_have_count(2)
                                 detail_url = page.url
-                                async with page.expect_download() as downloaded:
-                                    await page.get_by_role("link", name="Save original picture").click()
-                                download = await downloaded.value
-                                self.assertEqual(Path(await download.path()).read_bytes(), base64.b64decode(PNG))
-                                self.assertTrue(download.suggested_filename.endswith(".png"))
+                                for number, original in enumerate((PNG, GREEN_PNG), 1):
+                                    async with page.expect_download() as downloaded:
+                                        await page.get_by_role("link", name=f"Save original picture {number} of 2").click()
+                                    download = await downloaded.value
+                                    self.assertEqual(Path(await download.path()).read_bytes(), base64.b64decode(original))
+                                    self.assertTrue(download.suggested_filename.endswith("-2.png" if number == 2 else ".png"))
+                                missing = await context.request.get(page.url.replace("/journal?", "/journal/original?") + "&picture=3")
+                                self.assertEqual(missing.status, 404)
                                 self.assertEqual(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), True)
                                 if proof := os.environ.get("PETIT_TEST_OWNER_SCREENSHOT"):
                                     await page.screenshot(path=proof, full_page=True)

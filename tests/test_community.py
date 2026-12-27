@@ -36,6 +36,10 @@ from test_share import FixtureVault
 from test_neighbors import CookedGiftBudgetCatalogue, CookingCatalogue
 
 
+PAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+GREEN_PAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
+
+
 class WatchEvidence(unittest.TestCase):
     def test_equal_time_sources_must_agree_on_the_watched_crop(self):
         stamp = datetime(2026, 3, 1, tzinfo=UTC)
@@ -847,7 +851,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         other_owner = self.token(bob, f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
         wrong_client = self.token(alice, f"{READ} {PRIVATE_JOURNAL}")
         key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
-        page = {**key, "title": "Orchard", "player_text": "First snow", "agent_note": "Footprints", "image_base64": PNG}
+        page = {**key, "title": "Orchard", "player_text": "First snow", "agent_note": "Footprints",
+                "pictures_base64": [PNG, GREEN_PAGE_PNG]}
 
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
@@ -874,13 +879,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(repeated["status"], "private")
                 download.assert_not_called()
             self.assertEqual((await answer(reader, "search_journal_pages", key))["pages"], [])
-            self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            # Withdrawal covers every ordered original, with or without the save time from an earlier receipt.
+            for number in (1, 2):
+                for stamp in ({}, {"expected_saved_at": saved["recorded_at"]}):
+                    opened = await self.call(reader, "open_journal_picture", {**key, **stamp, "picture_number": number})
+                    self.assertTrue(opened["isError"])
             self.assertTrue((await self.call(writer, "correct_journal_page", {**key, "player_correction": "Changed"}))["isError"])
             self.assertEqual((await answer(writer, "forget_journal_page", key))["status"], "not_found")
             self.assertEqual((await answer(writer, "undo_journal_save", {**key, "undo_id": saved["undo_id"],
                 "expected_saved_at": saved["recorded_at"]}))["status"], "not_undoable")
             exported = await answer(reader, "export_workspace_data")
-            for secret in ("First snow", "Footprints", PNG, key["entry_id"], "Orchard"):
+            for secret in ("First snow", "Footprints", PNG, GREEN_PAGE_PNG, key["entry_id"], "Orchard", saved["pictures"][1]["sha256"]):
                 self.assertNotIn(secret, json.dumps(exported))
             self.assertEqual(exported["counts"]["private_journal_pages"], 1)
             route = "/mcp/v1/private-journal-pages"
@@ -896,6 +905,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             discovered, = response.json()["pages"]
             self.assertEqual(discovered["scope"], "fixture/42")
             self.assertNotIn("image_base64", discovered)
+            self.assertEqual(discovered["pictures"], saved["pictures"])
             self.assertIsNone(response.json()["next_offset"])
             response = await self.http.get(route, params={"scope": discovered["scope"], "entry_id": discovered["entry_id"]},
                 headers={"Authorization": "Bearer " + owner})
@@ -903,6 +913,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             recovered, = response.json()["pages"]
             self.assertEqual((recovered["player_text"], recovered["agent_note"], recovered["image_base64"]),
                              ("First snow", "Footprints", PNG))
+            self.assertEqual(recovered["pictures"], [saved["pictures"][0],
+                                                     {**saved["pictures"][1], "image_base64": GREEN_PAGE_PNG}])
             # An explicitly selected earlier bearer client can still retrieve the same previously withheld original.
             legacy = application(replace(self.settings, owner_oauth=None, legacy_owner_recovery=True), keys)
             async with legacy.router.lifespan_context(legacy), httpx.AsyncClient(transport=httpx.ASGITransport(app=legacy),
@@ -1532,9 +1544,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         writer = self.token(alice, f"{READ} {WRITE}")
         reader = self.token(alice, READ)
         other = self.token(bob, f"{READ} {WRITE}")
-        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        png, second = PAGE_PNG, GREEN_PAGE_PNG
         key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
-        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "image_base64": png}
+        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "pictures_base64": [png, second]}
 
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
@@ -1549,6 +1561,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.http.get("/journal")).status_code, 503)
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
+            self.assertEqual([item["number"] for item in saved["pictures"]], [1, 2])
             self.assertEqual(saved["storage"], "hosted_workspace")
             unavailable = await answer(writer, "keep_journal_page_private", {**key,
                 "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]})
@@ -1560,6 +1573,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(writer, "remember_journal_page", {**page, "title": "Changed"}))["isError"])
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"], [])
             self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(other, "open_journal_picture", {**key, "picture_number": 2}))["isError"])
             self.assertTrue((await self.call(reader, "forget_journal_page", key))["isError"])
             self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "not_found")
             other_page = {**key, "player_text": "My orchard", "image_base64": png}
@@ -1576,19 +1590,24 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
             self.assertEqual(picture["content"][0]["data"], png)
+            picture = await self.call(reader, "open_journal_picture", {**key, "picture_number": 2})
+            self.assertEqual(picture["content"][0]["data"], second)
             prior = await answer(reader, "export_workspace_data")
             self.assertEqual(prior["counts"]["journal_pages"], 1)
             self.assertNotIn(png, json.dumps(prior))
+            self.assertNotIn(second, json.dumps(prior))
             await answer(writer, "correct_journal_page", {**key, "player_correction": "Sunset"})
             match, = (await answer(reader, "search_journal_pages", {**key, "query": "sunset"}))["pages"]
             self.assertEqual(match["correction"], "Sunset")
             self.assertEqual((await answer(writer, "undo_journal_save", undo))["status"], "not_undoable")
+            self.assertEqual(match["pictures"], saved["pictures"])
             review = {"expected_workspace": prior["workspace_id"], "reviewed_revision": prior["revision"]}
             self.assertEqual((await answer(writer, "clear_workspace_data", review))["status"], "workspace_changed")
             review["reviewed_revision"] = (await answer(reader, "export_workspace_data"))["revision"]
             cleared = await answer(writer, "clear_workspace_data", review)
             self.assertEqual(cleared["removed"]["journal_pages"], 1)
             self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(reader, "open_journal_picture", {**key, "picture_number": 2}))["isError"])
             remaining, = (await answer(other, "search_journal_pages", key))["pages"]
             self.assertEqual(remaining["player_text"], "My orchard")
             exact = {**key, "expected_saved_at": other_saved["recorded_at"], "undo_id": other_saved["undo_id"]}
@@ -2275,6 +2294,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return json.loads(result["content"][0]["text"])
 
         role = {"uid": "42", "server": "test"}
+        page = {"entry_id": "36c73156-0430-4222-86f0-caf63376a6fa", "planet": role}
         revisions = {}
         async with self.running():
             for player, goal, quantity in (("recovery-alice", "Go fishing", 0), ("recovery-bob", "Cook soup", 7)):
@@ -2285,10 +2305,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}
                 gift_day = {**role, "name": "Vale", "gifted_on": "2026-03-01", "time_zone": "Europe/Berlin",
                             "gift": "forage.1" if quantity else "forage.2", "note": goal}
+                originals = [PAGE_PNG, GREEN_PAGE_PNG] if quantity == 0 else [GREEN_PAGE_PNG, PAGE_PNG]
                 if phase == "capture":
                     saved = await answer(writer, "remember_journal_page", removed_page)
                     self.assertEqual((await answer(writer, "undo_journal_save", {**page_key,
                         "undo_id": saved["undo_id"], "expected_saved_at": saved["recorded_at"]}))["status"], "removed")
+                    await answer(writer, "remember_journal_page",
+                                 {**page, "player_text": goal, "pictures_base64": originals})
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
                     await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity},
                         "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"})
@@ -2322,6 +2345,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await self.call(reader, "open_journal_picture", page_key))["isError"])
                 exported = await answer(reader, "export_workspace_data")
                 records = exported["records"]
+                saved_page, = records["journal_pages"]
+                self.assertEqual(saved_page["player_text"], goal)
+                self.assertEqual([picture["number"] for picture in saved_page["pictures"]], [1, 2])
+                for number, original in enumerate(originals, 1):
+                    image = await self.call(reader, "open_journal_picture", {**page, "picture_number": number})
+                    self.assertFalse(image["isError"], image["content"])
+                    self.assertEqual(image["content"][0]["data"], original)
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
                 self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")

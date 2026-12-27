@@ -321,12 +321,22 @@ class OwnerJournal:
             rows = (await self.read(token, scope, entry_id))["pages"]
         except (RuntimeError, ValueError):
             return self.page("Original unavailable", '<p>The original could not be recovered. <a href="/journal">Return to your pages</a>.</p>', signed_in=True, status=503)
-        if not rows or not rows[0]["image_base64"]:
+        pictures = originals(rows[0]) if rows else []
+        number = request.query_params.get("picture", "1")
+        if number not in {str(index) for index in range(1, len(pictures) + 1)}:
             return self.page("Original unavailable", '<p>No original is available for this page. <a href="/journal">Return to your pages</a>.</p>', signed_in=True, status=404)
-        row = rows[0]
-        extension = "png" if row["image_format"] == "png" else "jpeg"
-        return Response(base64.b64decode(row["image_base64"]), media_type="image/" + extension,
-                        headers={**PRIVATE, "Content-Disposition": f'attachment; filename="journal-{entry_id}.{extension}"'})
+        extension, encoded = pictures[int(number) - 1]
+        name = f"journal-{entry_id}" + ("" if number == "1" else f"-{number}")
+        return Response(base64.b64decode(encoded), media_type="image/" + extension,
+                        headers={**PRIVATE, "Content-Disposition": f'attachment; filename="{name}.{extension}"'})
+
+
+def originals(row):
+    """List each verified original's type and bytes in the order the player kept them."""
+    if not row["image_base64"]:
+        return []
+    kept = [(row["image_format"], row["image_base64"]), *((picture["format"], picture["image_base64"]) for picture in row["pictures"][1:])]
+    return [("png" if kind == "png" else "jpeg", encoded) for kind, encoded in kept]
 
 
 def stamp(row):
@@ -341,12 +351,14 @@ def render_page(row):
     result += f'<h2>Sprout’s note</h2><p class="words">{escape(row["agent_note"] or "No note saved.")}</p>'
     if row["correction"]:
         result += f'<h2>Your correction</h2><p class="words">{escape(row["correction"])}</p>'
-    if row["image_base64"]:
-        extension = "png" if row["image_format"] == "png" else "jpeg"
-        link = ORIGINAL + "?" + urlencode({"scope": row["scope"], "entry_id": row["entry_id"]})
-        result += f'<figure><img alt="Original picture kept with this page" src="data:image/{extension};base64,{escape(row["image_base64"], quote=True)}">'
-        result += f'<figcaption><a class="save" href="{escape(link, quote=True)}" download>Save original picture</a></figcaption></figure>'
-    else:
+    pictures = originals(row)
+    for number, (extension, encoded) in enumerate(pictures, 1):
+        which = f" {number} of {len(pictures)}" if len(pictures) > 1 else ""
+        link = ORIGINAL + "?" + urlencode({"scope": row["scope"], "entry_id": row["entry_id"],
+                                           **({"picture": number} if number > 1 else {})})
+        result += f'<figure><img alt="Original picture{which} kept with this page" src="data:image/{extension};base64,{escape(encoded, quote=True)}">'
+        result += f'<figcaption><a class="save" href="{escape(link, quote=True)}" download>Save original picture{which}</a></figcaption></figure>'
+    if not pictures:
         result += '<p>No original picture was saved with this page.</p>'
     words = "\n\n".join([row["title"] or "Untitled page", row["happened_at"] or row["recorded_at"], row["scope"],
                          "Your words\n" + row["player_text"], "Sprout's note\n" + row["agent_note"]])
