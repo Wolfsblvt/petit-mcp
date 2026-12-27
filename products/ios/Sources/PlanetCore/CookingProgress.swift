@@ -202,6 +202,7 @@ extension RecipeGuide {
         let ids = Set(readings.dated.flatMap { ($0.report.dishes ?? [:]).keys })
         var headings = ["Chef progression to Level \(target)"]
         if let warning { headings.append(warning) }
+        if let warning = plan.recipeTimeWarning(at: now) { headings.append(warning) }
         if gameDayChanged { headings.append("A new game day started. Showing the first group of recipes again.") }
         if let clock, let start = dayStart, let reset = clock.reset {
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
@@ -254,10 +255,10 @@ extension RecipeGuide {
             let legacy = dish.name.flatMap {
                 plan.recipeCollectionEntry(named: $0, recipeID: dish.id, uniqueName: guide.uniquelyIdentifies($0, as: dish.id))
             }
-            return PlayGoals.recipeKnowledge(mark, legacy: legacy) == .learned
+            return PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now) == .learned
         }
-        let discoveries = guide.ideas(in: plan, chefLevel: level, cookware: nil)
-        let future = guide.ideas(in: plan, chefLevel: target, cookware: nil).filter {
+        let discoveries = guide.ideas(in: plan, chefLevel: level, cookware: nil, at: now)
+        let future = guide.ideas(in: plan, chefLevel: target, cookware: nil, at: now).filter {
             guard let level, let unlockAt = $0.dish.level else { return false }
             return unlockAt > level
         }
@@ -282,6 +283,10 @@ extension RecipeGuide {
             }
         }
         let pageSize = 8
+        let blocked = Set(discoveries.filter { idea in
+            let state = PlayGoals.recipeKnowledge(idea.observation, legacy: idea.entry, at: now)
+            return state == .locked || state == .pending
+        }.map(\.id))
         let proficiencyDishes = rankedDishes(learned, proficiency: true)
         let discoveryDishes = rankedDishes(discoveries.map(\.dish), proficiency: false)
         let selected = proficiencyDishes.dropFirst(pageOffset).prefix(pageSize).map { ($0, true) } +
@@ -305,7 +310,7 @@ extension RecipeGuide {
             else if known && qualifying.contains(dish.id) { next = .optional }
             else if case .capped = limit { next = .reset }
             else if !known && (level == nil || dish.level == nil || detail.sourceType != "chef" ||
-                               plan.recipeBookEntries.contains { $0.recipeID == dish.id && $0.mark == .locked }) { next = .unlock }
+                               blocked.contains(dish.id)) { next = .unlock }
             else { next = .today }
             let saved = SavedRecipe(detail)
             let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)

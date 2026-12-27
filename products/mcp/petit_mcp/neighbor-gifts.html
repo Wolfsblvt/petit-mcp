@@ -250,7 +250,7 @@
       const list = element("ol", "", "inline-check-list");
       list.setAttribute("aria-label", title);
       const states = {discovered: "Learned", locked: "Recorded locked", wanted: "Wanted · unlock unknown",
-        conflicting: "Conflicting unlock records", unrecorded: "Unlock unknown"};
+        conflicting: "Conflicting unlock records", unrecorded: "Unlock unknown", pending: "Check recipe time"};
       const stock = {covered_by_recorded_counts: "Covered by dated counts", check_ingredient_grades: "Check ingredient grades",
         check_cookware: "Ingredients covered · check cookware",
         check_recent_gifts: "Recount ingredients after gifts", check_unrecorded_counts: "Some counts unknown",
@@ -294,9 +294,10 @@
       byId("gift-birthday").textContent = report.birthday?.month && report.birthday?.day ? `Birthday ${report.birthday.day}/${report.birthday.month}` : "";
       byId("gift-answer").textContent = "From your recorded bag and recipes";
       const future = report.future_counts ?? [];
-      byId("gift-date").textContent = future.length
+      const stock = future.length
         ? "Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + "."
         : "Check current quantities and cookware before gifting.";
+      byId("gift-date").textContent = [stock, recipeDateWarning(report.cooking?.future_recipe_marks)].filter(Boolean).join(" ");
       const list = byId("gift-list");
       list.replaceChildren();
       for (const gift of [...(report.recorded_choices ?? []), ...(report.check_bag_for ?? []), ...(report.recorded_zero ?? [])]) {

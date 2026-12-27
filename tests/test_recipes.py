@@ -1,6 +1,6 @@
 """Verify scaled shopping lists with alternative ingredients or partially named materials."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -292,7 +292,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
             _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
-            captured = datetime.now(UTC) + timedelta(seconds=1)
+            captured = datetime.now(UTC)
             entries = [{"uid": "42", "server": "one", "recipe_id": "recipe.1", "name": "Apple Pie",
                         "mark": "learned", "observed_at": captured.isoformat()},
                        {"uid": "42", "server": "one", "recipe_id": "recipe.3", "name": "Fruit Tea",

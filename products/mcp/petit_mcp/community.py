@@ -1370,6 +1370,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
                       "Flag future_counts on the plan or stock_comparison before suggesting what to pack, cook or sell. Ask the player to check those observation times. "
                       "Check future_reports in the cooking report or reward check. Ask about the capture times before using those readings. "
+                      "Check future_recipe_marks before suggesting learned dishes. A pending mark needs a time check before it can establish an unlock. "
                       "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
                       "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
                       "For today's gift round pass the confirmed game server or reported reset in clock. "
@@ -2106,7 +2107,7 @@ def application(settings: CommunitySettings, keys=None):
             page = await journal.collection_entries(player, uid, server, None, None, 1, 0, entry_id=recipe_id)
             plan["recipe_journal"] = recipes.journal_evidence(page)
             evidence = (await journal.recipe_planning_evidence(player, uid, server)).get(recipe_id, {})
-            if "recipe_book" in evidence:
+            if "recipe_book" in evidence or "future_sources" in evidence:
                 plan["recipe_evidence"] = evidence
         if find_stops:
             await gathering.include_recipe_stops(plan, language)

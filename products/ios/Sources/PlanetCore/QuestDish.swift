@@ -10,6 +10,7 @@ extension RecipeGuide {
         if let warning { lines.append(warning) }
         let readings = CookingReadings(plan.cookingReports, at: now)
         if let warning = readings.timeWarning { lines.append(warning) }
+        if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
         let cookware = readings.cookware
         var memoText: [String] = []
         if let memoQuery {
@@ -88,7 +89,7 @@ extension RecipeGuide {
             let saved = SavedRecipe(detail)
             let recorded = plan.recipeBookEntries.first { $0.recipeID == row.id }
             let legacy = plan.recipeCollectionEntry(named: row.name, recipeID: row.id, uniqueName: false)
-            lines.append("Recipe book: " + String(describing: PlayGoals.recipeKnowledge(recorded, legacy: legacy)))
+            lines.append("Recipe book: " + String(describing: PlayGoals.recipeKnowledge(recorded, legacy: legacy, at: now)))
             lines += saved.instructions.dropFirst()
             if let teacher = detail.neighborTeacher { lines.append("Recipe teacher: " + teacher) }
             else if let source = detail.sourceText ?? detail.sourceType { lines.append("Listed recipe source: " + source) }

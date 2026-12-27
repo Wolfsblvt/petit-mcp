@@ -164,7 +164,9 @@ public struct DishGuide: Sendable {
         public var id: String { dish.id }
         public var observation: RecipeBookEntry? = nil
         public var status: String {
-            if let observation, PlayGoals.recipeKnowledge(observation, legacy: entry) == .conflicting {
+            let state = PlayGoals.recipeKnowledge(observation, legacy: entry)
+            if state == .pending { return "Check the recipe observation time" }
+            if let observation, state == .conflicting {
                 return "Conflicting recipe book and collection reports · \(observation.observedAt)"
             }
             if let observation { return "Observed \(observation.mark.rawValue) · \(observation.observedAt)" }
@@ -224,7 +226,7 @@ public struct DishGuide: Sendable {
 
     /// The journal identifies dishes by name. A shared title cannot prove which recipe was found.
     public func ideas(in plan: PlayGoals, chefLevel: Int?, cookware: String?, ingredient: CookingIngredient? = nil,
-                      mealEffect: String? = nil) -> [Idea] {
+                      mealEffect: String? = nil, at now: Date = .now) -> [Idea] {
         var ids: [String: Set<String>] = [:]
         for dish in dishes {
             if let name = dish.name { ids[Self.recipeNameKey(name), default: []].insert(dish.id) }
@@ -236,7 +238,7 @@ public struct DishGuide: Sendable {
             let ambiguous = matchingIDs.count > 1
             let entry = plan.recipeCollectionEntry(named: title, recipeID: dish.id, uniqueName: matchingIDs == [dish.id])
             let observation = plan.recipeBookEntries.first { $0.recipeID == dish.id }
-            if PlayGoals.recipeKnowledge(observation, legacy: entry) == .learned { continue }
+            if PlayGoals.recipeKnowledge(observation, legacy: entry, at: now) == .learned { continue }
             let unknown = (chefLevel != nil && dish.level == nil) || (cookware != nil && dish.cookware == nil)
             result.append(Idea(dish: dish, title: title, entry: entry, conditionsUnknown: unknown, ambiguous: ambiguous,
                                ingredientLead: ingredient?.lead(dish), observation: observation))

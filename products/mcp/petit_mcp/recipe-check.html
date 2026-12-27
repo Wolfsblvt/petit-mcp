@@ -56,10 +56,12 @@
         unrecorded: "No recipe entry in your journal. Check the unlock in game."};
       const label = record?.source === "player collection journal" && labels[record.state];
       const evidence = recipe.recipe_evidence;
-      if (label && (record.state !== "unrecorded" || !evidence?.recipe_book)) {
+      const later = evidence?.future_sources ?? [];
+      if (later.length) output.append(element("p", recipeDateWarning(later.map(source => evidence[source])), "source"));
+      if (label && !later.includes("collection") && (record.state !== "unrecorded" || !evidence?.recipe_book)) {
         output.append(element("p", label + (record.observed_at ? " · " + seenAt(record.observed_at) : ""), "source"));
       }
-      if (evidence?.recipe_book) {
+      if (evidence?.recipe_book && !later.includes("recipe_book")) {
         output.append(element("p", "Recipe book · " + evidence.recipe_book.mark + " · " + seenAt(evidence.recipe_book.observed_at), "source"));
         if (evidence.state === "conflicting") output.append(element("p", "Conflicting marks at the same time. Review the recipe book before cooking.", "source"));
       }

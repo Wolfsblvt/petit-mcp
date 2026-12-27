@@ -561,6 +561,12 @@
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
     }
 
+    function recipeDateWarning(marks) {
+      if (!marks?.length) return "";
+      return "Check recipe observations dated after this plan: " +
+        marks.map(mark => (mark.name || mark.recipe_id) + " · " + seenAt(mark.observed_at)).join(", ") + ".";
+    }
+
     function latestReadingAttempt(data, source) {
       const local = data?.local_refresh?.[source];
       const upstream = data?.collector_refresh?.[source];

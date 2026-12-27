@@ -104,8 +104,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer("record_cooking_report", {"report": {**role, "report_id": "pre-reset", "chef_level": 6,
                         "repeat_xp_cap_reached": True, "observed_at": early.isoformat(), "dishes": {
                             "recipe.1": {"daily_cap_reached": True, "proficiency_percent": 40}}}})
+                    await answer("record_recipe_book", {"entries": [{**role, "recipe_id": "recipe.2",
+                        "name": "Sample Tea", "mark": "learned", "observed_at": (reset + timedelta(minutes=1)).isoformat()}]})
                     with patch("petit_mcp.catalogue.fetch", side_effect=cooking_catalogue), \
-                            patch("petit_mcp.cooking_progress.datetime", wraps=datetime) as planner_time:
+                            patch("petit_mcp.cooking_progress.datetime", wraps=datetime) as planner_time, \
+                            patch("petit_mcp.recipe_book.datetime", planner_time):
                         planner_time.now.return_value = early
                         before = await answer("plan_cooking_progress", {**role, "clock": clock})
                         await answer("record_cooking_report", {"report": {**role, "report_id": "remaining",
@@ -147,6 +150,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(after["report"]["dishes"]["recipe.1"]["proficiency_percent"]["value"], 40)
         self.assertEqual(after["report"]["facts"]["chef_level"]["value"], 6)
         self.assertEqual(after["report"]["future_reports"][0]["report_id"], "next-day")
+        self.assertEqual(after["known_learned_ids"], ["recipe.1"])
+        self.assertEqual(after["future_recipe_marks"][0]["recipe_id"], "recipe.2")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_cooking_continuation_restarts_at_the_server_reset(self):

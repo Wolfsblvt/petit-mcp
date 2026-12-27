@@ -1386,6 +1386,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "gift_status": "planned", "roster_status": "observed", "stock_status": "counts_precede_round",
                         "oldest_counted_at": "2026-03-01T06:42:00Z",
                         "future_counts": [{"item_id": "crop.3", "quantity": 2, "observed_at": "2026-03-01T09:10:00Z"}],
+                        "future_recipe_marks": [{"recipe_id": "recipe.3", "name": "Garden Soup", "observed_at": "2026-03-01T09:10:00Z"}],
                         "refresh_warnings": {"planet_card": {"status": "source_unavailable",
                                                                "action": "Try updating the current Planet Card."}},
                         "suggestions": [
@@ -1400,6 +1401,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert fresh_evidence[1].startswith("Some bag counts predate this round.")
                     assert fresh_evidence[1] != cautions[2]
                     assert fresh_evidence[2] == "Check the dates on counts recorded after this plan: crop.3."
+                    assert fresh_evidence[3].startswith("Check recipe observations dated after this plan: Garden Soup")
                     assert not await panel.get_by_text("The saved roster predates", exact=False).count()
                     assert not await panel.get_by_text("Sign back in on the collector.", exact=False).count()
                     assert "Bring one Wheat (loved)." in await panel.inner_text()
@@ -4242,12 +4244,19 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request_id, result={"structuredContent": {
                         "role": role, "menu": effect_menu, "status": "ok",
                         "matching_or_unconfirmed": 7, "next_offset": 6,
-                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "meal_effects": [
+                        "future_recipe_marks": [{"recipe_id": "recipe.9", "name": "Pear Tart", "observed_at": "2026-03-01T10:00:00Z"}],
+                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "journal_state": "pending",
+                            "recipe_evidence": {"state": "pending", "future_sources": ["recipe_book"],
+                                                "recipe_book": {"mark": "learned", "observed_at": "2026-03-01T10:00:00Z"}},
+                            "meal_effects": [
                             {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
                              "duration_or_gain": "+30 Strength"}]}]}})
                     await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
                     await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("+30 Strength", exact=True).wait_for()
+                    assert "Check recipe observations dated after this plan: Pear Tart" in await frame.locator("#menu-count-check").inner_text()
+                    assert await frame.get_by_text("Check recipe time", exact=False).is_visible()
+                    assert not await frame.get_by_text("Recipe book · learned", exact=False).count()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     if recipe_preview:
                         await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-effect.png"))
@@ -5870,10 +5879,15 @@ async def gift_browser_specimen(preview: Path | None = None):
                         await journal_call("record_bag_counts", {
                             **fixture.role, "counts": {"forage.1": 2},
                             "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        await journal_call("record_recipe_book", {"entries": [{**fixture.role, "recipe_id": "recipe.1",
+                            "name": "Dish 01", "mark": "learned", "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()}]})
                         later = await journal_call("plan_neighbor_gift_from_journal", all_args)
                         await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": later}})
                         await frame.get_by_text("forage.1", exact=False).first.wait_for()
                         assert "forage.1" in await frame.locator("#gift-date").inner_text()
+                        assert "Check recipe observations dated after this plan: Dish 01" in await frame.locator("#gift-date").inner_text()
+                        assert any(row["journal_state"] == "pending" for row in later["cooking"]["dishes"])
+                        await named.get_by_text("Check recipe time", exact=False).wait_for()
                         assert not await category.get_by_text("Covered by dated counts", exact=False).count()
                         assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                         assert not failures, failures

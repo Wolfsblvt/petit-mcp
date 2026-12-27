@@ -24,6 +24,8 @@ Open **Plan Chef progress** from the planet’s Recipe guide or after saving [co
 
 If a cooking report is dated ahead of the plan, check the capture time. The journal keeps it and the plan uses earlier readings until that time arrives. If that report is the only one mentioning a pot or other appliance, check it in game before cooking.
 
+The same applies to a recipe marked learned ahead of the plan. Check its time in the journal. If you have an earlier independent discovery for that recipe, the guide can still use it.
+
 For discoveries, the phone checks public cooking links for up to three of your largest unreserved crop or forage stacks before choosing the first page. With Pineapple and Carrot, for example, look for Pinecarrot Blaze and check the Blender. The recipe card and your counts decide whether the dish fits the rotation. The phone matches the public lists locally.
 
 If two readings from the same time disagree about a dish’s daily limit, check that dish in game. Both rotations leave it out and show the report IDs. A newer reading of the limit or a new game day lets you plan again.

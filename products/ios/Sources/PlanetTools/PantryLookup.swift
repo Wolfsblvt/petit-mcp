@@ -74,15 +74,17 @@ enum PantryLookup {
             }
             ingredient = match
         }
+        let now = Date.now
         if discoveries {
             let table: DishGuide
             if sample { table = .sample }
             else { table = try await guide.dishGuide() }
-            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient, mealEffect: mealEffect)
+            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient, mealEffect: mealEffect, at: now)
             let page = ideas.dropFirst(offset).prefix(8)
             let source = sample ? "Sample menu" : "Miracle Parade"
             var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
                          "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game."]
+            if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
             if page.isEmpty { lines.append("No dish ideas on this page.") }
             for idea in page {
                 let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
@@ -106,6 +108,7 @@ enum PantryLookup {
         var lines = [browse ? "Miracle Parade · \(menu.total) possible dishes across all pages."
                             : "Offline · \(menu.total) saved cooking goals, including completed ones."]
         lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
+        if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
         if menu.dishes.isEmpty {
             lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
         }
@@ -115,7 +118,7 @@ enum PantryLookup {
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
             let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID,
                                                     uniqueName: dish.legacyNameIsUnique)
-            let knowledge = PlayGoals.recipeKnowledge(observation, legacy: legacy)
+            let knowledge = PlayGoals.recipeKnowledge(observation, legacy: legacy, at: now)
             if learnedOnly && knowledge != .learned { continue }
             shown += 1
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug

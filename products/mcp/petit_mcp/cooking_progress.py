@@ -303,6 +303,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                               "reported_qualifying_total": proficient_total,
                                               "remaining_from_report": max(0, 8 - proficient_total) if proficient_total is not None else None,
                                               "possibly_more_unreported": True}}}
+    if future_marks := recipe_book.future_recipe_marks(states):
+        output["future_recipe_marks"] = future_marks
     if future_counts:
         output["future_counts"] = future_counts
     if visit_clock is not None and clock is not None:
@@ -346,7 +348,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         dish = dishes.get(key, {})
         when, conflicting_ids = limits.get(key, ("today_check", []))
         unknown_unlock = not known and (candidate.get("chef_level") is None or level is None
-                                        or candidate["journal_state"] in {"locked", "conflicting"})
+                                        or candidate["journal_state"] in {"locked", "conflicting", "pending"})
         detail = await recipes.plan_dish_card(key, candidate.get("slug"), language)
         station = detail.get("station") or candidate.get("cookware")
         cookware = view["cookware"].get(catalogue.name_key(station))

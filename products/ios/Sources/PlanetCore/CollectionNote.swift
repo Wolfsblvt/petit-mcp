@@ -107,19 +107,39 @@ extension PlayGoals {
     /// Collection intentions do not override a learned mark. A lock and a discovery
     /// recorded at the same instant are contradictory evidence.
     public enum RecipeKnowledge: String, Sendable {
-        case learned, locked, conflicting, wanted, unrecorded
+        case learned, locked, conflicting, wanted, unrecorded, pending
     }
 
-    public static func recipeKnowledge(_ observation: RecipeBookEntry?, legacy: CollectionNote?) -> RecipeKnowledge {
-        guard let observation else {
-            if legacy?.state == .discovered { return .learned }
+    public static func recipeKnowledge(_ observation: RecipeBookEntry?, legacy: CollectionNote?, at now: Date = .now) -> RecipeKnowledge {
+        let markedAt = observation?.instant
+        let discoveredAt = legacy.map { $0.screenshotCapturedAt ?? $0.reportedAt }
+        let laterMark = markedAt.map { $0 > now } == true
+        let laterNote = discoveredAt.map { $0 > now } == true
+        let discovered = legacy?.state == .discovered && !laterNote
+        guard let observation, !laterMark else {
+            if discovered { return .learned }
+            if laterMark || laterNote { return .pending }
             return legacy == nil ? .unrecorded : .wanted
         }
         if observation.mark == .learned { return .learned }
-        guard let legacy, legacy.state == .discovered, let markedAt = observation.instant else { return .locked }
-        let discoveredAt = legacy.screenshotCapturedAt ?? legacy.reportedAt
+        guard discovered, let markedAt, let discoveredAt else { return .locked }
         if markedAt == discoveredAt { return .conflicting }
         return markedAt < discoveredAt ? .learned : .locked
+    }
+
+    /// Keep a later mark visible even when the learned-only list omits the dish.
+    public func recipeTimeWarning(at now: Date) -> String? {
+        let marks = recipeBookEntries.compactMap { entry -> String? in
+            guard let date = entry.instant, date > now else { return nil }
+            return "\(entry.name) · \(entry.observedAt)"
+        }
+        let notes = collectionNotes.compactMap { note -> String? in
+            let date = note.screenshotCapturedAt ?? note.reportedAt
+            guard note.category == .dishes, date > now else { return nil }
+            return "\(note.name) · \(PlanetReading.exportTimestamp(date))"
+        }
+        guard !marks.isEmpty || !notes.isEmpty else { return nil }
+        return "Check recipe observations dated after this plan: " + (marks + notes).joined(separator: ", ") + "."
     }
 
     /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.

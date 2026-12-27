@@ -286,7 +286,7 @@
         menu.cookware, menu.meal_effect].filter(Boolean);
       if (menu.learned_only) filters.unshift("Learned recipes from your journal");
       const countCheck = byId("menu-count-check");
-      countCheck.textContent = bag ? countDateWarning(data) : "";
+      countCheck.textContent = [bag && countDateWarning(data), recipeDateWarning(data.future_recipe_marks)].filter(Boolean).join(" ");
       countCheck.hidden = !countCheck.textContent;
       byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately with your bag."
         : "Wanted dishes come first among confirmed matches."].join(" · ");

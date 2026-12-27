@@ -406,6 +406,8 @@ async def cooking_gifts(gifts: dict, role: dict, states: recipes.PlanningStates,
     if gift_effect:
         page["gift_effect"] = gift_effect
     page["learned_only"] = learned_only
+    if future_marks := recipe_book.future_recipe_marks(states):
+        page["future_recipe_marks"] = future_marks
     page["offset"] = offset
     if page["status"] not in {"ok", "no_listed_recipe_gifts", "no_learned_recipe_gifts_recorded"}:
         return page
@@ -808,6 +810,8 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
     pending = [(stop, eligible) for stop, eligible in options if stop.get("gift_timing_uncertain")]
     packing = allocate_gifts(required, bag, descriptions, reports, reserves)
     if states is not None:
+        if future_marks := recipe_book.future_recipe_marks(states):
+            answer["future_recipe_marks"] = future_marks
         answer.update(await cook_round(required, packing, bag, descriptions, reports, reserves, states, language, cookware=cookware))
     if pending:
         # Compare a fallback only after definite gifts. A possible gift uses no stock in the actual plan.

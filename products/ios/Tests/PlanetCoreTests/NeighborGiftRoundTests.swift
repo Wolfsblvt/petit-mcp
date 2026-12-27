@@ -271,6 +271,42 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(unchanged.ingredientBag.first?.quantity, 5)
     }
 
+    func testNativeGiftRoundWaitsForALaterRecipeMark() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let neighbors = NeighborGuide(session: transport)
+        let recipes = RecipeGuide(session: transport)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let now = Date.now
+        let later = now.addingTimeInterval(90)
+        let visits = try await neighbors.rosterVisits(for: ["Aster"])
+        let aster = try XCTUnwrap(visits[ReportedVisit.nameKey("Aster")])
+        let empty = try await journal.read(scope)
+        let oats = try XCTUnwrap(aster.favorites(in: empty).first { $0.id == "material.3" })
+        _ = try await journal.countFavorite(oats, quantity: 2, in: scope, now: now)
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.19",
+            name: "Oat Broth", mark: .learned, observedAt: PlanetReading.exportTimestamp(later))], in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await local.catalogue()
+        let before = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Cook"]}"#)
+        let single = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"cook","learned_only":true}"#)
+        await local.close()
+        let plan = try await journal.read(scope)
+        let after = try await neighbors.planGiftRound(card: nil, in: plan, recipes: recipes, since: nil,
+                                                      candidates: ["Cook"], at: later.addingTimeInterval(1))
+
+        XCTAssertFalse(before.contains("Cook 1 × Oat Broth"), before)
+        XCTAssertFalse(before.contains("Keep 2 × Oats"), before)
+        XCTAssertTrue(before.contains("dated after this plan"), before)
+        XCTAssertTrue(single.contains("dated after this plan"), single)
+        XCTAssertTrue(single.contains("Cooking options from listed favorites · 0 matches"), single)
+        XCTAssertTrue(after.text.contains("Cook 1 × Oat Broth"), after.text)
+        XCTAssertEqual(plan.recipeBookEntries.first?.mark, .learned)
+    }
+
     func testNativeGiftRoundOffersOneRecountAfterPackingCoveredGifts() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

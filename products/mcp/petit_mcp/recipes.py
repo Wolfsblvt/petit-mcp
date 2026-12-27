@@ -291,7 +291,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                             "cookware": station, "category": dish_category, "dish_type": dish_type, "strength": strength,
                             **({"listed_min_sell_price": price} if type(price) in (int, float) and price >= 0 else {}),
                             "journal_state": state, "unconfirmed_conditions": unknown,
-                            **({"recipe_evidence": evidence} if isinstance(evidence, dict) and "recipe_book" in evidence else {}),
+                            **({"recipe_evidence": evidence} if isinstance(evidence, dict)
+                               and ("recipe_book" in evidence or "future_sources" in evidence) else {}),
                             **({"meal_effects": effects[key]} if key in effects else {}),
                             **({"listed_recipe_teachers": teachers[key]} if key in teachers else {}),
                             **_cookware_guidance(row.get("cookware"))})
@@ -318,7 +319,7 @@ async def reward_dish(states: PlanningStates, language: str, records: list[dict]
                       cookware: dict | None = None, chef_level: int | None = None) -> dict:
     """Choose one dish to check in game when cooking is the nearest reward track."""
     records, future = bag_counts_at(records, datetime.now(UTC))
-    has_locks = any(recipe_book.state_of(state) in {"locked", "conflicting"} for state in states.values())
+    has_locks = any(recipe_book.state_of(state) in {"locked", "conflicting", "pending"} for state in states.values())
     options = await discoveries(states, chef_level, None, language, 6 if records or cookware or has_locks else 1, 0)
     if options["status"] != "ok":
         return options
@@ -329,7 +330,7 @@ async def reward_dish(states: PlanningStates, language: str, records: list[dict]
     for row in options["dishes"]:
         station = row.get("cookware")
         appliance = (cookware or {}).get(catalogue.name_key(station))
-        if row["journal_state"] in {"locked", "conflicting"}:
+        if row["journal_state"] in {"locked", "conflicting", "pending"}:
             blocked.append(f"Check the recipe book for {row['name'] or row['recipe_id']}.")
         elif appliance is not None and appliance["value"] != "available":
             blocked.append(f"Check the {station} for {row['name'] or row['recipe_id']}.")
@@ -594,6 +595,8 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
                                    category=category, reports=reports, learned_only=learned_only, meal_effect=meal_effect)
         if future_counts:
             page["future_counts"] = future_counts
+    if future_marks := recipe_book.future_recipe_marks(states):
+        page["future_recipe_marks"] = future_marks
     return {**page, "role": {"uid": uid, "server": server},
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
                      "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id,

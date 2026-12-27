@@ -406,6 +406,8 @@
       if (future.length) {
         evidence.push("Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + ".");
       }
+      const recipeWarning = recipeDateWarning(plan.future_recipe_marks);
+      if (recipeWarning) evidence.push(recipeWarning);
       for (const prior of stops.querySelectorAll(":scope > .round-evidence")) prior.remove();
       stops.prepend(...evidence.map(note => element("p", note, "round-evidence source")));
     }

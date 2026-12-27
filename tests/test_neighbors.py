@@ -131,6 +131,36 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(conflict["plausible"])
         self.assertEqual(conflict["reaction"], "unknown")
 
+    async def test_future_recipe_mark_cannot_reserve_a_cooked_gift(self):
+        fixture = CookingCatalogue()
+        now = datetime.now(UTC)
+        later = now + timedelta(seconds=90)
+
+        async def call(name, args):
+            _, answer = await server.mcp.call_tool(name, args)
+            return answer
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
+            await call("record_bag_counts", {**fixture.role, "counts": {"forage.11": 2},
+                                            "observed_at": "2026-03-01T10:00:00Z"})
+            await call("record_recipe_book", {"entries": [{**fixture.role, "recipe_id": "recipe.10",
+                "name": "Dish 10", "mark": "learned", "observed_at": later.isoformat()}]})
+            with patch("petit_mcp.recipe_book.datetime", wraps=datetime) as planner_time:
+                planner_time.now.return_value = now
+                before = await call("plan_neighbor_gift_from_journal", fixture.request)
+                planner_time.now.return_value = later
+                after = await call("plan_neighbor_gift_from_journal", fixture.request)
+            book = await call("list_recipe_book", fixture.role)
+
+        self.assertIsNone(before["cooking"]["suggested_recipe_id"])
+        self.assertEqual(before["cooking"]["matching_or_unconfirmed"], 0)
+        self.assertEqual(before["cooking"]["future_recipe_marks"][0]["recipe_id"], "recipe.10")
+        self.assertEqual(after["cooking"]["suggested_recipe_id"], "recipe.10")
+        self.assertNotIn("future_recipe_marks", after["cooking"])
+        self.assertEqual(book["entries"][0]["mark"], "learned")
+
     async def test_cooking_pages_filter_before_pagination_at_the_private_tool(self):
         fixture = CookingCatalogue()
         async def call(name, args):

@@ -120,7 +120,8 @@ public struct NeighborGuide: Sendable {
         }
 
         /// Match public dish-type and required ingredient labels to guide clues. Exact reactions remain independent.
-        public func cookingAlternatives(in book: DishGuide, plan: PlayGoals, learnedOnly: Bool = false) -> [CookingAlternative] {
+        public func cookingAlternatives(in book: DishGuide, plan: PlayGoals, learnedOnly: Bool = false,
+                                        at now: Date = .now) -> [CookingAlternative] {
             let notes = syntheticExample ? nil : Notes.bundled?.neighbors[neighbor.slug]
             func categories(_ label: String) -> [String] {
                 profileFacts.filter { $0.lowercased().hasPrefix(label + ": ") }.flatMap {
@@ -150,7 +151,7 @@ public struct NeighborGuide: Sendable {
                 guard !matched.isEmpty else { return nil }
                 let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
                 let legacy = plan.recipeCollectionEntry(named: name, recipeID: dish.id, uniqueName: book.uniquelyIdentifies(name, as: dish.id))
-                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy)
+                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
                 guard !learnedOnly || knowledge == .learned else { return nil }
                 let sourceLabels = [
                     notes.map { "Community guides compared \($0.checked ?? Notes.bundled?.checked ?? "date unavailable")" },

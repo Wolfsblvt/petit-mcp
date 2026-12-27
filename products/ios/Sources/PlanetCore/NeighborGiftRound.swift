@@ -95,7 +95,8 @@ extension NeighborGuide {
         let checks = Array(matched.dropFirst(named.count))
         let readings = CookingReadings(plan.cookingReports, at: now)
         if let warning = readings.timeWarning { lines.append(warning) }
-        var reference = GiftRecipeReference(cookware: readings.cookware)
+        if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
+        var reference = GiftRecipeReference(now: now, cookware: readings.cookware)
         let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan, reserving: reserves)
         let protected = reserves.merging(planned.direct, uniquingKeysWith: +).merging(planned.ingredients, uniquingKeysWith: +)
             .merging(planned.recountChoices, uniquingKeysWith: +)
@@ -222,7 +223,7 @@ extension NeighborGuide {
         for allowClues in [false, true] {
             for index in missing where prepared[index] == nil {
                 let stop = stops[index]
-                let ordered = stop.dishes(in: book, plan: plan, categoryClues: allowClues).sorted {
+                let ordered = stop.dishes(in: book, plan: plan, categoryClues: allowClues, at: reference.now).sorted {
                     let a = stop.mayRepeat(id: $0.id, name: $0.name)
                     let b = stop.mayRepeat(id: $1.id, name: $1.name)
                     return a == b ? $0.id < $1.id : !a
@@ -293,10 +294,10 @@ private struct GiftRoundStop {
         }
     }
 
-    func dishes(in book: DishGuide, plan: PlayGoals, categoryClues: Bool) -> [GiftDish] {
+    func dishes(in book: DishGuide, plan: PlayGoals, categoryClues: Bool, at now: Date) -> [GiftDish] {
         if categoryClues {
             guard planned.isEmpty, let visit else { return [] }
-            return visit.cookingAlternatives(in: book, plan: plan, learnedOnly: true)
+            return visit.cookingAlternatives(in: book, plan: plan, learnedOnly: true, at: now)
                 .filter { $0.avoidClues.isEmpty }.prefix(4).map {
                     GiftDish(id: $0.id, slug: $0.slug, name: $0.title,
                              reason: "Category clue (\($0.clues.joined(separator: ", "))) · individual reaction unknown", conditional: true)
@@ -306,7 +307,7 @@ private struct GiftRoundStop {
             guard let dish = book.recipeBookDish(id: favorite.id), let slug = dish.slug, let name = dish.name else { return nil }
             let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
             let legacy = plan.recipeCollectionEntry(named: name, recipeID: dish.id, uniqueName: book.uniquelyIdentifies(name, as: dish.id))
-            guard PlayGoals.recipeKnowledge(mark, legacy: legacy) == .learned else { return nil }
+            guard PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now) == .learned else { return nil }
             return GiftDish(id: dish.id, slug: slug, name: name, reason: "Listed \(favorite.gift.reaction.rawValue.lowercased()) gift", conditional: false)
         }
     }
@@ -395,6 +396,7 @@ private struct PreparedGift {
 }
 
 private struct GiftRecipeReference {
+    let now: Date
     let cookware: [String: CookingReadings.Fact<CookingReadings.CookwareStatus>]
     var book: DishGuide?
     var cards: [String: SavedRecipe] = [:]

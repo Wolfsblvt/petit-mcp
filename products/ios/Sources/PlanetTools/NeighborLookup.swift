@@ -1,3 +1,4 @@
+import Foundation
 import MCP
 import PlanetCore
 
@@ -94,6 +95,8 @@ enum NeighborLookup {
         }
         if let hints = visit.hints { lines.append(hints.report) }
         if includeCooking || learnedOnly || !effect.isEmpty || arguments["cooking_offset"] != nil || arguments["category_cooking_offset"] != nil {
+            let now = Date.now
+            if let warning = playerPlan.recipeTimeWarning(at: now) { lines.append(warning) }
             let book = try await recipes.dishGuide()
             func effects(_ dish: DishGuide.Dish) -> [DishGuide.MealEffect] {
                 dish.mealEffects.filter { $0.whenGifted && (effect.isEmpty || $0.name.localizedCaseInsensitiveContains(effect)) }
@@ -104,7 +107,7 @@ enum NeighborLookup {
                 let mark = playerPlan.recipeBookEntries.first { $0.recipeID == dish.id }
                 let legacy = playerPlan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id,
                                                              uniqueName: book.uniquelyIdentifies(favorite.gift.title, as: dish.id))
-                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy)
+                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
                 guard !learnedOnly || knowledge == .learned else { return nil }
                 return NamedCookingGift(favorite: favorite, dish: dish, slug: slug, knowledge: knowledge, mark: mark, legacy: legacy)
             }
@@ -120,7 +123,7 @@ enum NeighborLookup {
             }
             if namedPage.isEmpty { lines.append("No matching named favorites on this page.") }
             if offset < named.count - namedPage.count { lines.append("Next named favorites: cooking_offset=\(offset + namedPage.count).") }
-            let alternatives = visit.cookingAlternatives(in: book, plan: playerPlan, learnedOnly: learnedOnly).filter { entry in
+            let alternatives = visit.cookingAlternatives(in: book, plan: playerPlan, learnedOnly: learnedOnly, at: now).filter { entry in
                 effect.isEmpty || book.recipeBookDish(id: entry.id).map { !effects($0).isEmpty } == true
             }
             let categoryPage = alternatives.dropFirst(categoryOffset).prefix(5)

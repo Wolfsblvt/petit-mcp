@@ -145,6 +145,28 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restored[1][0]["recipe.2"], 2)
         self.assertEqual(tomorrow[1][0]["recipe.2"], 1)
 
+    async def test_later_recipe_mark_stays_out_of_both_cooking_rotations(self):
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**ROLE, "recipe_id": "recipe.1", "name": "Sample Soup", "mark": "learned",
+                 "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()}
+            ]})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 7}, "observed_at": STAMP})
+            await server.mcp.call_tool("record_cooking_report", {"report": {**ROLE, "report_id": "level",
+                "observed_at": STAMP, "chef_level": 6}})
+            _, answer = await server.mcp.call_tool("plan_cooking_progress", ROLE)
+            _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**ROLE, "learned_only": True})
+            _, quest = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "Sample Soup"})
+
+        self.assertEqual(answer["known_learned_ids"], [])
+        self.assertEqual(answer["future_recipe_marks"][0]["recipe_id"], "recipe.1")
+        self.assertEqual(menu["status"], "needs_learned_recipes")
+        self.assertEqual(menu["future_recipe_marks"], answer["future_recipe_marks"])
+        self.assertEqual(quest["matches"][0]["learned_evidence"]["state"], "pending")
+        for rotation in answer["rotations"].values():
+            self.assertNotIn("recipe.1", [row["recipe_id"] for row in rotation["actions"]])
+
     async def test_cooking_reports_dated_after_the_plan_wait_for_their_capture(self):
         now = datetime.now(UTC)
         later = now + timedelta(seconds=90)
