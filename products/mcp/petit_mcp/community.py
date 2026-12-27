@@ -1433,7 +1433,8 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
                                  target_grade: crop_breeding.CrownGrade | None = None, language: Language = "eng", *,
                                  planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> dict:
-        """Check confirmed field tiles, or give planet and saved_report_id to reuse one saved Crown bed.
+        """Without a field, explain how to breed a Crown crop and what to harvest meanwhile; crop is optional.
+        Check confirmed field tiles, or give planet and saved_report_id to reuse one saved Crown bed.
         A saved layout describes the field at the observation time. Check current tiles, supplies and crop care in game."""
         if saved_report_id is None:
             return await crop_breeding.plan_current(crop, field, target_grade, language)
