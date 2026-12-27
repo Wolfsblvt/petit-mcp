@@ -8,7 +8,7 @@ final class CropBoardTests: XCTestCase {
     var end: Date { observed.addingTimeInterval(3600) }
 
     func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil,
-                meadowPrice: Int = 21, boardEnd: Date? = nil, filter: String? = nil) throws -> Data {
+                meadowPrice: Int = 21, boardEnd: Date? = nil, filter: String? = nil, boardTime: Date? = nil) throws -> Data {
         let home: [String: Any] = [
             "source": "Starmigo", "kind": "shop", "visit": "joint", "observed_at": observed.ISO8601Format(),
             "facts": ["crop_refresh_end_unix": Int((deadline ?? end).timeIntervalSince1970),
@@ -30,7 +30,8 @@ final class CropBoardTests: XCTestCase {
         if let filter { facts["filter_item_id"] = filter }
         if let boardEnd { facts["board_refresh_end_unix"] = String(Int(boardEnd.timeIntervalSince1970)) }
         let board: [String: Any] = [
-            "source": "Starmigo", "kind": "crop_list", "visit": boardVisit, "observed_at": observed.ISO8601Format(),
+            "source": "Starmigo", "kind": "crop_list", "visit": boardVisit,
+            "observed_at": (boardTime ?? observed).ISO8601Format(),
             "facts": facts
         ]
         var packet: [String: Any] = ["format": "petit-readings-v4", "markets": ["shop": home, "crop_list": board]]
@@ -87,6 +88,36 @@ final class CropBoardTests: XCTestCase {
         XCTAssertEqual(shop.harvestAdvice(stack, at: boardEnd, travel: .init(homeOnly: true)).harvest?.endsAt, shop.endsAt)
         let laterBoard = try HomeShopJournal.latestDisplay(in: packet(boardEnd: end.addingTimeInterval(60)))
         XCTAssertEqual(laterBoard.comparisonEnd, laterBoard.endsAt)
+    }
+
+    func testWatchSeparatesHomeFromAnUnavailableBuyerBoard() throws {
+        let start = observed.addingTimeInterval(90)
+        let finish = observed.addingTimeInterval(240)
+        let shop = try HomeShopJournal.latestDisplay(in: packet(boardEnd: finish, boardTime: start))
+        let watch = try XCTUnwrap(shop.priceWatch(itemID: "41", minimum: 20))
+        let waiting = watch.evaluate(shop, at: observed)
+        XCTAssertFalse(waiting.reached)
+        XCTAssertTrue(waiting.advice.text.contains("Home below target · 17 Dough per unit"), waiting.advice.text)
+        XCTAssertTrue(waiting.advice.text.contains("Check the board observation time"))
+        XCTAssertNil(waiting.advice.visitCode)
+        XCTAssertNil(waiting.advice.backupVisitCode)
+        let open = watch.evaluate(shop, at: try XCTUnwrap(shop.board?.observedAt))
+        XCTAssertTrue(open.reached)
+        XCTAssertEqual(open.advice.visitCode, "Garden")
+        XCTAssertEqual(open.advice.backupVisitCode, "Meadow")
+        let expired = watch.evaluate(shop, at: try XCTUnwrap(shop.comparisonEnd))
+        XCTAssertFalse(expired.reached)
+        XCTAssertTrue(expired.advice.text.contains("Home below target · 17 Dough per unit"))
+        XCTAssertTrue(expired.advice.text.contains("Board expired"))
+        XCTAssertNil(expired.advice.visitCode)
+        XCTAssertNil(expired.advice.backupVisitCode)
+        let homeWatch = try XCTUnwrap(shop.priceWatch(itemID: "41", minimum: 17))
+        XCTAssertTrue(homeWatch.evaluate(shop, at: observed).reached)
+        XCTAssertTrue(homeWatch.evaluate(shop, at: finish).reached)
+        let alone = try HomeShopJournal.latestDisplay(in: packet(boardVisit: "other"))
+        XCTAssertTrue(watch.evaluate(alone, at: observed).advice.text.contains("Home below target"))
+        let boardOnly = try XCTUnwrap(shop.priceWatch(itemID: "042", minimum: 50))
+        XCTAssertTrue(boardOnly.evaluate(shop, at: observed).advice.text.contains("Check the board observation time"))
     }
 
     func testWatchUsesOnlyTheChosenGradeAndAConfirmedBuyerDuringThePricePeriod() async throws {

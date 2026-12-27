@@ -22,7 +22,17 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         let board = reading.board.flatMap { $0.observedAt <= now && now < ($0.endsAt ?? end) ? $0 : nil }
         let buyers = board?.rankedOffers(itemID: itemID).ranked ?? []
         let outsideFilter = board?.leavesAwayBidsUnchecked(for: itemID) == true
-        let coverage = outsideFilter ? "\nThe saved board filter leaves away bids unchecked for this grade." : ""
+        let coverage: String
+        if outsideFilter {
+            coverage = "\nThe saved board filter leaves away bids unchecked for this grade."
+        } else if let saved = reading.board, saved.observedAt > now {
+            coverage = "\nCheck the board observation time before comparing buyers."
+        } else if board == nil {
+            coverage = reading.board == nil ? "\nNo paired buyer board. Check away bids separately."
+                                            : "\nBoard expired. Read it again before comparing buyers."
+        } else {
+            coverage = ""
+        }
         let price: Int
         let code: String?
         if let board = buyers.first, board.unitPrice > (home ?? -1) {
@@ -35,7 +45,7 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
             return Result(reached: false, advice: MarketAdvice("No confirmed bid for this grade in the saved display." + coverage))
         }
         let reached = price >= minimum
-        let below = outsideFilter ? "Home below target" : "Below target"
+        let below = board == nil || outsideFilter ? "Home below target" : "Below target"
         let status = reached ? "Target met" : below
         let buyer = code.map { "buyer " + $0 } ?? "home"
         var text = "\(status) · \(price) Dough per unit · \(buyer)" + coverage

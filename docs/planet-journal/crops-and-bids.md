@@ -102,7 +102,7 @@ Leave an offline **Ask the journal** answer open to follow the same deadline. A 
 
 In **First move**, **Market for this visit** appears when the device plan has price watches or the selected planet has saved crops. Tap **Read current Starmigo prices**, review the official display and save it. The visit checks the new bids with the same minutes, goal order, skips and packing choices. To compare buyers, include the crop board in that read. Your current visit can also keep using its saved display if you close the shop without saving.
 
-Each check uses the saved home display and any paired buyer board within its recorded period. Open a new reading to check newer bids. A watch does not start background polling or schedule a notification.
+Each check uses the saved home display and any paired buyer board within its recorded period. **Home below target** means the home price falls short and the watch could not check away bids for that grade. Check the board time or item filter before choosing a trip. A home price can still meet the target on its own. Open a new reading to check newer bids. A watch does not start background polling or schedule a notification.
 
 If you’ve cleared the shop or restored a plan without prices, open **My play plan → Chat about this plan → Ask the journal → What price targets have I saved?** to see the grades and minimums. You can still remove a target in **Home crop bids → Price watches**.
 
