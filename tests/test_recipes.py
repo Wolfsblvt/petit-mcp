@@ -22,7 +22,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             requests.append((request.url.path, dict(request.url.params)))
             if request.url.path == "/v1/datasets/cooking":
                 return httpx.Response(200, json=table)
-            if request.url.path == "/v1/entities":
+            if request.url.path in ("/v1/entities", "/v1/recipe"):
                 return httpx.Response(200, json=entries)
             if request.url.path == "/v1/search-index":
                 return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])

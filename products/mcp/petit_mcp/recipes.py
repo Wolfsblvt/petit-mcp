@@ -1,5 +1,6 @@
 """Turn a community recipe into requirements for a specified number of crafts."""
 
+import asyncio
 import re
 from collections import Counter
 from datetime import UTC, datetime
@@ -655,15 +656,16 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
     fed = await dishes_fed_by(records, language) if ingredient_id is None else None
     if fed:
-        recipe_ids = fed if recipe_ids is None else recipe_ids & fed
+        recipe_ids = set(fed) if recipe_ids is None else recipe_ids & set(fed)
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
-                             ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids, meal_effect=meal_effect)
+                             ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids, meal_effect=meal_effect,
+                             recipe_priority=fed)
     if page["status"] != "ok":
         return page
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,
                                          reports=reports)
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
-            **({"menu_scope": "Dishes the catalogue lists for at least one stack in this bag."} if fed else {}),
+            **({"menu_scope": "Dishes that use at least one stack in this bag, those with the fewest missing ingredients first."} if fed else {}),
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "
                         "unlocks in game. Continue at next_offset for more dishes.",
@@ -671,17 +673,21 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
                                    "The game may have additional learned recipes."} if learned_only else {})}
 
 
-async def dishes_fed_by(records: list[dict], language: str) -> set[str] | None:
-    """Limit a bag menu to dishes at least one positive stack is listed for. None keeps the full menu."""
-    held = {row["item_id"] for row in records if row["quantity"] > 0 and row["item_id"].startswith("forage.")}
+async def dishes_fed_by(records: list[dict], language: str) -> dict[str, int] | None:
+    """Limit a bag menu to dishes at least one positive stack goes into, each with its count of missing ingredients.
+
+    None keeps the full menu. The whole public tables are read, so the source never learns what the player holds."""
+    held = {row["item_id"]: row["quantity"] for row in records
+            if row["quantity"] > 0 and row["item_id"].split(".")[0] in ingredient_groups.FOOD_TABLES}
     if not held:
         return None
-    lookup = await catalogue.held_items(held, language)
+    lookup, table = await asyncio.gather(
+        catalogue.held_items(set(held), language if language == "eng" else f"{language},eng"),
+        catalogue.fetch("/recipe", langs="eng"))
     if lookup["status"] != "ok":
         return None
-    fed = {link["id"] for row in lookup["items"].values()
-           for link in row.get("cooksInto") or [] if isinstance(link, dict) and isinstance(link.get("id"), str)}
-    return fed or None
+    listed = table.get("data") if table["status"] == "ok" else None
+    return ingredient_groups.dishes_to_try(lookup["items"], held, listed if isinstance(listed, list) else []) or None
 
 
 async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,

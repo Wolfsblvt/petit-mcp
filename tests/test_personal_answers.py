@@ -45,7 +45,7 @@ def public(tables=TABLES):
             data = {"sections": [{"id": "dishes", "rows": [
                 {"chef": 5 if item["id"] == "recipe.1" else 1, "category": "Simple", "cookware": "Cooking Pot",
                  "dish": [{"ref": item["id"], "name": item["name"]}]} for item in ENTRIES]}]}
-        elif path == "/entities":
+        elif path in ("/entities", "/recipe"):
             data = ENTRIES
         elif path.startswith("/recipe/"):
             slug = path.split("/")[-1]
