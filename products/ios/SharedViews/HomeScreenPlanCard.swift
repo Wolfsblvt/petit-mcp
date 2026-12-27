@@ -29,8 +29,12 @@ struct HomeScreenPlanCard: View {
             if !wide { minutes }
             if wide, let plan {
                 ForEach(Array(plan.steps.dropFirst().enumerated()), id: \.offset) { _, step in
-                    Text("Then: " + step.title + (step.minutes.map { " · \($0) min" } ?? ""))
-                        .font(.footnote).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("Then: " + step.title).lineLimit(plan.steps.count > 2 ? 1 : 2)
+                        if let minutes = step.minutes { Text("· \(minutes) min").fixedSize() }
+                    }
+                    .font(.footnote)
+                    .accessibilityElement(children: .combine)
                 }
             }
             Spacer(minLength: 0)
