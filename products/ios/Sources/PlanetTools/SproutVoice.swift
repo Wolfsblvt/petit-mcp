@@ -21,4 +21,16 @@ public enum SproutVoice {
         gave a reason, say so. Keep their words and your notes distinct. Say when you are working from a
         caption or dated reading. Claim a save only after the app confirms it.
         """
+
+    /// Ask every supported provider to use the same local gameplay operations when available.
+    public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue) -> String {
+        let guidance = [
+            ("plan_cooking_progress", "For Chef Level, Banquets, proficiency limits or the next dish to cook from this planet's bag, use plan_cooking_progress. Apply daily counters only to a confirmed matching game day."),
+            ("resolve_quest_dish", "For a quest or order that names a dish, use resolve_quest_dish with the player's dish, Memo, ingredient and reward clues. Confirm the exact card in game and keep ingredients the player asked to reserve."),
+            ("record_cooking_report", "When the player asks to remember dated Chef XP or dish counters, use record_cooking_report. Keep learned recipe marks separate. Never invent the capture time or game day."),
+            ("plan_crop_breeding", "For a field layout or a request to protect rare breeding parents, use plan_crop_breeding with reported positions and grades. Ask about unclear tiles and distinguish whole plants from produce."),
+            ("plan_before_reset", "For what to do before the game resets, use plan_before_reset. Use saved Footprints and market observations when available. Ask about an unknown game clock or unchecked tasks instead of assuming they are current."),
+        ]
+        return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
+    }
 }

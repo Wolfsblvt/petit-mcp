@@ -108,6 +108,8 @@ To try it offline, open **Explore a sample planet → Memos and unlocks** and pl
 
 ## Before the daily reset
 
+Open **Daily tasks → Plan before reset** or start from your **Saved checklist**. Choose the game server or enter the reset time shown in your game. You can add the snowman figures you know and set minimum crop counts to keep before considering a sale. The plan reads the selected planet’s saved checklist and bag, then puts the earliest deadlines first. If a saved bid has expired, open **Home crop bids** to check the display and run the plan again.
+
 Ask Sprout what to do before reset, and give the game server or the time shown in your game. It uses this device’s local time unless you ask for another time zone. On an open planet it reads your saved Footprints and bag counts. Footprints need a confirmation from the current game day. Sprout keeps supplies for open recipes and gifts and flags stacks that need a recount before pricing the surplus. Tell it which crops to keep, or give your own checklist and the quantities already free to sell. Also share today’s snowman builds and placement space if you want to check snowman rewards. The local tool `plan_before_reset` orders the actions by their deadlines. The saved Starmigo bid, featured-crop rotation and daily reset each have their own clock. Snowman space is separate from today’s used builds. The answer keeps possible Pure Snowflakes separate from Footprints’ Archiboos. [Game clock and market schedules](https://miracleparade.com/guides/daily-reset-time) · [Snowman limits](https://tooltip.gg/petit-planet/guides/snowman/)
 
 ## Web check-in rewards

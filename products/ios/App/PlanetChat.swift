@@ -1149,7 +1149,7 @@ private struct ApplePlanetChat: View {
             \(purpose)
             \(outings)
             \(gifts)
-            \(gameplayDirections(in: catalogue))
+            \(SproutVoice.gameplayInstructions(in: catalogue))
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
@@ -1224,7 +1224,7 @@ private struct ApplePlanetChat: View {
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.
                     For a saved recipe find its goal ID first. Only select a player-record change when the player asks to make it.
-                    \(gameplayDirections(in: catalogue))
+                    \(SproutVoice.gameplayInstructions(in: catalogue))
                     For gifts across the current roster or a Gifts for Neighbors task, select plan_neighbor_gift_round when listed. For clothing gifts, outfit suggestions or dyeing select get_neighbor_wardrobe_guide.
                     For a time-sensitive market or planet progress question, select refresh_market or refresh_planet_card when available so the answer can use a newly checked display.
                     \(catalogue.index)
@@ -1265,17 +1265,6 @@ private struct ApplePlanetChat: View {
                 if observed.isEmpty && draft.isEmpty && (!needsFreshQuestion || interruptedReadings.isEmpty) { draft = prompt }
             }
         }
-    }
-
-    private func gameplayDirections(in catalogue: LocalPlanetSession.Catalogue) -> String {
-        let guidance = [
-            ("plan_cooking_progress", "For Chef Level, Banquets, proficiency limits or the next dish to cook from this planet's bag, use plan_cooking_progress. Apply daily counters only to a confirmed matching game day."),
-            ("resolve_quest_dish", "For a quest or order that names a dish, use resolve_quest_dish with the player's dish, Memo, ingredient and reward clues. Confirm the exact card in game and keep ingredients the player asked to reserve."),
-            ("record_cooking_report", "When the player asks to remember dated Chef XP or dish counters, use record_cooking_report. Keep learned recipe marks separate. Never invent the capture time or game day."),
-            ("plan_crop_breeding", "For a field layout or a request to protect rare breeding parents, use plan_crop_breeding with reported positions and grades. Ask about unclear tiles and distinguish whole plants from produce."),
-            ("plan_before_reset", "For what to do before the game resets, use plan_before_reset. It can check the saved journal and market in one call."),
-        ]
-        return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
     }
 
     private func contextFull(_ error: Error) -> Bool {

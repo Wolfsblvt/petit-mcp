@@ -1614,6 +1614,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 15), app.debugDescription)
         openJournalSheetRow("Saved checklist", in: app)
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
+
+        openJournalSheetRow("Plan before reset", in: app)
+        openJournalSheetRow("Check what to do before reset", in: app)
+        let unknownReset = app.staticTexts["Next game reset unconfirmed."].firstMatch
+        for _ in 0..<4 where !unknownReset.isHittable { app.swipeUp() }
+        XCTAssertTrue(unknownReset.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testReviewLearnedRecipesFromSavedScreenshot() {
