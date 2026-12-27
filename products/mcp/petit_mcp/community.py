@@ -30,7 +30,8 @@ from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gath
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
-from . import before_reset, book, community_pages, cooking_progress, crop_breeding, invitations, museum, neighbor_reports, outings, pages, recipe_book, saved_tasks, starting, transfer, traveling_recipes
+from .compact import CompactMCP
+from . import before_reset, book, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -110,7 +111,7 @@ class PlayerTokenVerifier:
                            expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"])
 
 
-class PlayerWorkspaceMCP(FastMCP):
+class PlayerWorkspaceMCP(CompactMCP):
     """Advertise tools the current player can use. Each handler enforces its own required grant."""
 
     async def list_tools(self) -> list[Tool]:
@@ -1598,6 +1599,20 @@ def application(settings: CommunitySettings, keys=None):
         goals = await journal.list(player)
         return outings.reply(mood, minutes, reroll, rows, goals, reveal=reveal_outing, journal_scope=pages.scope(planet))
 
+    @app.tool(title="Revisit a place", annotations=READ_LOCAL)
+    async def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole | None = None,
+                                    offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+        """Remember a corner of the planet the player named. Omit place to list their named places with page counts and dates.
+        With place, read its pages from oldest to newest, open goals that mention it, and then_and_now when it has two pictures.
+        Use it for “how has my river corner changed” or “what did I want to do there”. Pass the player's planet for its journal,
+        or omit planet for the personal one. If a place is missing in one, try the other. Describe a picture only after opening it.
+        A page shows the past, so ask before calling it current. To plan the next change, use save_goal with the place in its title."""
+        player = player_subject()
+        async with journal.connect() as conn:
+            rows = await community_pages.records(conn, (journal.settings.issuer, player), pages.scope(planet))
+        return places.revisit(rows, await journal.list(player), place, planet=planet,
+                              journal_scope=pages.scope(planet), offset=offset)
+
     register_cards(app, check_in_tool="get_web_check_in_calendar")
     books = community_pages.register(app, journal, player_subject)
     books.public_base = f"{public.scheme}://{public.netloc}/books/"
@@ -1815,7 +1830,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
-        """Save confirmed learned or locked marks for one selected planet at their observation time.
+        """Save learned or locked marks for one planet. Omit observed_at for a recipe the player just learned.
         Use canonical IDs from compare_recipe_book. Never infer marks from omitted or unreadable cards.
         Confirm a contradictory mark at the same time only after checking with the player."""
         return await journal.record_recipe_book(player_subject(write=True), entries, confirm_conflicts)
@@ -1862,17 +1877,21 @@ def application(settings: CommunitySettings, keys=None):
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
                                  ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
                                  language: Language = "eng", order_reward_dough: ItemCount | None = None,
-                                 ingredient_grade: Name | None = None) -> dict[str, Any]:
+                                 ingredient_grade: Name | None = None,
+                                 chef_level: recipes.ChefLevel | None = None) -> dict[str, Any]:
         """Compare a confusing dish clue with exact catalogue slots and a named Memo. Protect reserves and use saved learned marks.
         Use ingredient_clue for a visible ingredient and ingredient_grade for a slot grade such as stellar.
         A matching slot helps order the shortlisted dishes while preserving exact title and Memo evidence.
-        If clue_conflict is present, ask the player to check the current objective before choosing a dish."""
+        If clue_conflict is present, ask the player to check the current objective before choosing a dish.
+        Give chef_level only when the player states it; otherwise chef_level_check uses the saved level named in
+        chef_level_evidence."""
         player = player_subject()
+        cooking_reports = await journal.cooking_reports(player, uid, server)
         return await cooking_progress.quest_dish(dish_clue, memo_query, uid, server,
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),
             language, set_aside, await journal.gift_reports(player, uid, server), ingredient_clue, order_reward_dough,
-            cookware=cooking_progress.report_view(await journal.cooking_reports(player, uid, server), None)["cookware"],
-            ingredient_grade=ingredient_grade)
+            cookware=cooking_progress.report_view(cooking_reports, None)["cookware"],
+            ingredient_grade=ingredient_grade, chef_evidence=cooking_progress.chef_level_evidence(chef_level, cooking_reports))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_book.RecipeId) -> dict[str, Any]:
@@ -1881,7 +1900,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_museum_donations(entries: museum.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
-        """Save confirmed donated or not_donated marks for one selected planet at their observation time.
+        """Save donated or not_donated marks for one planet. Omit observed_at for a donation the player just made.
         Use canonical IDs from plan_museum_donations. Never infer marks from omitted or unreadable entries.
         Confirm a contradictory mark at the same time only after checking with the player."""
         return await journal.record_museum_donations(player_subject(write=True), entries, confirm_conflicts)
@@ -1953,10 +1972,14 @@ def application(settings: CommunitySettings, keys=None):
         """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
         by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
         An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
-        Check ingredient labels against plan_recipe before assuming a grade fits."""
-        states = await journal.recipe_planning_evidence(player_subject(), uid, server)
+        Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
+        compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report."""
+        player = player_subject()
+        states = await journal.recipe_planning_evidence(player, uid, server)
         return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                       category=category, meal_effect=meal_effect)
+                                       category=category, meal_effect=meal_effect,
+                                       chef_evidence=cooking_progress.chef_level_evidence(
+                                           chef_level, await journal.cooking_reports(player, uid, server)))
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
@@ -1974,7 +1997,8 @@ def application(settings: CommunitySettings, keys=None):
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
-        use plan_crafting_session to check them together against one bag."""
+        use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
+        otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
         if (uid is None) != (server is None):
             raise ValueError("Give both uid and server for a planet, or neither.")
         if uid is None and said_counts is None:
@@ -1983,11 +2007,12 @@ def application(settings: CommunitySettings, keys=None):
         states = await journal.recipe_planning_evidence(player, uid, server) if uid else {}
         records = await journal.ingredient_counts(player, uid, server) if uid else None
         reports = await journal.gift_reports(player, uid, server) if uid else None
+        chef_evidence = cooking_progress.chef_level_evidence(chef_level, await journal.cooking_reports(player, uid, server) if uid else [])
 
         async def page(states, records, uid, server):
             return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                            ingredient_id, category=category, reports=reports,
-                                           learned_only=learned_only, meal_effect=meal_effect)
+                                           learned_only=learned_only, meal_effect=meal_effect, chef_evidence=chef_evidence)
         if said_counts is not None:
             return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)
         return await page(states, records, uid, server)
@@ -2218,10 +2243,12 @@ def application(settings: CommunitySettings, keys=None):
         Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
         Set find_stops for missing ingredient locations."""
         player = player_subject()
-        recipe = await recipes.plan(slug, crafts, language)
+        saved_counts = await journal.ingredient_counts(player, uid, server)
+        recipe = await recipes.plan(slug, crafts, language, listed=ingredient_groups.holding(
+            {row["item_id"] for row in saved_counts} | set(counts_for_this_check or ()) | set(set_aside or ())))
         if recipe["status"] != "ok":
             return recipe
-        plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts,
+        plan = plan_from_records(recipe, uid, server, saved_counts, batch_size=crafts,
                                  reports=await journal.gift_reports(player, uid, server),
                                  counts_for_this_check=counts_for_this_check, set_aside=set_aside)
         if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):
@@ -2546,8 +2573,15 @@ def application(settings: CommunitySettings, keys=None):
             role = planet.model_dump()
             route = visits.since_reset(await journal.latest_visits(player, **role, at=now), await journal.roster(player, **role),
                                        day_start, await journal.gifted_neighbors_since(player, **role, since=day_start, at=now))
+        kitchen = None
+        if use_journal:
+            role = planet.model_dump()
+            kitchen = {"role": role, "states": await journal.recipe_planning_evidence(player, **role),
+                       "cooking_reports": await journal.cooking_reports(player, **role),
+                       "records": await journal.ingredient_counts(player, **role),
+                       "gift_reports": await journal.gift_reports(player, **role)}
         result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
-                                         neighbor_route=route)
+                                         neighbor_route=route, kitchen=kitchen)
         if saved_board is not None:
             result["saved_board"] = saved_board.reference()
         return result

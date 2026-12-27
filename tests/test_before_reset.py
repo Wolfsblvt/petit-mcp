@@ -3,9 +3,10 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from petit_mcp import before_reset, daily_tasks, saved_tasks, server
+from petit_mcp.before_reset import ClockReport, VisitClock
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
 
@@ -26,10 +27,21 @@ TASKS = {"sections": [{"id": "footprints", "rows": [
 
 
 def public_reference(path, **_):
-    return {"status": "ok", "data": {"/datasets/calendar": CALENDAR, "/datasets/daily-tasks": TASKS}[path]}
+    return {"status": "ok", "data": {"/datasets/calendar": CALENDAR, "/datasets/daily-tasks": TASKS,
+                                     "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}[path]}
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):
+    def test_the_reset_evidence_says_which_game_day_it_is_now(self):
+        report = ClockReport(game_server="europe", local_timezone="Europe/Berlin")
+        before = VisitClock.from_report(report, datetime(2026, 3, 1, 4, 20, tzinfo=UTC)).reset_evidence(report)
+        after = VisitClock.from_report(report, datetime(2026, 3, 1, 5, 10, tzinfo=UTC)).reset_evidence(report)
+        self.assertIn("It is Sun 01 Mar 05:20 (Europe/Berlin). This game day began Sat 28 Feb 06:00", before["in_words"])
+        self.assertIn("next reset is Sun 01 Mar 06:00, in 0 h 40 min", before["in_words"])
+        self.assertIn("This game day began Sun 01 Mar 06:00", after["in_words"])
+        unknown = ClockReport()
+        self.assertNotIn("in_words", VisitClock.from_report(unknown, datetime(2026, 3, 1, tzinfo=UTC)).reset_evidence(unknown))
+
     async def test_saved_plan_uses_selected_planet_and_prices_only_counted_surplus(self):
         role = {"uid": "42", "server": "garden"}
         other = {**role, "uid": "43"}
@@ -118,8 +130,8 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Recount Rice before relying on the 6 set aside", short["actions"][0]["action"])
         self.assertEqual(short_bag["gift_reserve_checks"], {
             "crop.9": {"requested": 6, "counted": 5, "minimum_shortfall": 1},
-            "crop.10": {"requested": 2},
-            "forage.3": {"requested": 1},
+            "crop.10": {"requested": 2, "action": ANY},
+            "forage.3": {"requested": 1, "action": ANY},
         })
         self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
         self.assertIn("1 short", short["actions"][0]["action"])

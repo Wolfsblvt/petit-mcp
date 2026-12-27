@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -37,7 +37,7 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
             {"id": "proficiency", "rows": [{"level": 1, "from": 0}, {"level": 2, "from": 10}, {"level": 3, "from": 50}]},
             {"id": "dishes", "rows": [{"chef": 7 if i == 4 else 1, "category": "Simple", "cookware": "Cooking Pot",
                                        "dish": [{"ref": item["id"], "name": item["name"]}]} for i, item in enumerate(entries, 1)]}]}
-    elif path in ("/entities", "/search-index"):
+    elif path in ("/entities", "/recipe", "/search-index"):
         data = entries
     elif path == "/forage":
         data = [{"id": "forage.1", "kind": "forage", "name": "Sample Grain", "slug": "sample-grain"}]
@@ -309,7 +309,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(candidates["recipe.2"]["when"], "check_unlock")
         with self.subTest(evidence="mismatched detail"):
             self.assertEqual(candidates["recipe.3"]["detail_status"], "recipe_card_mismatch")
-            self.assertEqual(candidates["recipe.3"]["requirements"], [])
+            self.assertEqual(candidates["recipe.3"]["stock_status"], "incomplete_recipe")
             self.assertEqual(candidates["recipe.3"]["when"], "check_unlock")
         for rotation in before["rotations"].values():
             self.assertEqual([row["recipe_id"] for row in rotation["actions"]], ["recipe.1"])
@@ -322,7 +322,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         async def harvest_catalogue(path, **params):
             if path == "/crop":
                 return {"status": "ok", "data": [{"id": "crop.1", "cooksInto": [{"id": "recipe.12"}]}]}
-            if path == "/entities" and params["ids"] == "forage.1":
+            if path == "/forage":
                 return {"status": "ok", "data": [{"id": "forage.1", "cooksInto": PAGED_ENTRIES}]}
             if path == "/recipe":
                 return {"status": "ok", "data": PAGED_ENTRIES}
@@ -334,13 +334,15 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             return result
 
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
-                patch.object(catalogue, "fetch", side_effect=harvest_catalogue):
+                patch.object(catalogue, "fetch", side_effect=harvest_catalogue) as lookup:
             await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
             await server.mcp.call_tool("record_bag_counts", {
                 **ROLE, "counts": {"crop.1": 2, "forage.1": 2}, "observed_at": STAMP})
             args = {**ROLE, "set_aside": {"crop.1": 1, "forage.1": 1}}
             _, plan = await server.mcp.call_tool("plan_cooking_progress", args)
             self.assertEqual({row["item_id"] for row in plan["pantry_reference"]}, {"crop.1", "forage.1"})
+            sent = [str(call) for call in lookup.await_args_list]
+            self.assertFalse([call for call in sent if "crop.1" in call or "forage.1" in call])
             rotation = plan["rotations"]["discovery_first"]
             self.assertEqual([row["recipe_id"] for row in rotation["actions"]], ["recipe.12"])
             self.assertEqual(rotation["allocated_counts"], {"crop.1": 1, "forage.1": 1})
@@ -350,6 +352,53 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("crop.1", reserved["rotations"]["discovery_first"]["allocated_counts"])
             self.assertEqual({row["item_id"]: row["quantity"] for row in server.dated_ingredient_counts(**ROLE)["counts"]},
                              {"crop.1": 2, "forage.1": 2})
+
+    async def test_the_plan_counts_a_stack_the_card_does_not_name_and_stays_short(self):
+        berries = [{"id": f"forage.{100 + i}", "slug": f"berry-{i}", "kind": "forage", "name": {"eng": f"Berry {i}"},
+                    "sellPrice": {"value": i + 1}, "countsAs": [{"key": "fruit"}]} for i in range(40)]
+        strawberry = {"id": "crop.5", "slug": "strawberry", "kind": "crop", "name": {"eng": "Strawberry"},
+                      "sellPrice": {"value": 24}, "countsAs": [{"key": "fruit"}]}
+
+        async def fruit_catalogue(path, **params):
+            if path in ("/crop", "/forage"):
+                return {"status": "ok", "source": catalogue.SOURCE, "data": [strawberry] if path == "/crop" else berries}
+            if path == "/recipe":
+                return {"status": "ok", "source": catalogue.SOURCE, "data": ENTRIES}
+            result = await public_fixture(path, **params)
+            if path == "/recipe/dish-1":
+                example = berries[0]
+                result["data"]["dish"]["slots"] = [{"label": "Fruit", "qty": 1, "grade": None, "options": [{
+                    "classKey": "fruit", "count": 41, "partial": False,
+                    "fits": [{"kind": "forage", "id": example["id"], "name": example["name"], "sellPrice": 1}]}]}]
+            return result
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=fruit_catalogue):
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**ROLE, "recipe_id": "recipe.1", "name": "Sample Soup", "mark": "learned", "observed_at": STAMP}]})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"crop.5": 5}, "observed_at": STAMP})
+            _, answer = await server.mcp.call_tool("plan_cooking_progress", ROLE)
+        soup = next(row for row in answer["candidates"] if row["recipe_id"] == "recipe.1")
+        self.assertEqual(soup["stock_status"], "covered_by_recorded_counts")
+        line, = soup["ingredients"]
+        self.assertEqual((line["slot"], line["held"], line["more_fits"]), ("Fruit", ["Strawberry [crop.5] ×5 · use 1"], 37))
+        self.assertEqual(line["cheap_options"], ["Berry 0", "Berry 1", "Berry 2"])
+        self.assertNotIn("more_may_fit", line)
+        self.assertEqual({row["recipe_id"] for row in answer["rotations"]["proficiency_first"]["actions"]}, {"recipe.1"})
+
+    async def test_only_the_leading_dishes_spell_out_their_slots(self):
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=paged_catalogue):
+            await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 3}, "observed_at": STAMP})
+            _, answer = await server.mcp.call_tool("plan_cooking_progress", ROLE)
+        rows = answer["candidates"]
+        self.assertGreater(len(rows), cooking_progress.DETAILED_DISHES)
+        for index, row in enumerate(rows):
+            self.assertEqual("ingredients" in row, index < cooking_progress.DETAILED_DISHES)
+            self.assertEqual("slots_still_unfilled" in row, index >= cooking_progress.DETAILED_DISHES)
+            self.assertNotIn("requirements", row)
+        self.assertIn(str(cooking_progress.DETAILED_DISHES), answer["candidate_detail"])
 
     async def test_a_fully_reserved_stack_keeps_its_recount_after_a_gift(self):
         reserves = {"forage.1": 3}
@@ -373,6 +422,15 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(corrected["stock_comparison"]["reserve_checks"],
                          {"forage.1": {"requested": 3, "counted": 2, "shortfall": 1}})
 
+    async def test_a_described_quest_dish_matches_its_words_in_any_order(self):
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            _, found = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "a congee of samples, please"})
+            _, single = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "anything with a sample in it"})
+        self.assertEqual(found["matches"][0]["name"], "Sample Congee")
+        self.assertFalse(found["matches"][0]["exact_name"])
+        self.assertEqual(single["status"], "no_matches")
+
     async def test_explicit_reserves_separate_recorded_shortfalls_from_unknown_stock(self):
         reserves = {"forage.1": 4, "material.2": 1, "material.3": 2, "material.4": 0}
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
@@ -388,7 +446,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(server.dated_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
         expected = {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1},
                     "material.2": {"requested": 1, "counted": 0, "shortfall": 1},
-                    "material.3": {"requested": 2}}
+                    "material.3": {"requested": 2, "action": ANY}}
         self.assertEqual(rotation["reserve_checks"], expected)
         self.assertEqual(quest["reserve_checks"], expected)
         self.assertEqual(quest["matches"][0]["recipe"]["stock_comparison"]["reserve_checks"], {"forage.1": expected["forage.1"]})

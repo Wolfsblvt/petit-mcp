@@ -195,7 +195,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         ]
 
         def fetch(path, **params):
-            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index}
+            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index, "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}
             return {"status": "ok", "source": "fixture", "data": payload[path]}
 
         def detail(kind, slug, language):
@@ -495,13 +495,15 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
     async def test_gather_for_shared_slots_without_double_counting_the_bag_or_substitutes(self):
         requests = []
         pear, berry, salt = "crop.1", "forage.2", "item.3"
-        def recipes(slug, crafts, language):
+        def recipes(slug, crafts, language, **_):
             options = [pear, berry] if slug == "tart" else [pear]
             return {"status": "ok", "name": slug, "requirements": [
                 {"label": "Fruit", "quantity": 2, "alternatives": [{"id": key} for key in options]},
                 {"label": "Salt", "quantity": 1, "alternatives": [{"id": salt}]}]}
 
-        def public(path, ids, langs):
+        def public(path, ids=None, langs=None, lang=None):
+            if path == "/search-index":
+                return {"status": "ok", "data": []}
             requests.append(ids)
             orchard, pond = {"id": "planetoid.orchard"}, {"id": "planetoid.pond"}
             if ids == "crop.1,forage.2":

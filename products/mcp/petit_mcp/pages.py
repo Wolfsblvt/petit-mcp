@@ -203,7 +203,7 @@ def recallable(book: Journal, planet: PlanetRole | None) -> list[dict]:
     """Pages an assistant may draw on. A page kept private never shapes a suggestion."""
     with book.open() as db:
         return [dict(row) for row in db.execute("""
-            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,correction,recall
+            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,image_format,recall
             FROM journal_pages WHERE scope=? AND recall=1""", (scope(planet),))]
 
 

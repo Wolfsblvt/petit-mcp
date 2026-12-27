@@ -24,6 +24,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=table)
             if request.url.path == "/v1/entities":
                 return httpx.Response(200, json=entries)
+            if request.url.path == "/v1/search-index":
+                return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
             if request.url.path == "/v1/forage":
                 return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
             self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
@@ -240,7 +242,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 for i, name in enumerate(foods, 1)]
         items = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 2, "observed_at": "2026-03-01T10:00:00Z"}]
-        async def recipe(slug, crafts, language, *, dish_only):
+        async def recipe(slug, crafts, language, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             if slug == "toast":
                 return {"status": "rate_limited", "retry_after": "20"}
@@ -322,7 +324,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 0, "observed_at": "2026-03-01T10:00:00Z"},
                   {"item_id": "crop.2", "quantity": 2, "observed_at": "2026-03-02T10:00:00Z"}]
-        def recipe(slug, crafts, language, *, dish_only):
+        def recipe(slug, crafts, language, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             item = "crop.2" if slug == "dish-3" else "crop.1"
             return {"status": "ok", "recipe_id": slug.replace("dish-", "recipe."), "requirements": [{"label": "Fruit", "quantity": 2,

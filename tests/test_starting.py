@@ -140,6 +140,22 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Sample Porridge (learned dish)", wheat["keep_for"])
         self.assertEqual(guide["normal_total_if_sold"], 144 + 84 + 2)
 
+    async def test_a_held_stack_the_recipe_card_does_not_name_is_kept_for_a_learned_dish(self):
+        # The card names one of eight grains. Wheat fits too, and it is not among the cheap examples.
+        grains = [{"id": f"forage.{index}", "kind": "forage", "name": f"Grain {index}", "sellPrice": index,
+                   "countsAs": [{"key": "grain"}]} for index in range(10, 17)] + [{**WHEAT, "countsAs": [{"key": "grain"}]}]
+        card = {**PORRIDGE, "dish": {"slots": [{"label": "Grain", "qty": 2, "options": [
+            {"classKey": "grain", "count": 8, "fits": [{"id": "forage.10"}]}]}]}}
+        answers = {"/recipe/sample-porridge": card, "/recipe": [PORRIDGE], "/forage": grains, "/crop": []}
+
+        async def fetch(path, **params):
+            return {"status": "ok", "source": catalogue.SOURCE, "data": answers[path]}
+
+        with patch.object(catalogue, "fetch", side_effect=fetch):
+            reasons = await starting.keep_reasons([{"item_id": "forage.1", "quantity": 9, "observed_at": "2026-03-01T10:00:00Z"}],
+                                                  {"recipe.1": "discovered"}, [], "eng")
+        self.assertEqual(reasons["keep"], {"forage.1": {"quantity": 2, "for": ["Sample Porridge (learned dish)"]}})
+
     async def test_the_public_catalogue_never_learns_which_items_are_in_the_bag(self):
         role = {"uid": "7", "server": "os_euro"}
         server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6})

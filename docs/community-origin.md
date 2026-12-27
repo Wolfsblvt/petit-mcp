@@ -28,6 +28,8 @@ Provision the separate owner client and scope with the authorization server befo
 
 Ask “Take me somewhere” with a mood and how many minutes you have. The workspace gives a hint first and the outing on request, with the page or saved clue behind it. It reads only your own recallable pages for the chosen planet or the personal book, plus your open goals with a `hint` clue. Pages you kept private never shape a suggestion. Another player’s pages never appear, even for the same planet number. A read-only connection can ask for outings. Keeping a memory afterwards needs write access and saves the outing’s place with the page.
 
+Ask “How has my river bench changed?” to revisit a place you named on your pages. The workspace puts its pages in order and names the first and latest picture, so the assistant can open both beside each other. Pages kept just for you stay out.
+
 Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
 
 A [little book to keep](private-origin.md#a-little-book-to-keep) and a postcard work as on the private origin, from your own recallable pages only. A read-only connection can make one. Only the session that made the file can collect it through the card. In hosts that can only open links, the card makes a link under `/books/` that works once and expires after ten minutes. A browser carries no workspace token, so this link is the one handover that the owner's sign-in does not guard. The link is made inside the owner's session and never reaches the assistant. Made files stay in the server's memory only. A restart or a second server instance forgets them, and you can ask for the book again.
