@@ -25,6 +25,7 @@ public enum SproutVoice {
     /// Ask every supported provider to use the same local gameplay operations when available.
     public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue) -> String {
         let guidance = [
+            ("plan_play_session", "For a general first move, use plan_play_session with the player's available minutes. Use their priorities when choosing from the saved plan. Use the relevant personal tool as well when the player names a specific activity or deadline."),
             ("plan_cooking_progress", "For Chef Level, Banquets, proficiency limits or the next dish to cook from this planet's bag, use plan_cooking_progress. Give the confirmed server or reported reset in clock, or a confirmed saved game-day label."),
             ("resolve_quest_dish", "For a quest or order that names a dish, use resolve_quest_dish with the player's dish, Memo, ingredient name or grade, and reward clues. Confirm the exact card in game and keep ingredients the player asked to reserve."),
             ("record_cooking_report", "When the player asks to remember dated Chef XP or dish counters, use record_cooking_report. Keep learned recipe marks separate. Never invent the capture time or game day."),

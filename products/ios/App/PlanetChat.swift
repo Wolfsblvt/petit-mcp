@@ -1122,9 +1122,9 @@ private struct ApplePlanetChat: View {
         ]
         let direct = specialists.filter { selected.contains($0.name) && catalogue.contains($0.name) }
         tools += direct
-        // Paged questions use the full filters and page controls from their MCP schemas.
-        let questions = catalogue.questions.filter {
-            selected.contains($0.id) && !["list_collection_entries", "get_progress_timeline", "suggest_journal_outing"].contains($0.id)
+        // The timeline uses its full schema so the paging arguments are available together.
+        let questions = catalogue.typedReadQuestions.filter {
+            selected.contains($0.id) && $0.id != "get_progress_timeline"
         }
         if !questions.isEmpty {
             tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),

@@ -191,9 +191,29 @@ public struct LocalPlanetSession: Sendable {
 
         /// A question must work on its first tap. Tools needing input stay in the full catalogue.
         public var questions: [Question] {
+            readQuestions { _ in true }
+        }
+
+        /// Offer a compact typed read only when the reply adapter can pass its full argument set.
+        public var typedReadQuestions: [Question] {
+            // These are the wire keys accepted by the typed reply overload below.
+            let replyArguments: Set<String> = [
+                "query", "goal_id", "market_id", "available_minutes", "collection_focus", "lowest_favor_first",
+                "since", "source", "offset", "target_dough", "home_only", "skip_buyer_codes", "crop_units",
+                "keep", "reserve_visit", "reserve_goal_ids", "skip_goal_ids", "visit_estimates", "first_goal_id", "harvest",
+            ]
+            return readQuestions { schema in
+                guard schema["additionalProperties"] == .bool(false) else { return false }
+                guard let properties = schema["properties"] else { return true }
+                guard case .object(let fields) = properties else { return false }
+                return replyArguments.isSuperset(of: fields.keys)
+            }
+        }
+
+        private func readQuestions(accepting accept: ([String: Value]) -> Bool) -> [Question] {
             tools.filter { tool in
                 guard tool.annotations.readOnlyHint == true, tool.annotations.openWorldHint == false,
-                      case .object(let schema) = tool.inputSchema else { return false }
+                      case .object(let schema) = tool.inputSchema, accept(schema) else { return false }
                 if case .array(let required) = schema["required"] { return required.isEmpty }
                 return true
             }

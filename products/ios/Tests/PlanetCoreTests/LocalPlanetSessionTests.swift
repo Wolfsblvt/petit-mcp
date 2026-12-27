@@ -30,6 +30,29 @@ final class LocalPlanetSessionTests: XCTestCase {
         await personal.close()
     }
 
+    func testSproutKeepsTheNeighborFilterInItsInitialGiftHistorySchema() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let date = Date(timeIntervalSince1970: 3600)
+        try await journal.recordGift(.init(name: "Aster", gift: "Pear", timing: .instant(date)), in: scope)
+        try await journal.recordGift(.init(name: "Brook", gift: "Wheat", timing: .instant(date)), in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let catalogue = try await session.catalogue()
+        let selected = ["list_neighbor_gifts", "list_cooking_reports"]
+
+        XCTAssertTrue(catalogue.questions.contains { $0.id == "list_neighbor_gifts" })
+        let typed = Set(catalogue.typedReadQuestions.filter { selected.contains($0.id) }.map(\.id))
+        XCTAssertEqual(typed, ["list_cooking_reports"])
+        let schemas = try catalogue.schemas(for: selected, excluding: typed)
+        XCTAssertTrue(schemas.contains("list_neighbor_gifts:"), schemas)
+        XCTAssertTrue(schemas.contains("\"name\":"), schemas)
+        XCTAssertTrue(schemas.contains("\"offset\":"), schemas)
+        let result = try await catalogue.perform("list_neighbor_gifts", argumentsJSON: #"{"name":"Aster"}"#)
+        XCTAssertTrue(result.contains("Aster") && result.contains("Pear"), result)
+        XCTAssertFalse(result.contains("Brook"), result)
+        await session.close()
+    }
+
     func testRefreshCardUpdatesLaterOperationsAndExactReadingEvidence() async throws {
         let role = PlanetReading.Role(uid: "card-fixture", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
