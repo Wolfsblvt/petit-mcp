@@ -504,7 +504,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// A stack shown by its name with its catalogue ID, or by the ID alone when nothing names it.
-    func stackLabel(_ id: String) -> String {
+    public func stackLabel(_ id: String) -> String {
         guard let name = ingredientBag.first(where: { $0.itemID == id })?.name, !name.isEmpty, name != id else { return id }
         return "\(name) [\(id)]"
     }

@@ -741,3 +741,142 @@ final class CookingTests: XCTestCase {
         XCTAssertEqual(PlanetReading.instant(previousStart), beforeReset.addingTimeInterval(-86_400))
     }
 }
+
+/// The public name list and price lists, so stacks get names and normal prices. Oat Broth takes Oats (item.101).
+private final class NamedStacksFixture: CookingCatalogueFixture, @unchecked Sendable {
+    override func startLoading() {
+        switch request.url?.path {
+        case "/v1/search-index":
+            reply(#"""
+            [{"id":"recipe.101","kind":"recipe","slug":"oat-broth","name":"Oat Broth"},
+             {"id":"recipe.102","kind":"recipe","slug":"pear-soup","name":"Pear Soup"},
+             {"id":"item.101","kind":"item","name":"Oats"},{"id":"crop.7","kind":"crop","name":"Potato"},
+             {"id":"crop.8","kind":"crop","name":"Wheat","alt":"Golden Wheat"},{"id":"item.9","kind":"item","name":"Stone"},
+             {"id":"item.10","kind":"item","name":"Stone"}]
+            """#)
+        case "/v1/item":
+            reply(#"[{"id":"item.101","name":{"eng":"Oats"},"sellPrice":12}]"#)
+        case "/v1/crop":
+            reply(#"[{"id":"crop.7","name":{"eng":"Potato"},"sellPrice":{"value":20}},{"id":"crop.8","name":{"eng":"Wheat"},"sellPrice":6}]"#)
+        case "/v1/recipe/oat-broth":
+            reply(#"""
+            {"id":"recipe.101","slug":"oat-broth","name":{"eng":"Oat Broth"},
+             "dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},"slots":[
+               {"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"item.101","name":{"eng":"Oats"},"sellPrice":12}]}]}]}}
+            """#)
+        default:
+            super.startLoading()
+        }
+    }
+}
+
+final class SproutPersonalEvidenceTests: XCTestCase {
+    private let role = PlanetReading.Role(uid: "7", server: "fixture")
+    private let counted = "2026-03-01T10:00:00Z"
+
+    private func session(bag: Int?, learned: Bool = false, chefLevel: Int? = nil) async throws
+        -> (tools: LocalPlanetSession.Catalogue, journal: PlayGoalJournal, scope: PlayGoalScope, session: LocalPlanetSession) {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [NamedStacksFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        if let bag {
+            let packet = Data(#"""
+            {"format":"petit-player-v3","exported_at":"\#(counted)","goals":[],"observations":[],"markets":{},"crop_watches":[],
+             "ingredient_counts":[{"uid":"7","server":"fixture","item_id":"item.101","quantity":\#(bag),"observed_at":"\#(counted)"}]}
+            """#.utf8)
+            let preview = try await journal.previewPortablePlayer(packet, in: scope)
+            _ = try await journal.restore(preview.plan)
+        }
+        if learned {
+            _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.101",
+                                                         name: "Oat Broth", mark: .learned, observedAt: counted)], in: scope)
+        }
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        if let chefLevel {
+            let recorded = try await tools.perform("record_cooking_report", argumentsJSON: #"""
+            {"report":{"report_id":"first","observed_at":"\#(counted)","source":"screenshot","chef_level":\#(chefLevel),
+                       "chef_xp":955,"chef_xp_target":980,"game_day":"March day"}}
+            """#)
+            XCTAssertTrue(recorded.contains("Saved cooking report first"), recorded)
+        }
+        return (tools, journal, scope, local)
+    }
+
+    func testTheGameDayIsSaidInWordsLikeTheServers() throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-03-01T04:20:00Z"))
+        let clock = BeforeResetGuide(now: now, server: .europe, localZone: try XCTUnwrap(TimeZone(identifier: "Europe/Berlin")),
+                                     reportedReset: nil)
+        XCTAssertEqual(clock.inWords, "It is Sun 01 Mar 05:20 (Europe/Berlin). This game day began Sat 28 Feb 06:00 and the next reset is "
+            + "Sun 01 Mar 06:00, in 0 h 40 min. Gifts, cooks and daily caps reported since it began still count for today.")
+        let unknown = BeforeResetGuide(now: now, server: nil, localZone: .current, reportedReset: nil)
+        XCTAssertNil(unknown.inWords)
+    }
+
+    func testSavedChefLevelIsNamedAndAGivenLevelWins() async throws {
+        let (tools, journal, scope, local) = try await session(bag: 5, learned: true, chefLevel: 1)
+        let saved = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true}"#)
+        XCTAssertTrue(saved.contains("Chef Level 1 · from your saved cooking report [first]"), saved)
+        XCTAssertTrue(saved.contains("You may have levelled up since"), saved)
+        XCTAssertTrue(saved.contains("1 level above your saved Chef Level 1"), saved)
+        XCTAssertTrue(saved.contains("slug: pear-soup"), "A saved level marks dishes but does not hide them: " + saved)
+        let given = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"browse":true,"chef_level":1}"#)
+        XCTAssertTrue(given.contains("Chef Level 1 · the level you gave."), given)
+        XCTAssertFalse(given.contains("from your saved cooking report"), given)
+        XCTAssertFalse(given.contains("slug: pear-soup"), given)
+        let quest = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Pear Soup","chef_level":5,"set_aside":{"item.101":2}}"#)
+        XCTAssertTrue(quest.contains("Chef Level 5 · the level you gave."), quest)
+        XCTAssertTrue(quest.contains("Set aside in each comparison: 2 × Oats [item.101]"), quest)
+        let after = try await journal.read(scope)
+        XCTAssertNil(after.ingredientBag.first?.name, "Names are for the answer. Nothing is saved back.")
+        await local.close()
+    }
+
+    func testCountsSaidInChatFindDishesWithoutSavingAnything() async throws {
+        let (tools, journal, scope, local) = try await session(bag: nil)
+        let answer = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"""
+        {"said_counts":[{"name":"Oats","quantity":3},{"name":"Potatoes","quantity":5},{"name":"Stone","quantity":1},
+                        {"name":"Mystery","quantity":2}]}
+        """#)
+        XCTAssertTrue(answer.contains("3 × Oats [item.101]"), answer)
+        XCTAssertTrue(answer.contains("5 × Potato [crop.7]"), "English plurals match their singular names: " + answer)
+        XCTAssertTrue(answer.contains("Stone · could mean Stone, Stone"), "Two items with one name stay unresolved: " + answer)
+        XCTAssertTrue(answer.contains("Mystery · no exact match in the public list"), answer)
+        XCTAssertTrue(answer.contains("slug: oat-broth"), answer)
+        XCTAssertTrue(answer.contains("Nothing was saved"), answer)
+        let after = try await journal.read(scope)
+        XCTAssertTrue(after.ingredientBag.isEmpty)
+        let invalid = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"said_counts":[{"name":"Oats"}]}"#)
+        XCTAssertNil(invalid)
+        await local.close()
+    }
+
+    func testANamedHarvestIsPricedAtNormalCataloguePrices() async throws {
+        let (tools, _, _, local) = try await session(bag: nil)
+        let answer = try await tools.perform("get_normal_sell_prices", argumentsJSON: #"""
+        {"harvest":[{"crop":"Potato","quantity":4},{"crop":"item.101","quantity":2},{"crop":"Mystery","quantity":1}]}
+        """#)
+        XCTAssertTrue(answer.contains("not a current bid. Today's shop or a visiting buyer may pay differently."), answer)
+        XCTAssertTrue(answer.contains("Potato [crop.7] · 4 counted · 20 each · 4 to sell · 80 Dough"), answer)
+        XCTAssertTrue(answer.contains("Oats [item.101] · 2 counted · 12 each · 2 to sell · 24 Dough"), answer)
+        XCTAssertTrue(answer.contains("Normal total if the rest is sold · 104 Dough"), answer)
+        XCTAssertTrue(answer.contains("Not matched · Mystery"), answer)
+        XCTAssertLessThan(try XCTUnwrap(answer.range(of: "Potato [crop.7]")).lowerBound,
+                          try XCTUnwrap(answer.range(of: "Oats [item.101]")).lowerBound)
+        await local.close()
+    }
+
+    func testRecordedSurplusKeepsOneCookOfEachLearnedDishAndSaysWhy() async throws {
+        let (tools, _, _, local) = try await session(bag: 5, learned: true)
+        let answer = try await tools.perform("get_normal_sell_prices", argumentsJSON: #"{"keep":{"item.101":3}}"#)
+        XCTAssertTrue(answer.contains("Oats [item.101] · 5 counted · 12 each · keep 3 · 2 to sell · 24 Dough"), answer)
+        XCTAssertTrue(answer.contains("Oat Broth (learned dish)"), answer)
+        XCTAssertTrue(answer.contains("your minimum"), answer)
+        let plain = try await tools.perform("get_normal_sell_prices", argumentsJSON: "{}")
+        XCTAssertTrue(plain.contains("Oats [item.101] · 5 counted · 12 each · keep 2 · 3 to sell · 36 Dough"), plain)
+        await local.close()
+    }
+}

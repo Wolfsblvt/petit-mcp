@@ -271,6 +271,7 @@ struct NeighborGiftRoundView: View {
     @State private var reserves: [PantryReserve] = []
     @State private var check: Check?
     @State private var result: (options: Options, plan: NeighborGuide.GiftRoundPlan)?
+    @State private var nameNote: String?
     @State private var failure: String?
     @State private var reportSelection: GiftToReport?
     @State private var reported = false
@@ -330,6 +331,7 @@ struct NeighborGiftRoundView: View {
                         if let start = gameClock.gameDayStart {
                             Text("Game day started \(start.formatted()) · published server schedule.")
                                 .font(.footnote).foregroundStyle(.secondary)
+                            if let words = gameClock.inWords { Text(words).font(.footnote).foregroundStyle(.secondary) }
                         } else {
                             Text("Choose the server or enter a round start to use earlier gift reports.")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -409,6 +411,7 @@ struct NeighborGiftRoundView: View {
             }
         }
         ForEach(Array(plan.notes.enumerated()), id: \.offset) { _, line in Text(line).font(.footnote).textSelection(.enabled) }
+        if let nameNote { Text(nameNote).font(.footnote) }
         NavigationLink("Clothing gifts, outfits and dyeing") { NeighborWardrobeView() }
     }
 
@@ -439,7 +442,9 @@ struct NeighborGiftRoundView: View {
         do {
             await loadCard()
             try Task.checkCancellation()
-            let plan = try await journal.read(scope)
+            // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
+            let (plan, names) = await RecipeGuide.shared.naming(try await journal.read(scope))
+            nameNote = names
             let options = current.options
             let report = try await NeighborGuide.shared.planGiftRound(card: savedCard, in: plan, recipes: .shared,
                 since: options.cutoff, candidates: options.names, lowestFavorFirst: options.lowestFavorFirst, keeping: options.reserves)
