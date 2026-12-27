@@ -84,6 +84,34 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testGiftRoundUsesConfirmedMemoAlongsideCatalogueAndStillPlansTheGift() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let now = try XCTUnwrap(PlanetReading.instant("2026-03-07T08:00:00Z"))
+        let card = PlanetReading(role: role, source: "Fixture Planet Card", observedAt: now, counters: [:],
+                                 roster: .init(names: ["Brook"], unnamedCount: 0, favorLevels: ["brook": 2]))
+        let journal = PlayGoalJournal()
+        let memo = NeighborRequest(neighbor: "Brook", title: "The borrowed bell", objective: "Bring the bell back to Brook",
+                                   kind: .bondMemo, status: .open, source: .playerReport)
+        _ = try await journal.recordNeighborRequest(memo, goalID: UUID(), in: scope, now: now)
+        let bag = #"""
+        {"format":"petit-player-v3","exported_at":"2026-03-07T08:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],
+         "ingredient_counts":[{"uid":"7","server":"fixture","item_id":"material.1","quantity":1,"observed_at":"2026-03-07T08:00:00Z"}]}
+        """#
+        let preview = try await journal.previewPortablePlayer(Data(bag.utf8), in: scope)
+        _ = try await journal.restore(preview.plan)
+        let plan = try await journal.read(scope)
+        let round = try await NeighborGuide(session: transport).planGiftRound(card: card, in: plan,
+            recipes: RecipeGuide(session: transport), since: now)
+        let stop = try XCTUnwrap(round.stops.first)
+        XCTAssertEqual(stop.suggestedGiftName, "Shared Button")
+        XCTAssertTrue(stop.lines.contains { $0.contains("Your saved Bond Memo · The borrowed bell") })
+        XCTAssertTrue(stop.lines.contains { $0.contains("Next listed Bond Memo: Ring the garden bell") })
+    }
+
     func testNativeGiftRoundSharesStockAcrossStopsAndKeepsGiftTimingSeparate() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

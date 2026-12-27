@@ -252,6 +252,10 @@ Sources include the [official Planet Card](https://act.hoyolab.com/app/hyg-game-
 
 On a selected native planet, `plan_neighbor_chats` compares confirmed conversations with the chosen game server’s reset or a player-supplied next reset. `record_neighbor_chat` and `list_neighbor_chats` keep the source and a time or calendar date. A date that crosses reset yields uncertain timing. A dated roster, a visit mark and a gift tell the assistant different things. Check presence, Bond and task credit in game. [Neighbor chats on iPhone and iPad](planet-journal/tasks-and-neighbors.md#plan-a-neighbor-visit)
 
+### Neighbor requests and Bond Memos
+
+`record_neighbor_request` stores a player-confirmed objective, status, source and any known title or observation time on a native planet’s play goal. `list_neighbor_requests` returns that history and its local plan status. `plan_memo` reads published clues and requirements. A public match may cover several stages, and a local checkmark only records your plan. Report game completion explicitly when you see it. [Published request examples](https://api.miracleparade.com/v1/datasets/neighbor-requests?langs=eng)
+
 ### Season of Snowfall Keepsakes
 
 Ask “I want Medowlyn’s Florium Waltz Pillar. I finished stage one, the next stage needs six Archiboos, and I have four. Can my open Footprints cover the rest?” `plan_snowfall_keepsake` finds the reward by its English name, localized name or catalogue ID. Give the Neighbor, last completed stage (zero at the start), remaining amount shown for the next stage and your current balance. Without a remaining amount it can still show the full cost from the stage boundary. Give only a Neighbor to browse that track, or just a reward to find the Neighbors offering it.

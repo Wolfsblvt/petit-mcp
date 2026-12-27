@@ -217,6 +217,7 @@ struct GoalSummary: View {
             if let detail = goal.savedPlanDetail {
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
+            if let request = goal.neighborRequest { Text(request.objective).lineLimit(2).foregroundStyle(.secondary) }
             if let match = goal.ingredientMatch(search) {
                 Text(match).font(.footnote).foregroundStyle(.secondary)
             }
@@ -415,7 +416,7 @@ struct PlayPlanFiles: View {
                     }
                     JournalImportButton(title: "Import a plan from Files", select: readPlan)
                 } footer: {
-                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor chat history and Snowfall reports. Choose a private location in Files.")
+                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports and Snowfall progress. Choose a private location in Files.")
                 }
                 if scope.role != nil {
                     Section {
@@ -520,6 +521,7 @@ struct PlayPlanFiles: View {
             + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
             + (plan.snowfallReports.isEmpty ? "" : " · \(plan.snowfallReports.count) Snowfall reports")
             + (plan.neighborChats.isEmpty ? "" : " · \(plan.neighborChats.count) Neighbor chat reports")
+            + (plan.goals.contains { $0.neighborRequest != nil } ? " · includes Neighbor request reports" : "")
     }
 }
 
@@ -750,6 +752,19 @@ struct PlayGoalEditor: View {
                         if let source = visit.source { Link("View on Miracle Parade", destination: source) }
                         else { Text("Sample planet · fictional gift preferences") }
                     }
+                }
+                if let request = goal.neighborRequest {
+                    Section(request.kind.label) {
+                        Text(request.goalTitle).font(.headline)
+                        Text(request.objective)
+                        Text("\(request.status.label) · \(request.provenance)").font(.footnote).foregroundStyle(.secondary)
+                        if request.kind == .bondMemo, let title = request.title {
+                            NavigationLink("Look up this Memo") {
+                                MemoGuideView(journal: journal, scope: scope, sample: sample,
+                                              initialQuery: title, initialNeighbor: request.neighbor)
+                            }
+                        }
+                    } footer: { Text("The Completed switch applies to this play goal. Use Neighbor requests to update the game report.") }
                 }
                 if let recipe = goal.recipe {
                     Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {

@@ -16,6 +16,7 @@ public struct NeighborRound: Sendable {
         public let name: String
         public let lastReport: Date?
         public let visitedToday: Bool
+        public let requestGoals: [PlayGoal]
         public var id: String { name }
         fileprivate let gifts: [PlayGoal]
         fileprivate var giftGoal: PlayGoal? { gifts.count == 1 ? gifts.first : nil }
@@ -57,7 +58,7 @@ public struct NeighborRound: Sendable {
 
     /// Gift visits already follow the plan’s time budget and skips. Don’t suggest them again as extras.
     public var additionalStop: Stop? {
-        stops.first { !$0.visitedToday && $0.gifts.isEmpty }
+        stops.first { !$0.visitedToday && $0.gifts.isEmpty && $0.requestGoals.isEmpty }
     }
 
     public var additionalVisit: String? { additionalStop.map { advice(for: $0) } }
@@ -71,7 +72,8 @@ public struct NeighborRound: Sendable {
         let reason = next.lastReport.map { "Your last recorded visit was \($0.ISO8601Format())." }
             ?? "Your journal has no visit recorded for them."
         let favor = card.roster?.favorLevel(for: next.name).map { " Card favor level: \($0)." } ?? ""
-        return "Look for \(next.name) for a Neighbor visit.\(favor) \(reason) Source: \(card.source), \(card.observedAt.ISO8601Format())."
+        let requests = next.requestGoals.isEmpty ? "" : " Open requests in your play plan: " + next.requestGoals.map(\.title).joined(separator: ", ") + "."
+        return "Look for \(next.name) for a Neighbor visit.\(favor) \(reason)\(requests) Source: \(card.source), \(card.observedAt.ISO8601Format())."
     }
 
     public init?(card: PlanetReading?, reports: [ReportedVisit], goals: [PlayGoal] = [],
@@ -85,9 +87,12 @@ public struct NeighborRound: Sendable {
     static func orderedStops(_ roster: ResidentRoster, reports: [ReportedVisit], goals: [PlayGoal] = [],
                              now: Date, calendar: Calendar, lowestFavorFirst: Bool = false) -> [Stop] {
         var gifts: [String: [PlayGoal]] = [:]
+        var requests: [String: [PlayGoal]] = [:]
         for goal in goals where goal.isOpen {
-            guard let gift = goal.giftVisit else { continue }
-            gifts[ReportedVisit.nameKey(gift.neighborName), default: []].append(goal)
+            if let gift = goal.giftVisit { gifts[ReportedVisit.nameKey(gift.neighborName), default: []].append(goal) }
+            if let request = goal.neighborRequest, request.status == .open {
+                requests[ReportedVisit.nameKey(request.neighbor), default: []].append(goal)
+            }
         }
         var latest: [String: Date] = [:]
         for report in reports {
@@ -98,7 +103,7 @@ public struct NeighborRound: Sendable {
             let key = ReportedVisit.nameKey(name)
             let date = latest[key]
             return Stop(name: name, lastReport: date, visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false,
-                        gifts: gifts[key] ?? [])
+                        requestGoals: requests[key] ?? [], gifts: gifts[key] ?? [])
         }.sorted { lhs, rhs in
             if lhs.visitedToday != rhs.visitedToday { return !lhs.visitedToday }
             if lowestFavorFirst && !lhs.visitedToday {

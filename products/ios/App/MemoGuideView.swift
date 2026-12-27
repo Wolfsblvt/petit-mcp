@@ -2,26 +2,40 @@ import PlanetCore
 import SwiftUI
 
 struct MemoGuideView: View {
+    private enum Draft: Identifiable {
+        case goal(MemoGuide.Entry), request(MemoGuide.Entry)
+
+        var id: String {
+            switch self {
+            case .goal(let entry): "goal-" + entry.id
+            case .request(let entry): "request-" + entry.id
+            }
+        }
+    }
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
     @State private var guide: MemoGuide?
     @State private var query: String
-    @State private var neighbor = ""
+    @State private var neighbor: String
     @State private var failure: String?
     @State private var attempt = 0
-    @State private var draft: MemoGuide.Entry?
+    @State private var draft: Draft?
     @State private var saved = Set<String>()
 
-    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, initialQuery: String = "") {
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, initialQuery: String = "", initialNeighbor: String = "") {
         self.journal = journal
         self.scope = scope
         self.sample = sample
         _query = State(initialValue: initialQuery)
+        _neighbor = State(initialValue: initialNeighbor)
     }
 
     var body: some View {
         List {
+            if scope.role != nil {
+                NavigationLink("Neighbor requests") { NeighborRequestsView(journal: journal, scope: scope, sample: sample) }
+            }
             Section {
                 TextField("Memo or feature title", text: $query)
                 TextField("Neighbor name or ID", text: $neighbor)
@@ -39,7 +53,10 @@ struct MemoGuideView: View {
                         if saved.contains(item.id) {
                             Text("Added to your play plan").foregroundStyle(.secondary)
                         } else {
-                            Button("Plan “\(item.title)”") { draft = item }
+                            Button("Plan “\(item.title)”") { draft = .goal(item) }
+                        }
+                        if scope.role != nil, item.category == "Neighbor Memo" {
+                            Button("Report my current objective") { draft = .request(item) }
                         }
                     }
                 }
@@ -63,12 +80,18 @@ struct MemoGuideView: View {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
-        .sheet(item: $draft) { item in
-            PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
-                           save: { edited in
-                               _ = try await journal.save(edited, in: scope)
-                               saved.insert(item.id)
-                           }, delete: {})
+        .sheet(item: $draft) { draft in
+            switch draft {
+            case .goal(let item):
+                PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
+                               save: { edited in
+                                   _ = try await journal.save(edited, in: scope)
+                                   saved.insert(item.id)
+                               }, delete: {})
+            case .request(let item):
+                NeighborRequestEditor(journal: journal, scope: scope, memoTitle: item.title,
+                                      neighbor: item.neighborNames.count == 1 ? item.neighborNames[0] : "")
+            }
         }
     }
 }

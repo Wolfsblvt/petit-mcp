@@ -45,6 +45,7 @@ public struct MemoGuide: Decodable, Sendable {
         public let title: String
         public let category: String
         public let details: String
+        public let neighborNames: [String]
 
         public func goal(sample: Bool) -> PlayGoal {
             var goal = PlayGoal(title: category == "Feature" ? "Unlock " + title : "Memo · " + title)
@@ -79,7 +80,8 @@ public struct MemoGuide: Decodable, Sendable {
         var exact: [Entry] = []
         var partial: [Entry] = []
         func append(_ row: Row, _ id: String, _ category: String, _ details: [String]) {
-            let item = Entry(id: id, title: row.title, category: category, details: details.joined(separator: "\n"))
+            let names = (row.neighbor ?? []).compactMap { $0.name?["eng"] }
+            let item = Entry(id: id, title: row.title, category: category, details: details.joined(separator: "\n"), neighborNames: names)
             if Self.key(row.title) == wanted { exact.append(item) } else { partial.append(item) }
         }
         if person.isEmpty {

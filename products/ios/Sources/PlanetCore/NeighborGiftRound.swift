@@ -129,16 +129,19 @@ extension NeighborGuide {
             try? await bondGuide()
         } else { nil as ReferenceTable? }
         try Task.checkCancellation()
+        let openMemoReports = plan.goals.compactMap(\.neighborRequest).filter { $0.kind == .bondMemo && $0.status == .open }
+        let reportedMemos = Dictionary(grouping: openMemoReports) { ReportedVisit.nameKey($0.neighbor) }
         var stops: [GiftRoundStop] = []
         for name in names {
-            let saved = planned[ReportedVisit.nameKey(name)] ?? []
-            let visit = visits?[ReportedVisit.nameKey(name)]
+            let key = ReportedVisit.nameKey(name)
+            let saved = planned[key] ?? []
+            let visit = visits?[key]
             let matching = visit?.favorites(in: plan, allocating: [], recipeHolds: [:]) ?? []
             let favorites = saved.count == 1 ? matching.filter { $0.id == saved[0].giftID } : matching
             let mark = roster?.favorLevel(for: name)
             let memos = mark.flatMap { level in visit.map { table?.nextBondMemos(neighborID: $0.neighbor.id, after: level) ?? [] } } ?? []
             stops.append(GiftRoundStop(name: name, favor: mark, visit: visit, planned: saved, favorites: favorites,
-                                       memos: memos, previous: plan.possibleLastGifts(for: name)))
+                                       memos: memos, reportedMemos: reportedMemos[key] ?? [], previous: plan.possibleLastGifts(for: name)))
         }
         return (stops, table != nil)
     }
@@ -235,6 +238,7 @@ private struct GiftRoundStop {
     let planned: [SavedGiftVisit]
     let favorites: [NeighborGuide.Favorite]
     let memos: [String]
+    let reportedMemos: [NeighborRequest]
     let previous: [ReportedGift]
 
     var heading: String { name + (favor.map { " · Card favor \($0)" } ?? "") }
@@ -272,6 +276,10 @@ private struct GiftRoundStop {
     func plan(assigned id: String?, prepared: PreparedGift?, remaining: [String: Int]) -> NeighborGuide.GiftRoundPlan.Stop {
         var lines: [String] = []
         var suggestion: String?
+        if !reportedMemos.isEmpty {
+            lines += reportedMemos.map { "Your saved Bond Memo · \($0.displayTitle) · \($0.provenance)\n\($0.objective)" }
+            lines.append("If the Bond bar is full, check the open Memo before spending a gift to gain Bond. \(NeighborRequest.bondGuide.absoluteString)")
+        }
         if !previous.isEmpty {
             lines.append(previous.count == 1 ? "Last reported gift:" : "Possible last gifts · order uncertain:")
             lines += previous.map(\.report)

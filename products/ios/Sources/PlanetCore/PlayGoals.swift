@@ -76,6 +76,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
+    /// What the player saw in game, independent of the local completion checkmark.
+    public fileprivate(set) var neighborRequest: NeighborRequest?
     /// Requirements copied deliberately from a journal screenshot, with optional player-confirmed identities.
     public var setup: SavedSetup?
     /// Keep the observation separate from the player's editable "where I left it" text.
@@ -194,8 +196,9 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
 
-    /// Keep a saved recipe or gift recognizable even after the player renames the goal.
+    /// Keep a saved request, setup, recipe or gift recognizable after the player renames the goal.
     public var savedPlanDetail: String? {
+        if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
         if let setup { return "Setup · \(setup.items.count) requirements" }
         if let gift = giftVisit {
             let item = gift.giftName == gift.giftID ? gift.giftID : "\(gift.giftName) [\(gift.giftID)]"
@@ -473,7 +476,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
-                                     goal.giftVisit?.neighborName, goal.identifiedCreature]
+                                     goal.giftVisit?.neighborName, goal.identifiedCreature, goal.neighborRequest?.neighbor,
+                                     goal.neighborRequest?.title, goal.neighborRequest?.objective]
             let items = goal.packingItems
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }
@@ -1055,6 +1059,30 @@ public actor PlayGoalJournal {
         return true
     }
 
+    /// Keep a confirmed observation on its own visit goal, using the reviewed report for corrections.
+    public func recordNeighborRequest(_ report: NeighborRequest, goalID: UUID, replacing previous: NeighborRequest? = nil,
+                                      in scope: PlayGoalScope, now: Date = .now) throws -> PlayGoal {
+        guard scope.role != nil, report.valid, report.instant.map({ $0 <= now }) != false else {
+            throw NeighborRequestError.invalidReport
+        }
+        let current = try read(scope).goals.first { $0.id == goalID }
+        if let current, current.neighborRequest == report { return current }
+        guard current?.neighborRequest == previous, current == nil || previous != nil else {
+            throw NeighborRequestError.changedReport
+        }
+        var goal = current ?? PlayGoal(id: goalID, title: report.goalTitle)
+        if previous?.goalTitle == goal.title { goal.title = report.goalTitle }
+        goal.neighborRequest = report
+        if previous?.status != report.status {
+            goal.completed = report.status == .completed
+        }
+        _ = try update(scope) { plan in
+            if let index = plan.goals.firstIndex(where: { $0.id == goalID }) { plan.goals[index] = goal }
+            else { plan.goals.append(goal) }
+        }
+        return goal
+    }
+
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
@@ -1154,9 +1182,13 @@ public actor PlayGoalJournal {
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
               edited.validSightings, edited.validStoryEntries, edited.validJournalPageLinks,
               edited.setup?.valid != false,
+              edited.neighborRequest.map({ $0.valid && scope.role != nil }) != false,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             let index = plan.goals.firstIndex(where: { $0.id == edited.id })
+            if let index, plan.goals[index].neighborRequest != edited.neighborRequest {
+                throw NeighborRequestError.changedReport
+            }
             if let name = edited.identifiedCreature,
                index.flatMap({ plan.goals[$0].identifiedCreature }) != name {
                 guard scope.role != nil,

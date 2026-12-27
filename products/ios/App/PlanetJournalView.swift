@@ -2686,6 +2686,9 @@ private struct PlanetTimeline: View {
                     NeighborChatsView(journal: goals, scope: .init(journalID: journalID, role: role),
                                       card: cards.first { $0.roster != nil })
                 }
+                NavigationLink("Neighbor requests") {
+                    NeighborRequestsView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
                 if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
                     NavigationLink("Resident roster") {
                         List {
@@ -2992,7 +2995,7 @@ struct NeighborVisitMove: View {
                     } else if round.next == nil {
                         Text(round.advice).font(.subheadline)
                     } else {
-                        Text("Only planned gift visits remain. Check your play plan.").font(.subheadline)
+                        Text("The remaining stops have goals in your play plan.").font(.subheadline)
                     }
                 }
             }
@@ -3052,6 +3055,9 @@ struct NeighborRoundView: View {
                         NavigationLink("Check daily chats") {
                             NeighborChatsView(journal: journal, scope: scope, card: card)
                         }
+                        NavigationLink("Neighbor requests") {
+                            NeighborRequestsView(journal: journal, scope: scope, sample: sample)
+                        }
                         if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
                             Toggle("Lowest favor first", isOn: visitOrder ?? $localOrder)
                             if visitOrder?.wrappedValue ?? localOrder {
@@ -3095,6 +3101,19 @@ struct NeighborRoundView: View {
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let note = stop.giftNote { Text(note) }
+                                ForEach(stop.requestGoals) { goal in
+                                    NavigationLink {
+                                        PlayPlanView(journal: journal, scope: scope, sample: sample, requestedGoalID: goal.id)
+                                    } label: {
+                                        if let report = goal.neighborRequest {
+                                            VStack(alignment: .leading) {
+                                                Text(report.displayTitle)
+                                                Text(report.objective).font(.footnote).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
                                 if stop.id != round.next?.id {
                                     NavigationLink("Gift guide for " + stop.name) {
                                         NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: stop.name)
@@ -3674,6 +3693,11 @@ struct JournalAnswerLinks: View {
         if scope.role != nil, !used.isDisjoint(with: ["plan_neighbor_chats", "list_neighbor_chats", "record_neighbor_chat", "forget_neighbor_chat"]) {
             NavigationLink("Open Neighbor chats") {
                 NeighborChatsView(journal: goals, scope: scope, card: cards.first { $0.roster != nil })
+            }
+        }
+        if scope.role != nil, !used.isDisjoint(with: ["list_neighbor_requests", "record_neighbor_request"]) {
+            NavigationLink("Open Neighbor requests") {
+                NeighborRequestsView(journal: goals, scope: scope, sample: sample)
             }
         }
         if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in", "check_web_check_in_now"]) {

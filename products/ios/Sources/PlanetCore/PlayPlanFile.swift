@@ -56,7 +56,8 @@ extension PlayGoalJournal {
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
         let plan = try read(scope)
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if !plan.neighborChats.isEmpty { "petit-play-plan-v5" }
+        let format = if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
+            else if !plan.neighborChats.isEmpty { "petit-play-plan-v5" }
             else if !plan.snowfallReports.isEmpty { "petit-play-plan-v4" }
             else if !plan.cookingReports.isEmpty { "petit-play-plan-v3" }
             else if !plan.giftReports.isEmpty { "petit-play-plan-v2" }
@@ -74,12 +75,14 @@ extension PlayGoalJournal {
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               let version = file.format.last?.wholeNumberValue,
-              (1...5).contains(version), file.format == "petit-play-plan-v\(version)",
+              (1...6).contains(version), file.format == "petit-play-plan-v\(version)",
+              version >= 6 || !file.plan.goals.contains(where: { $0.neighborRequest != nil }),
               file.plan.neighborChats.isEmpty || version >= 5,
               file.plan.snowfallReports.isEmpty || version >= 4,
               file.plan.cookingReports.isEmpty || version >= 3,
               file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
         guard file.role == scope.role else { throw PlayPlanFileError.wrongPlan(file.role) }
+        if file.role == nil, file.plan.goals.contains(where: { $0.neighborRequest != nil }) { throw PlayPlanFileError.unreadable }
         guard Set(file.plan.recipeBookEntries.map(\.recipeID)).count == file.plan.recipeBookEntries.count,
               file.plan.recipeBookEntries.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
             throw PlayPlanFileError.unreadable
@@ -133,6 +136,7 @@ private extension PlayGoals {
                   goal.identifiedCreature.map({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }) != false,
                   goal.validSightings, goal.validStoryEntries, goal.validJournalPageLinks,
                   goal.setup?.valid != false,
+                  goal.neighborRequest?.valid != false,
                   !(goal.completed && goal.isPutAway),
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
                   goal.recipe == nil || goal.giftVisit == nil else { return false }

@@ -611,7 +611,7 @@ public struct LocalPlanetSession: Sendable {
             Tool(name: "plan_play_session", title: "What should I do next?",
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
-        let planetTools = NeighborChatLookup.tools + [
+        let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -778,6 +778,11 @@ public struct LocalPlanetSession: Sendable {
             let selected = await readingState.snapshot()
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
             let rosterCard = selected.first { $0.roster != nil }
+            if request.name == NeighborRequestLookup.list.name || request.name == NeighborRequestLookup.record.name {
+                let result = try await NeighborRequestLookup.run(request.name, request.arguments ?? [:], journal: goals, scope: scope)
+                let metadata = Self.replyMetadata(nil, wanted: nil, priceChange: nil, links: result.links)
+                return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
+            }
             if NeighborChatLookup.tools.contains(where: { $0.name == request.name }) {
                 let report = try await NeighborChatLookup.run(request.name, request.arguments ?? [:], journal: goals,
                                                                 scope: scope, card: rosterCard)
@@ -1393,7 +1398,8 @@ public struct LocalPlanetSession: Sendable {
                     lines += round.stops.map { stop in
                         let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"
                         let label = round.card.roster?.label(for: stop.name) ?? stop.name
-                        let heading = "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
+                        let requests = stop.requestGoals.compactMap { $0.neighborRequest?.summary }
+                        let heading = (["\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"] + requests).joined(separator: "\n")
                         if let note = stop.giftNote { return heading + "\n" + note }
                         if let hints = stop.giftClues {
                             return heading + "\n" + hints.report

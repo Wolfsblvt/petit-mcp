@@ -143,7 +143,8 @@ enum PlayGoalTools {
             return "\nWhere you left it (\(date)): " + mark.text
         } ?? ""
         let sighting = goal.sighting.map { $0.clues == goal.bookmark?.text ? "" : "\nSaved sighting: " + $0.clues } ?? ""
-        return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "") + sighting
+        let request = goal.neighborRequest.map { "\n" + $0.summary } ?? ""
+        return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "") + sighting + request
     }
 
     static func describe(_ goal: PlayGoal) -> String {

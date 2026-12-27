@@ -257,6 +257,10 @@ extension PlayGoalJournal {
         if !plan.neighborChats.isEmpty {
             omitted.append("\(plan.neighborChats.count) Neighbor chat reports stay in the native play plan. Use Export this plan to Files.")
         }
+        let requests = plan.goals.filter { $0.neighborRequest != nil }.count
+        if requests > 0 {
+            omitted.append("\(requests) Neighbor request and Bond Memo reports stay in the native play plan. Use Export this plan to Files.")
+        }
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {
