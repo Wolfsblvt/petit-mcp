@@ -437,6 +437,16 @@ public struct DailyGuide: Decodable, Sendable {
             changing(id, done: done, observation: .playerConfirmation, at: date)
         }
 
+        /// A dated recheck can cross a game reset without crossing midnight or changing the checkmark.
+        public func confirming(_ id: Int, done: Bool, at date: Date) -> Self? {
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+            if let previous = lastConfirmed(entries[index]) {
+                if date < previous { return nil }
+                if date == previous { return completed.contains(id) == done ? self : nil }
+            }
+            return updating(index, done: done, observation: .playerConfirmation, at: date)
+        }
+
         private func changing(_ id: Int, done: Bool, observation: Observation, at date: Date) -> Self {
             guard let index = entries.firstIndex(where: { $0.id == id }) else { return self }
             let newerScreenshot: Bool
@@ -447,6 +457,11 @@ public struct DailyGuide: Decodable, Sendable {
                 (entries[index].observation != nil || entries[index].note.hasPrefix("Screenshot "))
             guard newerScreenshot || confirmScreenshot || done != completed.contains(id) ||
                     needsRecheck(entries[index], at: date) else { return self }
+            return updating(index, done: done, observation: observation, at: date)
+        }
+
+        private func updating(_ index: Int, done: Bool, observation: Observation, at date: Date) -> Self {
+            let id = entries[index].id
             var changed = self
             changed.entries[index].reportedAt = date
             changed.entries[index].observation = observation

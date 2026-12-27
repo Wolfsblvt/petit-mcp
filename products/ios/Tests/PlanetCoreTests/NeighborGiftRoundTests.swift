@@ -108,6 +108,47 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testNativeGiftCounterCanBeConfirmedAgainWithoutChangingItsCheckmark() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let start = Date.now.addingTimeInterval(-3600)
+        let reset = start.addingTimeInterval(86400).ISO8601Format()
+        let previous = start.addingTimeInterval(-300)
+        let old = try DailyGuide.Checklist(adding: "Gifts for Neighbors", on: .starter, setNumber: 6, to: nil, at: previous)
+        let board = try DailyGuide.Checklist(adding: "Wheel", on: .footprints, setNumber: 1, to: old, at: previous)
+        try await journal.saveChecklist(board, replacing: nil, in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                      recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+        let tools = try await local.catalogue()
+        let id = board.taskID(for: board.entries[0])
+        let stamp = start.addingTimeInterval(60).ISO8601Format()
+        let check = #"{"task_id":"\#(id)","done":false,"confirmed_at":"\#(stamp)"}"#
+        let first = try await tools.perform("set_saved_task_done", argumentsJSON: check)
+        let retry = try await tools.perform("set_saved_task_done", argumentsJSON: check)
+        let fresh = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"candidates":["Aster"],"clock":{"next_reset_at":"\#(reset)","local_timezone":"UTC"}}"#)
+        for invalid in [previous.ISO8601Format(), reset, "2026-03-01T04:55:00"] {
+            do {
+                _ = try await tools.perform("set_saved_task_done", argumentsJSON:
+                    #"{"task_id":"\#(id)","done":true,"confirmed_at":"\#(invalid)"}"#)
+                XCTFail("Accepted invalid or older confirmation")
+            } catch {}
+        }
+        let saved = try await journal.read(scope)
+        await local.close()
+
+        XCTAssertEqual(first, retry)
+        XCTAssertTrue(fresh.contains("Reported open · Starter Footprints · Gifts for Neighbors · Set 6"), fresh)
+        let updated = try XCTUnwrap(saved.checklist)
+        XCTAssertEqual(updated.lastReported(updated.entries[0]), PlanetReading.instant(stamp))
+        XCTAssertEqual(updated.entries[1], board.entries[1])
+        XCTAssertEqual(updated.completed, board.completed)
+        XCTAssertEqual(updated.savedAt, board.savedAt)
+    }
+
     func testNativeGiftRoundChecksSavedFootprintsAgainstTheGameReset() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

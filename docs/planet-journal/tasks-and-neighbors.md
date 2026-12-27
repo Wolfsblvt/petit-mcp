@@ -34,6 +34,8 @@ Ask the local assistant for a partial name like “wheel” or a set like “Set
 
 Ask **What’s left on my checklist?** for the saved date, unchecked objectives, completed counters, individual confirmation times and rows to recheck. In chat, name the board and counter you confirmed in game. The assistant can use `list_saved_tasks` and `set_saved_task_done` to record its status. Replacing the list gives its counters fresh IDs, even when the same objective appears again. Ask what a Keepsake would cost after the rewards from your current open Footprints. **Compare unchecked Footprints** opens the same estimate from the saved checklist. Older and completed counters stay outside the estimate, and your balance changes only when you enter it.
 
+If you check the same counter again after reset, tell Sprout when you checked it. `set_saved_task_done` accepts that time with a UTC offset in `confirmed_at`. A later confirmation updates just that counter even if it is still open. Repeating the same report keeps the saved time.
+
 The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
 
 ## Season of Snowfall

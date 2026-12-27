@@ -15,9 +15,10 @@ enum PlayGoalTools {
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let setTask = Tool(name: "set_saved_task_done", title: "Check or reopen a saved task",
-                              description: "When asked, set one local checkmark by task_id from list_saved_tasks. Use done=false to confirm a counter the player has rechecked as open, including a previously unchecked counter that needs rechecking. Ask which board if unclear. Shared objectives can have separate counters. Never changes the game or claims rewards.",
+                              description: "When asked, set one local checkmark by task_id from list_saved_tasks. Use done=false to confirm an open counter. Include confirmed_at with the player's actual time and UTC offset when known, especially when rechecking the same status after a game reset. Ask which board if unclear. Shared objectives can have separate counters. Never changes the game or claims rewards.",
                               inputSchema: ["type": "object", "additionalProperties": false, "required": ["task_id", "done"],
-                                            "properties": ["task_id": ["type": "string"], "done": ["type": "boolean"]]],
+                                            "properties": ["task_id": ["type": "string"], "done": ["type": "boolean"],
+                                                           "confirmed_at": ["type": "string", "format": "date-time"]]],
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
@@ -62,7 +63,8 @@ enum PlayGoalTools {
     }
 
     static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
-        guard arguments.count == 2, case .string(let id) = arguments["task_id"],
+        guard arguments.keys.allSatisfy({ ["task_id", "done", "confirmed_at"].contains($0) }),
+              case .string(let id) = arguments["task_id"],
               case .bool(let done) = arguments["done"] else {
             throw MCPError.invalidParams("Supply a task_id from list_saved_tasks and true to check it off or false to reopen it.")
         }
@@ -71,7 +73,15 @@ enum PlayGoalTools {
               let entry = board.entries.first(where: { board.taskID(for: $0) == id }) else {
             throw MCPError.invalidParams("This plan has no matching task. Read list_saved_tasks again before choosing a counter.")
         }
-        let next = board.changing(entry.id, done: done)
+        let next: DailyGuide.Checklist
+        if let date = try BeforeResetLookup.time(arguments["confirmed_at"], label: "task confirmation") {
+            guard date <= Date.now, let confirmed = board.confirming(entry.id, done: done, at: date) else {
+                throw MCPError.invalidParams("Use a newer confirmation time that has already occurred. Check the saved counter first.")
+            }
+            next = confirmed
+        } else {
+            next = board.changing(entry.id, done: done)
+        }
         if next != board {
             do {
                 try await journal.saveChecklist(next, replacing: board, in: scope)
