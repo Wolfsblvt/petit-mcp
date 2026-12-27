@@ -953,6 +953,45 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first["gift"]["id"], "forage.1")
         self.assertEqual(second["gift"]["id"], "forage.2")
 
+    async def test_round_cooks_from_confirmed_stock_and_reoffers_a_recount(self):
+        residents = [
+            {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Aster"}, "slug": "aster",
+             "lovedGifts": [{"id": "forage.1"}, {"id": "recipe.1"}]},
+            {"id": "neighbor.2", "kind": "neighbor", "name": {"eng": "Brook"}, "slug": "brook",
+             "lovedGifts": [{"id": "forage.1"}]},
+        ]
+        descriptions = {
+            "forage.1": {"id": "forage.1", "name": "Pear"},
+            "recipe.1": {"id": "recipe.1", "name": "Soup", "slug": "sample-soup"},
+        }
+        recipe = {"status": "ok", "station": "Cooking Pot",
+                  "requirements": [{"label": "Grain", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Grain"}]}]}
+        role = {"uid": "42", "server": "test"}
+        at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": residents}), \
+                patch("petit_mcp.catalogue.describe_items", return_value=descriptions), \
+                patch.object(recipes, "plan", return_value=recipe):
+            server.record_bag_counts(**role, observed_at=at, counts={"forage.1": 1, "crop.1": 2})
+            server.record_neighbor_visit(**role, name="Cove", visited_at=at.replace(hour=11), gift="Pear")
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**role, "recipe_id": "recipe.1", "name": "Soup", "mark": "learned", "observed_at": at.isoformat()},
+            ]})
+            planned = await server.plan_neighbor_gift_round(**role, candidates=["Aster", "Brook"], keep_order=True)
+            held = await server.plan_neighbor_gift_round(**role, candidates=["Aster", "Brook"], keep_order=True,
+                                                        keep_in_bag={"crop.1": 1})
+
+        aster, brook = planned["suggestions"]
+        self.assertIn("cooking_gift", aster)
+        self.assertEqual(aster["cooking_gift"]["id"], "recipe.1")
+        self.assertNotIn("gift", aster)
+        self.assertEqual(planned["cooking_ingredients_reserved"], {"crop.1": 2})
+        self.assertEqual(brook["gift_status"], "recount_before_packing")
+        self.assertEqual(brook["gift"]["id"], "forage.1")
+        self.assertEqual([(row["id"], row["pack_quantity"]) for row in planned["packing_list"]], [("forage.1", 1)])
+        self.assertEqual(held["suggestions"][0]["gift_status"], "recount_before_packing")
+        self.assertEqual(held["cooking_ingredients_reserved"], {})
+
     async def test_unavailable_catalogue_keeps_the_visit_plan(self):
         itinerary = {"suggestions": [{"name": "Heyu"}, {"name": "Vale"}], "status": "planned"}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "7"}):

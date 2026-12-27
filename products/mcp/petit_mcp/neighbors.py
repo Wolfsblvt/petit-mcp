@@ -910,11 +910,30 @@ def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports, rese
     return list(packed.values())
 
 
+def repack_unconfirmed_gifts(options, packing, bag, descriptions, reports, reserves, prepared) -> list[dict]:
+    """Offer unused recount choices to open stops after confirming a cooked gift."""
+    confirmed = [gift for gift in packing if "recount" not in gift]
+    reserved = Counter(reserves)
+    reserved.update({gift["id"]: gift["pack_quantity"] for gift in confirmed})
+    reserved.update(prepared)
+    open_stops = []
+    for stop, eligible in options:
+        if "recount" in stop.get("gift", {}):
+            stop.pop("gift")
+        if not stop.get("gift") and not stop.get("cooking_gift"):
+            open_stops.append((stop, eligible))
+    return confirmed + allocate_gifts(open_stops, bag, descriptions, reports, reserved)
+
+
 async def cook_round(options, packing, bag, descriptions, reports, reserves, states, language, *, cookware=None) -> dict:
     """Offer learned dishes and allocate missing gifts from the stock left after packing."""
-    remaining = {item: max(0, row["quantity"] - reserves.get(item, 0)) for item, row in bag.items()}
-    for gift in packing:
-        remaining[gift["id"]] -= gift["pack_quantity"]
+    def stock_after_packing(prepared: dict) -> dict[str, int]:
+        held = Counter(reserves)
+        held.update({gift["id"]: gift["pack_quantity"] for gift in packing})
+        held.update(prepared)
+        return {item: max(0, row["quantity"] - held[item]) for item, row in bag.items()}
+
+    remaining = stock_after_packing({})
     # A later gift makes a count uncertain, so it cannot promise ingredients for a new dish.
     usable = {item: amount for item, amount in remaining.items()
               if not reports.after_count(item, descriptions.get(item, {}).get("name"), bag[item]["observed_at"])}
@@ -976,19 +995,26 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
         return choices
 
     prepared = Counter()
+    replaced_recount = False
     for stop, eligible in options:
         choices = cooking_choices(stop, eligible, usable, remaining)
         stop["unconfirmed_recipe_gifts"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction,
                                                "journal_state": recipe_book.state_of(states.get(item, "unrecorded"))}
                                               for item, reaction in eligible.items()
                                               if item.startswith("recipe.") and item not in learned]
-        if not stop.get("gift") and choices and choices[0]["stock_status"] == "covered_by_recorded_counts":
+        needs_recount = "recount" in stop.get("gift", {})
+        if (not stop.get("gift") or needs_recount) and choices and choices[0]["stock_status"] == "covered_by_recorded_counts":
             selected = choices[0]
             stop.update(gift_status="cook_from_recorded_bag", cooking_gift=selected)
+            replaced_recount |= needs_recount
             for item, amount in selected["ingredients_used"].items():
                 usable[item] -= amount
                 remaining[item] -= amount
                 prepared[item] += amount
+    if replaced_recount:
+        packing[:] = repack_unconfirmed_gifts(options, packing, bag, descriptions, reports, reserves, prepared)
+        remaining = stock_after_packing(prepared)
+        usable = {item: remaining[item] for item in usable}
     # Recalculate alternatives against the final round, releasing only this stop's own reservation.
     for stop, eligible in options:
         swap_counts = usable.copy()
@@ -1016,10 +1042,12 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
             choice["usable_quantity"] = swap_remaining[item]
             choice["remaining_after_round"] = remaining[item] + reserves.get(item, 0)
             choice["remaining_if_substituted"] = swap_remaining[item] - 1 + reserves.get(item, 0)
+            choice["reserved_quantity"] = reserves.get(item, 0)
         stop["recorded_choices"] = [choice for choice in stop["recorded_choices"] if choice["usable_quantity"] > 0]
         stop["recorded_choices"].sort(key=lambda gift: gift_rank(gift, stop["last_reported_gift"], gift["usable_quantity"]))
         if selected:
             stop["gift"]["remaining_after_round"] = remaining[selected] + reserves.get(selected, 0)
+            stop["gift"]["reserved_quantity"] = reserves.get(selected, 0)
     for gift in packing:
         gift["remaining_after_round"] = remaining[gift["id"]] + reserves.get(gift["id"], 0)
     # A cooking alternative is a conditional swap, never an additional reservation.
