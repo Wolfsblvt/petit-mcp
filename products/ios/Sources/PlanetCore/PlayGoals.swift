@@ -445,6 +445,19 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var reportedIngredients: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
 
+    /// Keep a later import in the journal, but leave it out of this visit's allocations.
+    /// An older count for the same linked crop cannot stand in for the newer observation.
+    func planningBag(at date: Date) -> (plan: Self, warning: String?) {
+        let later = (recordedIngredients + cropBag).filter { $0.observedAt > date }
+        guard !later.isEmpty else { return (self, nil) }
+        let ids = Set(later.map { $0.catalogueItemID ?? $0.itemID })
+        var plan = self
+        plan.reportedIngredients = ingredientBag.filter { !ids.contains($0.itemID) }
+        plan.reportedCrops = cropBag.filter { !ids.contains($0.catalogueItemID ?? $0.itemID) }
+        let warning = "Check counts dated after this plan: " + ids.sorted().joined(separator: ", ") + "."
+        return (plan, warning)
+    }
+
     /// Dated catalogue counts that still need a market identity for a sale.
     public var harvestCountsWithoutMarketGrade: [BagCrop] {
         let linked = Set(cropBag.compactMap(\.catalogueItemID))

@@ -39,6 +39,13 @@ final class GameplayParityTests: XCTestCase {
         XCTAssertEqual(candidates.first?.flexible, true)
         XCTAssertEqual(candidates.last?.unknown, 1)
         XCTAssertEqual(candidates.last?.missing, 0)
+        let later = Date.now.addingTimeInterval(90).timeIntervalSinceReferenceDate
+        let futureBag = bag.replacingOccurrences(of: #""observedAt":0"#, with: #""observedAt":\#(later)"#)
+        let futurePlan = try JSONDecoder().decode(PlayGoals.self, from: Data(futureBag.utf8))
+        let future = try XCTUnwrap(table.vignetteCandidates(in: futurePlan).first { $0.name == "Counted setup" })
+        XCTAssertEqual(future.available, 0)
+        XCTAssertEqual(future.unknown, 2)
+        XCTAssertTrue(future.evidence.contains { $0.contains("dated after this plan") })
     }
 
     func testCookingCategoryCluesDoNotInventReactionsOrRecipeKnowledge() throws {

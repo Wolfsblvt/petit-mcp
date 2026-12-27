@@ -81,7 +81,8 @@ extension SavedRecipe {
     /// Missing recipe requirements leave the batch size unknown.
     public func largestCountedBatch(in plan: PlayGoals) -> Int? {
         guard let requirements, !requirements.isEmpty else { return nil }
-        let counts = recordedCounts(in: plan).mapValues(\.quantity)
+        let now = Date.now
+        let counts = recordedCounts(in: plan).filter { $0.value.observedAt <= now }.mapValues(\.quantity)
         var upper = Int.max
         var amounts: [Int] = []
         for slot in requirements {
@@ -206,6 +207,7 @@ extension PlayGoals {
 
     /// Which stacks can't give up one unit without losing an ingredient? Try one craft per open recipe.
     func recipeHolds(after visits: [SavedGiftVisit]) -> [String: String] {
+        let now = Date.now
         let recipes = openPackingGoals.compactMap(\.recipe)
         let orders = recipes.flatMap { recipe in (recipe.requirements ?? []).map { (recipe.title, $0) } }
         let slots = orders.map { $0.1 }
@@ -214,6 +216,7 @@ extension PlayGoals {
         for recipe in recipes {
             for item in recipe.ingredientChoices {
                 guard let row = recipe.count(for: item, in: self),
+                      row.observedAt <= now,
                       !needsRecount(row, ingredientID: item.id) else { continue }
                 let market = recipe.marketIDs?[item.id]
                 let promised = visits.filter { $0.uses(item.id, marketID: market) }.count
@@ -241,7 +244,7 @@ extension PlayGoals {
     /// Reserve one item per chosen visit and share the remaining stacks between the selected crafts.
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = [],
                             preview: (recipe: SavedRecipe, crafts: Int)? = nil,
-                            confirmedBy stockDate: Date? = nil) -> RecipePacking {
+                            confirmedBy stockDate: Date? = nil, at now: Date = .now) -> RecipePacking {
         var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
         for (id, crafts) in orders {
@@ -259,7 +262,7 @@ extension PlayGoals {
             }
             gifts.append(gift)
         }
-        return RecipePacking.pack(selected, gifts: gifts, in: self, confirmedBy: stockDate)
+        return RecipePacking.pack(selected, gifts: gifts, in: self, confirmedBy: stockDate, at: now)
     }
 }
 
@@ -283,7 +286,7 @@ extension RecipePacking {
 
     fileprivate static func pack(_ orders: [(goalID: UUID?, recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
                                  in plan: PlayGoals, cookingReserves: [String: Int]? = nil,
-                                 confirmedBy stockDate: Date? = nil) -> Self {
+                                 confirmedBy stockDate: Date? = nil, at now: Date = .now) -> Self {
         guard !orders.isEmpty || !gifts.isEmpty, orders.allSatisfy({ $0.crafts > 0 }) else {
             return .unavailable("Enter a positive number of crafts.")
         }
@@ -333,13 +336,16 @@ extension RecipePacking {
         guard Set(marketIDs.values).count == marketIDs.count else {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
+        let cutoff = stockDate ?? now
+        let future = counts.filter { $0.value.observedAt > cutoff }.keys.sorted()
+        for id in future { counts[id] = nil }
         let available: [String: Int]
         var excludedRecounts = Set<String>()
         if cookingReserves != nil || stockDate != nil {
             let reserves = cookingReserves ?? [:]
             let labels = Dictionary(grouping: requirements.flatMap(\.choices), by: \.id)
             var usable: [String: Int] = [:]
-            for (id, row) in counts where row.observedAt <= (stockDate ?? .distantFuture) {
+            for (id, row) in counts {
                 let name = labels[id]?.first { $0.name != id }?.name
                 let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
                 if plan.needsRecount(row, ingredientID: id, ingredientName: name) {
@@ -450,8 +456,10 @@ extension RecipePacking {
                 alternatives.append(SmallerBatch(goalID: id, title: title, crafts: best))
             }
         }
+        let warning = future.isEmpty ? nil : "Check counts dated after this plan: " + future.joined(separator: ", ") + "."
+        if let warning { lines.insert(warning, at: 0) }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
-                     nextAction: reminder ?? nextAction, marketUses: uses,
+                     nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives, smallerPreview: smallerPreview,
                      unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps)
     }

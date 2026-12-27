@@ -267,6 +267,40 @@ final class BeforeResetJournalTests: XCTestCase {
         await local.close()
     }
 
+    func testNativeSaleWaitsForALaterImportedCount() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
+                                   bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 5)], board: nil)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-12-27T04:51:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"crop.8","quantity":6,"observed_at":"2026-12-27T04:51:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        let restored = try await journal.restore(preview.plan)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+                                                      gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let reset = try await tools.perform("plan_before_reset", argumentsJSON: #"{"clock":{"game_server":"europe"}}"#)
+        let sale = try await tools.perform("plan_bag_sale", argumentsJSON: #"{"home_only":true}"#)
+        await local.close()
+        for report in [reset, sale] {
+            XCTAssertFalse(report.contains("Total: 30 Dough"), report)
+            XCTAssertTrue(report.contains("newer than the comparison"), report)
+        }
+        let plan = try await reader.marketSalePlan(restored)
+        let later = plan.bagSale(using: shop, at: now.addingTimeInterval(60))
+        XCTAssertTrue(later.contains("Total: 30 Dough"), later)
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(unchanged, restored)
+    }
+
     func testNativeSalePricesAnImportedCropWithoutRequiringAMarketBagCount() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),

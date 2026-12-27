@@ -67,7 +67,7 @@ enum NeighborGiftRoundLookup {
             if count > 0 { reserves[id] = count }
         }
         let round = try await guide.giftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
-                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves)
+                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now)
         return dateEvidence + round
     }
 

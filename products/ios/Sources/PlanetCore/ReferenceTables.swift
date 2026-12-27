@@ -105,7 +105,8 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     public func vignetteCandidates(in plan: PlayGoals, query: String = "") -> [VignetteCandidate] {
-        matches(query: query).compactMap { match -> VignetteCandidate? in
+        let now = Date.now
+        return matches(query: query).compactMap { match -> VignetteCandidate? in
             guard match.section != "decorating-skill", match.fields.contains(where: { $0.id == "name" }) else { return nil }
             let field = match.fields.first { $0.id == "items" }
             let flexible = match.fields.contains { $0.id == "other" }
@@ -138,7 +139,10 @@ public struct ReferenceTable: Decodable, Sendable {
                     continue
                 }
                 let dated = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
-                if plan.needsRecount(count, ingredientID: id) {
+                if count.observedAt > now {
+                    unknown += target.quantity
+                    evidence.append(label + " · " + dated + " · Check the count dated after this plan.")
+                } else if plan.needsRecount(count, ingredientID: id) {
                     unknown += target.quantity
                     evidence.append(label + " · " + dated + " · Recount")
                 } else {

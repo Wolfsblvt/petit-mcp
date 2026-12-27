@@ -151,6 +151,7 @@ extension RecipeGuide {
     public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
                                     offset: Int = 0, clock: BeforeResetGuide? = nil,
                                     previousGameDayStart: Date? = nil) async throws -> CookingProgressPage {
+        let (plan, warning) = plan.planningBag(at: clock?.now ?? .now)
         let dayStart = clock?.gameDayStart
         let gameDayChanged = offset > 0 && dayStart != nil && previousGameDayStart.map { $0 != dayStart } == true
         let pageOffset = gameDayChanged ? 0 : offset
@@ -158,6 +159,7 @@ extension RecipeGuide {
         let level = readings.fact { $0.chefLevel }?.value
         let ids = Set(plan.cookingReports.flatMap { ($0.dishes ?? [:]).keys })
         var headings = ["Chef progression to Level \(target)"]
+        if let warning { headings.append(warning) }
         if gameDayChanged { headings.append("A new game day started. Showing the first group of recipes again.") }
         if let clock, let start = dayStart, let reset = clock.reset {
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"

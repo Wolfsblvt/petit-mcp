@@ -109,7 +109,7 @@ extension PlayGoals {
         let gifts = reserveVisit ? visit.giftGoals : extra.filter { $0.giftVisit != nil }.map(\.id)
         let advice: MarketAdvice
         if !orders.isEmpty || !gifts.isEmpty {
-            let packing = packRecipes(orders, giftGoals: gifts, confirmedBy: stockDate)
+            let packing = packRecipes(orders, giftGoals: gifts, confirmedBy: stockDate, at: now)
             advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel,
                                        confirmedBy: stockDate)
         } else {
@@ -177,8 +177,9 @@ extension PlayGoals {
             let surplus = observation.quantity - reserve
             let recount = surplus > 0 && needsRecount(observation, ingredientID: crop.catalogueItemID,
                                                        ingredientName: crop.label)
-            if let stockDate, surplus > 0, recount || stockDate < observation.observedAt {
-                let reason = recount ? "a later recipe or gift may have used this stack" : "the count is newer than the comparison"
+            let later = observation.observedAt > (stockDate ?? now)
+            if later || (stockDate != nil && recount) {
+                let reason = later ? "the count is newer than the comparison" : "a later recipe or gift may have used this stack"
                 lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason).")
                 continue
             }

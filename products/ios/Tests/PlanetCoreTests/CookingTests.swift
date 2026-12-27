@@ -130,6 +130,42 @@ final class CookingTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
     private let date = "2026-03-01T10:00:00Z"
 
+    func testNativeCookingAndQuestWaitForALaterImportedCount() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let later = PlanetReading.exportTimestamp(Date.now.addingTimeInterval(90))
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"\#(later)","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"material.101","quantity":5,"observed_at":"\#(later)"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        let plan = try await journal.restore(preview.plan)
+        let recipe = SavedRecipe(try await guide.recipe("oat-broth"))
+        XCTAssertEqual(recipe.largestCountedBatch(in: plan), 0)
+        XCTAssertFalse(recipe.packing(in: plan).covered)
+        let gathering = try await guide.gathering(targets: ["material.101": 2], in: plan)
+        XCTAssertTrue(gathering.contains("dated after this plan"), gathering)
+        XCTAssertFalse(gathering.contains("covered by saved count"), gathering)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        _ = try await tools.perform("record_cooking_report", argumentsJSON:
+            #"{"report":{"report_id":"chef","observed_at":"2026-03-01T10:00:00Z","chef_level":6}}"#)
+        let cooking = try await tools.perform("plan_cooking_progress", argumentsJSON: #"{"game_day":"today"}"#)
+        let quest = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Broth","order_reward_dough":20,"set_aside":{"material.101":2}}"#)
+        await local.close()
+        XCTAssertTrue(cooking.contains("No cook in this shortlist is covered"), cooking)
+        XCTAssertTrue(cooking.contains("dated after this plan"), cooking)
+        XCTAssertTrue(quest.contains("Raw sell value stays unknown"), quest)
+        XCTAssertTrue(quest.contains("dated after this plan"), quest)
+        XCTAssertFalse(quest.contains("Difference before other costs:"), quest)
+    }
+
     func testNativeQuestRanksIngredientCluesAmongPossibleDishes() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [QuestCookingCatalogueFixture.self]

@@ -104,6 +104,44 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testNativeGiftRoundWaitsForALaterImportedCount() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let neighbors = NeighborGuide(session: transport)
+        let recipes = RecipeGuide(session: transport)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let date = PlanetReading.exportTimestamp(Date.now.addingTimeInterval(90))
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"\#(date)","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"material.3","quantity":5,"observed_at":"\#(date)"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        let plan = try await journal.restore(preview.plan)
+        let visits = try await neighbors.rosterVisits(for: ["Aster"])
+        let aster = try XCTUnwrap(visits[ReportedVisit.nameKey("Aster")])
+        let choice = try XCTUnwrap(aster.favorites(in: plan).first)
+        XCTAssertFalse(choice.canSuggest)
+        XCTAssertTrue(choice.detail().contains("dated after this plan"))
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.19",
+                                                     name: "Oat Broth", mark: .learned,
+                                                     observedAt: "2026-03-01T10:00:00Z")], in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await local.catalogue()
+        let round = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Aster","Cook"]}"#)
+        await local.close()
+        XCTAssertFalse(round.contains("Pack from the bag:"), round)
+        XCTAssertFalse(round.contains("Cook 1 × Oat Broth"), round)
+        XCTAssertTrue(round.contains("dated after this plan"), round)
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(unchanged.ingredientBag, plan.ingredientBag)
+        XCTAssertEqual(unchanged.ingredientBag.first?.quantity, 5)
+    }
+
     func testNativeGiftRoundOffersOneRecountAfterPackingCoveredGifts() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

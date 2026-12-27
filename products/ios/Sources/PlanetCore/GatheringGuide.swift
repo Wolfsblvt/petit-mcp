@@ -183,6 +183,7 @@ extension RecipeGuide {
     /// Compare desired final quantities with one planet's saved ingredient and exact-grade counts.
     /// Keep a count that needs checking distinct from a definite shortage.
     public func gathering(targets: [String: Int], in plan: PlayGoals, sample: Bool = false) async throws -> String {
+        let now = Date.now
         let targets = targets.filter { Self.isGatheringItemID($0.key) && $0.value > 0 }
         var savedLinks: [String: Set<String>] = [:]
         for stack in plan.cropBag {
@@ -205,7 +206,7 @@ extension RecipeGuide {
             let ingredient = RecipeIngredient(id: id, name: id)
             if let count = plan.count(for: ingredient, marketID: marketID) {
                 counts[id] = count
-                if count.quantity >= target && !plan.needsRecount(count, ingredientID: id) { continue }
+                if count.observedAt <= now && count.quantity >= target && !plan.needsRecount(count, ingredientID: id) { continue }
             }
             pending.insert(id)
         }
@@ -238,7 +239,9 @@ extension RecipeGuide {
             var shortage: Int?
             if let count {
                 let evidence = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
-                if plan.needsRecount(count, ingredientID: id) {
+                if count.observedAt > now {
+                    lines.append("\(label) · target \(target) · \(evidence) · Check the count dated after this plan.")
+                } else if plan.needsRecount(count, ingredientID: id) {
                     lines.append("\(label) · target \(target) · \(evidence) · Recount after finishing a recipe or gift.")
                 } else {
                     let short = max(0, target - max(0, count.quantity))

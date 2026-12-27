@@ -26,15 +26,16 @@ extension NeighborGuide {
     /// Preview a round from this planet's dated roster and reports. The catalogue receives only public slugs and IDs.
     public func giftRound(card: PlanetReading?, in plan: PlayGoals, recipes: RecipeGuide,
                           since cutoff: Date?, candidates: [String]? = nil, lowestFavorFirst: Bool = false,
-                          limit: Int = 100, keeping requestedReserves: [String: Int] = [:]) async throws -> String {
+                          limit: Int = 100, keeping requestedReserves: [String: Int] = [:], at now: Date = .now) async throws -> String {
         try await planGiftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
-                                lowestFavorFirst: lowestFavorFirst, limit: limit, keeping: requestedReserves).text
+                                lowestFavorFirst: lowestFavorFirst, limit: limit, keeping: requestedReserves, at: now).text
     }
 
     /// Provide individual stops to the native guide while keeping the same allocation as the tool.
     public func planGiftRound(card: PlanetReading?, in plan: PlayGoals, recipes: RecipeGuide,
                               since cutoff: Date?, candidates: [String]? = nil, lowestFavorFirst: Bool = false,
-                              limit: Int = 100, keeping requestedReserves: [String: Int] = [:]) async throws -> GiftRoundPlan {
+                              limit: Int = 100, keeping requestedReserves: [String: Int] = [:], at now: Date = .now) async throws -> GiftRoundPlan {
+        let (plan, warning) = plan.planningBag(at: now)
         let roster = card?.roster
         var seen = Set<String>()
         let names = (candidates ?? roster?.names ?? []).filter { seen.insert(ReportedVisit.nameKey($0)).inserted }
@@ -69,7 +70,8 @@ extension NeighborGuide {
         if named.count < eligible.count { lines.append("Showing \(named.count) of \(eligible.count) eligible named stops.") }
         let selected = Set(named.map(ReportedVisit.nameKey))
         let countedStock = plan.recordedIngredients + plan.cropBag
-        if countedStock.isEmpty {
+        if let warning { lines.append(warning) }
+        if countedStock.isEmpty && warning == nil {
             lines.append("No catalogue ingredient or crop counts are saved. Gift and recipe availability is unknown.")
         } else if let cutoff, let oldest = countedStock.map(\.observedAt).min(), oldest < cutoff {
             lines.append("Some bag counts predate this round. Oldest saved count: \(oldest.ISO8601Format()). Recheck the stacks you plan to use.")

@@ -43,6 +43,7 @@ public struct NeighborGuide: Sendable {
         public let gift: Gift
         public var id: String { gift.id }
         public let count: BagCrop?
+        let countIsLater: Bool
         public let needsRecount: Bool
         public let otherVisits: [String]
         public let neededForRecipe: String?
@@ -50,7 +51,7 @@ public struct NeighborGuide: Sendable {
         let marketID: String?
 
         public var canSuggest: Bool {
-            (count?.quantity ?? 0) > otherVisits.count && !needsRecount && neededForRecipe == nil
+            (count?.quantity ?? 0) > otherVisits.count && !countIsLater && !needsRecount && neededForRecipe == nil
         }
         public var usableSurplus: Int { canSuggest ? (count?.quantity ?? 0) - otherVisits.count : 0 }
         public func detail(localTime: Bool = false) -> String {
@@ -59,6 +60,7 @@ public struct NeighborGuide: Sendable {
             guard let count else { return "No count recorded." + plans }
             let prefix = needsRecount ? "Recount before packing. " : ""
             let date = localTime ? count.observedAt.formatted() : count.observedAt.ISO8601Format()
+            if countIsLater { return "Check the count dated after this plan · " + date + "." + plans }
             let recipe = neededForRecipe.map { " Keep this stack for \($0)." } ?? ""
             return prefix + "\(count.quantity) counted · \(date) · \(count.sourceLabel)." + plans + recipe
         }
@@ -170,6 +172,7 @@ public struct NeighborGuide: Sendable {
         }
 
         func favorites(in plan: PlayGoals, allocating others: [SavedGiftVisit], recipeHolds: [String: String]) -> [Favorite] {
+            let now = Date.now
             let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
             return favorites.map { gift in
                 let missingGrade = marketIDs == nil && (gift.id.hasPrefix("forage.") || gift.id.hasPrefix("crop."))
@@ -178,6 +181,7 @@ public struct NeighborGuide: Sendable {
                 let count = missingGrade ? nil : plan.count(for: item, marketID: market)
                 let planned = others.filter { $0.uses(gift.id, marketID: market) }
                 return Favorite(gift: gift, count: count,
+                                countIsLater: count.map { $0.observedAt > now } ?? false,
                                 needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id, ingredientName: gift.title) } ?? false,
                                 otherVisits: planned.map(\.neighborName), neededForRecipe: recipeHolds[gift.id],
                                 canCount: !missingGrade, marketID: market)
