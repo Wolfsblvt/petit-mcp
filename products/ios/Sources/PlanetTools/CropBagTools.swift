@@ -86,6 +86,12 @@ enum CropBagTools {
             "keep": keepSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
+    static let normalPrices = Tool(name: "get_normal_sell_prices", title: "What are these worth at normal prices?",
+        description: "Rank stacks by the catalogue's normal sell price. Use it when no live Starmigo price is saved or the player asks what something normally sells for. Give harvest as in-game names or exact IDs with quantities, or leave it out to price this planet's recorded bag surplus. The bag keeps one cook of each learned dish and what open goals need, and any minimum totals passed in keep by exact ID. Says that today's shop or a buyer may pay differently.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "harvest": harvestSchema, "keep": keepSchema]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
     static let change = Tool(name: "change_crop_bag", title: "Record crop counts or forget a count",
         description: "Use exact market IDs and absolute counts reported by the player. Record multiple crops together with additional_counts. Zero is a known count. Forget one item at a time. For a single ingredient or gift, use its catalogue item_id and pass its saved goal ID as recipe_goal_id.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],

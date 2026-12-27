@@ -1706,3 +1706,18 @@ public actor PlayGoalJournal {
         entries = all
     }
 }
+
+extension PlayGoals {
+    /// A copy that uses counts the player just said, replacing saved counts for the same items. Answers use it
+    /// once and drop it. It is never saved.
+    public func saying(_ said: SaidCounts, at now: Date) -> Self {
+        guard !said.counts.isEmpty else { return self }
+        var copy = self
+        let stacks = said.counts.sorted { $0.key < $1.key }.map {
+            BagCrop(itemID: $0.key, name: said.names[$0.key], quantity: $0.value, observedAt: now, origin: nil,
+                    iconSample: nil, catalogueItemID: nil)
+        }
+        copy.reportedIngredients = ingredientBag.filter { said.counts[$0.itemID] == nil } + stacks
+        return copy
+    }
+}

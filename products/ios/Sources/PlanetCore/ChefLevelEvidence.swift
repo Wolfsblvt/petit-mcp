@@ -17,7 +17,8 @@ public struct ChefLevelEvidence: Sendable {
 
     static func from(stated: Int?, reports: [CookingReport], at now: Date) -> Self? {
         if let stated { return Self(level: stated, source: .stated) }
-        guard let fact = CookingReadings(reports, at: now).fact({ $0.chefLevel }) else { return nil }
+        let found = CookingReadings(reports, at: now).fact(false) { $0.chefLevel }
+        guard let fact = found else { return nil }
         guard let saved = fact.value else { return Self(level: nil, source: .conflicting(ids: fact.IDs, at: fact.date)) }
         return Self(level: saved, source: .savedReport(ids: fact.IDs, at: fact.date))
     }

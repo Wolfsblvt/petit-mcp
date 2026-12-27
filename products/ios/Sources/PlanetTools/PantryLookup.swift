@@ -14,8 +14,29 @@ enum PantryLookup {
                                      "ingredient": ingredientSchema,
                                      "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
-                                     "offset": ["type": "integer", "minimum": 0]]],
+                                     "offset": ["type": "integer", "minimum": 0],
+                                     "said_counts": saidCountsSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let saidCountsSchema: Value = [
+        "type": "array", "minItems": 1, "maxItems": 100,
+        "description": "Counts the player said in chat, by in-game name. They answer now and replace saved counts for the same items. Nothing is saved.",
+        "items": ["type": "object", "additionalProperties": false, "required": ["name", "quantity"],
+                  "properties": ["name": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 0]]]]
+
+    static func saidStacks(_ value: Value) throws -> [HarvestStack] {
+        guard case .array(let rows) = value, (1...100).contains(rows.count) else {
+            throw MCPError.invalidParams("Give 1 to 100 said counts, each with a name and a whole quantity.")
+        }
+        return try rows.map { row in
+            guard case .object(let fields) = row, fields.count == 2, case .string(let name) = fields["name"],
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  case .int(let quantity) = fields["quantity"], quantity >= 0 else {
+                throw MCPError.invalidParams("Each said count needs a name and a whole quantity.")
+            }
+            return HarvestStack(crop: name.trimmingCharacters(in: .whitespacesAndNewlines), quantity: quantity)
+        }
+    }
 
     static let discover = Tool(name: "plan_dish_discoveries", title: "Which new dish should I try?",
         description: "Suggest dishes without bag counts. Optionally filter by a listed meal effect name such as Power Spread. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
@@ -27,12 +48,21 @@ enum PantryLookup {
                                      "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], guide: RecipeGuide, plan: PlayGoals,
+    static func report(_ arguments: [String: Value], guide: RecipeGuide, plan saved: PlayGoals,
                        discoveries: Bool, sample: Bool) async throws -> String {
         var filters = arguments
+        let saidValue = filters.removeValue(forKey: "said_counts")
+        guard saidValue == nil || !discoveries else { throw MCPError.invalidParams("Said counts belong to the bag check.") }
+        let said = try saidValue.map(saidStacks)
         guard case .bool(let learnedOnly) = filters.removeValue(forKey: "learned_only") ?? .bool(false),
               !discoveries || !learnedOnly else { throw MCPError.invalidParams("Use learned_only with the cooking bag check.") }
-        let browsing = discoveries ? Value.bool(true) : filters.removeValue(forKey: "browse") ?? .bool(false)
+        // Counts said in chat compare against the public menu, so they imply browsing.
+        let browsing: Value
+        if discoveries { browsing = .bool(true) }
+        else {
+            let given = filters.removeValue(forKey: "browse") ?? .bool(false)
+            browsing = said == nil ? given : .bool(true)
+        }
         guard case .bool(let browse) = browsing,
               filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "meal_effect", "offset"].contains($0) }),
               case .int(let offset) = filters["offset"] ?? .int(0), offset >= 0,
@@ -75,7 +105,16 @@ enum PantryLookup {
             ingredient = match
         }
         let now = Date.now
-        let (plan, nameNote) = await guide.naming(plan)
+        var saidCounts: SaidCounts?
+        if let said {
+            do { saidCounts = try await guide.saidCounts(said) }
+            catch {
+                try Task.checkCancellation()
+                return "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."
+            }
+        }
+        let (named, nameNote) = await guide.naming(saved)
+        let plan = saidCounts.map { named.saying($0, at: now) } ?? named
         let evidence = plan.chefLevelEvidence(stated: level, at: now)
         if discoveries {
             let table: DishGuide
@@ -114,6 +153,7 @@ enum PantryLookup {
         lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
         if let nameNote { lines.append(nameNote) }
         if browse, let evidence { lines.append(evidence.line) }
+        if let saidCounts { lines += Self.saidLines(saidCounts) }
         if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
         if menu.dishes.isEmpty {
             lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
@@ -140,6 +180,16 @@ enum PantryLookup {
         if learnedOnly && shown == 0 { lines.append("No dishes on this page have uncontradicted learned evidence.") }
         if !menu.unavailable.isEmpty { lines.append("Missing details: " + menu.unavailable.joined(separator: ", ")) }
         if let next = menu.nextOffset { lines.append("Next offset: \(next). Keep the same filters and browse enabled.") }
+        if saidCounts != nil { lines.append("Nothing was saved. To keep these counts, record them in the bag.") }
         return lines.joined(separator: "\n")
+    }
+
+    private static func saidLines(_ said: SaidCounts) -> [String] {
+        var lines = ["Counts you said, used for this answer only · " + (said.counts.isEmpty ? "none matched" :
+            said.counts.sorted { $0.key < $1.key }.map { "\($0.value) × \(said.names[$0.key] ?? $0.key) [\($0.key)]" }.joined(separator: ", "))]
+        if !said.unresolved.isEmpty {
+            lines.append("Not matched · " + said.unresolved.joined(separator: "; ") + ". Ask which item each means, or use its exact in-game name.")
+        }
+        return lines
     }
 }
