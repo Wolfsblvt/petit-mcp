@@ -137,8 +137,9 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
 
 
 def compare_stock(requirements: list[dict], counts: dict[str, int], *,
-                  batch_size: int | None = None, in_order: bool = False) -> dict:
-    """Find a maximum allocation, including recipes with overlapping substitutions."""
+                  batch_size: int | None = None, in_order: bool = False,
+                  deferred_items: frozenset[str] = frozenset()) -> dict:
+    """Find a maximum allocation, adding deferred stock after allocating the other stacks."""
     residual = defaultdict(dict)
     origin, finish = "bag", "recipe"
 
@@ -146,23 +147,39 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *,
         residual[left][right] = amount
         residual[right][left] = 0
 
+    def connect_options(index, options, quantity):
+        for item in options:
+            if item in counts:
+                connect(item, index, quantity)
+                if item not in residual[origin]:
+                    connect(origin, item, counts[item])
+
     choices = []
+    deferred_slots = []
     for index, slot in enumerate(requirements):
         options = list(dict.fromkeys(item["id"] for item in slot["alternatives"] if item.get("id")))
         choices.append(options)
-        if slot["quantity"] is None:
+        quantity = slot["quantity"]
+        if quantity is None:
             continue
-        connect(index, finish, slot["quantity"])
-        for item in options:
-            if item in counts:
-                connect(item, index, slot["quantity"])
-                if item not in residual[origin]:
-                    connect(origin, item, counts[item])
+        connect(index, finish, quantity)
+        connect_options(index, (item for item in options if item not in deferred_items), quantity)
+        if deferred := [item for item in options if item in deferred_items and item in counts]:
+            deferred_slots.append((index, deferred, quantity))
         # Fill each prefix of the route before admitting another stop. Later
         # stops can still swap earlier gifts, but cannot leave a filled stop empty.
         if in_order:
             _fill_available(residual, origin, finish)
     if not in_order:
+        _fill_available(residual, origin, finish)
+
+    # Fallbacks can open another stop by moving a confirmed gift between stops.
+    # The existing flow stays in the network, so this cannot spend fewer confirmed units.
+    for index, options, quantity in deferred_slots:
+        connect_options(index, options, quantity)
+        if in_order:
+            _fill_available(residual, origin, finish)
+    if deferred_slots and not in_order:
         _fill_available(residual, origin, finish)
 
     slots = []

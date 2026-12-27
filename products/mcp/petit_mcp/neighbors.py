@@ -849,13 +849,6 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
 def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports, reserves: dict):
     """Fill the matched stops and build the packing list from their shared stock."""
     quantities = {item: max(0, record["quantity"] - reserves.get(item, 0)) for item, record in bag.items()}
-    requests = [{"label": stop["name"], "quantity": 1, "alternatives": [{"id": item} for item in eligible]}
-                for stop, eligible in options]
-    allocation = compare_stock(requests, quantities, in_order=True)
-    remaining = quantities.copy()
-    for slot in allocation["slots"]:
-        for item, amount in slot["use"].items():
-            remaining[item] -= amount
     choices = {}
     for item in {key for _, eligible in options for key in eligible if quantities.get(key, 0) > 0}:
         record = bag[item]
@@ -863,6 +856,14 @@ def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports, rese
                 "counted_at": record["observed_at"], "count_source": record.get("source", "player_report")}
         check_gift_count(gift, reports)
         choices[item] = gift
+    requests = [{"label": stop["name"], "quantity": 1, "alternatives": [{"id": item} for item in eligible]}
+                for stop, eligible in options]
+    deferred = frozenset(item for item, gift in choices.items() if "recount" in gift)
+    allocation = compare_stock(requests, quantities, in_order=True, deferred_items=deferred)
+    remaining = quantities.copy()
+    for slot in allocation["slots"]:
+        for item, amount in slot["use"].items():
+            remaining[item] -= amount
     packed = {}
     for (stop, eligible), slot in zip(options, allocation["slots"]):
         if not slot["use"]:
