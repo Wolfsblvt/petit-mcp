@@ -39,7 +39,7 @@ class RecordedIngredient(BaseModel):
 def observation_time(source: BagSource, supplied: datetime | None) -> datetime:
     """A screenshot depicts its capture time, which can differ from the time of upload."""
     if source == "screenshot" and supplied is None:
-        raise ValueError("Supply the capture time with timezone for counts read from a screenshot.")
+        raise ValueError("Supply the capture time with timezone for a reading from a screenshot.")
     return supplied or datetime.now(UTC)
 
 
@@ -140,27 +140,11 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
     return result
 
 
-def with_bag_members(requirements: list[dict], records: list[dict]) -> list[dict]:
-    """Let a named stack fill a slot for a class it counts as, such as Strawberry for Fruit."""
-    members = [row for row in records if row.get("counts_as")]
-    if not members:
-        return requirements
-    expanded = []
-    for slot in requirements:
-        classes = set(slot.get("ingredient_classes") or ())
-        listed = {item.get("id") for item in slot["alternatives"]}
-        extra = [{"id": row["item_id"], "name": row.get("name"), "match": "ingredient_class"} for row in members
-                 if row["item_id"] not in listed and classes.intersection(row["counts_as"])]
-        expanded.append({**slot, "alternatives": [*slot["alternatives"], *extra]} if extra else slot)
-    return expanded
-
-
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
                       set_aside: dict[str, int] | None = None, batch_size: int | None = None,
                       reports: "GiftReports | None" = None, counts_for_this_check: dict[str, int] | None = None) -> dict:
     """Compare relevant dated records and optional one-off counts without saving them."""
-    slots = with_bag_members(recipe["requirements"], records)
-    recipe = {**recipe, "requirements": slots}
+    slots = recipe["requirements"]
     relevant = {}
     for slot in slots:
         for item in slot["alternatives"]:
@@ -262,13 +246,16 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *,
         missing = None if needed is None else needed - sum(allocated.values())
         unrecorded = [item for item in options if item not in counts]
         minimum_short = None
-        if needed is not None and options and not unrecorded and not slot.get("options_partial"):
+        # Fits a requirement summarizes without listing are unrecorded by construction.
+        unlisted = slot.get("other_fits") or 0
+        if needed is not None and options and not unrecorded and not unlisted and not slot.get("options_partial"):
             minimum_short = max(0, needed - sum(counts[item] for item in options))
             known_shortage |= minimum_short > 0
         slots.append({"label": slot["label"], "needed": needed, "use": allocated,
                       "unfilled": missing, "unrecorded_options": unrecorded,
                       "minimum_short_from_recorded_counts": minimum_short,
-                      "options_partial": bool(slot.get("options_partial"))})
+                      "options_partial": bool(slot.get("options_partial")),
+                      **({"other_fits": unlisted} if unlisted else {})})
         incomplete |= needed is None or not options
         remaining += missing or 0
 
@@ -324,7 +311,7 @@ def _trace_substitutes(requirements: list[dict], slots: list[dict]) -> bool:
     while queue:
         index = queue.popleft()
         slot = slots[index]
-        unchecked |= bool(slot["unrecorded_options"] or slot["options_partial"])
+        unchecked |= bool(slot["unrecorded_options"] or slot["options_partial"] or slot.get("other_fits"))
         if parent[index] is not None and slot["unrecorded_options"]:
             key = slot["unrecorded_options"][0]
             names = {item["id"]: item.get("name") or item["id"] for row in requirements

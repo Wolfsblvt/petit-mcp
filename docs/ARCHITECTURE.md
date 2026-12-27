@@ -13,6 +13,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `catalogue.py` | Read Miracle Parade reference data, share simultaneous identical public lookups within the server, honor source cache lifetimes and report request failures |
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
+| `ingredient_groups.py` | Rebuild a slot's whole ingredient list from the public crop, forage and creature tables and the card's own total, keeping a player's own stacks and a few cheap options in view and counting the rest. The phone does the same in `IngredientTables.swift` and `RecipeGuide.swift` |
 | `recipe_book.py` | Validate dated learned and locked marks for a selected planet, reconcile them with legacy discovery evidence and preserve both sources in recipe advice |
 | `cooking_progress.py` | Validate dated cooking-screen reports, reconcile independent Chef Level, XP, proficiency and game-day observations, compare public milestones and budget alternate dish rotations and quest recipes against the selected planet's bag |
 | `museum.py` | Validate dated, sourced donation marks keyed by canonical creature ID and planet, independent of discovery and goals |
@@ -21,11 +22,15 @@ The Python application serves a single player's journal over stdio or authentica
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
 | `saved_tasks.py` | Keep a dated personal or planet-specific board in SQLite. Revision checks protect counter edits and full replacements, while the reading-only transfer leaves these reports private |
 | `snowfall.py` | Budget Snowspring Archiboos for a Keepsake and use reported Starsea encounters and Bond levels to plan a seasonal invitation |
-| `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available. A named stack can fill an ungraded slot for a class it counts as |
-| `bag_names.py` | Name dated stacks and list their ingredient classes from whole public tables on the companion's host, and match transcribed stack labels. Plans continue with catalogue IDs when a table is down |
+| `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available. |
+| `bag_names.py` | Name dated stacks from the whole public name index on the companion's host, and match transcribed stack labels. Plans continue with catalogue IDs when the index is down |
 | `vignettes.py` and `gathering.py` | Compare the public Vignette directory locally against a planet's dated bag and supplied observations, then resolve acquisition and crafting for a selected setup using the same count comparison |
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list. A stop without a packed gift can suggest a learned dish that fits a documented like, without reserving its ingredients |
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
+| `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |
+| `outings.py` | Take me somewhere: the phone's outing selection over recallable pages and open goals with a creature clue, hint first |
+| `invitations.py` | Traveling invitation cards in the phone's file format, shared as text or a file. Received words are presented as the sender's |
+| `traveling_recipes.py` | Pass the Bowl recipe cards in the phone's file format, one changed ingredient per version |
 | `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 

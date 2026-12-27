@@ -3,10 +3,10 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field, field_validator, model_validator
 
 from .collection import Name
-from .ingredients import PlanetRole, check_observation_time
+from .ingredients import PlanetRole, check_observation_time, observation_time
 
 CreatureId = Annotated[str, Field(pattern=r"^critter\.[0-9]{1,20}$")]
 Mark = Literal["donated", "not_donated"]
@@ -27,7 +27,7 @@ class MuseumDonation(PlanetRole):
     def offset_time(cls, value):
         if isinstance(value, str):
             value = datetime.fromisoformat(value)
-        if not isinstance(value, datetime):
+        if value is not None and not isinstance(value, datetime):
             raise ValueError("Give an observation date and time with a timezone offset.")
         return value
 
@@ -36,7 +36,19 @@ class MuseumDonation(PlanetRole):
                 self.observed_at.astimezone(UTC).isoformat(timespec="microseconds"))
 
 
-Entries = Annotated[list[MuseumDonation], Field(min_length=1, max_length=500)]
+class ReportedDonation(MuseumDonation):
+    """A donation the player tells an assistant about. Stored marks and backups always carry their own time."""
+
+    observed_at: AwareDatetime | None = Field(
+        None, description="Omit for a mark the player reports now. A screenshot needs its capture time.")
+
+    @model_validator(mode="after")
+    def reported_time(self):
+        self.observed_at = observation_time(self.source, self.observed_at)
+        return self
+
+
+Entries = Annotated[list[ReportedDonation], Field(min_length=1, max_length=500)]
 
 
 def validate_batch(entries: Entries) -> None:

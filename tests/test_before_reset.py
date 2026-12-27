@@ -6,7 +6,6 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from petit_mcp import before_reset, daily_tasks, saved_tasks, server
-from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
 
@@ -28,7 +27,7 @@ TASKS = {"sections": [{"id": "footprints", "rows": [
 
 def public_reference(path, **_):
     return {"status": "ok", "data": {"/datasets/calendar": CALENDAR, "/datasets/daily-tasks": TASKS,
-                                     **dict.fromkeys(INGREDIENT_TABLE_PATHS, [])}[path]}
+                                     "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}[path]}
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):

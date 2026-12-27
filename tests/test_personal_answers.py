@@ -6,9 +6,8 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
-from petit_mcp import bag_names, catalogue, cooking_progress, neighbors, server
+from petit_mcp import catalogue, cooking_progress, neighbors, server
 from petit_mcp.before_reset import VisitClock
-from petit_mcp.ingredients import with_bag_members
 
 ROLE = {"uid": "42", "server": "garden"}
 BERRY, GRAIN = "crop.7", "forage.1"
@@ -18,7 +17,8 @@ ENTRIES = [{"id": "recipe.1", "kind": "recipe", "slug": "berry-tart", "name": "S
 TABLES = {"/crop": [{"id": BERRY, "name": "Sample Berry", "countsAs": [{"key": "sample-berry", "name": "Sample Berry"},
                                                                      {"key": "fruit", "name": "Fruit"}]}],
           "/forage": [{"id": GRAIN, "name": "Sample Grain", "countsAs": [{"key": "grain", "name": "Grain"}]}],
-          "/item": [], "/critter": []}
+          "/search-index": [{"id": BERRY, "name": "Sample Berry"}, {"id": GRAIN, "name": "Sample Grain"}, *ENTRIES]}
+WHOLE_TABLES = set(TABLES)
 CARDS = {"berry-tart": [{"label": "Fruit", "qty": 2, "options": [
              {"classKey": "fruit", "expandable": True, "count": 30, "fits": [{"id": "crop.99", "name": "Listed Fruit"}]}]},
                         {"label": "Grain", "qty": 1, "options": [{"fits": [{"id": GRAIN, "name": "Sample Grain"}]}]}],
@@ -37,7 +37,7 @@ def public(tables=TABLES):
 
     async def fetch(path, **params):
         calls.append((path, params))
-        if path in bag_names.INGREDIENT_TABLE_PATHS:
+        if path in WHOLE_TABLES:
             if path not in tables:
                 return {"status": "source_unavailable", "source": catalogue.SOURCE}
             data = tables[path]
@@ -45,7 +45,7 @@ def public(tables=TABLES):
             data = {"sections": [{"id": "dishes", "rows": [
                 {"chef": 5 if item["id"] == "recipe.1" else 1, "category": "Simple", "cookware": "Cooking Pot",
                  "dish": [{"ref": item["id"], "name": item["name"]}]} for item in ENTRIES]}]}
-        elif path in ("/entities", "/search-index"):
+        elif path == "/entities":
             data = ENTRIES
         elif path.startswith("/recipe/"):
             slug = path.split("/")[-1]
@@ -61,14 +61,6 @@ def public(tables=TABLES):
 
 
 class NamedStacks(unittest.IsolatedAsyncioTestCase):
-    def test_a_named_stack_fills_the_class_it_counts_as_but_not_a_graded_slot(self):
-        stacks = [{"item_id": BERRY, "name": "Sample Berry", "counts_as": ["fruit"]}]
-        open_slot = {"label": "Fruit", "alternatives": [{"id": "crop.99"}], "ingredient_classes": ["fruit"]}
-        graded = {"label": "Fruit", "grade": "rare", "alternatives": [{"id": "crop.99"}]}
-        expanded, kept = with_bag_members([open_slot, graded], stacks)
-        self.assertEqual(expanded["alternatives"][-1], {"id": BERRY, "name": "Sample Berry", "match": "ingredient_class"})
-        self.assertEqual(kept, graded)
-
     async def test_names_come_from_whole_tables_and_plans_continue_when_they_are_down(self):
         fetch, calls = public()
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -77,7 +69,7 @@ class NamedStacks(unittest.IsolatedAsyncioTestCase):
             await call("record_recipe_book", {"entries": [{**ROLE, "recipe_id": "recipe.1", "name": "Sample Tart", "mark": "learned",
                                                            "observed_at": datetime.now(UTC).isoformat()}]})
             menu = await call("find_dishes_from_my_bag", ROLE)
-            down, down_calls = public({"/forage": TABLES["/forage"]})
+            down, down_calls = public({})
             with patch("petit_mcp.catalogue.fetch", side_effect=down):
                 fallback = await call("find_dishes_from_my_bag", ROLE)
 
@@ -87,11 +79,10 @@ class NamedStacks(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("bag_names", menu)
         for path, params in calls + down_calls:
             # The bag stays private: whole tables are requested without any of the player's item IDs.
-            if path in bag_names.INGREDIENT_TABLE_PATHS:
-                self.assertEqual(params, {"langs": "eng"})
+            if path in WHOLE_TABLES:
+                self.assertEqual(params, {"lang": "eng"} if path == "/search-index" else {"langs": "eng"})
             self.assertNotIn(BERRY, repr(params))
-        self.assertEqual(fallback["bag_names"]["status"], "partial")
-        self.assertEqual({row["table"] for row in fallback["bag_names"]["unavailable_tables"]}, {"crop", "item", "critter"})
+        self.assertEqual(fallback["bag_names"]["status"], "source_unavailable")
         tart = next(row for row in fallback["dishes"] if row["recipe_id"] == "recipe.1")
         self.assertNotEqual(tart["stock_status"], "covered_by_recorded_counts")
 
@@ -128,11 +119,10 @@ class SavedChefLevel(unittest.IsolatedAsyncioTestCase):
 
 class LikedDish(unittest.IsolatedAsyncioTestCase):
     stop = {"name": "Rose", "category_hints": {"likes": ["Fruit dishes"], "avoids": []}}
-    bag = {BERRY: {"item_id": BERRY, "name": "Sample Berry", "quantity": 3, "observed_at": "2026-03-01T10:00:00+00:00",
-                   "counts_as": ["fruit"]},
+    bag = {BERRY: {"item_id": BERRY, "name": "Sample Berry", "quantity": 3, "observed_at": "2026-03-01T10:00:00+00:00"},
            GRAIN: {"item_id": GRAIN, "name": "Sample Grain", "quantity": 2, "observed_at": "2026-03-01T10:00:00+00:00"}}
     card = {"status": "ok", "recipe_id": "recipe.1", "name": "Sample Tart", "station": "Cooking Pot", "requirements": [
-        {"label": "Fruit", "quantity": 2, "alternatives": [{"id": "crop.99"}], "options_partial": True, "ingredient_classes": ["fruit"]},
+        {"label": "Fruit", "quantity": 2, "alternatives": [{"id": BERRY}, {"id": "crop.99"}], "options_partial": True, "other_fits": 28},
         {"label": "Grain", "quantity": 1, "alternatives": [{"id": GRAIN}], "options_partial": False}]}
 
     async def suggest(self, remaining, states=None):

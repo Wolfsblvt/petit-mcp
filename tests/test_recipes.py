@@ -8,7 +8,6 @@ from unittest.mock import patch
 import httpx
 
 from petit_mcp import catalogue, recipes, server, visits
-from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
@@ -25,8 +24,10 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=table)
             if request.url.path == "/v1/entities":
                 return httpx.Response(200, json=entries)
-            if request.url.path in {"/v1" + path for path in INGREDIENT_TABLE_PATHS}:
-                return httpx.Response(200, json=[])
+            if request.url.path == "/v1/search-index":
+                return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
+            if request.url.path == "/v1/forage":
+                return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
             self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
             slug = request.url.path.rsplit("/", 1)[-1]
             card = next(row for row in entries if row["slug"] == slug)
@@ -55,7 +56,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 _, discoveries = await server.mcp.call_tool("plan_dish_discoveries", role)
                 self.assertEqual(len(discoveries["dishes"]), 1)
                 self.assertNotEqual(discoveries["dishes"][0]["recipe_id"], learned_id)
-                scopes.append([request for request in requests if request[0] == "/v1/entities"])
+                scopes.append([request for request in requests if request[0] == "/v1/entities"
+                               and request[1]["ids"].startswith("recipe.")])
         expected = ("/v1/entities", {"ids": "recipe.1,recipe.2", "langs": "eng"})
         self.assertEqual(scopes, [[expected, expected], [expected, expected]])
 
@@ -226,8 +228,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                     "data": {"sections": [{"id": "chef-levels", "rows": rows}]}}
 
         with patch("petit_mcp.catalogue.fetch", side_effect=table):
-            _, answer = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 4})
-            _, missing = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 5})
+            _, answer = await server.mcp.call_tool("get_chef_level_requirements", {"chef_level": 4})
+            _, missing = await server.mcp.call_tool("get_chef_level_requirements", {"chef_level": 5})
         self.assertEqual(answer["next"], {"level": 5, "title": None, "requirement": "Next requirement",
                                           "unlocks": "Next unlock"})
         self.assertEqual(answer["current"]["requirement"], "Current requirement")
@@ -240,7 +242,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 for i, name in enumerate(foods, 1)]
         items = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 2, "observed_at": "2026-03-01T10:00:00Z"}]
-        async def recipe(slug, crafts, language, *, dish_only):
+        async def recipe(slug, crafts, language, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             if slug == "toast":
                 return {"status": "rate_limited", "retry_after": "20"}
@@ -322,7 +324,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 0, "observed_at": "2026-03-01T10:00:00Z"},
                   {"item_id": "crop.2", "quantity": 2, "observed_at": "2026-03-02T10:00:00Z"}]
-        def recipe(slug, crafts, language, *, dish_only):
+        def recipe(slug, crafts, language, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             item = "crop.2" if slug == "dish-3" else "crop.1"
             return {"status": "ok", "recipe_id": slug.replace("dish-", "recipe."), "requirements": [{"label": "Fruit", "quantity": 2,

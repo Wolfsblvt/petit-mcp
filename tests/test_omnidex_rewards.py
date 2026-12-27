@@ -5,7 +5,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 from petit_mcp.journal import Journal
 from petit_mcp.planning import PlayPreferences
 from petit_mcp.collection import CollectionPage
@@ -100,7 +99,7 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
         role = {"uid": "42", "server": "test"}
         stamp = "2026-03-01T10:00:00Z"
         data = {
-            **dict.fromkeys(INGREDIENT_TABLE_PATHS, []),
+            "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}],
             "/datasets/omnidex": {"sections": [
                 {"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},
                 {"id": "archivist-ranks", "rows": [{"score": 30}]}]},

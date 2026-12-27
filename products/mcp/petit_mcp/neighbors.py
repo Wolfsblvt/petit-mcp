@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 import re
 
-from . import bag_names, catalogue, cooking_progress, recipe_book, recipes, reference_tables, sample, visits
+from . import bag_names, catalogue, cooking_progress, ingredient_groups, recipe_book, recipes, reference_tables, sample, visits
 from .harvest import ConflictingHarvest
-from .ingredients import compare_stock, reserve_checks, with_bag_members
+from .ingredients import compare_stock, reserve_checks
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
 HINT_CATEGORIES = {
@@ -933,10 +933,10 @@ async def liked_dish_suggestion(stop: dict, corpus_items: dict, states: dict, ba
     held = {item: row["quantity"] - min(reserves.get(item, 0), bag[item]["quantity"]) for item, row in remaining.items()}
     fallback = None
     for key, row, likes in sorted(clues, key=lambda clue: (catalogue.localized(clue[1].get("name"), language) or clue[0]))[:LIKED_DISH_CANDIDATES]:
-        detail = await recipes.plan_dish_card(key, row.get("slug"), language)
+        detail = await recipes.plan_dish_card(key, row.get("slug"), language, listed=ingredient_groups.holding(bag))
         if detail.get("status") != "ok" or not detail.get("requirements"):
             continue
-        requirements = with_bag_members(detail["requirements"], list(bag.values()))
+        requirements = detail["requirements"]
         comparison = compare_stock(requirements, usable)
         recounts = []
         if comparison["status"] != "covered_by_recorded_counts":
@@ -1070,9 +1070,7 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
     if learned:
         for item in sorted(learned):
             slug = descriptions.get(item, {}).get("slug")
-            detail = await recipes.plan_dish_card(item, slug, language)
-            if detail.get("requirements"):
-                detail = {**detail, "requirements": with_bag_members(detail["requirements"], list(bag.values()))}
+            detail = await recipes.plan_dish_card(item, slug, language, listed=ingredient_groups.holding(bag))
             details[item] = detail
             for slot in detail.get("requirements", []):
                 for ingredient in slot["alternatives"]:

@@ -6,7 +6,6 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from petit_mcp import gathering, server
-from petit_mcp.bag_names import INGREDIENT_TABLE_PATHS
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
@@ -27,7 +26,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             server.record_neighbor_visit(**role, name="Aster", gift="forage.2", visited_at=now)
             targets = {"forage.1": 1, "forage.2": 1, "forage.3": 2}
             result = await server.plan_gathering_trip(**role, targets=targets)
-            self.assertEqual(len(server.list_ingredient_counts(**role)["counts"]), 4)
+            self.assertEqual(len(server.dated_ingredient_counts(**role)["counts"]), 4)
 
         first, gifted, missing = result["items"]
         self.assertIsNone(first["needed"])
@@ -196,7 +195,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         ]
 
         def fetch(path, **params):
-            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index, **dict.fromkeys(INGREDIENT_TABLE_PATHS, [])}
+            payload = {"/datasets/vignettes": table, "/entities": [], "/recipe": index, "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}
             return {"status": "ok", "source": "fixture", "data": payload[path]}
 
         def detail(kind, slug, language):
@@ -325,7 +324,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                     {"status": "ok", "data": [{"id": "furniture.1", "name": "Garden Bench"},
                                                 {"id": "furniture.2", "name": "Planter"}]}]) as public:
             server.record_bag_counts("42", "one", {"furniture.1": 1, "furniture.4": 2}, stamp)
-            before = server.list_ingredient_counts("42", "one")
+            before = server.dated_ingredient_counts("42", "one")
             tool = next(tool for tool in await server.mcp.list_tools() if tool.name == "plan_setup_requirements")
             self.assertTrue(tool.annotations.readOnlyHint)
             _, result = await server.mcp.call_tool(tool.name, {"uid": "42", "server": "one",
@@ -340,7 +339,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(planter["needed"])
             self.assertEqual({r["reason"] for r in result["name_resolution"]["unresolved"]},
                              {"no_exact_match", "repeated_item", "ambiguous"})
-            self.assertEqual(server.list_ingredient_counts("42", "one"), before)
+            self.assertEqual(server.dated_ingredient_counts("42", "one"), before)
             self.assertEqual(public.await_args_list[0].kwargs, {"lang": "eng"})
             self.assertEqual(public.await_args_list[1].kwargs, {"ids": "furniture.1,furniture.2", "langs": "eng"})
             server.record_neighbor_visit("42", "one", "Fixture neighbor", captured, gift="Garden Bench")
@@ -370,7 +369,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: {"status": "ok", "data": index}) as public:
             server.record_bag_counts("42", "one", {"furniture.10": 4}, stamp)
-            before = server.list_ingredient_counts("42", "one")
+            before = server.dated_ingredient_counts("42", "one")
             chosen = gathering.SetupRequirement(name="Flower Plant", quantity=4, item_id="furniture.10")
             result = await server.plan_setup_requirements("42", "one", [chosen])
             self.assertEqual(result["status"], "covered_by_recorded_counts")
@@ -385,7 +384,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             conflict = chosen.model_copy(update={"name": "Garden Bench"})
             refused = await server.plan_setup_requirements("42", "one", [conflict])
             self.assertEqual(refused["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
-            self.assertEqual(server.list_ingredient_counts("42", "one"), before)
+            self.assertEqual(server.dated_ingredient_counts("42", "one"), before)
 
     async def test_temporary_glenn_offer_keeps_qty_and_availability_separate_from_the_base_price(self):
         bench = {"id": "furniture.1", "kind": "furniture", "name": "Sample Bench", "buyPrice": {"value": 20},
@@ -496,14 +495,14 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
     async def test_gather_for_shared_slots_without_double_counting_the_bag_or_substitutes(self):
         requests = []
         pear, berry, salt = "crop.1", "forage.2", "item.3"
-        def recipes(slug, crafts, language):
+        def recipes(slug, crafts, language, **_):
             options = [pear, berry] if slug == "tart" else [pear]
             return {"status": "ok", "name": slug, "requirements": [
                 {"label": "Fruit", "quantity": 2, "alternatives": [{"id": key} for key in options]},
                 {"label": "Salt", "quantity": 1, "alternatives": [{"id": salt}]}]}
 
-        def public(path, ids=None, langs=None):
-            if path in INGREDIENT_TABLE_PATHS:
+        def public(path, ids=None, langs=None, lang=None):
+            if path == "/search-index":
                 return {"status": "ok", "data": []}
             requests.append(ids)
             orchard, pond = {"id": "planetoid.orchard"}, {"id": "planetoid.pond"}
