@@ -183,7 +183,13 @@ Give a saved page a **Place** such as “Blue dock.” Reuse that name on anothe
 
 Open **My little planet** after naming a place. Turn the illustrated globe by dragging or using the turn buttons. Tap a landmark or its name in the list to open that place’s pages. A pinned picture can be the landmark’s face. Use **Edit** to arrange places around the globe. Each journal remembers its own arrangement, including after a place is renamed.
 
-On a build that includes the Home Screen widget, add **My little planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
+The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
+
+To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
+
+The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+
+For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
 From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
 
