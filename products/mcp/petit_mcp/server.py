@@ -858,6 +858,8 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
     gifts = book.gifted_neighbors_since(uid, server, gifted_since, at=now) if gifted_since is not None else None
     route = visits.plan(book.latest_visits(uid, server, at=now), roster, candidates, since, limit,
                         keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    if later := book.later_gifts(uid, server, now):
+        route["future_gifts"] = later
     route["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     return {**route, **_card_warnings(roster)}
 
@@ -886,6 +888,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
         limit, keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
     itinerary.update(timing)
     itinerary.update(_card_warnings(roster))
+    if later := book.later_gifts(uid, server, now):
+        itinerary["future_gifts"] = later
     itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
     if future_counts:
@@ -1824,6 +1828,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                             keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
     """Choose what to do before the next game-day reset. Give the game server or a reported reset time with offset.
     An exact planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
+    It also lists known Neighbors with no gift reported since the last reset. Pass the same clock to plan_neighbor_gift_round.
     Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact catalogue item ID. Use keep
     for total minimums including those reservations. Check gift_reserve_checks for shortages or missing counts.
     Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
@@ -1831,7 +1836,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
     book = journal() if planet is not None and use_saved_plan else None
     if (keep or gift_reserves) and (book is None or harvest is not None):
         raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
-    comparison, bag, saved_board = None, None, None
+    comparison, bag, saved_board, route = None, None, None, None
     if checklist is None and book is not None:
         saved_board = saved_tasks.read(book, planet)
         if saved_board is not None:
@@ -1853,9 +1858,14 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                 planet, book.ingredient_counts(**role), book.list_goals(), book.gift_reports(**role), shop, board,
                 keep=keep, gift_reserves=gift_reserves, home_only=home_only, language=language, now=now)
             comparison = with_market_warning(comparison, shop, board)
+        if day_start := before_reset.VisitClock.from_report(clock, now).day_start:
+            role = planet.model_dump()
+            route = visits.since_reset(book.latest_visits(**role, at=now), _planning_roster(book, **role), day_start,
+                                       book.gifted_neighbors_since(**role, since=day_start, at=now))
     else:
         now = None
-    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag)
+    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
+                                     neighbor_route=route)
     if saved_board is not None:
         result["saved_board"] = saved_board.reference()
     return result

@@ -671,15 +671,27 @@ class CommunityJournal:
             WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", scope)
         return [visits.DayGift.model_validate(row) for row in await result.fetchall()]
 
-    async def gift_reports(self, player, uid, server) -> visits.GiftReports:
-        """Read gift evidence for bag checks within the selected workspace and planet."""
+    async def gift_reports(self, player, uid, server, *, at: datetime | None = None) -> visits.GiftReports:
+        """Read gift evidence for bag checks within the selected workspace and planet. Later-dated gifts wait for their time."""
+        at = at or datetime.now(UTC)
         scope = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute("""SELECT gift, MAX(visited_at) AS gifted_at FROM petit_neighbor_visits
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND gift IS NOT NULL GROUP BY gift""", scope)
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND gift IS NOT NULL AND visited_at<=%s
+                GROUP BY gift""", (*scope, at))
             exact = {row["gift"]: row["gifted_at"] for row in await result.fetchall()}
-            return visits.GiftReports(exact, await self._day_gifts(conn, scope))
+            return visits.GiftReports(exact, visits.days_begun(await self._day_gifts(conn, scope), at))
+
+    async def later_gifts(self, player, uid, server, at: datetime) -> list[dict]:
+        """List gifts dated after this plan so the player can check the recorded time."""
+        scope = (self.settings.issuer, player, uid, server)
+        async with self.connect() as conn:
+            await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            result = await conn.execute("""SELECT name,gift,visited_at FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND BTRIM(gift)<>'' AND visited_at>%s
+                ORDER BY visited_at""", (*scope, at))
+            return self.visit_rows(await result.fetchall()) + visits.later_days(await self._day_gifts(conn, scope), at)
 
     async def latest_visits(self, player, uid, server, *, at: datetime | None = None):
         """Return each Neighbor's last visit up to now. A later-dated record waits for its time."""
@@ -1652,6 +1664,8 @@ def application(settings: CommunitySettings, keys=None):
         gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since, at=now) if gifted_since is not None else None
         route = visits.plan(latest, roster, candidates, since, limit,
                             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+        if later := await journal.later_gifts(player, uid, server, now):
+            route["future_gifts"] = later
         route["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
         return route
 
@@ -1677,6 +1691,8 @@ def application(settings: CommunitySettings, keys=None):
             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
         itinerary.update(timing)
         itinerary.update(roster_refresh_warnings(await journal.latest_card(player, uid, server), roster))
+        if later := await journal.later_gifts(player, uid, server, now):
+            itinerary["future_gifts"] = later
         itinerary["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
         records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
         if future_counts:
@@ -2378,13 +2394,14 @@ def application(settings: CommunitySettings, keys=None):
                                 gift_reserves: BagCounts | None = None) -> dict[str, Any]:
         """Rank actions before reset in the player's local time. Give the game server or reported reset time.
         Select an exact planet to reuse its saved Footprints and bag. A supplied checklist or harvest overrides that part.
+        It also lists known Neighbors with no gift reported since the last reset.
         Use use_saved_plan=false for this request's reports only. Set a shop label for prices. Saved stock protects open
         recipe goals and confirmed gift_reserves by catalogue ID. Use keep for total minimums including those reservations.
         Check gift_reserve_checks for shortages or missing counts. Check current counters and bids before acting."""
         use_journal = planet is not None and use_saved_plan
         if (keep or gift_reserves) and (not use_journal or harvest is not None):
             raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
-        comparison, bag, saved_board, now = None, None, None, None
+        comparison, bag, saved_board, now, route = None, None, None, None, None
         player = player_subject()
         if use_journal:
             if checklist is None:
@@ -2417,7 +2434,12 @@ def application(settings: CommunitySettings, keys=None):
                 bag["label"] = label
             if bag.get("source") == "player-recorded bag and Starmigo Greenmarket":
                 bag["source"] = "player-recorded bag and player-shared Starmigo market"
-        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag)
+        if use_journal and (day_start := before_reset.VisitClock.from_report(clock, now).day_start):
+            role = planet.model_dump()
+            route = visits.since_reset(await journal.latest_visits(player, **role, at=now), await journal.roster(player, **role),
+                                       day_start, await journal.gifted_neighbors_since(player, **role, since=day_start, at=now))
+        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
+                                         neighbor_route=route)
         if saved_board is not None:
             result["saved_board"] = saved_board.reference()
         return result

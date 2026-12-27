@@ -314,7 +314,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertIn("priced surplus", plan["actions"][0]["action"])
             self.assertIn("Recount Rice", plan["actions"][0]["action"])
             self.assertEqual(plan["recorded_harvest"]["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
-            self.assertEqual(short["recorded_harvest"]["gift_reserve_checks"]["crop.9"]["shortfall"], 1)
+            self.assertEqual(short["recorded_harvest"]["gift_reserve_checks"]["crop.9"]["minimum_shortfall"], 1)
             self.assertIn("1 short", short["actions"][0]["action"])
             self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
             self.assertEqual({row["item_id"]: row["status"] for row in plan["recorded_harvest"]["stacks"]},

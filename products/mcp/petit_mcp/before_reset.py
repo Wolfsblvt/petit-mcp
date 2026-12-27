@@ -25,6 +25,7 @@ RESET_HOUR = 6
 PRICE_UPDATE_HOURS = (6, 12, 20)
 DAILY_SNOWMEN = 3
 PLACED_SNOWMEN = 8
+VISITS_SHOWN = 5
 DAY = timedelta(days=1)
 
 
@@ -316,8 +317,30 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
     return {**comparison, "quote_expires_local": clock.local(expires)}, step, expires
 
 
+def neighbor_visits(route: dict, clock: VisitClock) -> tuple[dict, str | None]:
+    """Name the Neighbors with no gift reported since the last reset. A gift day that spans it needs a check."""
+    pending = [stop["name"] for stop in route["suggestions"] if "gift_timing_uncertain" not in stop]
+    uncertain = [stop["name"] for stop in route["suggestions"] if "gift_timing_uncertain" in stop]
+    answer = {"no_gift_reported": pending, "check_earlier_gift": uncertain,
+              "already_gifted_count": route.get("already_gifted_count", 0), "candidate_source": route["candidate_source"],
+              "roster_observed_at": route["roster_observed_at"], "since_local": clock.local(clock.day_start),
+              "coverage": "Dated names and gift reports. Presence and today's gift eligibility need an in-game check."}
+
+    def listed(names: list[str]) -> str:
+        shown = names[:VISITS_SHOWN]
+        return ", ".join(shown) + (f" and {len(names) - len(shown)} more" if len(names) > len(shown) else "")
+
+    if pending:
+        return answer, (f"Visit {listed(pending)}. No gift is reported since the last reset. "
+                        "Check who is around and still takes a gift, then plan the gift round to choose what to pack.")
+    if uncertain:
+        return answer, f"Check whether {listed(uncertain)} still takes a gift today. The earlier gift has only a date."
+    return answer, None
+
+
 async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None, checklist: daily_tasks.Checklist | None,
-               comparison: dict | None, language: str, *, now: datetime | None = None, recorded_harvest: dict | None = None) -> dict:
+               comparison: dict | None, language: str, *, now: datetime | None = None, recorded_harvest: dict | None = None,
+               neighbor_route: dict | None = None) -> dict:
     """Build one short action order and retain the evidence behind each kind of deadline."""
     clock = VisitClock.from_report(clock_report, now or datetime.now(UTC))
     if checklist is None:
@@ -358,17 +381,24 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
             actions.append(("footprints", step, end, False))
         elif footprints["status"] != "ok" or footprints["unresolved"]:
             actions.append(("footprints", "Recheck the open Footprints and their rewards in game.", season_end, True))
+    if neighbor_route is not None and clock.reset is not None and neighbor_route["status"] == "planned":
+        answer["neighbor_visits"], step = neighbor_visits(neighbor_route, clock)
+        if step:
+            actions.append(("visits", step, clock.reset, True))
     if comparison is not None:
         answer["harvest_bid"], step, expires = trade_opportunity(comparison, clock)
         for item, check in (recorded_harvest or {}).get("gift_reserve_checks", {}).items():
-            if "shortfall" in check:
+            if "recount" in check:
+                step += f" {check['recount']['action']}"
+            elif "shortfall" in check:
                 step += f" Check gifts for {item}: {check['shortfall']} short on the last count."
             else:
                 step += f" Check {item} before packing {check['requested']} for gifts. No count available for this visit."
         actions.append(("market", step, expires, expires is None))
     if clock.reset is None:
         actions.append(("reset", "Check your game server or give the next reset time shown in game.", None, True))
-    elif not actions:
+    elif all(deadline is None for _, _, deadline, _ in actions):
+        # An undated check never replaces the reminder that the day itself ends.
         actions.append(("reset", "Check unfinished Daily Footprints and unclaimed daily rewards before reset.", clock.reset, True))
     ordered = sorted(actions, key=lambda row: (row[2] is None, row[2] or clock.now, row[3]))
     answer["actions"] = [

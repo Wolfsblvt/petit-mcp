@@ -130,6 +130,11 @@ def days_begun(days: list[DayGift], at: datetime) -> list[DayGift]:
     return [report for report in days if report.bounds()[0] <= at]
 
 
+def later_days(days: list[DayGift], at: datetime) -> list[dict]:
+    """Show the gift days that have not started yet."""
+    return [{"name": report.name, "gift": report.gift, **report.evidence()} for report in days if report.bounds()[0] > at]
+
+
 def latest_gifts(exact: dict[str, dict], days: list[DayGift], at: datetime) -> dict[str, dict]:
     """Keep every possible last gift when the recorded times overlap."""
     history = exact.copy()
@@ -167,6 +172,11 @@ def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime, at: da
         if previous is None or (not uncertain and previous.get("cutoff_uncertain")):
             result[key] = {**report.evidence(), "gift_day_start": start.isoformat(), "cutoff_uncertain": uncertain}
     return result
+
+
+def since_reset(latest: list[dict], roster: dict, day_start: datetime, gifts: GiftCutoffs) -> dict:
+    """Keep the whole known round, so the reset plan can say how many Neighbors remain."""
+    return plan(latest, roster, None, None, None, gifted_since=day_start, gift_reports=gifts)
 
 
 def roster_names(roster: dict) -> tuple[dict[str, str], int]:

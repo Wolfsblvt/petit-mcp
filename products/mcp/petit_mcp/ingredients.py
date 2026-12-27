@@ -72,17 +72,34 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
     return result
 
 
-def reserve_checks(records: list[dict], requested: dict[str, int] | None) -> dict:
-    """Compare explicit holds with usable counts. An absent count leaves the shortfall unknown."""
-    counts = {row["item_id"]: row["quantity"] for row in records}
+def reserve_checks(records: list[dict], requested: dict[str, int] | None, reports: "GiftReports | None" = None,
+                   names: dict[str, str] | None = None) -> dict:
+    """Compare explicit holds with usable counts. An absent count or a later gift leaves the shortfall unknown.
+
+    Gifts can be reported by title, so names let a held stack match them before its own recipe or price is known.
+    """
+    rows = {row["item_id"]: row for row in records}
     checks = {}
     for item, amount in (requested or {}).items():
         if not amount:
             continue
-        if item not in counts:
+        if item not in rows:
             checks[item] = {"requested": amount}
-        elif counts[item] < amount:
-            checks[item] = {"requested": amount, "counted": counts[item], "shortfall": amount - counts[item]}
+            continue
+        row = rows[item]
+        counted = row["quantity"]
+        name = row.get("name") or (names or {}).get(item)
+        gifted = reports.after_count(item, name, row["observed_at"]) if reports and counted and "observed_at" in row else None
+        if gifted:
+            # A gift can only lower the stack, so a counted gap is the least the player is missing.
+            gap = amount - counted
+            checks[item] = {"requested": amount, "counted": counted, **({"minimum_shortfall": gap} if gap > 0 else {}), "recount": {
+                **gifted, "counted_at": row["observed_at"],
+                "action": f"Recount {name or item} before relying on the {amount} set aside. "
+                          + (f"The last count was already {gap} short, and a" if gap > 0 else "A")
+                          + " reported gift may have used that stack."}}
+        elif counted < amount:
+            checks[item] = {"requested": amount, "counted": counted, "shortfall": amount - counted}
     return checks
 
 
@@ -146,7 +163,7 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
     comparison = compare_stock(slots, counts, batch_size=batch_size)
     if set_aside:
         comparison["set_aside"] = {key: value for key, value in set_aside.items() if key in relevant}
-        if checks := reserve_checks(selected, comparison["set_aside"]):
+        if checks := reserve_checks(selected, comparison["set_aside"], reports):
             comparison["reserve_checks"] = checks
     if future_counts:
         comparison["future_counts"] = future_counts

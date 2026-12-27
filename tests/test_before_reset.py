@@ -113,13 +113,15 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("1 short for gifts", rice["summary"])
         self.assertEqual(rice["extra_for_minimum"], 0, rice)
         self.assertEqual(rice["unallocated"], 0)
+        recount = short_bag["gift_reserve_checks"]["crop.9"].pop("recount")
+        self.assertEqual(recount["gifted_at"], (counted + timedelta(minutes=1)).isoformat())
+        self.assertIn("Recount Rice before relying on the 6 set aside", short["actions"][0]["action"])
         self.assertEqual(short_bag["gift_reserve_checks"], {
-            "crop.9": {"requested": 6, "counted": 5, "shortfall": 1},
+            "crop.9": {"requested": 6, "counted": 5, "minimum_shortfall": 1},
             "crop.10": {"requested": 2},
             "forage.3": {"requested": 1},
         })
         self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
-        self.assertIn("crop.9", short["actions"][0]["action"])
         self.assertIn("1 short", short["actions"][0]["action"])
         self.assertIn("forage.3", short["actions"][0]["action"])
         self.assertNotIn("gift_reserve_checks", bag)
@@ -246,6 +248,44 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(staying_home["actions"][0]["deadline_local"], home_bid["quote_expires_local"])
         self.assertEqual({call.args[0] for call in public.await_args_list}, {"/datasets/calendar", "/datasets/daily-tasks"})
         self.assertTrue(all("fields" not in call.kwargs and "Potato" not in str(call) for call in public.await_args_list))
+
+    async def test_known_neighbors_without_a_gift_keep_a_place_before_reset(self):
+        role = {"uid": "42", "server": "garden"}
+        clock = {"game_server": "europe"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public_reference), \
+                patch("petit_mcp.server.datetime", wraps=datetime) as planner_clock, \
+                patch.object(server, "get_market_observation", return_value={"status": "no_observation"}):
+            planner_clock.now.return_value = NOW
+            book = server.journal()
+            _, unknown = await server.mcp.call_tool("plan_before_reset", {"planet": role, "clock": clock})
+            book.remember({"role": role, "observed_at": (NOW - timedelta(hours=2)).isoformat(), "source": "fixture",
+                           "facts": {"neighbors": {"entries": [{"name": name} for name in ("Rose", "Brook", "Cove")]}}})
+            yesterday = NOW - timedelta(days=1)
+            for name, stamp in (("Brook", NOW - timedelta(hours=1)), ("Rose", yesterday - timedelta(hours=1)),
+                                ("Cove", NOW + timedelta(minutes=1))):
+                server.record_neighbor_visit(**role, name=name, visited_at=stamp, gift="crop.8")
+            _, answer = await server.mcp.call_tool("plan_before_reset", {"planet": role, "clock": clock})
+            _, undated = await server.mcp.call_tool("plan_before_reset", {"planet": role})
+            _, typed_only = await server.mcp.call_tool("plan_before_reset", {"planet": role, "clock": clock, "use_saved_plan": False})
+            server.record_neighbor_visit(**role, name="Rose", gift="crop.8", gifted_on=(NOW - timedelta(hours=20)).date(),
+                                         time_zone="UTC")
+            server.record_neighbor_visit(**role, name="Cove", visited_at=NOW - timedelta(minutes=2), gift="crop.8")
+            _, uncertain = await server.mcp.call_tool("plan_before_reset", {"planet": role, "clock": clock})
+            round_plan = server.plan_neighbor_round(**role, gifted_since=yesterday)
+
+        # An empty bag check has no deadline. It must leave the reset reminder in place.
+        self.assertEqual([row["kind"] for row in unknown["actions"]], ["reset", "market"])
+        self.assertNotIn("neighbor_visits", unknown)
+        first = answer["actions"][0]
+        self.assertEqual((first["kind"], first["deadline_local"]), ("visits", answer["reset"]["next_local"]))
+        self.assertIn("Visit Cove, Rose.", first["action"])
+        self.assertEqual(answer["neighbor_visits"]["already_gifted_count"], 1)
+        for plan in (undated, typed_only):
+            self.assertNotIn("neighbor_visits", plan)
+        self.assertEqual(uncertain["neighbor_visits"]["check_earlier_gift"], ["Rose"])
+        self.assertIn("Check whether Rose still takes a gift today", uncertain["actions"][0]["action"])
+        self.assertEqual([(row["name"], row["gift"]) for row in round_plan["future_gifts"]], [("Cove", "crop.8")])
 
     async def test_snowman_limit_caps_even_a_reported_open_space(self):
         with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), patch(

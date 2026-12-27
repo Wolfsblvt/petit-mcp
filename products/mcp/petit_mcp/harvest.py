@@ -527,9 +527,9 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         records, future = bag_counts_at(records, stock_as_of)
         if future:
             context["future_counts"] = future
-    if gift_reserves and (checks := reserve_checks(records, gift_reserves)):
-        context["gift_reserve_checks"] = checks
     reports = visits.GiftReports.for_times(gift_times)
+    if checks := reserve_checks(records, gift_reserves, reports):
+        context["gift_reserve_checks"] = checks
     if crafts_by_recipe:
         crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,
                                                set_aside=gifts, reports=reports)
@@ -551,6 +551,9 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         context["keep_breakdown"] = keep_breakdown(records, reserves, keep or {}, dishes, gifts, gift_plan)
     result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel,
                                  confirmed_reports=reports if stock_as_of is not None else None)
+    names = {row["item_id"]: row["name"] for row in result.get("stacks", []) if row.get("name")}
+    if checks := reserve_checks(records, gift_reserves, reports, names):
+        context["gift_reserve_checks"] = checks
     if result.get("sale") and (check := gift_recount(result["stacks"], gift_times)):
         context["recount_before_sale"] = check
     return {**result, **context}

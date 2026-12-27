@@ -310,7 +310,7 @@ async def gift_budget(uid: str, server: str, language: str, records: list[dict],
         if goal_plan["status"] == "ok":
             for item, amount in goal_plan["stock_comparison"]["allocated_counts"].items():
                 reserves[item] = reserves.get(item, 0) + amount
-    if checks := reserve_checks(records, reserves):
+    if checks := reserve_checks(records, reserves, visits.GiftReports.for_times(reports)):
         budget["reserve_checks"] = checks
     return budget
 
@@ -817,6 +817,9 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
         options.append((planned, eligible))
     reports = visits.GiftReports.for_times(gift_times)
     reserves = reserves or {}
+    names = {item: row["name"] for item, row in descriptions.items() if row.get("name")}
+    if checks := reserve_checks(records, reserves, reports, names):
+        answer["reserve_checks"] = checks
     required = [(stop, eligible) for stop, eligible in options if not stop.get("gift_timing_uncertain")]
     pending = [(stop, eligible) for stop, eligible in options if stop.get("gift_timing_uncertain")]
     packing = allocate_gifts(required, bag, descriptions, reports, reserves)
