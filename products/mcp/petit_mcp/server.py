@@ -1048,16 +1048,18 @@ def forget_cooking_report(uid: PlanetUid, server: Region, report_id: cooking_pro
 async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
                                 target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
                                 set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0, *,
-                                clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+                                clock: before_reset.ClockReport | None = None,
+                                previous_game_day_start: AwareDatetime | None = None) -> dict[str, Any]:
     """Use saved progress and recipe marks with dated bag counts for a multi-level cooking plan.
     Give the confirmed game server or reported reset in clock to apply counters by capture time, or pass a confirmed game_day label.
     Reserve rare or promised ingredients by ID.
     Each alternative rotation shares a single budget. Recheck grades, counts, unlocks and current proficiency before cooking.
-    Continue with next_offset for more candidates."""
+    For more candidates, copy the returned next_page fields into the same plan inputs. With a clock, keep
+    previous_game_day_start from that page so a new game day starts from the top of its own ranking."""
     book = journal()
     return await cooking_progress.progression(uid, server, book.cooking_reports(uid, server),
         book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server), language, game_day,
-        target_level, set_aside, book.gift_reports(uid, server), offset, clock=clock)
+        target_level, set_aside, book.gift_reports(uid, server), offset, clock=clock, previous_game_day_start=previous_game_day_start)
 
 
 @mcp.tool(annotations=READ_SOURCE)

@@ -28,7 +28,7 @@ from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, wo
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import GiftReports
 from test_before_reset import public_reference as reset_reference
-from test_cooking_progress import public_fixture as cooking_catalogue
+from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
 from test_share import FixtureVault
 from test_neighbors import CookedGiftBudgetCatalogue, CookingCatalogue
@@ -118,6 +118,38 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(after["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
         self.assertTrue(after["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
         self.assertEqual(after["report"]["dishes"]["recipe.1"]["proficiency_percent"]["value"], 40)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_cooking_continuation_restarts_at_the_server_reset(self):
+        await CommunityJournal(self.settings).prepare()
+        role = {"uid": "42", "server": "garden"}
+        early = datetime(2026, 3, 1, 4, 59, 59, tzinfo=UTC)
+        reset = datetime(2026, 3, 1, 5, 0, tzinfo=UTC)
+        options = {**role, "clock": {"game_server": "europe", "local_timezone": "America/Los_Angeles"}}
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+
+                    async def call(name, args):
+                        result = await session.call_tool(name, args)
+                        self.assertFalse(result.isError, result.content)
+                        return result.structuredContent
+
+                    await seed_paged_cooking(call, role, early.isoformat())
+                    with patch("petit_mcp.catalogue.fetch", side_effect=paged_catalogue), \
+                            patch("petit_mcp.cooking_progress.datetime", wraps=datetime) as planner_time:
+                        planner_time.now.return_value = early
+                        first = await call("plan_cooking_progress", options)
+                        more = first.get("next_page") or {"offset": first["next_offset"]}
+                        planner_time.now.return_value = reset
+                        restarted = await call("plan_cooking_progress", {**options, **more})
+
+        self.assertEqual(restarted["candidates"][0]["recipe_id"], "recipe.1")
+        self.assertTrue(restarted["page_restarted"])
+        self.assertEqual(restarted["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
+        self.assertTrue(restarted["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
 
     async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
         tool = "get_neighbor_wardrobe_guide"

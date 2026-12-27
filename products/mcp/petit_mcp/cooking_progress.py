@@ -207,14 +207,21 @@ def _cap_reached(dish: dict) -> bool:
 
 async def progression(uid: str, server: str, reports: list[dict], states: dict, records: list[dict],
                       language: str, game_day: str | None, target_level: int, set_aside: dict | None,
-                      gift_reports=None, offset: int = 0, *, clock: ClockReport | None = None) -> dict:
+                      gift_reports=None, offset: int = 0, *, clock: ClockReport | None = None,
+                      previous_game_day_start: datetime | None = None) -> dict:
     visit_clock = None
+    day_start = None
     if clock is not None:
         if game_day is not None:
             raise ValueError("Choose a game clock or a confirmed game-day label.")
         visit_clock = VisitClock.from_report(clock, datetime.now(UTC))
-        if visit_clock.day_start is None:
+        day_start = visit_clock.day_start
+        if day_start is None:
             raise ValueError("Choose the game server or give the next reset time shown in game with its time zone offset.")
+    if previous_game_day_start is not None and (day_start is None or offset == 0):
+        raise ValueError("Use next_page with a game clock to continue, or start a fresh cooking plan without it.")
+    page_restarted = previous_game_day_start is not None and previous_game_day_start != day_start
+    page_offset = 0 if page_restarted else offset
     view = report_view(reports, game_day, visit_clock)
     facts, dishes = view["facts"], view["dishes"]
     level = value(facts, "chef_level")
@@ -242,6 +249,9 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                               "possibly_more_unreported": True}}}
     if visit_clock is not None and clock is not None:
         output["cooking_reset"] = visit_clock.reset_evidence(clock)
+    if page_restarted:
+        output["page_restarted"] = True
+        output["page_notice"] = "The game-day window changed. Showing the first group of recipes for the current game day."
     if level is None:
         output["level_check"] = "Report the current Chef Level to confirm which discoveries are accessible."
     elif any(field in facts and datetime.fromisoformat(facts[field]["observed_at"]) < datetime.fromisoformat(facts["chef_level"]["observed_at"])
@@ -262,9 +272,9 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         pantry_reference.append({"item_id": key, "status": links.get("status"), "source": links.get("source")})
         for recipe_id in links.get("recipes", {}):
             pantry_priority[recipe_id] = pantry_priority.get(recipe_id, 0) - 1
-    learned_page = await recipes.discoveries(states, level, None, language, 10, offset, include_discovered=True,
+    learned_page = await recipes.discoveries(states, level, None, language, 10, page_offset, include_discovered=True,
                                              recipe_ids=learned, recipe_priority=priority, prefer_low_cost=True)
-    discovery_page = await recipes.discoveries(states, level, None, language, 10, offset,
+    discovery_page = await recipes.discoveries(states, level, None, language, 10, page_offset,
                                                recipe_priority=pantry_priority, prefer_low_cost=True)
     pages = (learned_page, discovery_page)
     output["candidate_reference"] = [{key: item for key, item in page.items() if key != "dishes"} for page in pages]
@@ -320,12 +330,18 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     discovery_first = sorted(ranked, key=lambda row: row["action"] != "discover")
     future = await recipes.discoveries(states, target_level, None, language, 10, 0,
                                        minimum_chef_level=level + 1) if level is not None and level < target_level else {}
+    next_offset = next((page["next_offset"] for page in pages if page.get("next_offset") is not None), None)
+    next_page: dict[str, int | str] | None = None
+    if next_offset is not None:
+        next_page = {"offset": next_offset}
+        if day_start is not None:
+            next_page["previous_game_day_start"] = day_start.isoformat()
     output.update(status="ok" if all(page.get("status") == "ok" for page in pages) else "partial_reference",
                   candidates=ranked, rotations={"proficiency_first": _rotation(proficiency_first, counts),
                                                 "discovery_first": _rotation(discovery_first, counts)},
                   later_reset=[row for row in ranked if row["when"] == "later_reset"],
                   future_discoveries=future, recount_after_gifts=recount,
-                  next_offset=next((page["next_offset"] for page in pages if page.get("next_offset") is not None), None), bag_counts=records,
+                  next_offset=next_offset, next_page=next_page, bag_counts=records,
                   guidance="Prioritize four qualifying dishes for Lv. 7 while building toward eight for Lv. 10. Discover affordable accessible recipes toward 50 for Banquets, then 65. After a per-dish cap, switch dishes or discover recipes; check XP and the game-day reset. Recount stale stacks and confirm grades. Trial cooks are conditional, not predicted gains.")
     return output
 

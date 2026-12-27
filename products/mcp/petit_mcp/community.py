@@ -1726,13 +1726,17 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
                                     target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
                                     set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0, *,
-                                    clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+                                    clock: before_reset.ClockReport | None = None,
+                                    previous_game_day_start: AwareDatetime | None = None) -> dict[str, Any]:
         """Plan milestones with saved reports, dated bags and learned recipes. Use either a confirmed game_day label or
-        the game server or reported reset in clock. Reserve rare ingredients by ID. Confirm counts, grades and unlocks."""
+        the game server or reported reset in clock. Reserve rare ingredients by ID. Confirm counts, grades and unlocks.
+        For more candidates, copy the returned next_page fields into the same plan inputs. With a clock, keep
+        previous_game_day_start from that page so a new game day starts from the top of its own ranking."""
         player = player_subject()
         return await cooking_progress.progression(uid, server, await journal.cooking_reports(player, uid, server),
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),
-            language, game_day, target_level, set_aside, await journal.gift_reports(player, uid, server), offset, clock=clock)
+            language, game_day, target_level, set_aside, await journal.gift_reports(player, uid, server), offset,
+            clock=clock, previous_game_day_start=previous_game_day_start)
 
     @app.tool(annotations=READ_SOURCE)
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,

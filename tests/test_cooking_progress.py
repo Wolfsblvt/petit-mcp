@@ -1,6 +1,7 @@
 """Cooking reports and rotations through a real MCP client with a synthetic public catalogue."""
 
 from datetime import UTC, datetime, timedelta
+from functools import partial
 import json
 from pathlib import Path
 import sys
@@ -19,13 +20,15 @@ ROLE = {"uid": "42", "server": "test"}
 STAMP = "2026-03-01T10:00:00Z"
 ENTRIES = [{"id": f"recipe.{i}", "kind": "recipe", "slug": f"dish-{i}", "name": name}
            for i, name in enumerate(("Sample Soup", "Sample Tea", "Sample Congee", "Future Pie"), 1)]
+PAGED_ENTRIES = ENTRIES + [{"id": f"recipe.{i}", "kind": "recipe", "slug": f"dish-{i}", "name": f"Sample Dish {i}"}
+                           for i in range(5, 13)]
 REPORT = {**ROLE, "report_id": "first", "observed_at": STAMP, "source": "screenshot", "chef_level": 6,
           "chef_xp": 30, "chef_xp_target": 50, "learned_total": 43, "game_day": "day-one",
           "cookware": ["Cooking Pot"], "dishes": {"recipe.1": {"proficiency_percent": 40, "daily_cap_reached": True},
                                                 "recipe.2": {"proficiency_percent": 30, "remaining_today": 3}}}
 
 
-async def public_fixture(path, **params):
+async def public_fixture(path, *, entries=ENTRIES, **params):
     if path == "/datasets/cooking":
         data = {"sections": [
             {"id": "chef-levels", "rows": [{"level": 6}, {"level": 7, "requirement": "4 dishes at Proficient proficiency or better"},
@@ -33,11 +36,11 @@ async def public_fixture(path, **params):
                                            {"level": 10, "requirement": "8 dishes at Proficient proficiency or better"}]},
             {"id": "proficiency", "rows": [{"level": 1, "from": 0}, {"level": 2, "from": 10}, {"level": 3, "from": 50}]},
             {"id": "dishes", "rows": [{"chef": 7 if i == 4 else 1, "category": "Simple", "cookware": "Cooking Pot",
-                                       "dish": [{"ref": item["id"], "name": item["name"]}]} for i, item in enumerate(ENTRIES, 1)]}]}
+                                       "dish": [{"ref": item["id"], "name": item["name"]}]} for i, item in enumerate(entries, 1)]}]}
     elif path in ("/entities", "/search-index"):
-        data = ENTRIES
+        data = entries
     elif path.startswith("/recipe/"):
-        item = next(row for row in ENTRIES if row["slug"] == path.split("/")[-1])
+        item = next(row for row in entries if row["slug"] == path.split("/")[-1])
         grain_per_dish = 2 if item["id"] == "recipe.2" else 1
         data = {**item, "dish": {"cookware": "Cooking Pot", "source": {"type": "chef", "chefLevel": 1}, "slots": [
             {"label": "Grain", "grade": "Normal", "qty": grain_per_dish, "options": [{"fits": [
@@ -49,6 +52,18 @@ async def public_fixture(path, **params):
     else:
         raise AssertionError(f"Unexpected public fixture request: {path}")
     return {"status": "ok", "source": catalogue.SOURCE, "data": data}
+
+
+paged_catalogue = partial(public_fixture, entries=PAGED_ENTRIES)
+
+
+async def seed_paged_cooking(call, role, observed_at):
+    await call("record_recipe_book", {"entries": [
+        {**role, "recipe_id": item["id"], "name": item["name"], "mark": "learned", "observed_at": observed_at}
+        for item in PAGED_ENTRIES if item["id"] != "recipe.4"
+    ]})
+    await call("record_bag_counts", {**role, "counts": {"forage.1": 7}, "observed_at": observed_at})
+    await call("record_cooking_report", {"report": {**REPORT, **role, "observed_at": observed_at, "game_day": None}})
 
 
 class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
@@ -163,6 +178,40 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await client.call_tool("plan_cooking_progress", {**ROLE, "game_day": "day-one",
                                                                                 "clock": current_window})).isError)
 
+    async def test_desktop_cooking_continuation_restarts_with_the_new_game_day(self):
+        reset = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=2)
+        before_clock = {"next_reset_at": (reset + timedelta(hours=5)).isoformat()}
+        after_clock = {"next_reset_at": (reset + timedelta(days=1)).isoformat()}
+        options = {**ROLE, "target_level": 9, "set_aside": {"forage.1": 2}}
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve()), "--paged"],
+                                           env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            async with stdio_client(params) as channels, ClientSession(*channels) as client:
+                await client.initialize()
+
+                async def call(name, args):
+                    result = await client.call_tool(name, args)
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent
+
+                await seed_paged_cooking(call, ROLE, (reset - timedelta(seconds=1)).isoformat())
+                first = await call("plan_cooking_progress", {**options, "clock": before_clock})
+                more = first.get("next_page") or {"offset": first["next_offset"]}
+                same_day = await call("plan_cooking_progress", {**options, "clock": before_clock, **more})
+                restarted = await call("plan_cooking_progress", {**options, "clock": after_clock, **more})
+                no_clock = await client.call_tool("plan_cooking_progress", {**options, **more})
+
+                self.assertEqual(first["next_offset"], 10)
+                self.assertEqual([row["recipe_id"] for row in same_day["later_reset"]], ["recipe.1"])
+                self.assertIsNone(same_day["next_page"])
+                self.assertEqual(restarted["candidates"][0]["recipe_id"], "recipe.1")
+                self.assertEqual(restarted["next_page"]["offset"], 10)
+                self.assertEqual(datetime.fromisoformat(restarted["next_page"]["previous_game_day_start"]), reset)
+                self.assertTrue(restarted["page_restarted"])
+                self.assertEqual(restarted["target_level"], 9)
+                self.assertEqual(restarted["reserved_counts"], {"forage.1": 2})
+                self.assertTrue(no_clock.isError)
+
     def test_backup_keeps_reports_but_readings_only_omit_them(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -204,5 +253,6 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
 
 
 if __name__ == "__main__":
-    with patch.object(catalogue, "fetch", side_effect=public_fixture):
+    fixture = paged_catalogue if "--paged" in sys.argv else public_fixture
+    with patch.object(catalogue, "fetch", side_effect=fixture):
         server.mcp.run()
