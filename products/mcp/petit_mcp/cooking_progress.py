@@ -67,7 +67,7 @@ class CookingReport(PlanetRole):
 
 def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | None = None) -> dict:
     """Retain the latest observation of each independent fact across partial screenshots."""
-    facts, dishes, last_daily = {}, {}, {}
+    facts, dishes, last_daily, cookware = {}, {}, {}, {}
     daily_fields = {"cooked_today", "daily_cap_reached", "remaining_today"}
     day_start = clock.day_start if clock else None
     for report in sorted(reports, key=lambda row: datetime.fromisoformat(row["observed_at"])):
@@ -76,6 +76,10 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
                       "cookware", "locked_cookware", "milestone_notes"):
             if field in report:
                 _observe(facts, field, report[field], stamp)
+        # A partial report only updates the appliances it explicitly names.
+        for field, status in (("cookware", "available"), ("locked_cookware", "locked")):
+            for appliance in report.get(field) or ():
+                _observe(cookware, catalogue.name_key(appliance), status, stamp)
         daily_stamp = {**stamp, "game_day": report.get("game_day")}
         if clock is not None:
             today = day_start is not None and day_start <= datetime.fromisoformat(report["observed_at"]) <= clock.now
@@ -92,7 +96,7 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
                     _observe(last_daily.setdefault(recipe_id, {}), field, value, daily_stamp)
                 if field not in daily_fields or today:
                     _observe(dish, field, value, stamp)
-    return {"facts": facts, "dishes": dishes, "game_day": game_day,
+    return {"facts": facts, "dishes": dishes, "cookware": cookware, "game_day": game_day,
             "last_daily_observations": last_daily,
             "daily_coverage": ("Daily counters apply only to reports captured in the current game reset window. "
                                "Earlier counters remain historical." if clock else
@@ -280,29 +284,30 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     output["candidate_reference"] = [{key: item for key, item in page.items() if key != "dishes"} for page in pages]
     output["pantry_reference"] = pantry_reference
     candidates = []
-    locked_cookware = value(facts, "locked_cookware") or []
     for candidate in [row for page in pages for row in page.get("dishes", [])]:
         key = candidate["recipe_id"]
         known = key in learned
         dish = dishes.get(key, {})
         capped = _cap_reached(dish)
-        station = candidate.get("cookware")
-        blocked = station and catalogue.name_key(station) in {catalogue.name_key(x) for x in locked_cookware}
         unknown_unlock = not known and (candidate.get("chef_level") is None or level is None)
         detail = await recipes.plan(candidate["slug"], 1, language) if candidate.get("slug") else {}
+        station = detail.get("station") or candidate.get("cookware")
+        cookware = view["cookware"].get(catalogue.name_key(station))
+        blocked = cookware is not None and cookware["value"] != "available"
         requirements = detail.get("requirements", [])
-        when = "later_reset" if capped else "check_unlock" if blocked or unknown_unlock else "today_check"
+        when = "later_reset" if capped else "check_unlock" if unknown_unlock else "today_check"
         action = "discover" if not known else "raise_proficiency" if key not in qualified else "cook_for_other_goals"
         if action == "cook_for_other_goals":
             when = "optional"
         source = detail.get("recipe_source")
-        if not known and isinstance(source, dict) and source.get("type") not in (None, "chef"):
+        if blocked or (not known and isinstance(source, dict) and source.get("type") not in (None, "chef")):
             when = "check_unlock"
         candidates.append({**candidate, "when": when, "action": action, "reported_dish": dish,
                            "requirements": requirements, "recipe_source": detail.get("recipe_source"),
                            "reference_details": detail.get("reference_details", []),
                            "detail_status": detail.get("status", "unavailable"),
-                           "blocked_cookware": bool(blocked), "daily_cap_unknown": value(dish, "daily_cap_reached") is None
+                           "blocked_cookware": blocked, "cookware_evidence": cookware,
+                           "daily_cap_unknown": value(dish, "daily_cap_reached") is None
                            and value(dish, "remaining_today") is None})
     named_items = {item["id"]: item.get("name") for row in candidates for slot in row["requirements"] for item in slot["alternatives"]}
     recount = []

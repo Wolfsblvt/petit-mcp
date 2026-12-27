@@ -26,6 +26,8 @@ Open **Plan Chef progress** from the planet’s Recipe guide or after saving [co
 
 If a reported gift or finished goal may have used an ingredient the plan needs, it names the stack to recheck. Save a fresh count to include that stack in the rotations again.
 
+The plan uses the newest report that names each appliance. A newly reported unlock can bring a dish back into the rotation. If reports from the same time disagree, check the appliance in game.
+
 In Sprout chat, ask for more recipes after a Chef progress plan. When Sprout continues that plan with the game clock, it can pick up where it left off within the same day or start the new day’s shortlist after reset.
 
 In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue or Dough reward you know. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.

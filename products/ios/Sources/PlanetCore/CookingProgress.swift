@@ -60,6 +60,25 @@ private struct CookingReadings {
                     date: latest.date, IDs: sameTime.map(\.id).sorted())
     }
 
+    enum CookwareStatus: Equatable { case available, locked, conflicting }
+
+    /// An omitted appliance in a partial report supplies no new evidence about it.
+    var cookware: [String: Fact<CookwareStatus>] {
+        let names = Set(dated.flatMap { ($0.report.cookware ?? []) + ($0.report.lockedCookware ?? []) }.map { $0.lowercased() })
+        return names.reduce(into: [:]) { facts, name in
+            facts[name] = fact { report in
+                let available = report.cookware?.contains { $0.lowercased() == name } == true
+                let locked = report.lockedCookware?.contains { $0.lowercased() == name } == true
+                switch (available, locked) {
+                case (true, true): return .conflicting
+                case (true, false): return .available
+                case (false, true): return .locked
+                case (false, false): return nil
+                }
+            }
+        }
+    }
+
     func tier(_ id: String, thresholds: [Int: Int]) -> Int? {
         let tier = fact { $0.dishes?[id]?.proficiencyTier }
         let percent = fact { $0.dishes?[id]?.proficiencyPercent }
@@ -176,9 +195,9 @@ extension RecipeGuide {
             if let gap = milestone.reportedGap(learned: learnedTotal, proficient: proficientTotal) { lines.append("  " + gap) }
         }
         lines.append("Cooking reference: https://miracleparade.com/data/cooking")
-        let locked = readings.fact { $0.lockedCookware }?.value ?? []
-        func stationLocked(_ dish: DishGuide.Dish) -> Bool {
-            dish.cookware.map { station in locked.contains { $0.caseInsensitiveCompare(station) == .orderedSame } } ?? false
+        let cookware = readings.cookware
+        func needsCookwareCheck(_ station: String?) -> Bool {
+            station.flatMap { cookware[$0.lowercased()] }.map { $0.value != .available } ?? false
         }
         let learned = guide.dishes.filter { dish in
             let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
@@ -202,7 +221,7 @@ extension RecipeGuide {
             return unique.sorted { a, b in
                 func rank(_ dish: DishGuide.Dish) -> (Int, Int, Int, Double, String) {
                     let percent = readings.fact { $0.dishes?[dish.id]?.proficiencyPercent }?.value ?? 0
-                    let later = stationLocked(dish) || readings.dailyCapacity(dish.id).capped ||
+                    let later = needsCookwareCheck(dish.cookware) || readings.dailyCapacity(dish.id).capped ||
                         (proficiency && qualifying.contains(dish.id))
                     return (later ? 1 : 0, dish.cookingCategory == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
                             dish.listedMinSellPrice ?? .infinity, dish.id)
@@ -225,8 +244,9 @@ extension RecipeGuide {
                 continue
             }
             let capacity = readings.dailyCapacity(dish.id)
+            let station = detail.station ?? dish.cookware
             let next: CookingCandidate.Next
-            if stationLocked(dish) { next = .unlock }
+            if needsCookwareCheck(station) { next = .unlock }
             else if known && qualifying.contains(dish.id) { next = .optional }
             else if capacity.capped { next = .reset }
             else if !known && (level == nil || dish.level == nil || detail.sourceType != "chef" ||
@@ -239,6 +259,9 @@ extension RecipeGuide {
             candidates.append(candidate)
             lines.append("\(name) [\(dish.id)] · \(candidate.label) · \(dish.conditions)" +
                          (packing.covered ? " · recorded stock covers one after reserves" : " · check pantry or ingredient requirements"))
+            if let station, let evidence = cookware[station.lowercased()] {
+                lines.append("  " + evidence.line("Cookware · \(station)"))
+            }
             if known, next == .today {
                 if let remaining = capacity.remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }
                 else { lines.append("  Today's remaining proficiency capacity is unknown. Check after each cook.") }
