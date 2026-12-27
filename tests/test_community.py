@@ -110,7 +110,24 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         before = await answer("plan_cooking_progress", {**role, "clock": clock})
                         planner_time.now.return_value = reset
                         after = await answer("plan_cooking_progress", {**role, "clock": clock})
+                        await answer("record_bag_counts", {
+                            **role, "counts": {"forage.1": 7}, "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        waiting = await answer("plan_cooking_progress", {**role, "clock": clock})
+                        menu = await answer("find_dishes_from_my_bag", role)
+                        quest = await answer("resolve_quest_dish", {
+                            **role, "dish_clue": "Sample Congee", "set_aside": {"forage.1": 6}, "order_reward_dough": 20})
+                        ingredients = await answer("plan_crafting_session", {**role, "crafts_by_recipe": {"dish-2": 1}})
+                        preview = await answer("plan_recipe_from_journal", {
+                            **role, "slug": "dish-3", "counts_for_this_check": {"forage.1": 1}})
 
+        self.assertEqual(waiting["rotations"]["discovery_first"]["actions"], [])
+        self.assertEqual(menu["status"], "needs_bag_counts")
+        self.assertIsNone(quest["matches"][0]["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
+        self.assertEqual(ingredients["stock_comparison"]["allocated_counts"], {})
+        for result in (menu, quest, ingredients["stock_comparison"]):
+            self.assertEqual(result["future_counts"], waiting["future_counts"])
+        self.assertEqual(preview["stock_comparison"]["records_used"][0]["source"], "this_check")
+        self.assertNotIn("future_counts", preview["stock_comparison"])
         self.assertTrue(before["repeat_xp_cap_reached"])
         self.assertEqual([row["recipe_id"] for row in before["later_reset"]], ["recipe.1"])
         self.assertIsNone(after["repeat_xp_cap_reached"])

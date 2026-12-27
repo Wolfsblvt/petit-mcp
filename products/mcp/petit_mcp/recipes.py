@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -11,7 +12,7 @@ from .catalogue import localized
 from .collection import Name
 from .farming import rows
 from .planning import is_open_goal
-from .ingredients import available_counts, largest_batch, plan_from_records
+from .ingredients import available_counts, bag_counts_at, largest_batch, plan_from_records
 from .visits import GiftReports
 
 RecipeSlug = Annotated[str, Field(pattern=f"^{catalogue.SEGMENT.pattern}$", max_length=120)]
@@ -543,8 +544,11 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
         page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
                                  category=category, meal_effect=meal_effect)
     else:
+        records, future_counts = bag_counts_at(records, datetime.now(UTC))
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, reports=reports, learned_only=learned_only, meal_effect=meal_effect)
+        if future_counts:
+            page["future_counts"] = future_counts
     return {**page, "role": {"uid": uid, "server": server},
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
                      "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id,

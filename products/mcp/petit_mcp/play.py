@@ -320,6 +320,8 @@ def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     """Summarize shared shortages and optionally show how the bag fills each slot."""
     stock = cooking.get("stock_comparison", {})
     lines = [plain(row["action"]) for row in stock.get("recount_before_cooking", [])]
+    if future := stock.get("future_counts"):
+        lines.insert(0, future_count_warning(future, "cooking"))
     for option in stock.get("smaller_batches", []):
         lines.append("   " + plain(option["action"]))
     records = {row["item_id"]: row for row in stock.get("records_used", [])}
@@ -348,10 +350,10 @@ def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     return lines
 
 
-def future_count_warning(records: list[dict]) -> str:
+def future_count_warning(records: list[dict], action: str = "packing") -> str:
     """Explain why a saved observation was left out of this visit's budget."""
     names = ", ".join(plain(row["item_id"]) for row in records)
-    return f"Check these counts dated after the plan before packing: {names}."
+    return f"Check these counts dated after the plan before {action}: {names}."
 
 
 def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False,
@@ -1007,6 +1009,8 @@ async def recipe_from_bag(dish: str, role: dict, language: str = "eng", *, find_
         raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
     print(plain(result.get("name") or dish))
     comparison = result["stock_comparison"]
+    if future := comparison.get("future_counts"):
+        print(future_count_warning(future, "cooking"))
     for row in comparison.get("recount_before_cooking", []):
         print(plain(row["action"]))
     capacity = comparison["batch_capacity"]
@@ -1825,6 +1829,8 @@ def kitchen_ingredient(value: str) -> str:
 
 def show_dishes(page: dict, *, discoveries: bool = False) -> None:
     """Compare alternatives without implying a shared bag can cover the whole menu."""
+    if future := page.get("future_counts"):
+        print(future_count_warning(future, "cooking"))
     if page["status"] == "needs_bag_counts":
         print(page["action"])
         return

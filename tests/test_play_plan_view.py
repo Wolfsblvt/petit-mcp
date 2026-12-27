@@ -4194,6 +4194,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
 
                     # Check an empty bag, then browse, filter and scale one dish without changing any records.
                     role = {"uid": "123", "server": "garden"}
+                    saved = await client.call_tool("record_bag_counts", {
+                        **role, "counts": {"forage.8": 1}, "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                    assert not saved.isError
                     empty = await client.call_tool("find_dishes_from_my_bag", role)
                     assert empty.structuredContent["status"] == "needs_bag_counts"
                     tools = {t.name: t for t in (await client.list_tools()).tools}
@@ -4208,6 +4211,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(method="ui/notifications/tool-input", params={"arguments": role})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": empty.structuredContent})
                     await frame.get_by_text("Record a positive count", exact=False).wait_for()
+                    assert "forage.8" in await frame.locator("#menu-count-check").inner_text()
 
                     async def dish_request(number, name):
                         await page.wait_for_function("n=>requests.length===n", arg=number, timeout=5000)
@@ -4336,12 +4340,14 @@ async def browser_specimen(recipe_preview: Path | None = None):
                              "places": [{"name": "Orchard", "slots": [{**gap, "option_summary": "Pear or Apple"}]}],
                              "without_location": [{**gap, "option_summary": "Plum (Grow from seed)"}]}
                     updated = {**stock, "records_used": stock["records_used"][:1],
+                               "future_counts": empty.structuredContent["future_counts"],
                                "slots": [{**stock["slots"][0], "minimum_short_from_recorded_counts": None,
                                                   "unrecorded_options": ["forage.8"]}],
                                "status": "check_unrecorded_counts"}
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": updated,
                                                                                 "gathering": guide}})
                     await frame.get_by_text("Orchard", exact=True).wait_for()
+                    assert "forage.8" in await frame.locator(".recipe-evidence").inner_text()
                     await frame.get_by_text("1 unaccounted for · Check your bag", exact=True).wait_for()
                     assert await frame.locator(".recipe-evidence-list").get_by_text("Check", exact=True).count() == 1
                     assert await frame.get_by_text("0 × Apple", exact=False).count() == 0
@@ -4358,11 +4364,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng",
                                     "counts_for_this_check": {"forage.8": 1}}
                     preview = {**updated, "status": "covered_by_recorded_counts",
+                               "future_counts": [],
                                "records_used": [*updated["records_used"], {"item_id": "forage.8", "name": "Apple",
                                                 "source": "this_check", "quantity": 1}],
                                "slots": [{**updated["slots"][0], "use": {"forage.7": 3, "forage.8": 1}, "unfilled": 0}]}
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": preview}})
                     await frame.get_by_text("Use 1 × Apple · Your count for this check", exact=True).wait_for()
+                    assert "forage.8" not in await frame.locator(".recipe-evidence").inner_text()
                     await count_preview.get_by_label("Quantity").fill("")
                     await count_preview.get_by_role("button", name="Check this count").click()
                     request_id, args = await dish_request(8, "plan_recipe_from_journal")

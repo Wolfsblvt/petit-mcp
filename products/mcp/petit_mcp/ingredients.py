@@ -119,7 +119,10 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
         for item in slot["alternatives"]:
             item_id = item["id"]
             relevant[item_id] = item.get("name") or relevant.get(item_id)
-    selected_by_item = {row["item_id"]: row for row in records if row["item_id"] in relevant}
+    # A count supplied for this answer replaces the saved observation, even if it is zero.
+    saved = [row for row in records if row["item_id"] in relevant and row["item_id"] not in (counts_for_this_check or {})]
+    current, future_counts = bag_counts_at(saved, datetime.now(UTC))
+    selected_by_item = {row["item_id"]: row for row in current}
     for item_id, quantity in (counts_for_this_check or {}).items():
         if item_id in relevant:
             selected_by_item[item_id] = {"item_id": item_id, "quantity": quantity, "source": "this_check"}
@@ -127,6 +130,8 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
                 for item_id, row in selected_by_item.items()]
     counts = available_counts(selected, set_aside)
     comparison = compare_stock(slots, counts, batch_size=batch_size)
+    if future_counts:
+        comparison["future_counts"] = future_counts
     if reports and reports.latest:
         # A single-dish capacity can use alternatives outside the first batch's allocation.
         used = {item for slot in comparison["slots"] for item in slot["use"]}

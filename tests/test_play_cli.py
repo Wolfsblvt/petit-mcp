@@ -1053,6 +1053,11 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Obst: 1 still unfilled", output)
         self.assertIn("Check uncounted stacks: Apfel", output)
         self.assertIn("5 x Birne | counted", output)
+        with patch("petit_mcp.recipes.plan", return_value=dish), patch("petit_mcp.ingredients.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = datetime.fromisoformat("2026-03-01T10:00:00Z")
+            early = self.run_plan("--server", "fixture", "recipe", "pear-tart", "--language", "deu")
+        self.assertIn("dated after the plan before cooking: crop.1", early)
+        self.assertIn("0 complete crafts", early)
 
     def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
         role = ["--uid", "42", "--server", "fixture"]

@@ -1367,7 +1367,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Resolve the shared planet with list_planets and the dated roster with list_shared_neighbor_rosters. "
                       "For personal gifts use plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking. "
                       "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
-                      "For gifts, birthdays and sales, flag future_counts before suggesting what to pack or sell. Ask the player to check those observation times. "
+                      "Flag future_counts on the plan or stock_comparison before suggesting what to pack, cook or sell. Ask the player to check those observation times. "
                       "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
                       "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
                       "For today's gift round pass the confirmed game server or reported reset in clock. "

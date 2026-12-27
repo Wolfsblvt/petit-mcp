@@ -195,6 +195,40 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({row["recipe_id"] for row in rotation["actions"]}, {"recipe.1", "recipe.2", "recipe.3"})
             self.assertEqual(rotation["allocated_counts"], {"forage.1": 4})
 
+    async def test_future_pantry_count_waits_for_the_observation_across_cooking_tools(self):
+        now = datetime.now(UTC).replace(microsecond=0)
+        later = now + timedelta(seconds=90)
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
+            await server.mcp.call_tool("record_bag_counts", {
+                **ROLE, "counts": {"forage.1": 7}, "observed_at": later.isoformat()})
+            _, plan = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "game_day": "day-one"})
+            _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", ROLE)
+            _, quest = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "Sample Congee", "set_aside": {"forage.1": 6}, "order_reward_dough": 20})
+            args = {**ROLE, "slug": "dish-3"}
+            _, recipe = await server.mcp.call_tool("plan_recipe_from_journal", args)
+            _, check = await server.mcp.call_tool("plan_recipe_from_journal", {
+                **args, "counts_for_this_check": {"forage.1": 1}})
+            _, session = await server.mcp.call_tool("plan_crafting_session", {
+                **ROLE, "crafts_by_recipe": {"dish-2": 1, "dish-3": 1}})
+            self.assertEqual(server.list_ingredient_counts(**ROLE)["counts"][0]["quantity"], 7)
+
+        for rotation in plan["rotations"].values():
+            self.assertEqual(rotation["actions"], [])
+        self.assertEqual(plan["pantry_reference"], [])
+        self.assertEqual(menu["status"], "needs_bag_counts")
+        match = quest["matches"][0]["recipe"]
+        self.assertIsNone(match["order_reward_comparison"]["difference_before_other_costs"])
+        self.assertEqual(session["stock_comparison"]["allocated_counts"], {})
+        for result in (plan, menu, quest, recipe["stock_comparison"], session["stock_comparison"]):
+            self.assertEqual([row["item_id"] for row in result["future_counts"]], ["forage.1"])
+        self.assertEqual(recipe["stock_comparison"]["status"], "check_unrecorded_counts")
+        self.assertEqual(check["stock_comparison"]["status"], "covered_by_recorded_counts")
+        self.assertEqual(check["stock_comparison"]["records_used"][0]["source"], "this_check")
+        self.assertNotIn("future_counts", check["stock_comparison"])
+
     async def test_report_and_shared_rotation_across_mcp_restarts(self):
         with TemporaryDirectory() as state:
             params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve())],
@@ -247,6 +281,15 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(congee["named_in_memo"])
                         self.assertIsNone(tea["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
                         self.assertEqual(congee["recipe"]["order_reward_comparison"]["listed_raw_sell_value"], 12)
+                        await call("record_bag_counts", {
+                            **ROLE, "counts": {"forage.1": 7}, "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        waiting = await call("plan_cooking_progress", {**ROLE, "game_day": "day-one"})
+                        self.assertEqual(waiting["rotations"]["proficiency_first"]["actions"], [])
+                        self.assertEqual(waiting["future_counts"][0]["item_id"], "forage.1")
+                        reserved = await call("resolve_quest_dish", {
+                            **ROLE, "dish_clue": "Sample Congee", "order_reward_dough": 20, "set_aside": {"forage.1": 6}})
+                        self.assertIsNone(reserved["matches"][0]["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
+                        self.assertEqual(reserved["future_counts"], waiting["future_counts"])
                         self.assertEqual((await call("list_cooking_reports", {**ROLE, "server": "other"}))["reports"], [])
                         correction = {**REPORT, "learned_total": 44}
                         self.assertEqual((await call("record_cooking_report", {"report": correction}))["status"], "correction_required")

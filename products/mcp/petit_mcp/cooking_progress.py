@@ -10,7 +10,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from . import catalogue, gathering, memos, recipe_book, recipes
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
-from .ingredients import BagSource, ItemCount, PlanetRole, available_counts, check_observation_time, compare_stock, largest_batch, plan_from_records
+from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
+                          compare_stock, largest_batch, plan_from_records)
 
 ReportId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 Percent = Annotated[int, Field(ge=0, le=100, strict=True)]
@@ -230,12 +231,14 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                       language: str, game_day: str | None, target_level: int, set_aside: dict | None,
                       gift_reports=None, offset: int = 0, *, clock: ClockReport | None = None,
                       previous_game_day_start: datetime | None = None) -> dict:
+    now = datetime.now(UTC)
+    records, future_counts = bag_counts_at(records, now)
     visit_clock = None
     day_start = None
     if clock is not None:
         if game_day is not None:
             raise ValueError("Choose a game clock or a confirmed game-day label.")
-        visit_clock = VisitClock.from_report(clock, datetime.now(UTC))
+        visit_clock = VisitClock.from_report(clock, now)
         day_start = visit_clock.day_start
         if day_start is None:
             raise ValueError("Choose the game server or give the next reset time shown in game with its time zone offset.")
@@ -268,6 +271,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                               "reported_qualifying_total": proficient_total,
                                               "remaining_from_report": max(0, 8 - proficient_total) if proficient_total is not None else None,
                                               "possibly_more_unreported": True}}}
+    if future_counts:
+        output["future_counts"] = future_counts
     if visit_clock is not None and clock is not None:
         output["cooking_reset"] = visit_clock.reset_evidence(clock)
     if page_restarted:
@@ -377,6 +382,7 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
                      ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
                      cookware: dict | None = None, ingredient_grade: str | None = None) -> dict:
     """Resolve public names locally. A near match remains a candidate, even if affordable."""
+    records, future_counts = bag_counts_at(records, datetime.now(UTC))
     ref = await catalogue.fetch("/search-index", lang=language)
     quest = await memos.plan(memo_query, None, language, 10, 0) if memo_query else None
     if ref.get("status") != "ok" or not isinstance(ref.get("data"), list):
@@ -462,5 +468,6 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
     else:
         teachers = None
     return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
+            **({"future_counts": future_counts} if future_counts else {}),
             "teacher_reference": teachers,
             "total_candidates": len(choices), "coverage": "Confirm the exact quest objective and recipe card. A name match or guessed ingredient never records a learned recipe. A grade slot still needs in-game confirmation. Compare the order reward separately before spending reserved ingredients."}
