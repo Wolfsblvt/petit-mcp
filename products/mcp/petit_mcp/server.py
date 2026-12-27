@@ -791,7 +791,7 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
-                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 100,
+                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] | None = None,
                                    language: Language = "eng", keep_order: bool = False,
                                    lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
                                    keep_in_bag: dict[ItemId, ItemCount] | None = None,
@@ -799,35 +799,25 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     """Pack favorites from your dated bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
     to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first to prioritize low Card levels when gifts are scarce. Prefer varied, plentiful gifts.
+    Omit limit to include every named stop. Check whether any dated Card favor level or listed Bond Memo still applies.
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
     the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
     and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
     book = journal()
     roster = get_observed_neighbors(uid, server)
     gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
-    itinerary = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit, keep_order=keep_order,
-                            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server), roster, candidates, since,
+        limit, keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
     itinerary.update(_card_warnings(roster))
     itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
-    itinerary["roster_status"] = roster.get("status")
-    itinerary["unnamed_roster_rows"] = visits.roster_names(roster)[1] if roster.get("status") == "observed" else None
-    if candidates is None and (roster.get("status") != "observed" or itinerary["unnamed_roster_rows"]):
-        itinerary["roster_action"] = "Check or report the current resident names before treating this as the whole roster."
     records, times = book.ingredient_counts(uid, server), book.gift_reports(uid, server)
     budget = await _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids)
     itinerary.update(budget)
-    itinerary["role"] = {"uid": uid, "server": server}
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
         return {**itinerary, "gift_status": "goal_requirements_unavailable", "packing_list": []}
-    result = await neighbors.pack_round(itinerary, records, language, times,
-                                        history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
-                                        states=book.recipe_planning_evidence(uid, server))
-    if not sample_active.get():
-        for stop in result["suggestions"]:
-            if "favor_level" in stop and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
-                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, stop["favor_level"], language)
-                stop["next_bond"]["source_level"] = "dated Planet Card favor level; confirm current Bond and Memo in game"
-    return result
+    return await neighbors.pack_round(itinerary, records, language, times,
+                                      history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
+                                      states=book.recipe_planning_evidence(uid, server))
 
 
 async def _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids):

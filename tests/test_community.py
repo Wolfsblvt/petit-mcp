@@ -1623,6 +1623,61 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(reader, "plan_neighbor_round", role))["suggestions"][0]["name"], "Guest")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_gift_round_covers_the_dated_roster_and_next_listed_bond_memo(self):
+        await CommunityJournal(self.settings).prepare()
+        names = ["Aster", *[f"Resident {i}" for i in range(1, 13)]]
+        role = {"uid": "42", "server": "test"}
+        observed = "2026-03-01T10:00:00Z"
+        roster = {"role": role, "observed_at": observed, "names": names, "unnamed_rows": 1,
+                  "favor_levels": {"Aster": 2}}
+        resident = {"id": "neighbor.1", "kind": "neighbor", "name": "Aster", "slug": "aster",
+                    "lovedGifts": [{"id": "forage.1"}]}
+        bond_table = {"sections": [{"id": "bond-memos", "columns": [
+            {"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}], "rows": [
+            {"neighbor": [{"ref": "neighbor.1"}], "level": 3, "memo": "Aster’s first Memo"},
+            {"neighbor": [{"ref": "neighbor.2"}], "level": 3, "memo": "Another Neighbor’s Memo"},
+        ]}]}
+
+        def public_data(path, **_):
+            data = {"/neighbor": [resident], "/datasets/bond-levels": bond_table}[path]
+            return {"status": "ok", "source": "fixture", "data": data}
+
+        async def answer(session, name, args=None):
+            result = await session.call_tool(name, args or {})
+            self.assertFalse(result.isError, result.content)
+            return result.structuredContent or json.loads(result.content[0].text)
+
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    workspace = (await answer(session, "get_workspace"))["workspace_id"]
+                    await answer(session, "share_neighbor_roster", {"roster": roster, "expected_workspace": workspace})
+                    await answer(session, "record_neighbor_visit", {**role, "name": names[-1],
+                        "visited_at": observed, "gift": "Sample Grain"})
+                    args = {**role, "gifted_since": "2026-03-01T09:00:00Z"}
+                    with patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                            patch("petit_mcp.catalogue.describe_items", return_value={}):
+                        result = await answer(session, "plan_neighbor_gift_round", args)
+                        limited = await answer(session, "plan_neighbor_gift_round", {**args, "limit": 2})
+
+        self.assertEqual({stop["name"] for stop in result["suggestions"]}, set(names[:-1]))
+        self.assertEqual([stop["name"] for stop in result["already_gifted_since"]], [names[-1]])
+        self.assertEqual(datetime.fromisoformat(result["roster_observed_at"]), datetime.fromisoformat(observed))
+        self.assertEqual(result["role"], role)
+        self.assertEqual(result["unnamed_roster_rows"], 1)
+        self.assertIn("current resident names", result["roster_action"])
+        self.assertEqual(result["stock_status"], "needs_bag_counts")
+        aster = result["suggestions"][0]
+        self.assertEqual(aster["next_bond"]["requirements"], ["Aster’s first Memo"])
+        self.assertEqual(aster["next_bond"]["target_bond_level"], 3)
+        self.assertIn("Confirm current Bond", aster["next_bond"]["source_level"])
+        self.assertNotIn("next_bond", result["suggestions"][1])
+        self.assertEqual(len(limited["suggestions"]), 2)
+        self.assertEqual(limited["eligible_count"], len(names) - 1)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_date_only_gifts_follow_the_player_plan_and_workspace_lifecycle(self):
         await CommunityJournal(self.settings).prepare()
         player = str(uuid4())

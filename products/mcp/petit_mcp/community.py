@@ -1619,17 +1619,22 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
-                                       since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
+                                       since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] | None = None,
                                        language: Language = "eng", keep_order: bool = False,
                                        lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
                                        keep_in_bag: BagCounts | None = None, goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
         """Pack favorites from the recorded bag. For Gifts for Neighbors, give the player’s day or round start as gifted_since
         to skip only gifts they recorded, or use since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce. Supply keep_in_bag or goal_ids
-        to reserve ingredients. Treat each gift_options alternative as a swap for one stop."""
-        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first,
-                                             gifted_since=gifted_since)
+        to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
+        named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
+        latest = await journal.latest_visits(player, uid, server)
+        roster = await journal.roster(player, uid, server)
+        gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
+        itinerary = neighbors.gift_round_itinerary(uid, server, latest, roster, candidates, since, limit,
+            keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
+        itinerary["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
         records = await journal.ingredient_counts(player, uid, server)
         reports = await journal.gift_reports(player, uid, server)
         budget = await gift_budget(player, uid, server, language, records, reports, keep_in_bag, goal_ids)

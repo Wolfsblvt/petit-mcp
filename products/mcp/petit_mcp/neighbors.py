@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from . import catalogue, recipe_book, recipes, sample, visits
+from . import catalogue, recipe_book, recipes, reference_tables, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
@@ -468,6 +468,20 @@ async def category_cooking_gifts(gifts, reactions, states, records, role, gift_t
                         "Avoid clues remain visible. Each dish is compared independently; no allocation is made."}
 
 
+def gift_round_itinerary(uid: str, server: str, latest: list[dict], roster: dict, candidates: list[str] | None,
+                         since: datetime | None, limit: int | None, *, keep_order: bool, lowest_favor_first: bool,
+                         gifted_since: datetime | None, gifts: visits.GiftCutoffs | None) -> dict:
+    """Keep the roster's scope and coverage with the stops selected for packing."""
+    itinerary = visits.plan(latest, roster, candidates, since, limit, keep_order=keep_order,
+                            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    observed = roster.get("status") == "observed"
+    unnamed = visits.roster_names(roster)[1] if observed else None
+    itinerary.update(role={"uid": uid, "server": server}, roster_status=roster.get("status"), unnamed_roster_rows=unnamed)
+    if candidates is None and (not observed or unnamed):
+        itinerary["roster_action"] = "Check or report the current resident names before treating this as the whole roster."
+    return itinerary
+
+
 async def pack_round(itinerary: dict, records: list[dict], language: str, gift_times: visits.GiftTimes, *,
                      history: dict | None = None, reserves: dict | None = None, states: dict | None = None) -> dict:
     """Allocate one eligible gift per upcoming visit against the same recorded bag."""
@@ -493,8 +507,14 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
                 for stop in answer["suggestions"]
             ]
         return answer
-    return await pack_stops(answer, by_name, refs, records, language, gift_times,
-                            history=history, reserves=reserves, states=states)
+    result = await pack_stops(answer, by_name, refs, records, language, gift_times,
+                              history=history, reserves=reserves, states=states)
+    if not sample.sample_active.get():
+        for stop in result["suggestions"]:
+            if "favor_level" in stop and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
+                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, stop["favor_level"], language)
+                stop["next_bond"]["source_level"] = "Dated Planet Card favor level. Confirm current Bond and Memo in game."
+    return result
 
 
 async def neighbor_index(language: str) -> tuple[dict, dict, list]:
