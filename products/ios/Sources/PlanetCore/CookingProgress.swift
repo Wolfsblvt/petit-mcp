@@ -112,6 +112,7 @@ extension RecipeGuide {
     public struct CookingProgressPage: Sendable {
         public let text: String
         public let nextOffset: Int?
+        public let gameDayStart: Date?
     }
 
     /// Plan Chef progression from the selected planet and the public cooking reference.
@@ -121,14 +122,19 @@ extension RecipeGuide {
         try await cookingProgressPage(in: plan, gameDay: gameDay, target: target, reserving: reserving, offset: offset, clock: clock).text
     }
 
-    /// Keep the native guide's next-page action tied to the shortlist actually evaluated.
+    /// Restart a clock-based shortlist if its previous page was calculated before reset.
     public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
-                                    offset: Int = 0, clock: BeforeResetGuide? = nil) async throws -> CookingProgressPage {
+                                    offset: Int = 0, clock: BeforeResetGuide? = nil,
+                                    previousGameDayStart: Date? = nil) async throws -> CookingProgressPage {
+        let dayStart = clock?.gameDayStart
+        let gameDayChanged = offset > 0 && dayStart != nil && previousGameDayStart.map { $0 != dayStart } == true
+        let pageOffset = gameDayChanged ? 0 : offset
         let readings = CookingReadings(plan.cookingReports, gameDay: gameDay, clock: clock)
         let level = readings.fact { $0.chefLevel }?.value
         let ids = Set(plan.cookingReports.flatMap { ($0.dishes ?? [:]).keys })
         var headings = ["Chef progression to Level \(target)"]
-        if let clock, let start = clock.gameDayStart, let reset = clock.reset {
+        if gameDayChanged { headings.append("A new game day started. Showing the first group of recipes again.") }
+        if let clock, let start = dayStart, let reset = clock.reset {
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
             headings.append("Game day started \(clock.local(start)) · \(basis).")
             headings.append("Next game reset · \(clock.local(reset))")
@@ -156,7 +162,7 @@ extension RecipeGuide {
         guard let guide = try? await dishGuide() else {
             try Task.checkCancellation()
             lines.append("Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations.")
-            return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nil)
+            return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nil, gameDayStart: dayStart)
         }
         let qualifying = ids.filter { (readings.tier($0, thresholds: guide.tierThresholds) ?? 0) >= 3 }
         lines.append("Observed Tier 3 or higher: \(qualifying.count). Unreported dishes may add to that count.")
@@ -207,8 +213,8 @@ extension RecipeGuide {
         let pageSize = 8
         let proficiencyDishes = rankedDishes(learned, proficiency: true)
         let discoveryDishes = rankedDishes(discoveries.map(\.dish), proficiency: false)
-        let selected = proficiencyDishes.dropFirst(offset).prefix(pageSize).map { ($0, true) } +
-            discoveryDishes.dropFirst(offset).prefix(pageSize).map { ($0, false) }
+        let selected = proficiencyDishes.dropFirst(pageOffset).prefix(pageSize).map { ($0, true) } +
+            discoveryDishes.dropFirst(pageOffset).prefix(pageSize).map { ($0, false) }
 
         var candidates: [CookingCandidate] = []
         for (dish, known) in selected {
@@ -245,7 +251,7 @@ extension RecipeGuide {
             lines += saved.instructions.dropFirst().map { "  " + $0 }
         }
         if selected.isEmpty { lines.append("No recipe candidates on this page. Confirm learned cards separately from cooking progress.") }
-        let nextOffset = offset < max(proficiencyDishes.count, discoveryDishes.count) - pageSize ? offset + pageSize : nil
+        let nextOffset = pageOffset < max(proficiencyDishes.count, discoveryDishes.count) - pageSize ? pageOffset + pageSize : nil
         if let nextOffset { lines.append("More recipe candidates at offset \(nextOffset).") }
         let eligible = candidates.filter { $0.next == .today && $0.covered }.sorted {
             ($0.cost, $0.recipe.slug) < ($1.cost, $1.recipe.slug)
@@ -253,7 +259,7 @@ extension RecipeGuide {
         lines += ["", "Proficiency first", Self.cookingRotation(eligible.filter(\.known) + eligible.filter { !$0.known }, plan, reserving),
                   "", "Discovery first", Self.cookingRotation(eligible.filter { !$0.known } + eligible.filter(\.known), plan, reserving),
                   "These are alternatives using the same pantry. Try one cook at a time when the cap is unknown. Use plan_gathering_trip for missing exact ingredients. No counts or recipe marks changed."]
-        return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nextOffset)
+        return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nextOffset, gameDayStart: dayStart)
     }
 
     private static func cookingRotation(_ candidates: [CookingCandidate], _ plan: PlayGoals, _ reserves: [String: Int]) -> String {

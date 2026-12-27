@@ -120,14 +120,18 @@ struct CookingPlanView: View {
 
     private enum CookingDay: Equatable {
         case savedLabel(String?)
-        case clock(server: BeforeResetGuide.Server?, nextReset: Date?)
+        case server(BeforeResetGuide.Server)
+        case reportedReset(Date)
     }
+
+    private struct ReportedResetExpired: Error {}
 
     private enum Query: Equatable {
         case progress(target: Int, day: CookingDay, reserve: [String: Int])
         case quest(clue: String, memo: String?, ingredient: String?, reward: Int?, reserve: [String: Int])
 
-        func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int) async throws -> (text: String, nextOffset: Int?) {
+        func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int,
+                 previousGameDayStart: Date?) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
             switch self {
             case .progress(let target, let day, let reserve):
                 let label: String?
@@ -136,17 +140,23 @@ struct CookingPlanView: View {
                 case .savedLabel(let saved):
                     label = saved
                     clock = nil
-                case .clock(let server, let reset):
+                case .server(let server):
                     label = nil
-                    clock = BeforeResetGuide(now: .now, server: server, localZone: .current, reportedReset: reset)
+                    clock = BeforeResetGuide(now: .now, server: server, localZone: .current, reportedReset: nil)
+                case .reportedReset(let reset):
+                    let reported = BeforeResetGuide(now: .now, server: nil, localZone: .current, reportedReset: reset)
+                    guard reported.usedReportedReset else { throw ReportedResetExpired() }
+                    label = nil
+                    clock = reported
                 }
                 let page = try await guide.cookingProgressPage(in: plan, gameDay: label, target: target,
-                                                               reserving: reserve, offset: offset, clock: clock)
-                return (page.text, page.nextOffset)
+                                                               reserving: reserve, offset: offset, clock: clock,
+                                                               previousGameDayStart: previousGameDayStart)
+                return (page.text, page.nextOffset, page.gameDayStart)
             case .quest(let clue, let memo, let ingredient, let reward, let reserve):
                 let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient, reward: reward,
                                                      in: plan, reserving: reserve)
-                return (text, nil)
+                return (text, nil, nil)
             }
         }
     }
@@ -155,12 +165,14 @@ struct CookingPlanView: View {
         let id = UUID()
         let query: Query
         let offset: Int
+        let previousGameDayStart: Date?
     }
 
     private struct Result {
         let check: Check
         let sections: [String]
         let nextOffset: Int?
+        let gameDayStart: Date?
     }
 
     let journal: PlayGoalJournal
@@ -191,10 +203,12 @@ struct CookingPlanView: View {
         guard let counts = PantryReserve.quantities(reserves) else { return nil }
         switch mode {
         case .progress:
-            if useReportedReset || gameServer != nil {
-                let reset = useReportedReset ? nextReset : nil
-                guard !useReportedReset || reportedResetUsable else { return nil }
-                return .progress(target: target, day: .clock(server: gameServer, nextReset: reset), reserve: counts)
+            if useReportedReset {
+                guard reportedResetUsable else { return nil }
+                return .progress(target: target, day: .reportedReset(nextReset), reserve: counts)
+            }
+            if let gameServer {
+                return .progress(target: target, day: .server(gameServer), reserve: counts)
             }
             let label = Self.label(gameDay)
             guard label.map(CookingReport.validLabel) != false else { return nil }
@@ -236,7 +250,9 @@ struct CookingPlanView: View {
                         Text(section).textSelection(.enabled)
                     }
                     if let nextOffset = result.nextOffset {
-                        Button("More recipes") { start(result.check.query, offset: nextOffset) }.disabled(request != nil)
+                        Button("More recipes") {
+                            start(result.check.query, offset: nextOffset, previousGameDayStart: result.gameDayStart)
+                        }.disabled(request != nil)
                     }
                 }
             }
@@ -308,9 +324,9 @@ struct CookingPlanView: View {
             .compactMap(\.gameDay).filter { seen.insert($0).inserted }
     }
 
-    private func start(_ query: Query, offset: Int = 0) {
+    private func start(_ query: Query, offset: Int = 0, previousGameDayStart: Date? = nil) {
         problem = nil
-        request = Check(query: query, offset: offset)
+        request = Check(query: query, offset: offset, previousGameDayStart: previousGameDayStart)
     }
 
     private func runCheck() async {
@@ -318,12 +334,18 @@ struct CookingPlanView: View {
         defer { if request?.id == check.id { request = nil } }
         do {
             let plan = try await journal.read(scope)
-            let report = try await check.query.run(in: plan, using: .shared, offset: check.offset)
+            let report = try await check.query.run(in: plan, using: .shared, offset: check.offset,
+                                                   previousGameDayStart: check.previousGameDayStart)
             guard !Task.isCancelled, request?.id == check.id else { return }
-            result = Result(check: check, sections: report.text.components(separatedBy: "\n\n"), nextOffset: report.nextOffset)
+            result = Result(check: check, sections: report.text.components(separatedBy: "\n\n"),
+                            nextOffset: report.nextOffset, gameDayStart: report.gameDayStart)
         } catch {
             guard !Task.isCancelled, request?.id == check.id else { return }
-            problem = "Couldn’t complete this check. Try again with the same details. " + error.localizedDescription
+            if error is ReportedResetExpired {
+                problem = "That reset time has passed. Enter the next reset shown in game, or choose your game server."
+            } else {
+                problem = "Couldn’t complete this check. Try again with the same details. " + error.localizedDescription
+            }
         }
     }
 

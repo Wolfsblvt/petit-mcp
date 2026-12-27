@@ -239,4 +239,45 @@ final class CookingTests: XCTestCase {
         XCTAssertTrue(second.text.contains("Chef progression to Level 8\nGame day: March day"), second.text)
         XCTAssertTrue(second.text.contains("Set aside in both rotations: 2 × material.101"), second.text)
     }
+
+    func testNativeCookingGuideRestartsTheShortlistWhenMoreRecipesCrossesReset() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PagedCookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let reset = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-01T05:00:00Z"))
+        let observedAt = PlanetReading.exportTimestamp(reset.addingTimeInterval(-60))
+        let report = try CookingReport.decodeReport([
+            "report_id": "before-reset", "observed_at": observedAt, "chef_level": 6,
+            "dishes": ["recipe.201": ["daily_cap_reached": true, "proficiency_percent": 47]]
+        ])
+        _ = try await journal.recordCooking(report, in: scope)
+        let recipes = (1...10).map { number in
+            RecipeBookEntry(uid: role.uid, server: role.server, recipeID: "recipe.20\(number)",
+                            name: "Sample dish \(number)", mark: .learned, observedAt: observedAt)
+        }
+        _ = try await journal.recordRecipeBook(recipes, in: scope)
+        let plan = try await journal.read(scope)
+        let local = TimeZone(secondsFromGMT: 0)!
+        let before = BeforeResetGuide(now: reset.addingTimeInterval(-1), server: .europe, localZone: local, reportedReset: nil)
+        let after = BeforeResetGuide(now: reset, server: .europe, localZone: local, reportedReset: nil)
+        let reserved = ["material.101": 2]
+
+        let first = try await guide.cookingProgressPage(in: plan, gameDay: nil, target: 8, reserving: reserved, clock: before)
+        let next = try XCTUnwrap(first.nextOffset)
+        let sameDay = try await guide.cookingProgressPage(in: plan, gameDay: nil, target: 8, reserving: reserved,
+                                                        offset: next, clock: before, previousGameDayStart: first.gameDayStart)
+        let restarted = try await guide.cookingProgressPage(in: plan, gameDay: nil, target: 8, reserving: reserved,
+                                                          offset: next, clock: after, previousGameDayStart: first.gameDayStart)
+
+        XCTAssertFalse(first.text.contains("Sample dish 1 [recipe.201]"), first.text)
+        XCTAssertTrue(sameDay.text.contains("wait for the in-game reset before progressing this dish"), sameDay.text)
+        XCTAssertNil(sameDay.nextOffset)
+        XCTAssertEqual(restarted.gameDayStart, reset)
+        XCTAssertEqual(restarted.nextOffset, next)
+        XCTAssertTrue(restarted.text.contains("Sample dish 1 [recipe.201]"), restarted.text)
+        XCTAssertTrue(restarted.text.contains("Historical cap/counter readings exist [before-reset"), restarted.text)
+        XCTAssertTrue(restarted.text.contains("Set aside in both rotations: 2 × material.101"), restarted.text)
+    }
 }

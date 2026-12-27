@@ -20,7 +20,9 @@ For new ideas, **Check the menu** compares five public dishes at a time. Enter a
 
 ## Plan Chef progress or identify a quest dish
 
-Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level and choose which ingredients to keep. Choose your game server or enter the next reset shown in game to use the Cookbook’s capture times. With an unknown server, you can still choose a confirmed saved game day label. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count. **More recipes** checks another group against the same pantry.
+Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level and choose which ingredients to keep. Choose your game server or enter the next reset shown in game to use the Cookbook’s capture times. With an unknown server, you can still choose a confirmed saved game day label. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count.
+
+**More recipes** checks another group against the same pantry. If your server has reset, the guide starts with the first group for the new game day. If a reset you entered has passed, enter the next one shown in game or choose your game server.
 
 In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue or Dough reward you know. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
 
